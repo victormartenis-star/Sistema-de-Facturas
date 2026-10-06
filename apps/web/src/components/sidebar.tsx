@@ -30,6 +30,7 @@ import {
   IconUpload,
   IconUsers,
   IconWallet,
+  IconWrench,
   type IconProps,
 } from './icons';
 
@@ -90,6 +91,31 @@ const GESTION: NavItem[] = [
     icon: IconAlertTriangle,
   },
   { href: '/informes', label: 'Informes', icon: IconChart },
+];
+
+/** División de mantenimiento integral: los cinco módulos del plan de empresa. */
+const MANTENIMIENTO: NavItem[] = [
+  {
+    href: '/mantenimiento/edificios',
+    label: 'Edificios y cartera',
+    icon: IconBuilding,
+  },
+  {
+    href: '/mantenimiento/contratos',
+    label: 'Contratos y cuotas',
+    icon: IconEuro,
+  },
+  { href: '/mantenimiento/ordenes', label: 'Avisos y OT', icon: IconWrench },
+  {
+    href: '/mantenimiento/preventivo',
+    label: 'Preventivo',
+    icon: IconCalendar,
+  },
+  {
+    href: '/mantenimiento/indicadores',
+    label: 'Rentabilidad',
+    icon: IconChart,
+  },
 ];
 
 const CONFIGURACION: NavItem[] = [
@@ -156,6 +182,9 @@ export function Sidebar() {
 
         <SectionTitle>Gestión</SectionTitle>
         <div className="space-y-1">{GESTION.map(renderItem)}</div>
+
+        <SectionTitle>Mantenimiento</SectionTitle>
+        <div className="space-y-1">{MANTENIMIENTO.map(renderItem)}</div>
 
         <SectionTitle>Configuración</SectionTitle>
         <div className="space-y-1">{CONFIGURACION.map(renderItem)}</div>

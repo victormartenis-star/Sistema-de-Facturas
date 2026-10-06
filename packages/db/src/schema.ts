@@ -2986,3 +2986,457 @@ export const bankTransactions = pgTable(
 
 export type BankTransaction = typeof bankTransactions.$inferSelect;
 export type NewBankTransaction = typeof bankTransactions.$inferInsert;
+
+/* ═══════════════ Mantenimiento integral de edificios (división de servicios) ═══════════════
+ * Cinco módulos del plan de empresa de la división de mantenimiento:
+ * 1. edificios y su inventario de instalaciones (`mant_edificios`, `mant_instalaciones`);
+ * 2. contratos de cuota fija + extras y su facturación mensual (`mant_contratos`, `mant_cuotas`);
+ * 3. avisos y órdenes de trabajo con coste real (`mant_ordenes_trabajo`, `mant_ot_lineas`);
+ * 4. plan preventivo y revisiones reglamentarias (`mant_tareas_preventivas`);
+ * 5. rentabilidad e indicadores — sin tablas propias, se calcula sobre las anteriores.
+ * Los valores de los enums se mantienen sincronizados con `@erp/shared` (mantenimiento-*.ts).
+ */
+
+export const mantEdificioUsoEnum = pgEnum('mant_edificio_uso', [
+  'residencial',
+  'terciario',
+  'hosteleria',
+  'residencia_estudiantes',
+  'industrial',
+  'publico',
+  'otro',
+]);
+
+export const mantEdificioOrigenEnum = pgEnum('mant_edificio_origen', [
+  'obra_propia',
+  'externo',
+]);
+
+export const mantEstadoComercialEnum = pgEnum('mant_estado_comercial', [
+  'prospecto',
+  'piloto',
+  'cliente',
+  'perdido',
+]);
+
+export const mantEdificios = pgTable(
+  'mant_edificios',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    codigo: text('codigo').notNull(),
+    nombre: text('nombre').notNull(),
+    direccion: text('direccion'),
+    uso: mantEdificioUsoEnum('uso').notNull().default('residencial'),
+    origen: mantEdificioOrigenEnum('origen').notNull().default('obra_propia'),
+    /** Obra de la que salió el edificio (solo origen = 'obra_propia'). */
+    projectId: uuid('project_id').references(() => projects.id, {
+      onDelete: 'set null',
+    }),
+    clienteContactId: uuid('cliente_contact_id').references(() => contacts.id, {
+      onDelete: 'set null',
+    }),
+    superficieM2: numeric('superficie_m2', { precision: 12, scale: 2 }),
+    numeroUnidades: integer('numero_unidades'),
+    /** Recepción de la obra: arranca los plazos LOE (1/3/10 años). */
+    fechaEntrega: date('fecha_entrega'),
+    estadoComercial: mantEstadoComercialEnum('estado_comercial')
+      .notNull()
+      .default('prospecto'),
+    contactoNombre: text('contacto_nombre'),
+    contactoTelefono: text('contacto_telefono'),
+    contactoEmail: text('contacto_email'),
+    notas: text('notas'),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('mant_edificios_company_codigo_unique')
+      .on(t.companyId, t.codigo)
+      .where(sql`deleted_at IS NULL`),
+  ],
+);
+
+export const mantInstalacionTipoEnum = pgEnum('mant_instalacion_tipo', [
+  'ascensor',
+  'pci',
+  'caldera_termica',
+  'electrica_bt',
+  'legionela',
+  'gas',
+  'fotovoltaica',
+  'aerotermia',
+  'cubierta',
+  'fontaneria',
+  'carpinteria',
+  'otra',
+]);
+
+export const mantInstalaciones = pgTable('mant_instalaciones', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  companyId: uuid('company_id')
+    .notNull()
+    .references(() => companies.id),
+  edificioId: uuid('edificio_id')
+    .notNull()
+    .references(() => mantEdificios.id, { onDelete: 'cascade' }),
+  tipo: mantInstalacionTipoEnum('tipo').notNull(),
+  descripcion: text('descripcion').notNull(),
+  marcaModelo: text('marca_modelo'),
+  /** Empresa habilitada que la mantiene (instalaciones reguladas). */
+  mantenedorContactId: uuid('mantenedor_contact_id').references(
+    () => contacts.id,
+    { onDelete: 'set null' },
+  ),
+  fechaInstalacion: date('fecha_instalacion'),
+  garantiaFabricanteHasta: date('garantia_fabricante_hasta'),
+  notas: text('notas'),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const mantContratoModalidadEnum = pgEnum('mant_contrato_modalidad', [
+  'piloto',
+  'anual',
+]);
+
+export const mantContratoEstadoEnum = pgEnum('mant_contrato_estado', [
+  'borrador',
+  'activo',
+  'suspendido',
+  'finalizado',
+  'cancelado',
+]);
+
+export const mantContratos = pgTable(
+  'mant_contratos',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    edificioId: uuid('edificio_id')
+      .notNull()
+      .references(() => mantEdificios.id, { onDelete: 'restrict' }),
+    clienteContactId: uuid('cliente_contact_id').references(() => contacts.id, {
+      onDelete: 'set null',
+    }),
+    codigo: text('codigo').notNull(),
+    modalidad: mantContratoModalidadEnum('modalidad')
+      .notNull()
+      .default('anual'),
+    estado: mantContratoEstadoEnum('estado').notNull().default('borrador'),
+    fechaInicio: date('fecha_inicio').notNull(),
+    fechaFin: date('fecha_fin').notNull(),
+    renovacionAutomatica: boolean('renovacion_automatica')
+      .notNull()
+      .default(true),
+    permanenciaMeses: integer('permanencia_meses').notNull().default(12),
+    cuotaMensual: numeric('cuota_mensual', {
+      precision: 12,
+      scale: 2,
+    }).notNull(),
+    /** Tope mensual de horas incluidas: por encima se facturan como extra. */
+    horasIncluidasMes: numeric('horas_incluidas_mes', {
+      precision: 7,
+      scale: 2,
+    })
+      .notNull()
+      .default('0'),
+    precioHoraExtra: numeric('precio_hora_extra', { precision: 10, scale: 2 })
+      .notNull()
+      .default('0'),
+    slaUrgenteHoras: integer('sla_urgente_horas').notNull().default(4),
+    slaNormalHoras: integer('sla_normal_horas').notNull().default(48),
+    revisionIpc: boolean('revision_ipc').notNull().default(true),
+    ultimaRevisionIpc: date('ultima_revision_ipc'),
+    domiciliado: boolean('domiciliado').notNull().default(true),
+    diasPago: integer('dias_pago').notNull().default(0),
+    notas: text('notas'),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('mant_contratos_company_codigo_unique')
+      .on(t.companyId, t.codigo)
+      .where(sql`deleted_at IS NULL`),
+  ],
+);
+
+export const mantCuotaEstadoEnum = pgEnum('mant_cuota_estado', [
+  'emitida',
+  'cobrada',
+  'impagada',
+  'anulada',
+]);
+
+/** Cuota mensual emitida de un contrato: parte fija + extras del mes (base imponible). */
+export const mantCuotas = pgTable(
+  'mant_cuotas',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    contratoId: uuid('contrato_id')
+      .notNull()
+      .references(() => mantContratos.id, { onDelete: 'restrict' }),
+    /** `AAAA-MM`. */
+    periodo: varchar('periodo', { length: 7 }).notNull(),
+    fechaEmision: date('fecha_emision').notNull(),
+    fechaVencimiento: date('fecha_vencimiento').notNull(),
+    importeCuota: numeric('importe_cuota', {
+      precision: 12,
+      scale: 2,
+    }).notNull(),
+    horasExceso: numeric('horas_exceso', { precision: 7, scale: 2 })
+      .notNull()
+      .default('0'),
+    importeHorasExtra: numeric('importe_horas_extra', {
+      precision: 12,
+      scale: 2,
+    })
+      .notNull()
+      .default('0'),
+    importeExtras: numeric('importe_extras', { precision: 12, scale: 2 })
+      .notNull()
+      .default('0'),
+    total: numeric('total', { precision: 12, scale: 2 }).notNull(),
+    estado: mantCuotaEstadoEnum('estado').notNull().default('emitida'),
+    fechaCobro: date('fecha_cobro'),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    unique('mant_cuotas_contrato_periodo_unique').on(t.contratoId, t.periodo),
+  ],
+);
+
+export const mantTareaTipoEnum = pgEnum('mant_tarea_tipo', [
+  'preventivo',
+  'reglamentaria',
+]);
+
+export const mantTareaResponsableEnum = pgEnum('mant_tarea_responsable', [
+  'propio',
+  'subcontrata',
+]);
+
+export const mantTareasPreventivas = pgTable('mant_tareas_preventivas', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  companyId: uuid('company_id')
+    .notNull()
+    .references(() => companies.id),
+  edificioId: uuid('edificio_id')
+    .notNull()
+    .references(() => mantEdificios.id, { onDelete: 'cascade' }),
+  instalacionId: uuid('instalacion_id').references(() => mantInstalaciones.id, {
+    onDelete: 'set null',
+  }),
+  nombre: text('nombre').notNull(),
+  tipo: mantTareaTipoEnum('tipo').notNull().default('preventivo'),
+  normativa: text('normativa'),
+  periodicidadMeses: integer('periodicidad_meses').notNull(),
+  proximaFecha: date('proxima_fecha').notNull(),
+  ultimaRealizacion: date('ultima_realizacion'),
+  responsable: mantTareaResponsableEnum('responsable')
+    .notNull()
+    .default('propio'),
+  proveedorContactId: uuid('proveedor_contact_id').references(
+    () => contacts.id,
+    { onDelete: 'set null' },
+  ),
+  horasEstimadas: numeric('horas_estimadas', { precision: 7, scale: 2 }),
+  activa: boolean('activa').notNull().default(true),
+  notas: text('notas'),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const mantOtTipoEnum = pgEnum('mant_ot_tipo', [
+  'correctivo',
+  'preventivo',
+  'inspeccion',
+  'mejora',
+]);
+
+export const mantOtPrioridadEnum = pgEnum('mant_ot_prioridad', [
+  'urgente',
+  'normal',
+  'programada',
+]);
+
+export const mantOtOrigenEnum = pgEnum('mant_ot_origen', [
+  'cliente',
+  'tecnico',
+  'preventivo',
+  'sensor',
+]);
+
+export const mantOtCoberturaEnum = pgEnum('mant_ot_cobertura', [
+  'contrato',
+  'garantia_obra',
+  'extra_facturable',
+  'cortesia',
+]);
+
+export const mantOtEstadoEnum = pgEnum('mant_ot_estado', [
+  'abierta',
+  'asignada',
+  'en_curso',
+  'resuelta',
+  'cerrada',
+  'cancelada',
+]);
+
+export const mantLoeTipoDefectoEnum = pgEnum('mant_loe_tipo_defecto', [
+  'acabados',
+  'habitabilidad',
+  'estructural',
+]);
+
+export const mantOrdenesTrabajo = pgTable(
+  'mant_ordenes_trabajo',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    /** `OT-AAAA-NNNN`, correlativo por empresa y año. */
+    codigo: text('codigo').notNull(),
+    edificioId: uuid('edificio_id')
+      .notNull()
+      .references(() => mantEdificios.id, { onDelete: 'restrict' }),
+    contratoId: uuid('contrato_id').references(() => mantContratos.id, {
+      onDelete: 'set null',
+    }),
+    instalacionId: uuid('instalacion_id').references(
+      () => mantInstalaciones.id,
+      { onDelete: 'set null' },
+    ),
+    tareaPreventivaId: uuid('tarea_preventiva_id').references(
+      () => mantTareasPreventivas.id,
+      { onDelete: 'set null' },
+    ),
+    tipo: mantOtTipoEnum('tipo').notNull().default('correctivo'),
+    prioridad: mantOtPrioridadEnum('prioridad').notNull().default('normal'),
+    origen: mantOtOrigenEnum('origen').notNull().default('cliente'),
+    cobertura: mantOtCoberturaEnum('cobertura').notNull(),
+    tipoDefecto: mantLoeTipoDefectoEnum('tipo_defecto'),
+    estado: mantOtEstadoEnum('estado').notNull().default('abierta'),
+    titulo: text('titulo').notNull(),
+    descripcion: text('descripcion'),
+    solicitante: text('solicitante'),
+    ubicacion: text('ubicacion'),
+    fechaAviso: timestamp('fecha_aviso', { withTimezone: true }).notNull(),
+    fechaLimiteSla: timestamp('fecha_limite_sla', { withTimezone: true }),
+    fechaProgramada: date('fecha_programada'),
+    /** Primera respuesta (técnico en el edificio): mide el SLA. */
+    fechaInicio: timestamp('fecha_inicio', { withTimezone: true }),
+    fechaResolucion: timestamp('fecha_resolucion', { withTimezone: true }),
+    fechaCierre: timestamp('fecha_cierre', { withTimezone: true }),
+    tecnicoId: uuid('tecnico_id').references(() => trabajadores.id, {
+      onDelete: 'set null',
+    }),
+    subcontrataContactId: uuid('subcontrata_contact_id').references(
+      () => contacts.id,
+      { onDelete: 'set null' },
+    ),
+    resolucion: text('resolucion'),
+    /** Encuesta de cierre 0-10 (NPS). */
+    satisfaccion: integer('satisfaccion'),
+    firmadoPor: text('firmado_por'),
+    /** Lo que se cobra aparte (cobertura extra_facturable); entra en la cuota del mes de cierre. */
+    importeFacturable: numeric('importe_facturable', {
+      precision: 12,
+      scale: 2,
+    })
+      .notNull()
+      .default('0'),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    unique('mant_ordenes_trabajo_company_codigo_unique').on(
+      t.companyId,
+      t.codigo,
+    ),
+  ],
+);
+
+export const mantOtLineaTipoEnum = pgEnum('mant_ot_linea_tipo', [
+  'mano_obra',
+  'material',
+  'subcontrata',
+]);
+
+/** Parte de trabajo de una OT: horas, materiales y subcontrata a coste real. */
+export const mantOtLineas = pgTable('mant_ot_lineas', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  companyId: uuid('company_id')
+    .notNull()
+    .references(() => companies.id),
+  ordenId: uuid('orden_id')
+    .notNull()
+    .references(() => mantOrdenesTrabajo.id, { onDelete: 'cascade' }),
+  tipo: mantOtLineaTipoEnum('tipo').notNull(),
+  descripcion: text('descripcion').notNull(),
+  cantidad: numeric('cantidad', { precision: 10, scale: 2 }).notNull(),
+  costeUnitario: numeric('coste_unitario', {
+    precision: 12,
+    scale: 2,
+  }).notNull(),
+  trabajadorId: uuid('trabajador_id').references(() => trabajadores.id, {
+    onDelete: 'set null',
+  }),
+  fecha: date('fecha').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export type MantEdificio = typeof mantEdificios.$inferSelect;
+export type NewMantEdificio = typeof mantEdificios.$inferInsert;
+export type MantInstalacion = typeof mantInstalaciones.$inferSelect;
+export type NewMantInstalacion = typeof mantInstalaciones.$inferInsert;
+export type MantContrato = typeof mantContratos.$inferSelect;
+export type NewMantContrato = typeof mantContratos.$inferInsert;
+export type MantCuota = typeof mantCuotas.$inferSelect;
+export type NewMantCuota = typeof mantCuotas.$inferInsert;
+export type MantTareaPreventiva = typeof mantTareasPreventivas.$inferSelect;
+export type NewMantTareaPreventiva = typeof mantTareasPreventivas.$inferInsert;
+export type MantOrdenTrabajo = typeof mantOrdenesTrabajo.$inferSelect;
+export type NewMantOrdenTrabajo = typeof mantOrdenesTrabajo.$inferInsert;
+export type MantOtLinea = typeof mantOtLineas.$inferSelect;
+export type NewMantOtLinea = typeof mantOtLineas.$inferInsert;

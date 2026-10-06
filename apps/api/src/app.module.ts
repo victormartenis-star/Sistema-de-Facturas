@@ -32,6 +32,7 @@ import { ActasRecepcionModule } from './modules/actas-recepcion/actas-recepcion.
 import { IncidenciasPRLModule } from './modules/incidencias-prl/incidencias-prl.module';
 import { EquiposModule } from './modules/equipos/equipos.module';
 import { TrabajadoresModule } from './modules/trabajadores/trabajadores.module';
+import { MantenimientoModule } from './modules/mantenimiento/mantenimiento.module';
 import { PurchaseOrdersModule } from './purchase-orders/purchase-orders.module';
 import { TreasuryModule } from './treasury/treasury.module';
 import { EsgModule } from './modules/esg/esg.module';
@@ -88,6 +89,7 @@ import { InformesModule } from './modules/informes/informes.module';
     IncidenciasPRLModule,
     EquiposModule,
     TrabajadoresModule,
+    MantenimientoModule,
     EsgModule,
     FleetIotModule,
     ChangeOrdersModule,

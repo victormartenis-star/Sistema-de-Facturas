@@ -1,4 +1,29 @@
 import { DOCUMENT_MAX_SIZE_MB } from '@erp/shared';
+import type {
+  MantCalendarioItemDto,
+  MantContratoCreateInput,
+  MantContratoDto,
+  MantContratoUpdateInput,
+  MantCuadroMandoDto,
+  MantCuotaDto,
+  MantCuotaEstadoInput,
+  MantEdificioCreateInput,
+  MantEdificioDto,
+  MantEdificioUpdateInput,
+  MantGenerarCuotasResultado,
+  MantGenerarOrdenesResultado,
+  MantInstalacionCreateInput,
+  MantInstalacionDto,
+  MantOrdenCreateInput,
+  MantOrdenDetalleDto,
+  MantOrdenDto,
+  MantOrdenTransicionInput,
+  MantOrdenUpdateInput,
+  MantOtLineaCreateInput,
+  MantOtLineaDto,
+  MantTareaCreateInput,
+  MantTareaDto,
+} from '@erp/shared';
 import type { AuditLogDto, AuditQuery, ComplianceAlertDto } from '@erp/shared';
 import type {
   BimElementLinkDto,
@@ -1668,3 +1693,118 @@ export function formatDate(iso: string | null): string {
   const [y, m, d] = iso.split('-');
   return `${d}/${m}/${y}`;
 }
+
+/* ─────────────── Mantenimiento integral de edificios (5 módulos) ─────────────── */
+
+const qs = (params: Record<string, string | boolean | undefined>) => {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(params))
+    if (v !== undefined && v !== '') p.set(k, String(v));
+  const s = p.toString();
+  return s ? `?${s}` : '';
+};
+
+const post = <T>(path: string, body: unknown) =>
+  request<T>(path, { method: 'POST', body: JSON.stringify(body) });
+const patch = <T>(path: string, body: unknown) =>
+  request<T>(path, { method: 'PATCH', body: JSON.stringify(body) });
+
+export interface ObraSinFichaDto {
+  projectId: string;
+  code: string;
+  name: string;
+  status: string;
+  expectedEnd: string | null;
+}
+
+export const mantenimientoApi = {
+  /* 1 — edificios y cartera */
+  edificios: (f: { estadoComercial?: string; origen?: string } = {}) =>
+    request<MantEdificioDto[]>(`/mantenimiento/edificios${qs(f)}`),
+  obrasSinFicha: () =>
+    request<ObraSinFichaDto[]>('/mantenimiento/edificios/obras-sin-ficha'),
+  createEdificio: (input: MantEdificioCreateInput) =>
+    post<MantEdificioDto>('/mantenimiento/edificios', input),
+  updateEdificio: (id: string, input: MantEdificioUpdateInput) =>
+    patch<MantEdificioDto>(`/mantenimiento/edificios/${id}`, input),
+  instalaciones: (edificioId: string) =>
+    request<MantInstalacionDto[]>(
+      `/mantenimiento/edificios/${edificioId}/instalaciones`,
+    ),
+  createInstalacion: (input: MantInstalacionCreateInput) =>
+    post<MantInstalacionDto>('/mantenimiento/instalaciones', input),
+  removeInstalacion: (id: string) =>
+    request<void>(`/mantenimiento/instalaciones/${id}`, { method: 'DELETE' }),
+
+  /* 2 — contratos y cuotas */
+  contratos: (f: { edificioId?: string; estado?: string } = {}) =>
+    request<MantContratoDto[]>(`/mantenimiento/contratos${qs(f)}`),
+  createContrato: (input: MantContratoCreateInput) =>
+    post<MantContratoDto>('/mantenimiento/contratos', input),
+  updateContrato: (id: string, input: MantContratoUpdateInput) =>
+    patch<MantContratoDto>(`/mantenimiento/contratos/${id}`, input),
+  revisionIpc: (id: string, ipcPct: number, fecha: string) =>
+    post<MantContratoDto>(`/mantenimiento/contratos/${id}/revision-ipc`, {
+      ipcPct,
+      fecha,
+    }),
+  cuotas: (
+    f: { contratoId?: string; periodo?: string; estado?: string } = {},
+  ) => request<MantCuotaDto[]>(`/mantenimiento/cuotas${qs(f)}`),
+  generarCuotas: (periodo: string) =>
+    post<MantGenerarCuotasResultado>('/mantenimiento/cuotas/generar', {
+      periodo,
+    }),
+  cuotaEstado: (id: string, input: MantCuotaEstadoInput) =>
+    patch<MantCuotaDto>(`/mantenimiento/cuotas/${id}/estado`, input),
+
+  /* 3 — avisos y órdenes de trabajo */
+  ordenes: (
+    f: {
+      edificioId?: string;
+      estado?: string;
+      prioridad?: string;
+      abiertas?: boolean;
+    } = {},
+  ) => request<MantOrdenDto[]>(`/mantenimiento/ordenes${qs(f)}`),
+  orden: (id: string) =>
+    request<MantOrdenDetalleDto>(`/mantenimiento/ordenes/${id}`),
+  createOrden: (input: MantOrdenCreateInput) =>
+    post<MantOrdenDetalleDto>('/mantenimiento/ordenes', input),
+  updateOrden: (id: string, input: MantOrdenUpdateInput) =>
+    patch<MantOrdenDetalleDto>(`/mantenimiento/ordenes/${id}`, input),
+  transicion: (id: string, input: MantOrdenTransicionInput) =>
+    post<MantOrdenDetalleDto>(`/mantenimiento/ordenes/${id}/estado`, input),
+  addLinea: (id: string, input: MantOtLineaCreateInput) =>
+    post<MantOtLineaDto>(`/mantenimiento/ordenes/${id}/lineas`, input),
+  removeLinea: (lineaId: string) =>
+    request<void>(`/mantenimiento/ordenes/lineas/${lineaId}`, {
+      method: 'DELETE',
+    }),
+
+  /* 4 — preventivo y revisiones reglamentarias */
+  tareas: (f: { edificioId?: string; vencimiento?: string } = {}) =>
+    request<MantTareaDto[]>(`/mantenimiento/preventivo/tareas${qs(f)}`),
+  createTarea: (input: MantTareaCreateInput) =>
+    post<MantTareaDto>('/mantenimiento/preventivo/tareas', input),
+  planReglamentario: (edificioId: string, desde: string) =>
+    post<MantTareaDto[]>(
+      `/mantenimiento/preventivo/edificios/${edificioId}/plan-reglamentario`,
+      { desde },
+    ),
+  calendario: (desde: string, hasta: string, edificioId?: string) =>
+    request<MantCalendarioItemDto[]>(
+      `/mantenimiento/preventivo/calendario${qs({ desde, hasta, edificioId })}`,
+    ),
+  generarOrdenes: (hasta: string) =>
+    post<MantGenerarOrdenesResultado>(
+      '/mantenimiento/preventivo/generar-ordenes',
+      { hasta },
+    ),
+
+  /* 5 — rentabilidad e indicadores */
+  cuadroMando: (desde: string, hasta: string) =>
+    request<MantCuadroMandoDto>(
+      `/mantenimiento/indicadores${qs({ desde, hasta })}`,
+    ),
+};
