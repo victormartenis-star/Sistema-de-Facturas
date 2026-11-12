@@ -25,6 +25,7 @@ import {
 } from '@/components/ui';
 import { UnitDetailPanel } from './unit-detail-panel';
 import { PostventaPanel } from './postventa-panel';
+import { Puede } from '@/lib/permisos';
 
 const errText = (e: unknown) =>
   e instanceof Error ? e.message : 'Error inesperado';
@@ -102,14 +103,16 @@ export default function PromocionPage() {
             </option>
           ))}
         </select>
-        <button
-          className={btnPrimaryCls}
-          disabled={!projectId}
-          title={!projectId ? 'Elige primero una obra' : undefined}
-          onClick={() => setNewUnitOpen(true)}
-        >
-          <IconPlus size={14} /> Unidad
-        </button>
+        <Puede accion="crear">
+          <button
+            className={btnPrimaryCls}
+            disabled={!projectId}
+            title={!projectId ? 'Elige primero una obra' : undefined}
+            onClick={() => setNewUnitOpen(true)}
+          >
+            <IconPlus size={14} /> Unidad
+          </button>
+        </Puede>
       </PageHeader>
 
       {commercializationQuery.data && (

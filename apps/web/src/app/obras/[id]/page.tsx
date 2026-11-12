@@ -42,6 +42,7 @@ import {
   fieldCls,
   labelCls,
 } from '@/components/ui';
+import { Puede } from '@/lib/permisos';
 
 const errText = (e: unknown) =>
   e instanceof Error ? e.message : 'Error inesperado';
@@ -653,17 +654,19 @@ export default function ObraDetallePage() {
           <h2 className="text-sm font-semibold">
             Partidas y desvío presupuestario
           </h2>
-          <button
-            onClick={() => {
-              setEditingPhase(null);
-              savePhase.reset();
-              setPhaseModalOpen(true);
-            }}
-            className={btnPrimaryCls}
-          >
-            <IconPlus size={14} />
-            Nueva partida
-          </button>
+          <Puede accion="crear">
+            <button
+              onClick={() => {
+                setEditingPhase(null);
+                savePhase.reset();
+                setPhaseModalOpen(true);
+              }}
+              className={btnPrimaryCls}
+            >
+              <IconPlus size={14} />
+              Nueva partida
+            </button>
+          </Puede>
         </div>
 
         {/* Gráfico de desvío (solo si hay filas con presupuesto) */}
@@ -829,24 +832,28 @@ export default function ObraDetallePage() {
                       <td className="px-3 py-2.5">
                         {phase && (
                           <div className="flex items-center justify-end gap-1">
-                            <button
-                              onClick={() => {
-                                setEditingPhase(phase);
-                                savePhase.reset();
-                                setPhaseModalOpen(true);
-                              }}
-                              title="Editar"
-                              className="rounded-md p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
-                            >
-                              <IconPencil size={14} />
-                            </button>
-                            <button
-                              onClick={() => setDeletePhase(phase)}
-                              title="Eliminar"
-                              className="rounded-md p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600"
-                            >
-                              <IconTrash size={14} />
-                            </button>
+                            <Puede accion="editar">
+                              <button
+                                onClick={() => {
+                                  setEditingPhase(phase);
+                                  savePhase.reset();
+                                  setPhaseModalOpen(true);
+                                }}
+                                title="Editar"
+                                className="rounded-md p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                              >
+                                <IconPencil size={14} />
+                              </button>
+                            </Puede>
+                            <Puede accion="eliminar">
+                              <button
+                                onClick={() => setDeletePhase(phase)}
+                                title="Eliminar"
+                                className="rounded-md p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600"
+                              >
+                                <IconTrash size={14} />
+                              </button>
+                            </Puede>
                           </div>
                         )}
                       </td>
@@ -890,16 +897,18 @@ export default function ObraDetallePage() {
           <h2 className="text-sm font-semibold">
             Certificaciones (facturación a origen)
           </h2>
-          <button
-            onClick={() => {
-              createCert.reset();
-              setCertModalOpen(true);
-            }}
-            className={btnPrimaryCls}
-          >
-            <IconPlus size={14} />
-            Nueva certificación
-          </button>
+          <Puede accion="crear">
+            <button
+              onClick={() => {
+                createCert.reset();
+                setCertModalOpen(true);
+              }}
+              className={btnPrimaryCls}
+            >
+              <IconPlus size={14} />
+              Nueva certificación
+            </button>
+          </Puede>
         </div>
 
         {certs.length === 0 ? (
@@ -975,13 +984,15 @@ export default function ObraDetallePage() {
                               <IconReceipt size={13} />
                               Facturar
                             </button>
-                            <button
-                              onClick={() => setDeleteCert(c)}
-                              title="Eliminar"
-                              className="rounded-md p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600"
-                            >
-                              <IconTrash size={14} />
-                            </button>
+                            <Puede accion="eliminar">
+                              <button
+                                onClick={() => setDeleteCert(c)}
+                                title="Eliminar"
+                                className="rounded-md p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600"
+                              >
+                                <IconTrash size={14} />
+                              </button>
+                            </Puede>
                           </>
                         )}
                       </div>

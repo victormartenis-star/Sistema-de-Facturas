@@ -1,5 +1,6 @@
 export * from './access';
 export * from './auth';
+export * from './rbac';
 export * from './audit';
 export * from './bim';
 export * from './budgets';

@@ -30,6 +30,7 @@ import {
   labelCls,
   selectCls,
 } from '@/components/ui';
+import { Puede } from '@/lib/permisos';
 
 const errText = (e: unknown) =>
   e instanceof Error ? e.message : 'Error inesperado';
@@ -255,11 +256,13 @@ export default function IncidenciasPRLPage() {
         </select>
       </PageHeader>
 
-      <AltaRapidaForm
-        onSave={(v) => createMutation.mutate(v)}
-        saving={createMutation.isPending}
-        error={(createMutation.error as ApiError | null) ?? null}
-      />
+      <Puede accion="crear">
+        <AltaRapidaForm
+          onSave={(v) => createMutation.mutate(v)}
+          saving={createMutation.isPending}
+          error={(createMutation.error as ApiError | null) ?? null}
+        />
+      </Puede>
 
       {query.isError && <ErrorBanner message={errText(query.error)} />}
       {query.isLoading && <TableSkeleton />}
@@ -333,29 +336,35 @@ export default function IncidenciasPRLPage() {
                     {i.estado !== 'cerrada' && (
                       <div className="flex justify-end gap-2">
                         {i.estado === 'abierta' && (
+                          <Puede accion="editar">
+                            <button
+                              className={btnGhostCls + ' text-xs'}
+                              onClick={() =>
+                                updateMutation.mutate({
+                                  id: i.id,
+                                  input: { estado: 'en_subsanacion' },
+                                })
+                              }
+                            >
+                              En subsanación
+                            </button>
+                          </Puede>
+                        )}
+                        <Puede accion="editar">
                           <button
-                            className={btnGhostCls + ' text-xs'}
+                            className={
+                              btnGhostCls + ' text-xs text-emerald-600'
+                            }
                             onClick={() =>
                               updateMutation.mutate({
                                 id: i.id,
-                                input: { estado: 'en_subsanacion' },
+                                input: { estado: 'cerrada' },
                               })
                             }
                           >
-                            En subsanación
+                            Cerrar
                           </button>
-                        )}
-                        <button
-                          className={btnGhostCls + ' text-xs text-emerald-600'}
-                          onClick={() =>
-                            updateMutation.mutate({
-                              id: i.id,
-                              input: { estado: 'cerrada' },
-                            })
-                          }
-                        >
-                          Cerrar
-                        </button>
+                        </Puede>
                       </div>
                     )}
                   </td>

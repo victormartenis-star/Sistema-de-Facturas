@@ -16,7 +16,7 @@ import {
   AlertRuleUpdateInput,
   alertRuleUpdateSchema,
 } from '@erp/shared';
-import { Roles } from '../auth/roles';
+import { Accion, Roles } from '../auth/roles';
 import { DbService } from '../db/db.service';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { AlertsService } from './alerts.service';
@@ -34,7 +34,8 @@ export class AlertsController {
   }
 
   @Patch('rules/:type')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles('admin')
+  @Accion('administrar')
   updateRule(
     @Param('type', new ParseEnumPipe(ALERT_RULE_TYPES))
     type: AlertRuleType,
@@ -55,12 +56,15 @@ export class AlertsController {
   }
 
   @Patch('notifications/:id/leer')
+  // Estado personal de la bandeja: también para el lector.
+  @Accion('leer')
   @HttpCode(204)
   async markRead(@Param('id', ParseUUIDPipe) id: string) {
     await this.service.markRead(id);
   }
 
   @Post('notifications/marcar-todas-leidas')
+  @Accion('leer')
   @HttpCode(204)
   async markAllRead() {
     await this.service.markAllRead();

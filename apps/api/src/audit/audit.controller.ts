@@ -1,12 +1,13 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import { auditQuerySchema } from '@erp/shared';
-import { Roles } from '../auth/roles';
+import { Accion, Roles } from '../auth/roles';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { AuditService } from './audit.service';
 import type { AuditQuery } from '@erp/shared';
 
 @Controller('audit')
-@Roles('admin', 'gerente')
+@Roles('admin')
+@Accion('administrar')
 export class AuditController {
   constructor(private readonly service: AuditService) {}
 

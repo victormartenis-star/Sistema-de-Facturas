@@ -9,6 +9,7 @@ import {
   IconAlertTriangle,
 } from '@/components/icons';
 import { ProveedorTableRow } from '@/types/erp-finance';
+import { Puede } from '@/lib/permisos';
 
 /**
  * Componente Tabla de Proveedores
@@ -152,13 +153,15 @@ function ProveedoresTable({
           )}
         </h2>
         <div className="flex items-center gap-2">
-          <button
-            onClick={() => onCreate?.()}
-            className={btnGhostCls + ' gap-1 text-sm'}
-            title="Nuevo proveedor"
-          >
-            <IconPlus size={12} /> Nuevo
-          </button>
+          <Puede accion="crear">
+            <button
+              onClick={() => onCreate?.()}
+              className={btnGhostCls + ' gap-1 text-sm'}
+              title="Nuevo proveedor"
+            >
+              <IconPlus size={12} /> Nuevo
+            </button>
+          </Puede>
           <select className={selectCls} defaultValue="">
             <option value="">Ver todos</option>
             <option value="activos">Activos ({activos})</option>

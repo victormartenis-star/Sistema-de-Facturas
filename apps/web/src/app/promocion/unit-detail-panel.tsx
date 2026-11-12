@@ -14,6 +14,7 @@ import {
   labelCls,
   selectCls,
 } from '@/components/ui';
+import { Puede } from '@/lib/permisos';
 
 const errText = (e: unknown) =>
   e instanceof Error ? e.message : 'Error inesperado';
@@ -114,12 +115,14 @@ export function UnitDetailPanel({ unitId }: { unitId: string }) {
             <p className="text-sm text-gray-500">{formatEur(unit.salePrice)}</p>
           </div>
           {unit.status === 'disponible' && (
-            <button
-              className={btnPrimaryCls}
-              onClick={() => setReserveOpen(true)}
-            >
-              <IconPlus size={14} /> Reservar
-            </button>
+            <Puede accion="crear">
+              <button
+                className={btnPrimaryCls}
+                onClick={() => setReserveOpen(true)}
+              >
+                <IconPlus size={14} /> Reservar
+              </button>
+            </Puede>
           )}
         </div>
       </div>
@@ -157,43 +160,51 @@ export function UnitDetailPanel({ unitId }: { unitId: string }) {
           <div className="mt-4 flex flex-wrap gap-2">
             {reservation.status === 'reservada' && (
               <>
-                <button
-                  className={btnGhostCls}
-                  onClick={() => {
-                    const date = prompt(
-                      'Fecha del contrato privado (AAAA-MM-DD)',
-                    );
-                    if (date) contractMutation.mutate(date);
-                  }}
-                >
-                  Firmar contrato privado
-                </button>
-                <button
-                  className="rounded-lg px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50"
-                  onClick={() => cancelMutation.mutate()}
-                >
-                  Cancelar reserva
-                </button>
+                <Puede accion="editar">
+                  <button
+                    className={btnGhostCls}
+                    onClick={() => {
+                      const date = prompt(
+                        'Fecha del contrato privado (AAAA-MM-DD)',
+                      );
+                      if (date) contractMutation.mutate(date);
+                    }}
+                  >
+                    Firmar contrato privado
+                  </button>
+                </Puede>
+                <Puede accion="editar">
+                  <button
+                    className="rounded-lg px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50"
+                    onClick={() => cancelMutation.mutate()}
+                  >
+                    Cancelar reserva
+                  </button>
+                </Puede>
               </>
             )}
             {reservation.status === 'contrato_firmado' && (
-              <button
-                className={btnPrimaryCls}
-                onClick={() => {
-                  const date = prompt('Fecha de escritura (AAAA-MM-DD)');
-                  if (date) deedMutation.mutate(date);
-                }}
-              >
-                Escriturar
-              </button>
+              <Puede accion="editar">
+                <button
+                  className={btnPrimaryCls}
+                  onClick={() => {
+                    const date = prompt('Fecha de escritura (AAAA-MM-DD)');
+                    if (date) deedMutation.mutate(date);
+                  }}
+                >
+                  Escriturar
+                </button>
+              </Puede>
             )}
             {reservation.status === 'escriturada' && !handoverQuery.data && (
-              <button
-                className={btnPrimaryCls}
-                onClick={() => setHandoverOpen(true)}
-              >
-                <IconKey size={14} /> Entregar llaves
-              </button>
+              <Puede accion="editar">
+                <button
+                  className={btnPrimaryCls}
+                  onClick={() => setHandoverOpen(true)}
+                >
+                  <IconKey size={14} /> Entregar llaves
+                </button>
+              </Puede>
             )}
             {handoverQuery.data && (
               <p className="flex items-center gap-1.5 text-xs text-emerald-600">
@@ -209,12 +220,14 @@ export function UnitDetailPanel({ unitId }: { unitId: string }) {
               <h4 className="text-xs font-semibold tracking-wide text-gray-500 uppercase">
                 Plan de cobros
               </h4>
-              <button
-                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-amber-600 hover:bg-amber-50"
-                onClick={() => setPaymentOpen(true)}
-              >
-                <IconPlus size={12} /> Hito
-              </button>
+              <Puede accion="crear">
+                <button
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-amber-600 hover:bg-amber-50"
+                  onClick={() => setPaymentOpen(true)}
+                >
+                  <IconPlus size={12} /> Hito
+                </button>
+              </Puede>
             </div>
             <div className="divide-y divide-gray-100">
               {(paymentsQuery.data ?? []).map((p) => (
@@ -231,12 +244,14 @@ export function UnitDetailPanel({ unitId }: { unitId: string }) {
                   <div className="flex items-center gap-2">
                     <span className="tabular-nums">{formatEur(p.amount)}</span>
                     {p.status === 'previsto' ? (
-                      <button
-                        className="rounded-md px-2 py-1 text-xs font-medium text-emerald-600 hover:bg-emerald-50"
-                        onClick={() => payMutation.mutate(p.id)}
-                      >
-                        Cobrar
-                      </button>
+                      <Puede accion="editar">
+                        <button
+                          className="rounded-md px-2 py-1 text-xs font-medium text-emerald-600 hover:bg-emerald-50"
+                          onClick={() => payMutation.mutate(p.id)}
+                        >
+                          Cobrar
+                        </button>
+                      </Puede>
                     ) : (
                       <span className="text-xs text-emerald-600">Cobrado</span>
                     )}

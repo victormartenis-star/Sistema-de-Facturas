@@ -22,6 +22,7 @@ import {
   labelCls,
   selectCls,
 } from '@/components/ui';
+import { Puede } from '@/lib/permisos';
 
 const errText = (e: unknown) =>
   e instanceof Error ? e.message : 'Error inesperado';
@@ -237,9 +238,11 @@ export default function ComparativosPage() {
         >
           Recomendaciones de ahorro
         </Link>
-        <button className={btnPrimaryCls} onClick={() => setFormOpen(true)}>
-          Nuevo comparativo
-        </button>
+        <Puede accion="crear">
+          <button className={btnPrimaryCls} onClick={() => setFormOpen(true)}>
+            Nuevo comparativo
+          </button>
+        </Puede>
       </PageHeader>
 
       {query.isError && <ErrorBanner message={errText(query.error)} />}

@@ -25,14 +25,12 @@ export interface RegisterOverrides {
   email?: string;
   password?: string;
   fullName?: string;
-  role?: UserRole;
 }
 
 /**
- * `POST /auth/register`. El primer usuario de la empresa siempre sale
- * `admin` sin importar el `role` pedido (regla de `AuthService.register`,
- * MVP monoempresa) — para un `obra`/`gerente`/`administracion` de verdad
- * hace falta que ya haya un admin registrado antes.
+ * `POST /auth/register`. El primer usuario de la empresa sale `admin` y el
+ * resto `lector`: el registro público no elige rol (regla de
+ * `AuthService.register`). Para un usuario con otro rol, `createUserWithRole`.
  */
 export async function registerUser(
   app: INestApplication,
@@ -44,7 +42,6 @@ export async function registerUser(
       email: overrides.email ?? uniqueEmail('user'),
       password: overrides.password ?? 'Test1234!',
       fullName: overrides.fullName ?? 'Usuario de Prueba',
-      role: overrides.role,
     })
     .expect(201);
   return res.body as AuthTokensDto;
@@ -232,4 +229,20 @@ export async function createObraUser(
     .expect(204);
   const tokens = await loginUser(app, email, password);
   return { id: userId, tokens };
+}
+
+/** Alta por un admin (`POST /users`) de un usuario con el rol pedido, ya logado. */
+export async function createUserWithRole(
+  app: INestApplication,
+  adminToken: string,
+  role: UserRole,
+): Promise<{ id: string; tokens: AuthTokensDto }> {
+  const email = uniqueEmail(role);
+  const password = 'Test1234!';
+  const res = await authed(app, adminToken)
+    .post('/users')
+    .send({ email, password, fullName: `Usuario ${role}`, role })
+    .expect(201);
+  const tokens = await loginUser(app, email, password);
+  return { id: (res.body as { id: string }).id, tokens };
 }

@@ -7,6 +7,7 @@ export const USER_ROLES = [
   'obra',
   'subcontrata',
   'cliente',
+  'lector',
 ] as const;
 
 export type UserRole = (typeof USER_ROLES)[number];
@@ -18,6 +19,7 @@ export const USER_ROLE_LABELS: Record<UserRole, string> = {
   obra: 'Obra',
   subcontrata: 'Subcontrata (portal)',
   cliente: 'Cliente (portal)',
+  lector: 'Lector (solo lectura)',
 };
 
 /** Roles de solo-portal (Fase 14): no ven la app principal, solo `apps/web/src/app/portals`. */
@@ -48,7 +50,7 @@ export const registerSchema = z.object({
     .trim()
     .min(1, 'El nombre es obligatorio')
     .max(200, 'Máximo 200 caracteres'),
-  role: z.enum(USER_ROLES).default('administracion'),
+  // Sin `role`: el autorregistro público nunca elige su rol (ver `AuthService.register`).
 });
 
 export const refreshSchema = z.object({
@@ -72,7 +74,7 @@ export const resetPasswordSchema = z.object({
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
 
 export type LoginInput = z.infer<typeof loginSchema>;
-/** Tipo de entrada para el registro: `role` es opcional (default `'administracion'` en el servidor). */
+/** Tipo de entrada para el registro público. El rol lo decide siempre el servidor. */
 export type RegisterInput = z.input<typeof registerSchema>;
 export type RefreshInput = z.infer<typeof refreshSchema>;
 
@@ -121,7 +123,7 @@ export const userCreateSchema = z.object({
     .trim()
     .min(1, 'El nombre es obligatorio')
     .max(200, 'Máximo 200 caracteres'),
-  role: z.enum(USER_ROLES).default('administracion'),
+  role: z.enum(USER_ROLES).default('lector'),
   /** Solo tiene efecto con role = 'subcontrata'; se ignora para el resto. */
   contactId: z.string().uuid('Contacto no válido').nullish(),
 });

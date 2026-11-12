@@ -7,7 +7,9 @@ import { Copiloto } from '@/components/copiloto';
 import { OfflineSyncIndicator } from '@/components/offline-sync-indicator';
 import { NotificationsBell } from '@/components/notifications-bell';
 import { GlobalSearch } from '@/components/global-search';
+import { AccesoDenegado } from '@/components/acceso-denegado';
 import { useAuth } from '@/lib/auth';
+import { esRutaAdmin, usePermisos } from '@/lib/permisos';
 
 const AUTH_PATHS = ['/login', '/registro'];
 
@@ -15,6 +17,7 @@ const AUTH_PATHS = ['/login', '/registro'];
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { ready, user } = useAuth();
+  const { esAdmin } = usePermisos();
   const isAuthPage = AUTH_PATHS.some(
     (p) => pathname === p || pathname.startsWith(`${p}/`),
   );
@@ -35,7 +38,11 @@ export function AppShell({ children }: { children: ReactNode }) {
     <>
       <Sidebar />
       <div className="min-h-screen pl-16 lg:pl-56">
-        <main className="mx-auto max-w-6xl px-4 py-8 lg:px-8">{children}</main>
+        <main className="mx-auto max-w-6xl px-4 py-8 lg:px-8">
+          {/* Entrar por URL a una ruta de administración sin ser admin: la
+              página ni se monta (no lanza sus consultas, que darían 403). */}
+          {esRutaAdmin(pathname) && !esAdmin ? <AccesoDenegado /> : children}
+        </main>
       </div>
       <Copiloto />
       <OfflineSyncIndicator />

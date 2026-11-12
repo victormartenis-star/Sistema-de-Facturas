@@ -32,6 +32,7 @@ import {
   labelCls,
   selectCls,
 } from '@/components/ui';
+import { Puede } from '@/lib/permisos';
 
 // ─── Status badge ─────────────────────────────────────────────────────────────
 
@@ -429,30 +430,36 @@ function BudgetCard({
         {/* Acciones */}
         <div className="flex shrink-0 items-center gap-1.5">
           {budget.status === 'borrador' && (
-            <button
-              onClick={() => activateMutation.mutate()}
-              disabled={activateMutation.isPending}
-              className="rounded-lg px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
-            >
-              Activar
-            </button>
+            <Puede accion="editar">
+              <button
+                onClick={() => activateMutation.mutate()}
+                disabled={activateMutation.isPending}
+                className="rounded-lg px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
+              >
+                Activar
+              </button>
+            </Puede>
           )}
           {budget.status === 'activo' && (
-            <button
-              onClick={() => closeMutation.mutate()}
-              disabled={closeMutation.isPending}
-              className="rounded-lg px-3 py-1.5 text-xs font-semibold text-gray-500 hover:bg-gray-100 disabled:opacity-50"
-            >
-              Cerrar
-            </button>
+            <Puede accion="editar">
+              <button
+                onClick={() => closeMutation.mutate()}
+                disabled={closeMutation.isPending}
+                className="rounded-lg px-3 py-1.5 text-xs font-semibold text-gray-500 hover:bg-gray-100 disabled:opacity-50"
+              >
+                Cerrar
+              </button>
+            </Puede>
           )}
-          <button
-            onClick={() => setDeleteOpen(true)}
-            className="rounded-lg p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600"
-            title="Eliminar presupuesto"
-          >
-            <IconTrash size={15} />
-          </button>
+          <Puede accion="eliminar">
+            <button
+              onClick={() => setDeleteOpen(true)}
+              className="rounded-lg p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600"
+              title="Eliminar presupuesto"
+            >
+              <IconTrash size={15} />
+            </button>
+          </Puede>
           <button
             onClick={() => setExpanded((v) => !v)}
             className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
@@ -521,17 +528,24 @@ export default function PresupuestosPage() {
       <PageHeader title="Presupuestos">
         {projectId && (
           <>
-            <button onClick={() => setImportOpen(true)} className={btnGhostCls}>
-              <IconUpload size={15} />
-              Importar BC3
-            </button>
-            <button
-              onClick={() => setCreateOpen(true)}
-              className={btnPrimaryCls}
-            >
-              <IconPlus size={15} />
-              Nuevo presupuesto
-            </button>
+            <Puede accion="crear">
+              <button
+                onClick={() => setImportOpen(true)}
+                className={btnGhostCls}
+              >
+                <IconUpload size={15} />
+                Importar BC3
+              </button>
+            </Puede>
+            <Puede accion="crear">
+              <button
+                onClick={() => setCreateOpen(true)}
+                className={btnPrimaryCls}
+              >
+                <IconPlus size={15} />
+                Nuevo presupuesto
+              </button>
+            </Puede>
           </>
         )}
       </PageHeader>
@@ -578,17 +592,24 @@ export default function PresupuestosPage() {
           title="Esta obra no tiene presupuestos todavía"
         >
           <div className="flex gap-2">
-            <button onClick={() => setImportOpen(true)} className={btnGhostCls}>
-              <IconUpload size={15} />
-              Importar BC3
-            </button>
-            <button
-              onClick={() => setCreateOpen(true)}
-              className={btnPrimaryCls}
-            >
-              <IconPlus size={15} />
-              Crear presupuesto
-            </button>
+            <Puede accion="crear">
+              <button
+                onClick={() => setImportOpen(true)}
+                className={btnGhostCls}
+              >
+                <IconUpload size={15} />
+                Importar BC3
+              </button>
+            </Puede>
+            <Puede accion="crear">
+              <button
+                onClick={() => setCreateOpen(true)}
+                className={btnPrimaryCls}
+              >
+                <IconPlus size={15} />
+                Crear presupuesto
+              </button>
+            </Puede>
           </div>
         </EmptyState>
       )}

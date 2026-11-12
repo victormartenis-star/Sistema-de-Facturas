@@ -22,6 +22,7 @@ import {
 } from '@erp/shared';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { ComplianceService } from './compliance.service';
+import { Accion } from '../auth/roles';
 
 @Controller()
 export class ComplianceController {
@@ -105,6 +106,8 @@ export class ComplianceController {
   }
 
   @Delete('contacts/:id/cumplimiento/exencion')
+  // Revocar una exención endurece el control: es una edición, no un borrado.
+  @Accion('editar')
   @HttpCode(204)
   async revokeWaiver(@Param('id', ParseUUIDPipe) id: string) {
     await this.service.revokeWaiver(id);

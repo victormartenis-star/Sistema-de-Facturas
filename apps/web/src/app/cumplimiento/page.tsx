@@ -35,6 +35,7 @@ import {
   labelCls,
   selectCls,
 } from '@/components/ui';
+import { Puede } from '@/lib/permisos';
 
 const STATUS_STYLES: Record<ComplianceStatus, string> = {
   no_aplica: 'bg-gray-100 text-gray-600',
@@ -331,17 +332,19 @@ export default function CumplimientoPage() {
                   <p className="text-sm text-gray-500">
                     Este contacto no está sujeto a control documental.
                   </p>
-                  <button
-                    onClick={() =>
-                      requireMutation.mutate({
-                        id: selected.contactId,
-                        required: true,
-                      })
-                    }
-                    className={`${btnPrimaryCls} mt-3`}
-                  >
-                    Exigir homologación
-                  </button>
+                  <Puede accion="editar">
+                    <button
+                      onClick={() =>
+                        requireMutation.mutate({
+                          id: selected.contactId,
+                          required: true,
+                        })
+                      }
+                      className={`${btnPrimaryCls} mt-3`}
+                    >
+                      Exigir homologación
+                    </button>
+                  </Puede>
                 </div>
               ) : (
                 <>
@@ -349,13 +352,15 @@ export default function CumplimientoPage() {
                     <h3 className="text-xs font-semibold tracking-wide text-gray-500 uppercase">
                       Documentación
                     </h3>
-                    <button
-                      onClick={() => setDocModal(true)}
-                      className={`${btnGhostCls} ml-auto`}
-                    >
-                      <IconPlus size={14} />
-                      Añadir
-                    </button>
+                    <Puede accion="crear">
+                      <button
+                        onClick={() => setDocModal(true)}
+                        className={`${btnGhostCls} ml-auto`}
+                      >
+                        <IconPlus size={14} />
+                        Añadir
+                      </button>
+                    </Puede>
                   </div>
 
                   {selected.docs.length === 0 ? (
@@ -395,13 +400,15 @@ export default function CumplimientoPage() {
                           >
                             {COMPLIANCE_DOC_STATUS_LABELS[doc.status]}
                           </span>
-                          <button
-                            onClick={() => setRemoveDocId(doc.id)}
-                            title="Eliminar documento"
-                            className="shrink-0 rounded-md p-1.5 text-gray-400 transition hover:bg-red-50 hover:text-red-600"
-                          >
-                            <IconTrash size={14} />
-                          </button>
+                          <Puede accion="eliminar">
+                            <button
+                              onClick={() => setRemoveDocId(doc.id)}
+                              title="Eliminar documento"
+                              className="shrink-0 rounded-md p-1.5 text-gray-400 transition hover:bg-red-50 hover:text-red-600"
+                            >
+                              <IconTrash size={14} />
+                            </button>
+                          </Puede>
                         </li>
                       ))}
                     </ul>
@@ -409,56 +416,66 @@ export default function CumplimientoPage() {
 
                   <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-4">
                     {selected.status === 'bloqueado_manual' ? (
-                      <button
-                        onClick={() =>
-                          unblockMutation.mutate(selected.contactId)
-                        }
-                        className={btnPrimaryCls}
-                      >
-                        <IconCheck size={15} />
-                        Retirar bloqueo
-                      </button>
+                      <Puede accion="editar">
+                        <button
+                          onClick={() =>
+                            unblockMutation.mutate(selected.contactId)
+                          }
+                          className={btnPrimaryCls}
+                        >
+                          <IconCheck size={15} />
+                          Retirar bloqueo
+                        </button>
+                      </Puede>
                     ) : (
-                      <button
-                        onClick={() => setBlockModal(true)}
-                        className={btnGhostCls}
-                      >
-                        <IconLock size={15} />
-                        Bloquear
-                      </button>
+                      <Puede accion="editar">
+                        <button
+                          onClick={() => setBlockModal(true)}
+                          className={btnGhostCls}
+                        >
+                          <IconLock size={15} />
+                          Bloquear
+                        </button>
+                      </Puede>
                     )}
 
                     {selected.waiver ? (
-                      <button
-                        onClick={() =>
-                          revokeWaiverMutation.mutate(selected.contactId)
-                        }
-                        className={btnGhostCls}
-                      >
-                        Revocar exención
-                      </button>
-                    ) : (
-                      selected.blocked && (
+                      <Puede accion="editar">
                         <button
-                          onClick={() => setWaiverModal(true)}
+                          onClick={() =>
+                            revokeWaiverMutation.mutate(selected.contactId)
+                          }
                           className={btnGhostCls}
                         >
-                          Conceder exención
+                          Revocar exención
                         </button>
+                      </Puede>
+                    ) : (
+                      selected.blocked && (
+                        <Puede accion="editar">
+                          <button
+                            onClick={() => setWaiverModal(true)}
+                            className={btnGhostCls}
+                          >
+                            Conceder exención
+                          </button>
+                        </Puede>
                       )
                     )}
 
-                    <button
-                      onClick={() =>
-                        requireMutation.mutate({
-                          id: selected.contactId,
-                          required: false,
-                        })
-                      }
-                      className={`${btnGhostCls} ml-auto text-gray-400`}
-                    >
-                      No exigir homologación
-                    </button>
+                    <Puede accion="editar">
+                      <button
+                        onClick={() =>
+                          requireMutation.mutate({
+                            id: selected.contactId,
+                            required: false,
+                          })
+                        }
+                        className={`${btnGhostCls} ml-auto text-gray-400`}
+                      >
+                        No exigir homologación
+                      </button>
+                    </Puede>
                   </div>
                 </>
               )}

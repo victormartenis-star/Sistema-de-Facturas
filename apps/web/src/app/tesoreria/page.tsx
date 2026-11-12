@@ -34,6 +34,7 @@ import { ErrorBanner, PageHeader, selectCls } from '@/components/ui';
 import { BankAccountsPanel } from './bank-accounts-panel';
 import { CrossedMaturitiesPanel } from './crossed-maturities-panel';
 import { IlliquidityPanel } from './illiquidity-panel';
+import { Puede } from '@/lib/permisos';
 
 // ─── Tooltip personalizado del gráfico ────────────────────────────────────────
 function CashflowTooltip({
@@ -432,20 +433,24 @@ export default function TesoreriaPage() {
                       </td>
                       <td className="px-3 py-2.5 text-right">
                         {m.status === 'previsto' ? (
-                          <button
-                            onClick={() => payMutation.mutate(m.id)}
-                            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-emerald-600 hover:bg-emerald-50"
-                          >
-                            <IconCheck size={13} />
-                            Liquidar
-                          </button>
+                          <Puede accion="editar">
+                            <button
+                              onClick={() => payMutation.mutate(m.id)}
+                              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-emerald-600 hover:bg-emerald-50"
+                            >
+                              <IconCheck size={13} />
+                              Liquidar
+                            </button>
+                          </Puede>
                         ) : (
-                          <button
-                            onClick={() => reopenMutation.mutate(m.id)}
-                            className="rounded-md px-2 py-1 text-xs font-medium text-gray-500 hover:bg-gray-100"
-                          >
-                            Reabrir
-                          </button>
+                          <Puede accion="editar">
+                            <button
+                              onClick={() => reopenMutation.mutate(m.id)}
+                              className="rounded-md px-2 py-1 text-xs font-medium text-gray-500 hover:bg-gray-100"
+                            >
+                              Reabrir
+                            </button>
+                          </Puede>
                         )}
                       </td>
                     </tr>

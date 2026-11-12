@@ -11,6 +11,7 @@ import {
   IconClipboard,
 } from '@/components/icons';
 import { CertTableRow } from '@/types/erp-finance';
+import { Puede } from '@/lib/permisos';
 
 /**
  * Componente Tabla de Certificaciones
@@ -107,23 +108,27 @@ function getColumns(
         return (
           <div className="flex items-center gap-2">
             {isBorrador && (
-              <button
-                onClick={() => onFacturar?.(cert)}
-                className={btnGhostCls + ' gap-1.5 text-xs'}
-                title="Facturar"
-              >
-                <IconReceipt size={12} />
-                Facturar
-              </button>
+              <Puede accion="editar">
+                <button
+                  onClick={() => onFacturar?.(cert)}
+                  className={btnGhostCls + ' gap-1.5 text-xs'}
+                  title="Facturar"
+                >
+                  <IconReceipt size={12} />
+                  Facturar
+                </button>
+              </Puede>
             )}
             {isBorrador && (
-              <button
-                onClick={() => onDelete?.(cert)}
-                className="rounded p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-500"
-                title="Eliminar"
-              >
-                <IconTrash size={12} />
-              </button>
+              <Puede accion="eliminar">
+                <button
+                  onClick={() => onDelete?.(cert)}
+                  className="rounded p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-500"
+                  title="Eliminar"
+                >
+                  <IconTrash size={12} />
+                </button>
+              </Puede>
             )}
             <button
               onClick={() => onVerLinas?.(cert.id)}

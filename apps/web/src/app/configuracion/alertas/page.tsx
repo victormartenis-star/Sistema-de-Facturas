@@ -23,7 +23,7 @@ import {
   type AlertRuleType,
 } from '@erp/shared';
 import { alertsApi } from '@/lib/api';
-import { useAuth } from '@/lib/auth';
+import { usePermisos } from '@/lib/permisos';
 import { useToast } from '@/components/toast';
 import { IconBell, IconLoader, IconSparkles } from '@/components/icons';
 import {
@@ -36,8 +36,6 @@ import {
   fieldCls,
   labelCls,
 } from '@/components/ui';
-
-const MANAGE_ROLES = ['admin', 'gerente', 'administracion'];
 
 function RuleRow({ rule, canEdit }: { rule: AlertRuleDto; canEdit: boolean }) {
   const queryClient = useQueryClient();
@@ -175,9 +173,9 @@ function RuleRow({ rule, canEdit }: { rule: AlertRuleDto; canEdit: boolean }) {
 }
 
 export default function AlertasConfigPage() {
-  const { user } = useAuth();
+  // Las reglas son configuración global de la empresa: solo ADMIN.
+  const { esAdmin: canEdit } = usePermisos();
   const toast = useToast();
-  const canEdit = Boolean(user?.role && MANAGE_ROLES.includes(user.role));
 
   const query = useQuery({
     queryKey: ['alerts-rules'],
@@ -264,7 +262,7 @@ export default function AlertasConfigPage() {
 
       {!canEdit && (
         <p className="text-xs text-gray-400">
-          Solo administración y gerencia pueden cambiar estos umbrales.
+          Solo un administrador puede cambiar estos umbrales.
         </p>
       )}
     </div>

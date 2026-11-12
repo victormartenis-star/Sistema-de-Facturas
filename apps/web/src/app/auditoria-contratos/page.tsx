@@ -26,6 +26,7 @@ import {
   labelCls,
   selectCls,
 } from '@/components/ui';
+import { Puede } from '@/lib/permisos';
 
 const errText = (e: unknown) =>
   e instanceof Error ? e.message : 'Error inesperado';
@@ -190,14 +191,16 @@ export default function AuditoriaContratosPage() {
             </div>
           </div>
 
-          <button
-            className={`${btnPrimaryCls} mt-4 w-full justify-center`}
-            disabled={!canSubmit || auditMutation.isPending}
-            onClick={() => auditMutation.mutate()}
-          >
-            <IconSparkles size={15} />
-            {auditMutation.isPending ? 'Auditando…' : 'Auditar'}
-          </button>
+          <Puede accion="editar">
+            <button
+              className={`${btnPrimaryCls} mt-4 w-full justify-center`}
+              disabled={!canSubmit || auditMutation.isPending}
+              onClick={() => auditMutation.mutate()}
+            >
+              <IconSparkles size={15} />
+              {auditMutation.isPending ? 'Auditando…' : 'Auditar'}
+            </button>
+          </Puede>
         </div>
 
         {/* Resultado de la última auditoría */}

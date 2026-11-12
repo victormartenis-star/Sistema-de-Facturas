@@ -14,6 +14,7 @@ import {
   btnPrimaryCls,
   selectCls,
 } from '@/components/ui';
+import { Puede } from '@/lib/permisos';
 
 const errText = (e: unknown) =>
   e instanceof Error ? e.message : 'Error inesperado';
@@ -85,65 +86,67 @@ export default function ChecklistPrlPage() {
       />
 
       <div className="mx-auto max-w-md space-y-4">
-        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-          <label className="mb-1 block text-xs font-medium text-gray-600">
-            Obra
-          </label>
-          <select
-            className={`${selectCls} mb-3`}
-            value={projectId}
-            onChange={(e) => setProjectId(e.target.value)}
-          >
-            <option value="">Elige…</option>
-            {projectsQuery.data?.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.code} — {p.name}
-              </option>
-            ))}
-          </select>
+        <Puede accion="crear">
+          <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+            <label className="mb-1 block text-xs font-medium text-gray-600">
+              Obra
+            </label>
+            <select
+              className={`${selectCls} mb-3`}
+              value={projectId}
+              onChange={(e) => setProjectId(e.target.value)}
+            >
+              <option value="">Elige…</option>
+              {projectsQuery.data?.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.code} — {p.name}
+                </option>
+              ))}
+            </select>
 
-          <label className="mb-1 block text-xs font-medium text-gray-600">
-            Tu nombre
-          </label>
-          <input
-            className="mb-4 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
-            value={workerName}
-            onChange={(e) => setWorkerName(e.target.value)}
-          />
+            <label className="mb-1 block text-xs font-medium text-gray-600">
+              Tu nombre
+            </label>
+            <input
+              className="mb-4 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+              value={workerName}
+              onChange={(e) => setWorkerName(e.target.value)}
+            />
 
-          <div className="space-y-2">
-            {PRL_CHECKLIST_ITEM_LABELS.map((label, i) => (
-              <button
-                key={label}
-                onClick={() => toggle(i)}
-                className={`flex w-full items-center gap-3 rounded-xl border px-3 py-3 text-left text-sm transition ${
-                  checked[i]
-                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
-                    : 'border-gray-200 bg-white text-gray-600'
-                }`}
-              >
-                <span
-                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 ${
+            <div className="space-y-2">
+              {PRL_CHECKLIST_ITEM_LABELS.map((label, i) => (
+                <button
+                  key={label}
+                  onClick={() => toggle(i)}
+                  className={`flex w-full items-center gap-3 rounded-xl border px-3 py-3 text-left text-sm transition ${
                     checked[i]
-                      ? 'border-emerald-500 bg-emerald-500 text-white'
-                      : 'border-gray-300'
+                      ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                      : 'border-gray-200 bg-white text-gray-600'
                   }`}
                 >
-                  {checked[i] && <IconCheck size={14} />}
-                </span>
-                {label}
-              </button>
-            ))}
-          </div>
+                  <span
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 ${
+                      checked[i]
+                        ? 'border-emerald-500 bg-emerald-500 text-white'
+                        : 'border-gray-300'
+                    }`}
+                  >
+                    {checked[i] && <IconCheck size={14} />}
+                  </span>
+                  {label}
+                </button>
+              ))}
+            </div>
 
-          <button
-            className={`${btnPrimaryCls} mt-4 w-full justify-center`}
-            disabled={submitting}
-            onClick={submit}
-          >
-            <IconShield size={15} /> Registrar checklist
-          </button>
-        </div>
+            <button
+              className={`${btnPrimaryCls} mt-4 w-full justify-center`}
+              disabled={submitting}
+              onClick={submit}
+            >
+              <IconShield size={15} /> Registrar checklist
+            </button>
+          </div>
+        </Puede>
 
         {projectId && (
           <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">

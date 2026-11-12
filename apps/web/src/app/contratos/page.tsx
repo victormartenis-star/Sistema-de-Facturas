@@ -34,6 +34,7 @@ import {
   labelCls,
   selectCls,
 } from '@/components/ui';
+import { Puede } from '@/lib/permisos';
 
 const errText = (e: unknown) =>
   e instanceof Error ? e.message : 'Error inesperado';
@@ -300,34 +301,38 @@ function ContratoRow({ contrato }: { contrato: ContratoObraDto }) {
               e.target.value = '';
             }}
           />
-          <button
-            className={btnGhostCls + ' gap-1 text-xs'}
-            disabled={uploading}
-            onClick={() => fileRef.current?.click()}
-          >
-            <IconUpload size={12} />
-            {uploading ? 'Subiendo…' : 'PDF'}
-          </button>
-          {puedeFirmar && (
+          <Puede accion="crear">
             <button
-              className={btnGhostCls + ' text-xs text-emerald-600'}
-              disabled={updateMutation.isPending}
-              onClick={() =>
-                updateMutation.mutate(
-                  {
-                    estadoFirma: 'firmado',
-                    fechaFirma:
-                      contrato.fechaFirma ??
-                      new Date().toISOString().slice(0, 10),
-                  },
-                  {
-                    onSuccess: () => toast('Contrato firmado'),
-                  },
-                )
-              }
+              className={btnGhostCls + ' gap-1 text-xs'}
+              disabled={uploading}
+              onClick={() => fileRef.current?.click()}
             >
-              Firmar
+              <IconUpload size={12} />
+              {uploading ? 'Subiendo…' : 'PDF'}
             </button>
+          </Puede>
+          {puedeFirmar && (
+            <Puede accion="editar">
+              <button
+                className={btnGhostCls + ' text-xs text-emerald-600'}
+                disabled={updateMutation.isPending}
+                onClick={() =>
+                  updateMutation.mutate(
+                    {
+                      estadoFirma: 'firmado',
+                      fechaFirma:
+                        contrato.fechaFirma ??
+                        new Date().toISOString().slice(0, 10),
+                    },
+                    {
+                      onSuccess: () => toast('Contrato firmado'),
+                    },
+                  )
+                }
+              >
+                Firmar
+              </button>
+            </Puede>
           )}
         </div>
       </td>
@@ -384,9 +389,11 @@ export default function ContratosObraPage() {
             </option>
           ))}
         </select>
-        <button className={btnPrimaryCls} onClick={() => setFormOpen(true)}>
-          Nuevo contrato
-        </button>
+        <Puede accion="crear">
+          <button className={btnPrimaryCls} onClick={() => setFormOpen(true)}>
+            Nuevo contrato
+          </button>
+        </Puede>
       </PageHeader>
 
       {query.isError && <ErrorBanner message={errText(query.error)} />}

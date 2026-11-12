@@ -30,6 +30,7 @@ import {
   labelCls,
   selectCls,
 } from '@/components/ui';
+import { Puede } from '@/lib/permisos';
 
 const errText = (e: unknown) =>
   e instanceof Error ? e.message : 'Error inesperado';
@@ -269,14 +270,16 @@ function RepasosPanel({ actaId }: { actaId: string }) {
             ? 'Todos los repasos están subsanados.'
             : `${pendientes} repaso${pendientes !== 1 ? 's' : ''} pendiente${pendientes !== 1 ? 's' : ''}.`}
         </p>
-        <button
-          className={btnPrimaryCls}
-          disabled={firmarMutation.isPending}
-          onClick={() => firmarMutation.mutate()}
-        >
-          <IconCheck size={14} />
-          Firmar acta
-        </button>
+        <Puede accion="editar">
+          <button
+            className={btnPrimaryCls}
+            disabled={firmarMutation.isPending}
+            onClick={() => firmarMutation.mutate()}
+          >
+            <IconCheck size={14} />
+            Firmar acta
+          </button>
+        </Puede>
       </div>
     </div>
   );
@@ -332,9 +335,11 @@ export default function ActasRecepcionPage() {
             </option>
           ))}
         </select>
-        <button className={btnPrimaryCls} onClick={() => setFormOpen(true)}>
-          Nueva acta
-        </button>
+        <Puede accion="crear">
+          <button className={btnPrimaryCls} onClick={() => setFormOpen(true)}>
+            Nueva acta
+          </button>
+        </Puede>
       </PageHeader>
 
       {query.isError && <ErrorBanner message={errText(query.error)} />}

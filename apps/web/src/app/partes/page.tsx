@@ -19,6 +19,7 @@ import {
   fieldCls,
   selectCls,
 } from '@/components/ui';
+import { Puede } from '@/lib/permisos';
 
 const errText = (e: unknown) =>
   e instanceof Error ? e.message : 'Error inesperado';
@@ -327,19 +328,23 @@ export default function PartesDiariosPage() {
 
       {projectId && (
         <div className="space-y-8">
-          <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
-            <h2 className="mb-3 text-sm font-semibold">
-              Nuevo parte de personal
-            </h2>
-            <PersonalQuickForm projectId={projectId} />
-          </section>
+          <Puede accion="crear">
+            <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+              <h2 className="mb-3 text-sm font-semibold">
+                Nuevo parte de personal
+              </h2>
+              <PersonalQuickForm projectId={projectId} />
+            </section>
+          </Puede>
 
-          <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
-            <h2 className="mb-3 text-sm font-semibold">
-              Nuevo parte de maquinaria
-            </h2>
-            <MaquinariaQuickForm projectId={projectId} />
-          </section>
+          <Puede accion="crear">
+            <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+              <h2 className="mb-3 text-sm font-semibold">
+                Nuevo parte de maquinaria
+              </h2>
+              <MaquinariaQuickForm projectId={projectId} />
+            </section>
+          </Puede>
 
           <section>
             <h2 className="mb-2 text-sm font-semibold">Partes de personal</h2>
@@ -389,12 +394,14 @@ export default function PartesDiariosPage() {
                               <IconCheck size={12} /> Aprobado
                             </span>
                           ) : (
-                            <button
-                              className="text-xs font-medium text-amber-600 hover:text-amber-800"
-                              onClick={() => approvePersonal.mutate(p.id)}
-                            >
-                              Aprobar
-                            </button>
+                            <Puede accion="editar">
+                              <button
+                                className="text-xs font-medium text-amber-600 hover:text-amber-800"
+                                onClick={() => approvePersonal.mutate(p.id)}
+                              >
+                                Aprobar
+                              </button>
+                            </Puede>
                           )}
                         </td>
                       </tr>
@@ -451,12 +458,14 @@ export default function PartesDiariosPage() {
                               <IconCheck size={12} /> Aprobado
                             </span>
                           ) : (
-                            <button
-                              className="text-xs font-medium text-amber-600 hover:text-amber-800"
-                              onClick={() => approveMaquinaria.mutate(m.id)}
-                            >
-                              Aprobar
-                            </button>
+                            <Puede accion="editar">
+                              <button
+                                className="text-xs font-medium text-amber-600 hover:text-amber-800"
+                                onClick={() => approveMaquinaria.mutate(m.id)}
+                              >
+                                Aprobar
+                              </button>
+                            </Puede>
                           )}
                         </td>
                       </tr>

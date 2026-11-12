@@ -39,6 +39,7 @@ import {
   labelCls,
   selectCls,
 } from '@/components/ui';
+import { Puede } from '@/lib/permisos';
 
 const STATUS_STYLES: Record<DeliveryNoteStatus, string> = {
   pendiente: 'bg-amber-100 text-amber-700',
@@ -304,17 +305,19 @@ export default function AlbaranesPage() {
             </option>
           ))}
         </select>
-        <button
-          onClick={() => {
-            setEditing(null);
-            saveMutation.reset();
-            setModalOpen(true);
-          }}
-          className={btnPrimaryCls}
-        >
-          <IconPlus size={15} />
-          Nuevo albarán
-        </button>
+        <Puede accion="crear">
+          <button
+            onClick={() => {
+              setEditing(null);
+              saveMutation.reset();
+              setModalOpen(true);
+            }}
+            className={btnPrimaryCls}
+          >
+            <IconPlus size={15} />
+            Nuevo albarán
+          </button>
+        </Puede>
       </PageHeader>
 
       {query.isLoading && <TableSkeleton />}
@@ -383,34 +386,40 @@ export default function AlbaranesPage() {
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-1 whitespace-nowrap">
                       {n.status === 'pendiente' && (
-                        <button
-                          onClick={() => validateMutation.mutate(n.id)}
-                          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-sky-600 hover:bg-sky-50"
-                        >
-                          <IconCheck size={13} />
-                          Validar
-                        </button>
+                        <Puede accion="editar">
+                          <button
+                            onClick={() => validateMutation.mutate(n.id)}
+                            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-sky-600 hover:bg-sky-50"
+                          >
+                            <IconCheck size={13} />
+                            Validar
+                          </button>
+                        </Puede>
                       )}
                       {n.status !== 'facturado' && (
                         <>
-                          <button
-                            onClick={() => {
-                              setEditing(n);
-                              saveMutation.reset();
-                              setModalOpen(true);
-                            }}
-                            title="Editar"
-                            className="rounded-md p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
-                          >
-                            <IconPencil size={14} />
-                          </button>
-                          <button
-                            onClick={() => setDeleteTarget(n)}
-                            title="Eliminar"
-                            className="rounded-md p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600"
-                          >
-                            <IconTrash size={14} />
-                          </button>
+                          <Puede accion="editar">
+                            <button
+                              onClick={() => {
+                                setEditing(n);
+                                saveMutation.reset();
+                                setModalOpen(true);
+                              }}
+                              title="Editar"
+                              className="rounded-md p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                            >
+                              <IconPencil size={14} />
+                            </button>
+                          </Puede>
+                          <Puede accion="eliminar">
+                            <button
+                              onClick={() => setDeleteTarget(n)}
+                              title="Eliminar"
+                              className="rounded-md p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600"
+                            >
+                              <IconTrash size={14} />
+                            </button>
+                          </Puede>
                         </>
                       )}
                     </div>

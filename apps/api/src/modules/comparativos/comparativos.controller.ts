@@ -26,6 +26,7 @@ import {
 } from '@erp/shared';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { ComparativosService } from './comparativos.service';
+import { Accion } from '../../auth/roles';
 
 @Controller('comparativos')
 export class ComparativosController {
@@ -49,6 +50,8 @@ export class ComparativosController {
 
   /** Resumen narrativo opcional sobre una lista de oportunidades ya calculada. */
   @Post('ahorro/resumen')
+  // Cálculo de resumen: no persiste nada.
+  @Accion('leer')
   resumenAhorro(
     @Body(new ZodValidationPipe(savingsResumenSchema))
     body: SavingsResumenInput,
@@ -99,6 +102,8 @@ export class ComparativosController {
   }
 
   @Delete(':id/ofertas/:ofertaId')
+  // Quitar una oferta es editar el comparativo, no borrar un registro crítico.
+  @Accion('editar')
   @HttpCode(204)
   async removeOferta(
     @Param('id', ParseUUIDPipe) id: string,

@@ -62,7 +62,11 @@ export class AuthService {
 
   /**
    * Alta de usuario. MVP monoempresa: cuelga de la empresa por defecto.
-   * El primer usuario de la empresa es `admin` sea cual sea el rol pedido.
+   * El primer usuario de la empresa es `admin`; el resto entra como `lector`
+   * (solo lectura) hasta que un admin le asigne otro rol desde `/users`.
+   *
+   * El rol nunca sale del cuerpo de la petición: el endpoint es `@Public()`,
+   * y antes aceptaba `role`, así que cualquiera podía darse de alta como `admin`.
    */
   async register(input: RegisterInput): Promise<AuthTokensDto> {
     const db = this.dbs.db;
@@ -72,8 +76,7 @@ export class AuthService {
       .select({ count: sql<number>`count(*)::int` })
       .from(users)
       .where(and(eq(users.companyId, companyId), isNull(users.deletedAt)));
-    const role: UserRole =
-      count === 0 ? 'admin' : (input.role ?? 'administracion');
+    const role: UserRole = count === 0 ? 'admin' : 'lector';
 
     try {
       const [user] = await db

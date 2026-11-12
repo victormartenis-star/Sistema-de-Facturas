@@ -42,6 +42,7 @@ import {
   btnPrimaryCls,
   selectCls,
 } from '@/components/ui';
+import { Puede } from '@/lib/permisos';
 
 const STATUS_STYLES: Record<InvoiceStatus, string> = {
   borrador: 'bg-gray-200 text-gray-700',
@@ -176,17 +177,19 @@ export default function FacturasPage() {
             </option>
           ))}
         </select>
-        <button
-          onClick={() => {
-            setEditing(null);
-            saveMutation.reset();
-            setModalOpen(true);
-          }}
-          className={btnPrimaryCls}
-        >
-          <IconPlus size={15} />
-          Nueva factura
-        </button>
+        <Puede accion="crear">
+          <button
+            onClick={() => {
+              setEditing(null);
+              saveMutation.reset();
+              setModalOpen(true);
+            }}
+            className={btnPrimaryCls}
+          >
+            <IconPlus size={15} />
+            Nueva factura
+          </button>
+        </Puede>
       </PageHeader>
 
       {/* Pestañas compra / venta */}
@@ -285,46 +288,56 @@ export default function FacturasPage() {
                       <div className="flex items-center justify-end gap-1 whitespace-nowrap">
                         {inv.status === 'borrador' && (
                           <>
-                            <button
-                              onClick={() => approveMutation.mutate(inv.id)}
-                              className="rounded-md px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50"
-                            >
-                              Aprobar
-                            </button>
-                            <button
-                              onClick={() => {
-                                setEditing(inv);
-                                saveMutation.reset();
-                                setModalOpen(true);
-                              }}
-                              title="Editar"
-                              className="rounded-md p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
-                            >
-                              <IconPencil size={14} />
-                            </button>
-                            <button
-                              onClick={() => setDeleteTarget(inv)}
-                              title="Eliminar borrador"
-                              className="rounded-md p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600"
-                            >
-                              <IconTrash size={14} />
-                            </button>
+                            <Puede accion="editar">
+                              <button
+                                onClick={() => approveMutation.mutate(inv.id)}
+                                className="rounded-md px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50"
+                              >
+                                Aprobar
+                              </button>
+                            </Puede>
+                            <Puede accion="editar">
+                              <button
+                                onClick={() => {
+                                  setEditing(inv);
+                                  saveMutation.reset();
+                                  setModalOpen(true);
+                                }}
+                                title="Editar"
+                                className="rounded-md p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                              >
+                                <IconPencil size={14} />
+                              </button>
+                            </Puede>
+                            <Puede accion="eliminar">
+                              <button
+                                onClick={() => setDeleteTarget(inv)}
+                                title="Eliminar borrador"
+                                className="rounded-md p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600"
+                              >
+                                <IconTrash size={14} />
+                              </button>
+                            </Puede>
                           </>
                         )}
                         {inv.status === 'aprobada' && (
                           <>
-                            <button
-                              onClick={() => payMutation.mutate(inv.id)}
-                              className="rounded-md px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50"
-                            >
-                              {kind === 'compra' ? 'Pagar' : 'Cobrar'}
-                            </button>
-                            <button
-                              onClick={() => setCancelTarget(inv)}
-                              className="rounded-md px-2 py-1 text-xs font-medium text-red-500 hover:bg-red-50"
-                            >
-                              Anular
-                            </button>
+                            <Puede accion="editar">
+                              <button
+                                onClick={() => payMutation.mutate(inv.id)}
+                                className="rounded-md px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50"
+                              >
+                                {kind === 'compra' ? 'Pagar' : 'Cobrar'}
+                              </button>
+                            </Puede>
+                            <Puede accion="editar">
+                              <button
+                                onClick={() => setCancelTarget(inv)}
+                                className="rounded-md px-2 py-1 text-xs font-medium text-red-500 hover:bg-red-50"
+                              >
+                                Anular
+                              </button>
+                            </Puede>
                           </>
                         )}
                       </div>

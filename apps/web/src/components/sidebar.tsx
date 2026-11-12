@@ -32,6 +32,7 @@ import {
   IconWallet,
   type IconProps,
 } from './icons';
+import { usePermisos } from '@/lib/permisos';
 
 interface NavItem {
   href: string;
@@ -111,6 +112,7 @@ function SectionTitle({ children }: { children: string }) {
 
 export function Sidebar() {
   const pathname = usePathname();
+  const { esAdmin } = usePermisos();
 
   const isActive = (item: NavItem) =>
     item.exact ? pathname === item.href : pathname.startsWith(item.href);
@@ -157,8 +159,12 @@ export function Sidebar() {
         <SectionTitle>Gestión</SectionTitle>
         <div className="space-y-1">{GESTION.map(renderItem)}</div>
 
-        <SectionTitle>Configuración</SectionTitle>
-        <div className="space-y-1">{CONFIGURACION.map(renderItem)}</div>
+        {esAdmin && (
+          <>
+            <SectionTitle>Configuración</SectionTitle>
+            <div className="space-y-1">{CONFIGURACION.map(renderItem)}</div>
+          </>
+        )}
 
         <SectionTitle>Próximamente</SectionTitle>
         <div className="space-y-1">

@@ -33,6 +33,7 @@ import {
   ProjectFormModal,
   type ProjectFormValues,
 } from '@/components/project-form-modal';
+import { Puede } from '@/lib/permisos';
 
 type SortKey = 'code' | 'name' | 'status' | 'startDate' | 'contractAmount';
 
@@ -154,10 +155,12 @@ export default function ObrasPage() {
             </option>
           ))}
         </select>
-        <button onClick={openCreate} className={btnPrimaryCls}>
-          <IconPlus size={15} />
-          Nueva obra
-        </button>
+        <Puede accion="crear">
+          <button onClick={openCreate} className={btnPrimaryCls}>
+            <IconPlus size={15} />
+            Nueva obra
+          </button>
+        </Puede>
       </PageHeader>
 
       {query.isLoading && <TableSkeleton />}
@@ -176,10 +179,12 @@ export default function ObrasPage() {
           }
         >
           {!search && !status && (
-            <button onClick={openCreate} className={btnPrimaryCls}>
-              <IconPlus size={15} />
-              Crear la primera obra
-            </button>
+            <Puede accion="crear">
+              <button onClick={openCreate} className={btnPrimaryCls}>
+                <IconPlus size={15} />
+                Crear la primera obra
+              </button>
+            </Puede>
           )}
         </EmptyState>
       )}
@@ -225,20 +230,24 @@ export default function ObrasPage() {
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-1">
-                      <button
-                        onClick={() => openEdit(p)}
-                        title="Editar"
-                        className="rounded-md p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700"
-                      >
-                        <IconPencil size={15} />
-                      </button>
-                      <button
-                        onClick={() => setDeleteTarget(p)}
-                        title="Eliminar"
-                        className="rounded-md p-1.5 text-gray-400 transition hover:bg-red-50 hover:text-red-600"
-                      >
-                        <IconTrash size={15} />
-                      </button>
+                      <Puede accion="editar">
+                        <button
+                          onClick={() => openEdit(p)}
+                          title="Editar"
+                          className="rounded-md p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700"
+                        >
+                          <IconPencil size={15} />
+                        </button>
+                      </Puede>
+                      <Puede accion="eliminar">
+                        <button
+                          onClick={() => setDeleteTarget(p)}
+                          title="Eliminar"
+                          className="rounded-md p-1.5 text-gray-400 transition hover:bg-red-50 hover:text-red-600"
+                        >
+                          <IconTrash size={15} />
+                        </button>
+                      </Puede>
                     </div>
                   </td>
                 </tr>

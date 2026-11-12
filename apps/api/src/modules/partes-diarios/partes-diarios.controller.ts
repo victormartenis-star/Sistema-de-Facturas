@@ -21,7 +21,7 @@ import {
   partePersonalUpdateSchema,
 } from '@erp/shared';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
-import { CurrentUser } from '../../auth/roles';
+import { Accion, CurrentUser } from '../../auth/roles';
 import type { AccessTokenPayload } from '@erp/shared';
 import { PartesDiariosService } from './partes-diarios.service';
 
@@ -56,6 +56,8 @@ export class PartesDiariosController {
   }
 
   @Delete('personal/:id')
+  // Corregir un parte diario (línea de personal) es editarlo.
+  @Accion('editar')
   @HttpCode(204)
   async removePersonal(@Param('id', ParseUUIDPipe) id: string) {
     await this.service.removePersonal(id);
@@ -97,6 +99,8 @@ export class PartesDiariosController {
   }
 
   @Delete('maquinaria/:id')
+  // Ídem, línea de maquinaria.
+  @Accion('editar')
   @HttpCode(204)
   async removeMaquinaria(@Param('id', ParseUUIDPipe) id: string) {
     await this.service.removeMaquinaria(id);

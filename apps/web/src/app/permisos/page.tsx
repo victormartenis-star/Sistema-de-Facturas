@@ -26,6 +26,7 @@ import {
   labelCls,
   selectCls,
 } from '@/components/ui';
+import { Puede } from '@/lib/permisos';
 
 const errText = (e: unknown) =>
   e instanceof Error ? e.message : 'Error inesperado';
@@ -304,9 +305,11 @@ export default function PermisosPage() {
             </option>
           ))}
         </select>
-        <button className={btnPrimaryCls} onClick={() => setFormOpen(true)}>
-          Nuevo trámite
-        </button>
+        <Puede accion="crear">
+          <button className={btnPrimaryCls} onClick={() => setFormOpen(true)}>
+            Nuevo trámite
+          </button>
+        </Puede>
       </PageHeader>
 
       {alertas.length > 0 && (

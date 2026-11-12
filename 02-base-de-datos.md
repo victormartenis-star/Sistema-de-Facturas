@@ -48,7 +48,13 @@ erDiagram
 ### 2.1 Identidad y acceso
 
 ```sql
-CREATE TYPE user_role AS ENUM ('admin', 'gerente', 'administracion', 'obra');
+CREATE TYPE user_role AS ENUM ('admin', 'gerente', 'administracion', 'obra',
+                               'subcontrata', 'cliente', 'lector');
+-- Niveles de acceso (packages/shared/src/rbac.ts), aplicados por el RolesGuard:
+--   ADMIN  = admin                          → todo, incluido borrar y administrar
+--   EDITOR = gerente, administracion, obra  → leer, crear y editar
+--   VIEWER = lector                         → solo lectura
+-- subcontrata y cliente son de portal y se rigen por @Roles explícito.
 
 CREATE TABLE companies (
     id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -63,7 +69,7 @@ CREATE TABLE users (
     email         citext NOT NULL UNIQUE,
     password_hash text NOT NULL,            -- Argon2id
     full_name     text NOT NULL,
-    role          user_role NOT NULL,
+    role          user_role NOT NULL DEFAULT 'lector',  -- mínimo privilegio
     totp_secret   text,                     -- 2FA opcional
     is_active     boolean NOT NULL DEFAULT true
 );

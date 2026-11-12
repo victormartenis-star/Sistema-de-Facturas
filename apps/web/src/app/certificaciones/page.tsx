@@ -50,6 +50,7 @@ import {
   labelCls,
   selectCls,
 } from '@/components/ui';
+import { Puede } from '@/lib/permisos';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -558,13 +559,15 @@ function LinesPanel({ certId }: { certId: string }) {
         <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
           Líneas de certificación ({lines.length})
         </p>
-        <button
-          onClick={() => setAddOpen(true)}
-          className={btnGhostCls + ' gap-1 text-xs'}
-        >
-          <IconPlus size={12} />
-          Añadir línea
-        </button>
+        <Puede accion="crear">
+          <button
+            onClick={() => setAddOpen(true)}
+            className={btnGhostCls + ' gap-1 text-xs'}
+          >
+            <IconPlus size={12} />
+            Añadir línea
+          </button>
+        </Puede>
       </div>
 
       {linesQuery.isLoading && (
@@ -604,13 +607,15 @@ function LinesPanel({ certId }: { certId: string }) {
                   {formatEur(ln.cumulativeAmount)}
                 </td>
                 <td className="py-1">
-                  <button
-                    onClick={() => removeLine.mutate(ln.id)}
-                    className="rounded p-0.5 text-gray-300 hover:text-red-500"
-                    title="Eliminar línea"
-                  >
-                    <IconTrash size={12} />
-                  </button>
+                  <Puede accion="editar">
+                    <button
+                      onClick={() => removeLine.mutate(ln.id)}
+                      className="rounded p-0.5 text-gray-300 hover:text-red-500"
+                      title="Eliminar línea"
+                    >
+                      <IconTrash size={12} />
+                    </button>
+                  </Puede>
                 </td>
               </tr>
             ))}
@@ -730,22 +735,26 @@ function CertTable({ certs, onFacturar, onDelete }: CertTableProps) {
                       )}
                     </button>
                     {cert.status === 'borrador' && (
-                      <button
-                        onClick={() => onFacturar(cert)}
-                        className={btnGhostCls + ' gap-1.5 text-xs'}
-                      >
-                        <IconReceipt size={14} />
-                        Facturar
-                      </button>
+                      <Puede accion="editar">
+                        <button
+                          onClick={() => onFacturar(cert)}
+                          className={btnGhostCls + ' gap-1.5 text-xs'}
+                        >
+                          <IconReceipt size={14} />
+                          Facturar
+                        </button>
+                      </Puede>
                     )}
                     {cert.status === 'borrador' && (
-                      <button
-                        onClick={() => onDelete(cert)}
-                        className="rounded p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-500"
-                        title="Eliminar"
-                      >
-                        <IconTrash size={14} />
-                      </button>
+                      <Puede accion="eliminar">
+                        <button
+                          onClick={() => onDelete(cert)}
+                          className="rounded p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-500"
+                          title="Eliminar"
+                        >
+                          <IconTrash size={14} />
+                        </button>
+                      </Puede>
                     )}
                   </div>
                 </td>
@@ -827,13 +836,15 @@ export default function CertificacionesPage() {
         subtitle="Avance a origen por obra con facturación automática"
       >
         {projectId && (
-          <button
-            onClick={() => setCreateOpen(true)}
-            className={btnPrimaryCls + ' gap-1.5'}
-          >
-            <IconPlus size={16} />
-            Nueva certificación
-          </button>
+          <Puede accion="crear">
+            <button
+              onClick={() => setCreateOpen(true)}
+              className={btnPrimaryCls + ' gap-1.5'}
+            >
+              <IconPlus size={16} />
+              Nueva certificación
+            </button>
+          </Puede>
         )}
       </PageHeader>
 

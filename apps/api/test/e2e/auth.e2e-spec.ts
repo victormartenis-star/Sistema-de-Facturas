@@ -26,7 +26,6 @@ describe('Auth (integración)', () => {
     it('registra al primer usuario de la empresa como admin', async () => {
       const tokens = await registerUser(app, {
         email: 'primero@test.dintel.es',
-        role: 'obra', // pedido explícitamente, pero el primero siempre es admin
       });
       expect(tokens.user.role).toBe('admin');
       expect(tokens.user.email).toBe('primero@test.dintel.es');
@@ -35,13 +34,20 @@ describe('Auth (integración)', () => {
       expect(tokens.expiresIn).toBeGreaterThan(0);
     });
 
-    it('respeta el rol pedido a partir del segundo usuario', async () => {
+    it('a partir del segundo usuario registra siempre `lector`, ignora el rol pedido', async () => {
       await registerUser(app, { email: 'admin@test.dintel.es' });
-      const tokens = await registerUser(app, {
-        email: 'obra@test.dintel.es',
-        role: 'obra',
-      });
-      expect(tokens.user.role).toBe('obra');
+      // El endpoint es público: si aceptara `role`, cualquiera podría darse
+      // de alta como admin. El rol lo asigna después un admin en `/users`.
+      const res = await request(app.getHttpServer())
+        .post('/auth/register')
+        .send({
+          email: 'intruso@test.dintel.es',
+          password: 'Test1234!',
+          fullName: 'Intruso',
+          role: 'admin',
+        })
+        .expect(201);
+      expect((res.body as AuthTokensDto).user.role).toBe('lector');
     });
 
     it('rechaza un email duplicado con 409', async () => {

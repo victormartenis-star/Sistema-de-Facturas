@@ -30,6 +30,7 @@ import {
   btnPrimaryCls,
   selectCls,
 } from '@/components/ui';
+import { Puede } from '@/lib/permisos';
 
 const CONFIDENCE_STYLES: Record<string, string> = {
   alta: 'bg-emerald-100 text-emerald-700',
@@ -96,14 +97,16 @@ function ImportPanel({
           className="block text-sm text-gray-600 file:mr-3 file:rounded-lg file:border-0 file:bg-gray-100 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-gray-700 hover:file:bg-gray-200"
         />
       </div>
-      <button
-        onClick={() => mutation.mutate()}
-        disabled={disabled || !file || mutation.isPending}
-        className={btnPrimaryCls}
-      >
-        <IconUpload size={14} />
-        {mutation.isPending ? 'Importando…' : 'Importar'}
-      </button>
+      <Puede accion="crear">
+        <button
+          onClick={() => mutation.mutate()}
+          disabled={disabled || !file || mutation.isPending}
+          className={btnPrimaryCls}
+        >
+          <IconUpload size={14} />
+          {mutation.isPending ? 'Importando…' : 'Importar'}
+        </button>
+      </Puede>
     </div>
   );
 }
@@ -148,15 +151,17 @@ function ReconcileCell({
 
   if (transaction.reconciledMilestoneId) {
     return (
-      <button
-        onClick={() => unreconcile.mutate()}
-        disabled={unreconcile.isPending}
-        className={btnGhostCls}
-        title="Desconciliar"
-      >
-        <IconX size={13} />
-        Desconciliar
-      </button>
+      <Puede accion="editar">
+        <button
+          onClick={() => unreconcile.mutate()}
+          disabled={unreconcile.isPending}
+          className={btnGhostCls}
+          title="Desconciliar"
+        >
+          <IconX size={13} />
+          Desconciliar
+        </button>
+      </Puede>
     );
   }
 
@@ -168,22 +173,24 @@ function ReconcileCell({
       {candidates.slice(0, 2).map((c) => {
         const milestone = milestones.find((m) => m.id === c.milestoneId);
         return (
-          <button
-            key={c.milestoneId}
-            onClick={() => reconcile.mutate(c.milestoneId)}
-            disabled={reconcile.isPending}
-            title={
-              milestone
-                ? `${milestone.invoiceNumber} — ${milestone.contactName}`
-                : undefined
-            }
-            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${CONFIDENCE_STYLES[c.confidence]} hover:opacity-80`}
-          >
-            <IconCheck size={12} />
-            {milestone
-              ? `${formatEur(milestone.amount)} (${formatDate(milestone.dueDate)})`
-              : 'Vencimiento'}
-          </button>
+          <Puede accion="editar">
+            <button
+              key={c.milestoneId}
+              onClick={() => reconcile.mutate(c.milestoneId)}
+              disabled={reconcile.isPending}
+              title={
+                milestone
+                  ? `${milestone.invoiceNumber} — ${milestone.contactName}`
+                  : undefined
+              }
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${CONFIDENCE_STYLES[c.confidence]} hover:opacity-80`}
+            >
+              <IconCheck size={12} />
+              {milestone
+                ? `${formatEur(milestone.amount)} (${formatDate(milestone.dueDate)})`
+                : 'Vencimiento'}
+            </button>
+          </Puede>
         );
       })}
       <select

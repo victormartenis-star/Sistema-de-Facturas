@@ -19,6 +19,7 @@ import {
   fieldCls,
   selectCls,
 } from '@/components/ui';
+import { Puede } from '@/lib/permisos';
 
 const errText = (e: unknown) =>
   e instanceof Error ? e.message : 'Error inesperado';
@@ -158,10 +159,12 @@ export default function TrabajadoresPage() {
       </PageHeader>
 
       <div className="space-y-8">
-        <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
-          <h2 className="mb-3 text-sm font-semibold">Nuevo trabajador</h2>
-          <TrabajadorQuickForm />
-        </section>
+        <Puede accion="crear">
+          <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+            <h2 className="mb-3 text-sm font-semibold">Nuevo trabajador</h2>
+            <TrabajadorQuickForm />
+          </section>
+        </Puede>
 
         <section>
           <h2 className="mb-2 text-sm font-semibold">
@@ -225,14 +228,16 @@ export default function TrabajadoresPage() {
                       </td>
                       <td className="px-4 py-2.5 text-right">
                         {t.activo && (
-                          <button
-                            type="button"
-                            onClick={() => bajaMutation.mutate(t.id)}
-                            className="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-red-600"
-                          >
-                            <IconTrash size={12} />
-                            Dar de baja
-                          </button>
+                          <Puede accion="eliminar">
+                            <button
+                              type="button"
+                              onClick={() => bajaMutation.mutate(t.id)}
+                              className="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-red-600"
+                            >
+                              <IconTrash size={12} />
+                              Dar de baja
+                            </button>
+                          </Puede>
                         )}
                       </td>
                     </tr>

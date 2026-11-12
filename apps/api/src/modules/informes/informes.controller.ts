@@ -8,6 +8,7 @@ import {
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { EmailService } from '../../alerts/email.service';
 import { InformesService } from './informes.service';
+import { Accion } from '../../auth/roles';
 
 @Controller('informes')
 export class InformesController {
@@ -22,6 +23,8 @@ export class InformesController {
    * un dato que tenga sentido cachear ni al que apunte un enlace.
    */
   @Post('mensual')
+  // Genera el informe para descargar: exportar es lectura.
+  @Accion('leer')
   generar(
     @Query(new ZodValidationPipe(informeMensualQuerySchema))
     query: InformeMensualQuery,

@@ -28,6 +28,7 @@ import {
   selectCls,
 } from '@/components/ui';
 import { OrderFormModal } from '@/components/order-form-modal';
+import { Puede } from '@/lib/permisos';
 
 const errText = (e: unknown) =>
   e instanceof Error ? e.message : 'Error inesperado';
@@ -125,15 +126,17 @@ export default function PedidosPage() {
         subtitle="Sin pedido no hay compra · sin pedido no hay albarán validado"
         count={orders.length}
       >
-        <button
-          className={btnPrimaryCls}
-          onClick={() => {
-            setEditing(null);
-            setFormOpen(true);
-          }}
-        >
-          Nuevo pedido
-        </button>
+        <Puede accion="crear">
+          <button
+            className={btnPrimaryCls}
+            onClick={() => {
+              setEditing(null);
+              setFormOpen(true);
+            }}
+          >
+            Nuevo pedido
+          </button>
+        </Puede>
       </PageHeader>
 
       {/* Las tres cifras que se miran en la reunión mensual */}
@@ -295,22 +298,26 @@ export default function PedidosPage() {
                     <StatusBadge status={o.status} />
                   </td>
                   <td className="px-4 py-3 text-right whitespace-nowrap">
-                    <button
-                      className="text-xs text-gray-500 hover:text-gray-900"
-                      onClick={() => {
-                        setEditing(o);
-                        setFormOpen(true);
-                      }}
-                    >
-                      Editar
-                    </button>
-                    {o.status !== 'cerrado' && o.status !== 'anulado' && (
+                    <Puede accion="editar">
                       <button
-                        className="ml-3 text-xs text-gray-500 hover:text-gray-900"
-                        onClick={() => setClosing(o)}
+                        className="text-xs text-gray-500 hover:text-gray-900"
+                        onClick={() => {
+                          setEditing(o);
+                          setFormOpen(true);
+                        }}
                       >
-                        Cerrar
+                        Editar
                       </button>
+                    </Puede>
+                    {o.status !== 'cerrado' && o.status !== 'anulado' && (
+                      <Puede accion="editar">
+                        <button
+                          className="ml-3 text-xs text-gray-500 hover:text-gray-900"
+                          onClick={() => setClosing(o)}
+                        >
+                          Cerrar
+                        </button>
+                      </Puede>
                     )}
                   </td>
                 </tr>

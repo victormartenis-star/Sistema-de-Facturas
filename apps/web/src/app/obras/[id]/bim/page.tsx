@@ -10,6 +10,7 @@ import { useToast } from '@/components/toast';
 import { BimViewer, type ElementClickInfo } from '@/components/bim';
 import { Modal, btnGhostCls, btnPrimaryCls } from '@/components/ui';
 import { IconCube, IconPlus, IconTrash, IconUpload } from '@/components/icons';
+import { Puede } from '@/lib/permisos';
 
 const errText = (e: unknown) =>
   e instanceof Error ? e.message : 'Error inesperado';
@@ -156,13 +157,15 @@ export default function BimPage() {
             className="hidden"
             onChange={handleFileChosen}
           />
-          <button
-            className={btnPrimaryCls}
-            onClick={() => fileInputRef.current?.click()}
-            disabled={uploadMutation.isPending}
-          >
-            <IconUpload size={15} /> Subir modelo .ifc
-          </button>
+          <Puede accion="crear">
+            <button
+              className={btnPrimaryCls}
+              onClick={() => fileInputRef.current?.click()}
+              disabled={uploadMutation.isPending}
+            >
+              <IconUpload size={15} /> Subir modelo .ifc
+            </button>
+          </Puede>
         </div>
       </div>
 
@@ -193,16 +196,18 @@ export default function BimPage() {
               >
                 {model.name}
               </button>
-              <button
-                className="shrink-0 text-gray-400 opacity-0 transition hover:text-red-600 group-hover:opacity-100"
-                onClick={() => {
-                  if (confirm(`¿Eliminar el modelo "${model.name}"?`)) {
-                    removeMutation.mutate(model.id);
-                  }
-                }}
-              >
-                <IconTrash size={14} />
-              </button>
+              <Puede accion="eliminar">
+                <button
+                  className="shrink-0 text-gray-400 opacity-0 transition hover:text-red-600 group-hover:opacity-100"
+                  onClick={() => {
+                    if (confirm(`¿Eliminar el modelo "${model.name}"?`)) {
+                      removeMutation.mutate(model.id);
+                    }
+                  }}
+                >
+                  <IconTrash size={14} />
+                </button>
+              </Puede>
             </div>
           ))}
         </div>

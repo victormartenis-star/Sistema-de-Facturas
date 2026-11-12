@@ -27,6 +27,7 @@ import {
   ContactFormModal,
   type ContactFormValues,
 } from '@/components/contact-form-modal';
+import { Puede } from '@/lib/permisos';
 
 const KIND_STYLES: Record<ContactKind, string> = {
   proveedor: 'bg-sky-100 text-sky-700',
@@ -173,10 +174,12 @@ export default function ContactosPage() {
             </option>
           ))}
         </select>
-        <button onClick={openCreate} className={btnPrimaryCls}>
-          <IconPlus size={15} />
-          Nuevo contacto
-        </button>
+        <Puede accion="crear">
+          <button onClick={openCreate} className={btnPrimaryCls}>
+            <IconPlus size={15} />
+            Nuevo contacto
+          </button>
+        </Puede>
       </PageHeader>
 
       {query.isLoading && <TableSkeleton />}
@@ -195,10 +198,12 @@ export default function ContactosPage() {
           }
         >
           {!search && !kind && (
-            <button onClick={openCreate} className={btnPrimaryCls}>
-              <IconPlus size={15} />
-              Crear el primer contacto
-            </button>
+            <Puede accion="crear">
+              <button onClick={openCreate} className={btnPrimaryCls}>
+                <IconPlus size={15} />
+                Crear el primer contacto
+              </button>
+            </Puede>
           )}
         </EmptyState>
       )}
@@ -254,20 +259,24 @@ export default function ContactosPage() {
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-1">
-                      <button
-                        onClick={() => openEdit(c)}
-                        title="Editar"
-                        className="rounded-md p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700"
-                      >
-                        <IconPencil size={15} />
-                      </button>
-                      <button
-                        onClick={() => setDeleteTarget(c)}
-                        title="Eliminar"
-                        className="rounded-md p-1.5 text-gray-400 transition hover:bg-red-50 hover:text-red-600"
-                      >
-                        <IconTrash size={15} />
-                      </button>
+                      <Puede accion="editar">
+                        <button
+                          onClick={() => openEdit(c)}
+                          title="Editar"
+                          className="rounded-md p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700"
+                        >
+                          <IconPencil size={15} />
+                        </button>
+                      </Puede>
+                      <Puede accion="eliminar">
+                        <button
+                          onClick={() => setDeleteTarget(c)}
+                          title="Eliminar"
+                          className="rounded-md p-1.5 text-gray-400 transition hover:bg-red-50 hover:text-red-600"
+                        >
+                          <IconTrash size={15} />
+                        </button>
+                      </Puede>
                     </div>
                   </td>
                 </tr>

@@ -24,6 +24,7 @@ import {
   BudgetUpdateInput,
 } from '@erp/shared';
 import { BudgetsService } from './budgets.service';
+import { Accion } from '../auth/roles';
 
 @Controller()
 export class BudgetsController {
@@ -115,6 +116,8 @@ export class BudgetsController {
 
   /** DELETE /budget-items/:id → 204 */
   @Delete('budget-items/:id')
+  // Quitar una partida es editar el presupuesto.
+  @Accion('editar')
   @HttpCode(HttpStatus.NO_CONTENT)
   removeItem(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
     return this.svc.removeItem(id);

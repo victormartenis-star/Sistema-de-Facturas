@@ -18,7 +18,7 @@ import {
   userCreateSchema,
   userUpdateSchema,
 } from '@erp/shared';
-import { Roles } from '../auth/roles';
+import { Accion, Roles } from '../auth/roles';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { UsersService } from './users.service';
 import { z } from 'zod';
@@ -36,12 +36,13 @@ const projectIdsSchema = z.object({
  * la contraseña).
  */
 @Controller('users')
+@Accion('administrar')
 export class UsersController {
   constructor(private readonly service: UsersService) {}
 
   /** Lista todos los usuarios de la empresa. */
   @Get()
-  @Roles('admin', 'gerente')
+  @Roles('admin')
   list() {
     return this.service.list();
   }
@@ -88,7 +89,7 @@ export class UsersController {
 
   /** Lista de obras a las que tiene acceso el usuario (rol obra). */
   @Get(':id/acceso-obras')
-  @Roles('admin', 'gerente')
+  @Roles('admin')
   listAccess(@Param('id', ParseUUIDPipe) id: string) {
     return this.service.listAccess(id);
   }

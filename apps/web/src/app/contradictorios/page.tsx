@@ -30,6 +30,7 @@ import {
   labelCls,
   selectCls,
 } from '@/components/ui';
+import { Puede } from '@/lib/permisos';
 
 const errText = (e: unknown) =>
   e instanceof Error ? e.message : 'Error inesperado';
@@ -85,14 +86,16 @@ export default function ContradictoriosPage() {
             </option>
           ))}
         </select>
-        <button
-          className={btnPrimaryCls}
-          disabled={!projectId}
-          title={!projectId ? 'Elige primero una obra' : undefined}
-          onClick={() => setNewOpen(true)}
-        >
-          <IconPlus size={14} /> Nuevo
-        </button>
+        <Puede accion="crear">
+          <button
+            className={btnPrimaryCls}
+            disabled={!projectId}
+            title={!projectId ? 'Elige primero una obra' : undefined}
+            onClick={() => setNewOpen(true)}
+          >
+            <IconPlus size={14} /> Nuevo
+          </button>
+        </Puede>
       </PageHeader>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[340px_1fr]">
@@ -237,27 +240,33 @@ function ChangeOrderDetail({
         <div className="mt-4 flex flex-wrap gap-2">
           {changeOrder.estado === 'borrador' && (
             <>
-              <button
-                className={btnPrimaryCls}
-                onClick={() => setEnviarOpen(true)}
-              >
-                Enviar a Dirección Facultativa
-              </button>
-              <button
-                className="rounded-lg px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50"
-                onClick={() => cancelMutation.mutate()}
-              >
-                <IconTrash size={13} className="mr-1 inline" /> Eliminar
-              </button>
+              <Puede accion="editar">
+                <button
+                  className={btnPrimaryCls}
+                  onClick={() => setEnviarOpen(true)}
+                >
+                  Enviar a Dirección Facultativa
+                </button>
+              </Puede>
+              <Puede accion="eliminar">
+                <button
+                  className="rounded-lg px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50"
+                  onClick={() => cancelMutation.mutate()}
+                >
+                  <IconTrash size={13} className="mr-1 inline" /> Eliminar
+                </button>
+              </Puede>
             </>
           )}
           {changeOrder.estado === 'enviado_df' && (
-            <button
-              className={btnPrimaryCls}
-              onClick={() => setResolverOpen(true)}
-            >
-              Registrar resolución de la DF
-            </button>
+            <Puede accion="crear">
+              <button
+                className={btnPrimaryCls}
+                onClick={() => setResolverOpen(true)}
+              >
+                Registrar resolución de la DF
+              </button>
+            </Puede>
           )}
         </div>
       </div>

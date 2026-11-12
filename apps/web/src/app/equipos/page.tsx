@@ -28,6 +28,7 @@ import {
   fieldCls,
   selectCls,
 } from '@/components/ui';
+import { Puede } from '@/lib/permisos';
 
 const errText = (e: unknown) =>
   e instanceof Error ? e.message : 'Error inesperado';
@@ -216,7 +217,9 @@ function MantenimientosPanel({ equipoId }: { equipoId: string }) {
 
   return (
     <div className="space-y-3 border-t border-gray-100 bg-gray-50/60 p-4">
-      <MantenimientoQuickForm equipoId={equipoId} />
+      <Puede accion="crear">
+        <MantenimientoQuickForm equipoId={equipoId} />
+      </Puede>
       {query.isLoading && <TableSkeleton rows={2} />}
       {mantenimientos.length > 0 && (
         <ul className="space-y-1 text-xs text-gray-600">
@@ -271,10 +274,12 @@ export default function EquiposPage() {
       </PageHeader>
 
       <div className="space-y-8">
-        <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
-          <h2 className="mb-3 text-sm font-semibold">Nuevo equipo</h2>
-          <EquipoQuickForm />
-        </section>
+        <Puede accion="crear">
+          <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+            <h2 className="mb-3 text-sm font-semibold">Nuevo equipo</h2>
+            <EquipoQuickForm />
+          </section>
+        </Puede>
 
         <section>
           <h2 className="mb-2 text-sm font-semibold">Equipos dados de alta</h2>

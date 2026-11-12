@@ -40,6 +40,7 @@ import {
   TableSkeleton,
   selectCls,
 } from '@/components/ui';
+import { Puede } from '@/lib/permisos';
 
 interface UploadResult {
   fileName: string;
@@ -187,56 +188,60 @@ export default function DocumentosPage() {
       </PageHeader>
 
       {/* Zona de subida */}
-      <div
-        onClick={() => !uploading && inputRef.current?.click()}
-        onDragOver={(e) => {
-          e.preventDefault();
-          setDragOver(true);
-        }}
-        onDragLeave={() => setDragOver(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setDragOver(false);
-          handleFiles(e.dataTransfer.files);
-        }}
-        className={`mb-6 cursor-pointer rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-all ${
-          dragOver
-            ? 'scale-[1.01] border-amber-500 bg-amber-50 shadow-lg shadow-amber-100'
-            : 'border-gray-300 bg-white hover:border-amber-400 hover:bg-amber-50/40'
-        }`}
-      >
-        <span
-          className={`mx-auto flex h-14 w-14 items-center justify-center rounded-2xl transition ${
-            dragOver ? 'bg-amber-500 text-white' : 'bg-amber-50 text-amber-500'
+      <Puede accion="crear">
+        <div
+          onClick={() => !uploading && inputRef.current?.click()}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragOver(true);
+          }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragOver(false);
+            handleFiles(e.dataTransfer.files);
+          }}
+          className={`mb-6 cursor-pointer rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-all ${
+            dragOver
+              ? 'scale-[1.01] border-amber-500 bg-amber-50 shadow-lg shadow-amber-100'
+              : 'border-gray-300 bg-white hover:border-amber-400 hover:bg-amber-50/40'
           }`}
         >
-          {uploading ? (
-            <IconLoader size={26} className="animate-spin" />
-          ) : (
-            <IconUpload size={26} />
-          )}
-        </span>
-        <p className="mt-4 font-medium text-gray-700">
-          {uploading
-            ? 'Subiendo archivos…'
-            : 'Arrastra aquí facturas, albaranes o tickets, o haz clic para elegir archivos'}
-        </p>
-        <p className="mt-1 text-xs text-gray-500">
-          PDF, JPG, PNG o WEBP · máximo {DOCUMENT_MAX_SIZE_MB} MB por archivo ·
-          los duplicados se detectan automáticamente
-        </p>
-        <input
-          ref={inputRef}
-          type="file"
-          multiple
-          accept={DOCUMENT_ACCEPTED_MIME_TYPES.join(',')}
-          className="hidden"
-          onChange={(e) => {
-            handleFiles(e.target.files);
-            e.target.value = '';
-          }}
-        />
-      </div>
+          <span
+            className={`mx-auto flex h-14 w-14 items-center justify-center rounded-2xl transition ${
+              dragOver
+                ? 'bg-amber-500 text-white'
+                : 'bg-amber-50 text-amber-500'
+            }`}
+          >
+            {uploading ? (
+              <IconLoader size={26} className="animate-spin" />
+            ) : (
+              <IconUpload size={26} />
+            )}
+          </span>
+          <p className="mt-4 font-medium text-gray-700">
+            {uploading
+              ? 'Subiendo archivos…'
+              : 'Arrastra aquí facturas, albaranes o tickets, o haz clic para elegir archivos'}
+          </p>
+          <p className="mt-1 text-xs text-gray-500">
+            PDF, JPG, PNG o WEBP · máximo {DOCUMENT_MAX_SIZE_MB} MB por archivo
+            · los duplicados se detectan automáticamente
+          </p>
+          <input
+            ref={inputRef}
+            type="file"
+            multiple
+            accept={DOCUMENT_ACCEPTED_MIME_TYPES.join(',')}
+            className="hidden"
+            onChange={(e) => {
+              handleFiles(e.target.files);
+              e.target.value = '';
+            }}
+          />
+        </div>
+      </Puede>
 
       {results.length > 0 && (
         <div className="animate-fade-in-up mb-6 rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm shadow-sm">
@@ -393,13 +398,15 @@ export default function DocumentosPage() {
                       >
                         <IconEye size={15} />
                       </a>
-                      <button
-                        onClick={() => setDeleteTarget(d)}
-                        title="Eliminar"
-                        className="rounded-md p-1.5 text-gray-400 transition hover:bg-red-50 hover:text-red-600"
-                      >
-                        <IconTrash size={15} />
-                      </button>
+                      <Puede accion="eliminar">
+                        <button
+                          onClick={() => setDeleteTarget(d)}
+                          title="Eliminar"
+                          className="rounded-md p-1.5 text-gray-400 transition hover:bg-red-50 hover:text-red-600"
+                        >
+                          <IconTrash size={15} />
+                        </button>
+                      </Puede>
                     </div>
                   </td>
                 </tr>

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { CopilotoService, type CopilotoMessage } from './copiloto.service';
 import type { Request, Response } from 'express';
+import { Accion } from '../auth/roles';
 
 const querySchema = z.object({
   question: z.string().trim().min(1).max(2000),
@@ -27,6 +28,9 @@ export class CopilotoController {
    * para responder de forma contextualizada.
    */
   @Post('query')
+  // Preguntar no escribe nada; las herramientas de escritura del copiloto
+  // llaman a la API con el JWT del usuario y este guard las vuelve a filtrar.
+  @Accion('leer')
   async query(
     @Body(new ZodValidationPipe(querySchema))
     body: { question: string; history: CopilotoMessage[] },
@@ -48,6 +52,7 @@ export class CopilotoController {
    * con `res.write()` y se cierra explícitamente con `res.end()`.
    */
   @Post('query/stream')
+  @Accion('leer')
   async queryStream(
     @Body(new ZodValidationPipe(querySchema))
     body: { question: string; history: CopilotoMessage[] },

@@ -13,6 +13,7 @@ import {
   TableSkeleton,
   selectCls,
 } from '@/components/ui';
+import { Puede } from '@/lib/permisos';
 
 const errText = (e: unknown) =>
   e instanceof Error ? e.message : 'Error inesperado';
@@ -129,22 +130,26 @@ export default function FichajesPage() {
           />
 
           <div className="grid grid-cols-2 gap-3">
-            <button
-              className="flex flex-col items-center gap-1 rounded-xl bg-emerald-500 py-5 text-white shadow-sm hover:bg-emerald-600 disabled:opacity-50"
-              disabled={submitting !== null}
-              onClick={() => fichar('entrada')}
-            >
-              <IconClock size={24} />
-              <span className="text-sm font-semibold">Entrada</span>
-            </button>
-            <button
-              className="flex flex-col items-center gap-1 rounded-xl bg-gray-700 py-5 text-white shadow-sm hover:bg-gray-800 disabled:opacity-50"
-              disabled={submitting !== null}
-              onClick={() => fichar('salida')}
-            >
-              <IconClock size={24} />
-              <span className="text-sm font-semibold">Salida</span>
-            </button>
+            <Puede accion="editar">
+              <button
+                className="flex flex-col items-center gap-1 rounded-xl bg-emerald-500 py-5 text-white shadow-sm hover:bg-emerald-600 disabled:opacity-50"
+                disabled={submitting !== null}
+                onClick={() => fichar('entrada')}
+              >
+                <IconClock size={24} />
+                <span className="text-sm font-semibold">Entrada</span>
+              </button>
+            </Puede>
+            <Puede accion="editar">
+              <button
+                className="flex flex-col items-center gap-1 rounded-xl bg-gray-700 py-5 text-white shadow-sm hover:bg-gray-800 disabled:opacity-50"
+                disabled={submitting !== null}
+                onClick={() => fichar('salida')}
+              >
+                <IconClock size={24} />
+                <span className="text-sm font-semibold">Salida</span>
+              </button>
+            </Puede>
           </div>
           <p className="mt-3 flex items-center gap-1 text-xs text-gray-400">
             <IconMapPin size={12} /> Se guarda tu ubicación si el navegador la

@@ -700,6 +700,10 @@ export const extractions = pgTable('extractions', {
  * `apps/api/src/modules/portals`). Un usuario `subcontrata` solo ve lo suyo
  * vía `users.contact_id`; uno `cliente` solo las obras de
  * `user_project_access`, igual que `obra` pero de solo lectura.
+ *
+ * `lector` es el rol de solo lectura de la app principal (nivel VIEWER) y el
+ * valor por defecto: un usuario sin rol explícito no puede escribir nada. Los
+ * niveles ADMIN/EDITOR/VIEWER de cada rol están en `@erp/shared` (`rbac.ts`).
  */
 export const userRoleEnum = pgEnum('user_role', [
   'admin',
@@ -708,6 +712,7 @@ export const userRoleEnum = pgEnum('user_role', [
   'obra',
   'subcontrata',
   'cliente',
+  'lector',
 ]);
 
 export const users = pgTable(
@@ -720,7 +725,7 @@ export const users = pgTable(
     email: text('email').notNull(),
     passwordHash: text('password_hash').notNull(),
     fullName: text('full_name').notNull(),
-    role: userRoleEnum('role').notNull().default('administracion'),
+    role: userRoleEnum('role').notNull().default('lector'),
     /** Solo para role = 'subcontrata': el contacto que representa este usuario en el portal. */
     contactId: uuid('contact_id').references(() => contacts.id, {
       onDelete: 'set null',

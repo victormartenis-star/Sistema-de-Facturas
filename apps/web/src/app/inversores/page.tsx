@@ -24,6 +24,7 @@ import {
   labelCls,
   selectCls,
 } from '@/components/ui';
+import { Puede } from '@/lib/permisos';
 
 const errText = (e: unknown) =>
   e instanceof Error ? e.message : 'Error inesperado';
@@ -52,18 +53,22 @@ export default function InversoresPage() {
         title="Inversores"
         subtitle="Cuentas en participación, aportaciones, reparto de dividendos y TIR/VAN"
       >
-        <button
-          className={btnGhostCls}
-          onClick={() => setNewInvestorOpen(true)}
-        >
-          <IconPlus size={14} /> Inversor
-        </button>
-        <button
-          className={btnPrimaryCls}
-          onClick={() => setNewAccountOpen(true)}
-        >
-          <IconPlus size={14} /> Cuenta
-        </button>
+        <Puede accion="crear">
+          <button
+            className={btnGhostCls}
+            onClick={() => setNewInvestorOpen(true)}
+          >
+            <IconPlus size={14} /> Inversor
+          </button>
+        </Puede>
+        <Puede accion="crear">
+          <button
+            className={btnPrimaryCls}
+            onClick={() => setNewAccountOpen(true)}
+          >
+            <IconPlus size={14} /> Cuenta
+          </button>
+        </Puede>
       </PageHeader>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[280px_1fr]">
@@ -414,12 +419,14 @@ function AccountDetail({
       <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
         <div className="mb-3 flex items-center justify-between">
           <h3 className="text-sm font-semibold">Participaciones</h3>
-          <button
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-amber-600 hover:bg-amber-50"
-            onClick={() => setParticipationOpen(true)}
-          >
-            <IconPlus size={13} /> Añadir inversor
-          </button>
+          <Puede accion="crear">
+            <button
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-amber-600 hover:bg-amber-50"
+              onClick={() => setParticipationOpen(true)}
+            >
+              <IconPlus size={13} /> Añadir inversor
+            </button>
+          </Puede>
         </div>
         <div className="divide-y divide-gray-100">
           {participations.map((p) => (
@@ -441,18 +448,22 @@ function AccountDetail({
         <div className="mb-3 flex items-center justify-between">
           <h3 className="text-sm font-semibold">Movimientos</h3>
           <div className="flex gap-2">
-            <button
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-gray-600 hover:bg-gray-100"
-              onClick={() => setCashflowOpen(true)}
-            >
-              <IconPlus size={13} /> Movimiento
-            </button>
-            <button
-              className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-2 py-1 text-xs font-medium text-white hover:bg-amber-600"
-              onClick={() => setDistributeOpen(true)}
-            >
-              Repartir dividendo
-            </button>
+            <Puede accion="crear">
+              <button
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-gray-600 hover:bg-gray-100"
+                onClick={() => setCashflowOpen(true)}
+              >
+                <IconPlus size={13} /> Movimiento
+              </button>
+            </Puede>
+            <Puede accion="editar">
+              <button
+                className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-2 py-1 text-xs font-medium text-white hover:bg-amber-600"
+                onClick={() => setDistributeOpen(true)}
+              >
+                Repartir dividendo
+              </button>
+            </Puede>
           </div>
         </div>
         <div className="divide-y divide-gray-100">

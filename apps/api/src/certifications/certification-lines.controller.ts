@@ -17,6 +17,7 @@ import {
   type CertificationLineUpdateInput,
 } from '@erp/shared';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { Accion } from '../auth/roles';
 
 @Controller('certifications/:certId/lines')
 export class CertificationLinesController {
@@ -47,6 +48,8 @@ export class CertificationLinesController {
   }
 
   @Delete(':lineId')
+  // Quitar una línea es editar la certificación.
+  @Accion('editar')
   @HttpCode(204)
   remove(
     @Param('certId', ParseUUIDPipe) certId: string,

@@ -24,6 +24,7 @@ import {
   labelCls,
   selectCls,
 } from '@/components/ui';
+import { Puede } from '@/lib/permisos';
 
 const errText = (e: unknown) =>
   e instanceof Error ? e.message : 'Error inesperado';
@@ -121,18 +122,22 @@ export default function EsgPage() {
                 <IconLeaf size={14} /> Huella de carbono
               </h2>
               <div className="flex gap-2">
-                <button
-                  className={btnGhostCls}
-                  onClick={() => setFactorOpen(true)}
-                >
-                  <IconPlus size={13} /> Factor
-                </button>
-                <button
-                  className={btnPrimaryCls}
-                  onClick={() => setRegistroOpen(true)}
-                >
-                  <IconPlus size={13} /> Consumo
-                </button>
+                <Puede accion="crear">
+                  <button
+                    className={btnGhostCls}
+                    onClick={() => setFactorOpen(true)}
+                  >
+                    <IconPlus size={13} /> Factor
+                  </button>
+                </Puede>
+                <Puede accion="crear">
+                  <button
+                    className={btnPrimaryCls}
+                    onClick={() => setRegistroOpen(true)}
+                  >
+                    <IconPlus size={13} /> Consumo
+                  </button>
+                </Puede>
               </div>
             </div>
 
@@ -173,12 +178,14 @@ export default function EsgPage() {
                       {r.cantidad} {r.unidad} → {r.emisionesKgCo2e.toFixed(2)}{' '}
                       kg CO₂e
                     </span>
-                    <button
-                      className="text-gray-400 hover:text-red-600"
-                      onClick={() => removeRegistroMutation.mutate(r.id)}
-                    >
-                      <IconTrash size={13} />
-                    </button>
+                    <Puede accion="eliminar">
+                      <button
+                        className="text-gray-400 hover:text-red-600"
+                        onClick={() => removeRegistroMutation.mutate(r.id)}
+                      >
+                        <IconTrash size={13} />
+                      </button>
+                    </Puede>
                   </div>
                 </div>
               ))}
@@ -196,12 +203,14 @@ export default function EsgPage() {
               <h2 className="text-sm font-semibold">
                 Trazabilidad de residuos (RCD)
               </h2>
-              <button
-                className={btnPrimaryCls}
-                onClick={() => setValeOpen(true)}
-              >
-                <IconPlus size={13} /> Vale
-              </button>
+              <Puede accion="crear">
+                <button
+                  className={btnPrimaryCls}
+                  onClick={() => setValeOpen(true)}
+                >
+                  <IconPlus size={13} /> Vale
+                </button>
+              </Puede>
             </div>
 
             {informeRcdQuery.data && (
@@ -258,12 +267,14 @@ export default function EsgPage() {
                     >
                       {RCD_TREATMENT_LABELS[v.treatment]}
                     </span>
-                    <button
-                      className="text-gray-400 hover:text-red-600"
-                      onClick={() => removeValeMutation.mutate(v.id)}
-                    >
-                      <IconTrash size={13} />
-                    </button>
+                    <Puede accion="eliminar">
+                      <button
+                        className="text-gray-400 hover:text-red-600"
+                        onClick={() => removeValeMutation.mutate(v.id)}
+                      >
+                        <IconTrash size={13} />
+                      </button>
+                    </Puede>
                   </div>
                 </div>
               ))}
