@@ -45,7 +45,7 @@ import {
 import { Puede } from '@/lib/permisos';
 
 const STATUS_STYLES: Record<InvoiceStatus, string> = {
-  borrador: 'bg-gray-200 text-gray-700',
+  borrador: 'bg-slate-200 text-slate-700',
   aprobada: 'bg-sky-100 text-sky-700',
   pagada: 'bg-emerald-100 text-emerald-700',
   anulada: 'bg-red-100 text-red-600',
@@ -193,15 +193,15 @@ export default function FacturasPage() {
       </PageHeader>
 
       {/* Pestañas compra / venta */}
-      <div className="mb-4 inline-flex rounded-lg border border-gray-200 bg-white p-1">
+      <div className="mb-4 inline-flex rounded-lg border border-slate-200 bg-white p-1">
         {(['compra', 'venta'] as const).map((k) => (
           <button
             key={k}
             onClick={() => setKind(k)}
             className={`rounded-md px-4 py-1.5 text-sm font-medium transition ${
               kind === k
-                ? 'bg-amber-500 text-white shadow-sm'
-                : 'text-gray-600 hover:text-gray-900'
+                ? 'bg-brand-600 text-white shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             {k === 'compra' ? 'Recibidas (compra)' : 'Emitidas (venta)'}
@@ -226,10 +226,10 @@ export default function FacturasPage() {
       )}
 
       {invoices.length > 0 && (
-        <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
+        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-gray-200 bg-gray-50/60 text-left text-xs tracking-wide text-gray-500 uppercase">
+              <tr className="border-b border-slate-200 bg-slate-50/60 text-left text-xs tracking-wide text-slate-500 uppercase">
                 <th className="px-4 py-3 font-medium">Número</th>
                 <th className="px-4 py-3 font-medium">
                   {kind === 'compra' ? 'Proveedor' : 'Cliente'}
@@ -245,13 +245,13 @@ export default function FacturasPage() {
             <tbody>
               {invoices.map((inv) => (
                 <Fragment key={inv.id}>
-                  <tr className="border-b border-gray-100 transition-colors hover:bg-amber-50/40">
+                  <tr className="border-b border-slate-100 transition-colors hover:bg-brand-50/40">
                     <td className="px-4 py-3">
                       <button
                         onClick={() =>
                           setExpanded(expanded === inv.id ? null : inv.id)
                         }
-                        className="inline-flex items-center gap-1.5 font-medium hover:text-amber-700"
+                        className="inline-flex items-center gap-1.5 font-medium hover:text-brand-700"
                       >
                         {expanded === inv.id ? (
                           <IconChevronUp size={13} />
@@ -267,7 +267,7 @@ export default function FacturasPage() {
                       )}
                     </td>
                     <td className="px-4 py-3">{inv.contactName}</td>
-                    <td className="px-4 py-3 text-gray-600">
+                    <td className="px-4 py-3 text-slate-600">
                       {formatDate(inv.issueDate)}
                     </td>
                     <td className="px-4 py-3 text-right tabular-nums">
@@ -276,7 +276,7 @@ export default function FacturasPage() {
                     <td className="px-4 py-3 text-right font-medium tabular-nums">
                       {formatEur(inv.totalAmount)}
                     </td>
-                    <td className="px-4 py-3 text-right text-gray-600 tabular-nums">
+                    <td className="px-4 py-3 text-right text-slate-600 tabular-nums">
                       {inv.retentionAmount > 0
                         ? formatEur(inv.retentionAmount)
                         : '—'}
@@ -304,7 +304,7 @@ export default function FacturasPage() {
                                   setModalOpen(true);
                                 }}
                                 title="Editar"
-                                className="rounded-md p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                                className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                               >
                                 <IconPencil size={14} />
                               </button>
@@ -313,7 +313,7 @@ export default function FacturasPage() {
                               <button
                                 onClick={() => setDeleteTarget(inv)}
                                 title="Eliminar borrador"
-                                className="rounded-md p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600"
+                                className="rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
                               >
                                 <IconTrash size={14} />
                               </button>
@@ -344,11 +344,11 @@ export default function FacturasPage() {
                     </td>
                   </tr>
                   {expanded === inv.id && (
-                    <tr className="border-b border-gray-100 bg-gray-50/50">
+                    <tr className="border-b border-slate-100 bg-slate-50/50">
                       <td colSpan={8} className="px-6 py-4">
                         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                           <div>
-                            <p className="mb-2 text-xs font-semibold text-gray-600 uppercase">
+                            <p className="mb-2 text-xs font-semibold text-slate-600 uppercase">
                               Líneas e imputación
                             </p>
                             <ul className="space-y-1">
@@ -360,7 +360,7 @@ export default function FacturasPage() {
                                   <span>
                                     {l.description}
                                     {(l.projectCode || l.phaseCode) && (
-                                      <span className="ml-2 rounded bg-gray-200 px-1.5 py-0.5 font-mono text-[10px] text-gray-600">
+                                      <span className="ml-2 rounded bg-slate-200 px-1.5 py-0.5 font-mono text-[10px] text-slate-600">
                                         {l.projectCode ?? ''}
                                         {l.phaseCode ? ` · ${l.phaseCode}` : ''}
                                       </span>
@@ -381,7 +381,7 @@ export default function FacturasPage() {
                           <div>
                             {kind === 'compra' && (
                               <>
-                                <p className="mb-2 text-xs font-semibold text-gray-600 uppercase">
+                                <p className="mb-2 text-xs font-semibold text-slate-600 uppercase">
                                   Albaranes punteados
                                 </p>
                                 {inv.deliveryNotes.length === 0 ? (
@@ -412,7 +412,7 @@ export default function FacturasPage() {
                                 )}
                               </>
                             )}
-                            <p className="mt-3 text-xs text-gray-500">
+                            <p className="mt-3 text-xs text-slate-500">
                               Vencimiento:{' '}
                               {inv.dueDate
                                 ? formatDate(inv.dueDate)

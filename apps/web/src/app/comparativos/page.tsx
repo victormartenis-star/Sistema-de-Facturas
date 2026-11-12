@@ -30,7 +30,7 @@ const errText = (e: unknown) =>
 const STATUS_TONE: Record<ComparativoStatus, string> = {
   abierto: 'bg-sky-100 text-sky-700',
   adjudicado: 'bg-emerald-100 text-emerald-700',
-  cancelado: 'bg-gray-200 text-gray-600',
+  cancelado: 'bg-slate-200 text-slate-600',
 };
 
 function StatusBadge({ status }: { status: ComparativoStatus }) {
@@ -167,7 +167,7 @@ function NewComparativoModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100"
+            className="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100"
           >
             Cancelar
           </button>
@@ -234,7 +234,7 @@ export default function ComparativosPage() {
         </select>
         <Link
           href="/comparativos/ahorro"
-          className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+          className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
         >
           Recomendaciones de ahorro
         </Link>
@@ -257,7 +257,7 @@ export default function ComparativosPage() {
               : 'Todavía no hay comparativos'
           }
         >
-          <p className="mx-auto max-w-md text-sm text-gray-500">
+          <p className="mx-auto max-w-md text-sm text-slate-500">
             Un comparativo enfrenta las ofertas de varios proveedores partida a
             partida, para una fase de la obra.
           </p>
@@ -265,10 +265,10 @@ export default function ComparativosPage() {
       )}
 
       {comparativos.length > 0 && (
-        <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
+        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-gray-200 bg-gray-50/60 text-left text-xs tracking-wide text-gray-500 uppercase">
+              <tr className="border-b border-slate-200 bg-slate-50/60 text-left text-xs tracking-wide text-slate-500 uppercase">
                 <th className="px-4 py-3 font-medium">Título</th>
                 <th className="px-4 py-3 font-medium">Fase</th>
                 <th className="px-4 py-3 text-right font-medium">Ofertas</th>
@@ -280,10 +280,10 @@ export default function ComparativosPage() {
               {comparativos.map((c: ComparativoDto) => (
                 <tr
                   key={c.id}
-                  className="border-b border-gray-100 transition-colors last:border-0 hover:bg-amber-50/40"
+                  className="border-b border-slate-100 transition-colors last:border-0 hover:bg-brand-50/40"
                 >
                   <td className="px-4 py-3 font-medium">{c.title}</td>
-                  <td className="px-4 py-3 text-gray-600">
+                  <td className="px-4 py-3 text-slate-600">
                     {c.phaseCode} · {c.phaseName}
                   </td>
                   <td className="px-4 py-3 text-right tabular-nums">
@@ -295,7 +295,7 @@ export default function ComparativosPage() {
                   <td className="px-4 py-3 text-right">
                     <Link
                       href={`/comparativos/${c.id}`}
-                      className="text-xs font-medium text-amber-600 hover:text-amber-800"
+                      className="text-xs font-medium text-brand-700 hover:text-brand-800"
                     >
                       Ver matriz →
                     </Link>

@@ -21,9 +21,9 @@ export function CrossedMaturitiesPanel() {
   const data = query.data;
 
   return (
-    <section className="mt-6 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+    <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <h2 className="mb-1 text-sm font-semibold">Cruce de vencimientos</h2>
-      <p className="mb-4 text-xs text-gray-500">
+      <p className="mb-4 text-xs text-slate-500">
         Cobros por certificación vs. resto · pagos por confirming/pagaré vs.
         resto{data ? ` (${data.from} – ${data.to})` : ''}
       </p>
@@ -41,12 +41,12 @@ export function CrossedMaturitiesPanel() {
               {data.cobrosPorCertificacion.items.length} vencimiento(s)
             </p>
           </div>
-          <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
-            <p className="text-xs font-medium text-gray-600">Otros cobros</p>
-            <p className="mt-1 text-xl font-bold tabular-nums text-gray-800">
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <p className="text-xs font-medium text-slate-600">Otros cobros</p>
+            <p className="mt-1 text-xl font-bold tabular-nums text-slate-800">
               {formatEur(data.cobrosOtros.total)}
             </p>
-            <p className="mt-1 text-xs text-gray-500">
+            <p className="mt-1 text-xs text-slate-500">
               {data.cobrosOtros.items.length} vencimiento(s)
             </p>
           </div>
@@ -61,12 +61,12 @@ export function CrossedMaturitiesPanel() {
               {data.pagosConfirmingPagare.items.length} vencimiento(s)
             </p>
           </div>
-          <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
-            <p className="text-xs font-medium text-gray-600">Otros pagos</p>
-            <p className="mt-1 text-xl font-bold tabular-nums text-gray-800">
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <p className="text-xs font-medium text-slate-600">Otros pagos</p>
+            <p className="mt-1 text-xl font-bold tabular-nums text-slate-800">
               {formatEur(data.pagosOtros.total)}
             </p>
-            <p className="mt-1 text-xs text-gray-500">
+            <p className="mt-1 text-xs text-slate-500">
               {data.pagosOtros.items.length} vencimiento(s)
             </p>
           </div>

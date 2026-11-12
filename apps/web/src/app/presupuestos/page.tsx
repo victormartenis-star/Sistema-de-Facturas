@@ -37,7 +37,7 @@ import { Puede } from '@/lib/permisos';
 // ─── Status badge ─────────────────────────────────────────────────────────────
 
 const STATUS_STYLES: Record<BudgetStatus, string> = {
-  borrador: 'bg-gray-200 text-gray-600',
+  borrador: 'bg-slate-200 text-slate-600',
   activo: 'bg-emerald-100 text-emerald-700',
   cerrado: 'bg-slate-200 text-slate-500',
 };
@@ -58,7 +58,7 @@ function BudgetStatusBadge({ status }: { status: BudgetStatus }) {
 function BudgetTree({ detail }: { detail: BudgetDetailDto }) {
   if (detail.items.length === 0) {
     return (
-      <p className="py-6 text-center text-sm text-gray-400">
+      <p className="py-6 text-center text-sm text-slate-400">
         Este presupuesto no tiene partidas todavía.
       </p>
     );
@@ -82,12 +82,12 @@ function BudgetTree({ detail }: { detail: BudgetDetailDto }) {
     return (
       <div key={item.id}>
         <div
-          className={`flex items-baseline gap-2 border-b border-gray-100 px-4 py-2 text-sm last:border-0 ${
-            isChapter ? 'bg-gray-50/70 font-semibold' : 'hover:bg-amber-50/30'
+          className={`flex items-baseline gap-2 border-b border-slate-100 px-4 py-2 text-sm last:border-0 ${
+            isChapter ? 'bg-slate-50/70 font-semibold' : 'hover:bg-brand-50/30'
           }`}
           style={{ paddingLeft: `${16 + indent}px` }}
         >
-          <span className="w-36 shrink-0 font-mono text-xs text-gray-500">
+          <span className="w-36 shrink-0 font-mono text-xs text-slate-500">
             {item.code}
           </span>
           <span className="min-w-0 flex-1 truncate" title={item.name}>
@@ -95,23 +95,23 @@ function BudgetTree({ detail }: { detail: BudgetDetailDto }) {
           </span>
           {!isChapter && (
             <>
-              <span className="w-10 shrink-0 text-right text-xs text-gray-500">
+              <span className="w-10 shrink-0 text-right text-xs text-slate-500">
                 {item.unit || '—'}
               </span>
-              <span className="w-24 shrink-0 text-right tabular-nums text-gray-600">
+              <span className="w-24 shrink-0 text-right tabular-nums text-slate-600">
                 {item.quantity > 0
                   ? Number(item.quantity).toLocaleString('es-ES', {
                       maximumFractionDigits: 2,
                     })
                   : '—'}
               </span>
-              <span className="w-28 shrink-0 text-right tabular-nums text-gray-600">
+              <span className="w-28 shrink-0 text-right tabular-nums text-slate-600">
                 {item.unitPrice > 0 ? formatEur(item.unitPrice) : '—'}
               </span>
             </>
           )}
           <span
-            className={`w-28 shrink-0 text-right tabular-nums ${isChapter ? 'text-gray-700' : 'font-medium'}`}
+            className={`w-28 shrink-0 text-right tabular-nums ${isChapter ? 'text-slate-700' : 'font-medium'}`}
           >
             {item.totalAmount > 0 ? formatEur(item.totalAmount) : '—'}
           </span>
@@ -122,9 +122,9 @@ function BudgetTree({ detail }: { detail: BudgetDetailDto }) {
   }
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
       {/* Cabecera */}
-      <div className="flex items-baseline gap-2 border-b border-gray-200 bg-gray-50 px-4 py-2 text-xs font-semibold tracking-wide text-gray-500 uppercase">
+      <div className="flex items-baseline gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2 text-xs font-semibold tracking-wide text-slate-500 uppercase">
         <span className="w-36 shrink-0">Código</span>
         <span className="flex-1">Descripción</span>
         <span className="w-10 shrink-0 text-right">Ud.</span>
@@ -134,9 +134,9 @@ function BudgetTree({ detail }: { detail: BudgetDetailDto }) {
       </div>
       {rootItems.map((i) => renderItem(i, 0))}
       {/* Total */}
-      <div className="flex items-center justify-end gap-2 border-t border-gray-200 bg-gray-50 px-4 py-2.5 text-sm font-semibold">
-        <span className="text-gray-600">Total presupuesto</span>
-        <span className="w-28 text-right tabular-nums text-gray-900">
+      <div className="flex items-center justify-end gap-2 border-t border-slate-200 bg-slate-50 px-4 py-2.5 text-sm font-semibold">
+        <span className="text-slate-600">Total presupuesto</span>
+        <span className="w-28 text-right tabular-nums text-slate-900">
           {formatEur(detail.totalAmount)}
         </span>
       </div>
@@ -302,7 +302,7 @@ function ImportBc3Modal({
               type="file"
               accept=".bc3,.BC3"
               required
-              className="mt-1 block w-full text-sm text-gray-600 file:mr-4 file:rounded-lg file:border-0 file:bg-amber-50 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-amber-700 hover:file:bg-amber-100"
+              className="mt-1 block w-full text-sm text-slate-600 file:mr-4 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-brand-700 hover:file:bg-brand-100"
               onChange={(e) => {
                 const f = e.target.files?.[0] ?? null;
                 setFile(f);
@@ -324,7 +324,7 @@ function ImportBc3Modal({
               message={(mutation.error as Error).message ?? 'Error al importar'}
             />
           )}
-          <p className="text-xs text-gray-500">
+          <p className="text-xs text-slate-500">
             Se importarán capítulos y partidas del árbol BC3. Podrás enlazar las
             partidas a fases de obra después para activar el control de desvíos.
           </p>
@@ -399,12 +399,12 @@ function BudgetCard({
   });
 
   return (
-    <div className="rounded-2xl border border-gray-200 bg-white shadow-sm">
+    <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
       {/* Cabecera tarjeta */}
       <div className="flex items-center gap-3 px-5 py-4">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className="font-semibold text-gray-900">{budget.name}</span>
+            <span className="font-semibold text-slate-900">{budget.name}</span>
             <BudgetStatusBadge status={budget.status} />
             {budget.source === 'bc3' && (
               <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700">
@@ -412,13 +412,13 @@ function BudgetCard({
               </span>
             )}
           </div>
-          <p className="mt-0.5 text-sm text-gray-500">
+          <p className="mt-0.5 text-sm text-slate-500">
             {budget.itemCount} partidas ·{' '}
-            <span className="font-medium text-gray-700">
+            <span className="font-medium text-slate-700">
               {formatEur(budget.totalAmount)}
             </span>
             {budget.importedAt && (
-              <span className="text-gray-400">
+              <span className="text-slate-400">
                 {' '}
                 · importado{' '}
                 {new Date(budget.importedAt).toLocaleDateString('es-ES')}
@@ -445,7 +445,7 @@ function BudgetCard({
               <button
                 onClick={() => closeMutation.mutate()}
                 disabled={closeMutation.isPending}
-                className="rounded-lg px-3 py-1.5 text-xs font-semibold text-gray-500 hover:bg-gray-100 disabled:opacity-50"
+                className="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-500 hover:bg-slate-100 disabled:opacity-50"
               >
                 Cerrar
               </button>
@@ -454,7 +454,7 @@ function BudgetCard({
           <Puede accion="eliminar">
             <button
               onClick={() => setDeleteOpen(true)}
-              className="rounded-lg p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600"
+              className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
               title="Eliminar presupuesto"
             >
               <IconTrash size={15} />
@@ -462,7 +462,7 @@ function BudgetCard({
           </Puede>
           <button
             onClick={() => setExpanded((v) => !v)}
-            className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
             title={expanded ? 'Ocultar partidas' : 'Ver partidas'}
           >
             {expanded ? (
@@ -476,9 +476,9 @@ function BudgetCard({
 
       {/* Árbol de partidas (expandible) */}
       {expanded && (
-        <div className="border-t border-gray-100 px-5 pb-5 pt-4">
+        <div className="border-t border-slate-100 px-5 pb-5 pt-4">
           {detailQuery.isLoading && (
-            <div className="py-4 text-center text-sm text-gray-400">
+            <div className="py-4 text-center text-sm text-slate-400">
               Cargando partidas…
             </div>
           )}
@@ -552,7 +552,7 @@ export default function PresupuestosPage() {
 
       {/* Selector de obra */}
       <div className="flex items-center gap-3">
-        <label className="text-sm font-medium text-gray-700 shrink-0">
+        <label className="text-sm font-medium text-slate-700 shrink-0">
           Obra
         </label>
         <select

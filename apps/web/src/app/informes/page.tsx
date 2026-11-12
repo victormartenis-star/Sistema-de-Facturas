@@ -37,7 +37,7 @@ const STATUS_COLORS: Record<string, string> = {
   en_curso: 'bg-emerald-100 text-emerald-700',
   finalizada: 'bg-sky-100 text-sky-700',
   pendiente: 'bg-amber-100 text-amber-700',
-  cancelada: 'bg-gray-100 text-gray-500',
+  cancelada: 'bg-slate-100 text-slate-500',
 };
 
 function fmt(n: number) {
@@ -79,7 +79,7 @@ function ObrasChart({ rows }: { rows: ObrasKpiRow[] }) {
   if (data.length === 0) return null;
 
   return (
-    <section className="mt-6 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+    <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <h2 className="mb-4 text-sm font-semibold">
         Contrato · Certificado · Coste real por obra
       </h2>
@@ -169,7 +169,7 @@ function MargenesChart({ rows }: { rows: ObrasKpiRow[] }) {
   if (data.length === 0) return null;
 
   return (
-    <section className="mt-6 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+    <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <h2 className="mb-4 text-sm font-semibold">Margen bruto por obra (%)</h2>
       <ResponsiveContainer
         width="100%"
@@ -224,7 +224,7 @@ function MargenesChart({ rows }: { rows: ObrasKpiRow[] }) {
           </Bar>
         </BarChart>
       </ResponsiveContainer>
-      <div className="mt-2 flex items-center gap-4 text-xs text-gray-400">
+      <div className="mt-2 flex items-center gap-4 text-xs text-slate-400">
         <span className="flex items-center gap-1">
           <span className="inline-block h-2 w-4 rounded-sm bg-emerald-300" />≥
           15%
@@ -254,66 +254,68 @@ function ObrasTable({ rows }: { rows: ObrasKpiRow[] }) {
   const totMargenPct = totCert > 0 ? (totMargen / totCert) * 100 : 0;
 
   return (
-    <section className="mt-6 rounded-2xl border border-gray-200 bg-white shadow-sm">
+    <section className="mt-6 rounded-2xl border border-slate-200 bg-white shadow-sm">
       <div className="overflow-x-auto">
         <table className="min-w-full text-sm">
-          <thead className="border-b border-gray-200 bg-gray-50">
+          <thead className="border-b border-slate-200 bg-slate-50">
             <tr>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wide">
+              <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wide">
                 Obra
               </th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wide">
+              <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wide">
                 Estado
               </th>
-              <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wide">
+              <th className="px-4 py-3 text-right text-xs font-medium text-slate-500 uppercase tracking-wide">
                 Contrato
               </th>
-              <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wide">
+              <th className="px-4 py-3 text-right text-xs font-medium text-slate-500 uppercase tracking-wide">
                 Certificado
               </th>
-              <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wide">
+              <th className="px-4 py-3 text-right text-xs font-medium text-slate-500 uppercase tracking-wide">
                 % cert.
               </th>
-              <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wide">
+              <th className="px-4 py-3 text-right text-xs font-medium text-slate-500 uppercase tracking-wide">
                 Coste real
               </th>
-              <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wide">
+              <th className="px-4 py-3 text-right text-xs font-medium text-slate-500 uppercase tracking-wide">
                 Margen
               </th>
-              <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wide">
+              <th className="px-4 py-3 text-right text-xs font-medium text-slate-500 uppercase tracking-wide">
                 % margen
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-100">
+          <tbody className="divide-y divide-slate-100">
             {rows.map((r) => (
-              <tr key={r.projectId} className="hover:bg-gray-50">
+              <tr key={r.projectId} className="hover:bg-slate-50">
                 <td className="px-4 py-3">
                   <Link
                     href={`/obras/${r.projectId}`}
-                    className="font-medium text-gray-900 hover:text-amber-600"
+                    className="font-medium text-slate-900 hover:text-brand-700"
                   >
-                    <span className="mr-2 text-xs text-gray-400">{r.code}</span>
+                    <span className="mr-2 text-xs text-slate-400">
+                      {r.code}
+                    </span>
                     {r.name}
                   </Link>
                 </td>
                 <td className="px-4 py-3">
                   <span
-                    className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_COLORS[r.status] ?? 'bg-gray-100 text-gray-500'}`}
+                    className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_COLORS[r.status] ?? 'bg-slate-100 text-slate-500'}`}
                   >
                     {STATUS_LABELS[r.status] ?? r.status}
                   </span>
                 </td>
-                <td className="px-4 py-3 text-right tabular-nums text-gray-700">
+                <td className="px-4 py-3 text-right tabular-nums text-slate-700">
                   {fmt(r.contractAmount)}
                 </td>
                 <td className="px-4 py-3 text-right tabular-nums text-emerald-700 font-medium">
                   {fmt(r.totalCertificado)}
                 </td>
-                <td className="px-4 py-3 text-right tabular-nums text-gray-600">
+                <td className="px-4 py-3 text-right tabular-nums text-slate-600">
                   {pct(r.pctCertificado)}
                 </td>
-                <td className="px-4 py-3 text-right tabular-nums text-gray-700">
+                <td className="px-4 py-3 text-right tabular-nums text-slate-700">
                   {fmt(r.costReal)}
                 </td>
                 <td
@@ -327,9 +329,12 @@ function ObrasTable({ rows }: { rows: ObrasKpiRow[] }) {
               </tr>
             ))}
           </tbody>
-          <tfoot className="border-t-2 border-gray-300 bg-gray-50">
+          <tfoot className="border-t-2 border-slate-300 bg-slate-50">
             <tr>
-              <td className="px-4 py-3 font-semibold text-gray-700" colSpan={2}>
+              <td
+                className="px-4 py-3 font-semibold text-slate-700"
+                colSpan={2}
+              >
                 Total
               </td>
               <td className="px-4 py-3 text-right font-semibold tabular-nums">
@@ -410,32 +415,32 @@ function InformeMensualPanel({ rows }: { rows: ObrasKpiRow[] }) {
   }
 
   return (
-    <section className="mt-6 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+    <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="flex items-center gap-2">
-        <IconSparkles size={16} className="text-amber-500" />
+        <IconSparkles size={16} className="text-brand-600" />
         <h2 className="text-sm font-semibold">Informe mensual (IA)</h2>
       </div>
-      <p className="mt-1 text-xs text-gray-500">
+      <p className="mt-1 text-xs text-slate-500">
         Narrativa redactada por IA a partir de los KPIs de la empresa (o de una
         obra concreta), para compartir con gerencia.
       </p>
 
       <div className="mt-4 flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1 text-xs text-gray-600">
+        <label className="flex flex-col gap-1 text-xs text-slate-600">
           Mes
           <input
             type="month"
             value={mes}
             onChange={(e) => setMes(e.target.value)}
-            className="rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400"
+            className="rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500"
           />
         </label>
-        <label className="flex flex-col gap-1 text-xs text-gray-600">
+        <label className="flex flex-col gap-1 text-xs text-slate-600">
           Obra (opcional — vacío = toda la empresa)
           <select
             value={projectId}
             onChange={(e) => setProjectId(e.target.value)}
-            className="rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400"
+            className="rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500"
           >
             <option value="">Toda la empresa</option>
             {rows.map((r) => (
@@ -448,7 +453,7 @@ function InformeMensualPanel({ rows }: { rows: ObrasKpiRow[] }) {
         <button
           onClick={generar}
           disabled={loading || !mes}
-          className="rounded-lg bg-amber-500 px-4 py-2 text-sm font-medium text-white hover:bg-amber-600 disabled:opacity-40"
+          className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-40"
         >
           {loading ? 'Generando…' : 'Generar informe'}
         </button>
@@ -457,22 +462,22 @@ function InformeMensualPanel({ rows }: { rows: ObrasKpiRow[] }) {
       {error && <ErrorBanner message={error} />}
 
       {markdown && (
-        <div className="mt-4 rounded-xl border border-gray-100 bg-gray-50 p-4">
-          <p className="whitespace-pre-wrap text-sm leading-relaxed text-gray-800">
+        <div className="mt-4 rounded-xl border border-slate-100 bg-slate-50 p-4">
+          <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-800">
             {markdown}
           </p>
 
-          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-gray-200 pt-3">
+          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3">
             <input
               value={emailTo}
               onChange={(e) => setEmailTo(e.target.value)}
               placeholder="Enviar por email a… (separa varios con coma)"
-              className="min-w-[220px] flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400"
+              className="min-w-[220px] flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500"
             />
             <button
               onClick={enviar}
               disabled={emailStatus === 'sending' || !emailTo.trim()}
-              className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-40"
+              className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40"
             >
               {emailStatus === 'sending' ? 'Enviando…' : 'Enviar por email'}
             </button>
@@ -540,7 +545,7 @@ export default function InformesPage() {
               label: 'Contratado',
               value: fmt(totContrato),
               icon: <IconTrendingUp size={18} />,
-              color: 'text-gray-700 bg-gray-100',
+              color: 'text-slate-700 bg-slate-100',
             },
             {
               label: 'Certificado',
@@ -562,7 +567,7 @@ export default function InformesPage() {
           ].map(({ label, value, icon, color }) => (
             <div
               key={label}
-              className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm"
+              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
             >
               <div className="flex items-center gap-3">
                 <span
@@ -570,9 +575,9 @@ export default function InformesPage() {
                 >
                   {icon}
                 </span>
-                <p className="text-sm font-medium text-gray-500">{label}</p>
+                <p className="text-sm font-medium text-slate-500">{label}</p>
               </div>
-              <p className="mt-3 text-xl font-bold tracking-tight tabular-nums text-gray-900">
+              <p className="mt-3 text-xl font-bold tracking-tight tabular-nums text-slate-900">
                 {value}
               </p>
             </div>
@@ -583,9 +588,9 @@ export default function InformesPage() {
       {query.isLoading && <TableSkeleton rows={5} />}
 
       {!query.isLoading && rows.length === 0 && !query.isError && (
-        <p className="mt-8 text-center text-sm text-gray-500">
+        <p className="mt-8 text-center text-sm text-slate-500">
           Sin obras con datos económicos.{' '}
-          <Link href="/obras" className="text-amber-600 underline">
+          <Link href="/obras" className="text-brand-700 underline">
             Crea una obra
           </Link>{' '}
           para ver informes.

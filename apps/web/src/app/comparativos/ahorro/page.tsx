@@ -57,7 +57,7 @@ export default function AhorroPage() {
       >
         <Link
           href="/comparativos"
-          className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+          className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
         >
           ← Comparativos
         </Link>
@@ -71,7 +71,7 @@ export default function AhorroPage() {
           icon={<IconTrendingUp size={26} />}
           title="Sin oportunidades de ahorro detectadas"
         >
-          <p className="mx-auto max-w-md text-sm text-gray-500">
+          <p className="mx-auto max-w-md text-sm text-slate-500">
             Se compara el precio unitario de las partidas adjudicadas frente al
             mínimo visto para el mismo código en cualquier otra obra o
             proveedor. Hacen falta al menos dos comparativos con ofertas del
@@ -82,8 +82,8 @@ export default function AhorroPage() {
 
       {opportunities.length > 0 && (
         <>
-          <div className="mt-2 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-            <p className="text-xs text-gray-500">Ahorro potencial total</p>
+          <div className="mt-2 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <p className="text-xs text-slate-500">Ahorro potencial total</p>
             <p className="mt-1 text-2xl font-bold tracking-tight tabular-nums text-emerald-700">
               {formatEur(totalPotencial)}
             </p>
@@ -93,7 +93,7 @@ export default function AhorroPage() {
             <button
               onClick={generarResumen}
               disabled={resumenLoading}
-              className="flex items-center gap-2 rounded-lg bg-amber-500 px-4 py-2 text-sm font-medium text-white hover:bg-amber-600 disabled:opacity-40"
+              className="flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-40"
             >
               <IconSparkles size={14} />
               {resumenLoading ? 'Redactando…' : 'Resumir con IA'}
@@ -101,15 +101,15 @@ export default function AhorroPage() {
           </div>
           {resumenError && <ErrorBanner message={resumenError} />}
           {resumen && (
-            <div className="mt-3 rounded-xl border border-amber-100 bg-amber-50/60 p-4 text-sm whitespace-pre-wrap text-gray-800">
+            <div className="mt-3 rounded-xl border border-brand-100 bg-brand-50/60 p-4 text-sm whitespace-pre-wrap text-slate-800">
               {resumen}
             </div>
           )}
 
-          <div className="mt-6 overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
+          <div className="mt-6 overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-gray-200 bg-gray-50/60 text-left text-xs tracking-wide text-gray-500 uppercase">
+                <tr className="border-b border-slate-200 bg-slate-50/60 text-left text-xs tracking-wide text-slate-500 uppercase">
                   <th className="px-4 py-3 font-medium">Partida</th>
                   <th className="px-4 py-3 font-medium">Obra (pagado)</th>
                   <th className="px-4 py-3 font-medium">Proveedor (pagado)</th>
@@ -132,18 +132,18 @@ export default function AhorroPage() {
                 {opportunities.map((o, i) => (
                   <tr
                     key={`${o.budgetItemCode}-${o.paidProjectId}-${i}`}
-                    className="border-b border-gray-100 last:border-0 hover:bg-amber-50/30"
+                    className="border-b border-slate-100 last:border-0 hover:bg-brand-50/30"
                   >
                     <td className="px-4 py-3">
-                      <span className="mr-1.5 text-xs text-gray-400">
+                      <span className="mr-1.5 text-xs text-slate-400">
                         {o.budgetItemCode}
                       </span>
                       {o.budgetItemName}
                     </td>
-                    <td className="px-4 py-3 text-gray-600">
+                    <td className="px-4 py-3 text-slate-600">
                       {o.paidProjectName}
                     </td>
-                    <td className="px-4 py-3 text-gray-600">
+                    <td className="px-4 py-3 text-slate-600">
                       {o.paidContactName}
                     </td>
                     <td className="px-4 py-3 text-right tabular-nums text-red-600">
@@ -152,7 +152,7 @@ export default function AhorroPage() {
                     <td className="px-4 py-3 text-right tabular-nums text-emerald-700">
                       {formatEur(o.minUnitPrice)}
                     </td>
-                    <td className="px-4 py-3 text-xs text-gray-500">
+                    <td className="px-4 py-3 text-xs text-slate-500">
                       {o.minProjectName} · {o.minContactName}
                     </td>
                     <td className="px-4 py-3 text-right">

@@ -16,28 +16,55 @@ export function AuthCard({
   footer?: ReactNode;
 }) {
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-10">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,_#fde68a55,_transparent_55%),linear-gradient(160deg,#0f172a_0%,#1e293b_45%,#334155_100%)]"
-      />
-      <div className="relative w-full max-w-md animate-fade-in-up">
-        <div className="mb-8 text-center">
-          <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500 text-lg font-bold text-white shadow-lg shadow-amber-500/30">
-            SF
+    <div className="flex min-h-screen bg-white">
+      {/* Panel de marca (solo escritorio) */}
+      <aside className="hidden w-[42%] max-w-xl flex-col justify-between bg-brand-950 p-12 text-white lg:flex">
+        <div className="flex items-center gap-3">
+          <span className="flex h-9 w-9 items-center justify-center rounded bg-white text-base font-bold text-brand-950">
+            D
           </span>
-          <h1 className="text-2xl font-bold tracking-tight text-white">
+          <div className="leading-tight">
+            <p className="text-base font-semibold tracking-[0.14em]">DINTEL</p>
+            <p className="text-xs tracking-wide text-slate-400">
+              ERP Construcción
+            </p>
+          </div>
+        </div>
+        <div>
+          <p className="max-w-sm text-2xl leading-snug font-light text-slate-100">
+            Gestión integral de obra: producción, compras, finanzas y prevención
+            en un solo sistema.
+          </p>
+          <div className="mt-8 h-px w-16 bg-brand-400" />
+        </div>
+        <p className="text-xs text-slate-500">
+          © {new Date().getFullYear()} Dintel
+        </p>
+      </aside>
+
+      {/* Formulario */}
+      <main className="flex flex-1 items-center justify-center px-6 py-12">
+        <div className="w-full max-w-sm">
+          <div className="mb-8 flex items-center gap-2.5 lg:hidden">
+            <span className="flex h-8 w-8 items-center justify-center rounded bg-brand-950 text-sm font-bold text-white">
+              D
+            </span>
+            <p className="text-sm font-semibold tracking-[0.14em] text-brand-950">
+              DINTEL
+            </p>
+          </div>
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">
             {title}
           </h1>
-          <p className="mt-2 text-sm text-slate-300">{subtitle}</p>
+          <p className="mt-1.5 text-sm text-slate-500">{subtitle}</p>
+          <div className="mt-8">{children}</div>
+          {footer && (
+            <p className="mt-8 border-t border-slate-200 pt-6 text-sm text-slate-500">
+              {footer}
+            </p>
+          )}
         </div>
-        <div className="rounded-2xl border border-white/10 bg-white p-6 shadow-2xl shadow-black/20 sm:p-8">
-          {children}
-        </div>
-        {footer && (
-          <p className="mt-6 text-center text-sm text-slate-300">{footer}</p>
-        )}
-      </div>
+      </main>
     </div>
   );
 }
@@ -63,7 +90,7 @@ export function AuthField({
 }) {
   return (
     <label className="block space-y-1.5">
-      <span className="text-sm font-medium text-gray-700">{label}</span>
+      <span className="text-sm font-medium text-slate-700">{label}</span>
       <input
         id={id}
         name={id}
@@ -90,7 +117,7 @@ export function AuthSubmit({
     <button
       type="submit"
       disabled={loading}
-      className={`${btnPrimaryCls} w-full justify-center py-2.5 disabled:opacity-60`}
+      className={`${btnPrimaryCls} h-10 w-full justify-center disabled:opacity-60`}
     >
       {loading ? 'Espera…' : children}
     </button>
@@ -123,10 +150,7 @@ export function AuthSwitchLink({
   return (
     <>
       {prompt}{' '}
-      <Link
-        href={href}
-        className="font-semibold text-amber-300 hover:underline"
-      >
+      <Link href={href} className="font-medium text-brand-700 hover:underline">
         {label}
       </Link>
     </>
@@ -141,7 +165,7 @@ export function Auth0Button() {
 
   if (!domain || !clientId) {
     return (
-      <p className="rounded-lg border border-dashed border-gray-200 bg-gray-50 px-3 py-2 text-center text-xs text-gray-500">
+      <p className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-3 py-2 text-center text-xs text-slate-500">
         Auth0 opcional: define{' '}
         <code className="text-[11px]">NEXT_PUBLIC_AUTH0_DOMAIN</code> y{' '}
         <code className="text-[11px]">NEXT_PUBLIC_AUTH0_CLIENT_ID</code>
@@ -165,7 +189,7 @@ export function Auth0Button() {
   return (
     <a
       href={href}
-      className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-800 transition hover:bg-gray-50"
+      className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 transition hover:bg-slate-50"
     >
       Continuar con Auth0
     </a>

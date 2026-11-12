@@ -211,7 +211,7 @@ function CreateProveedorDialog({
         <div className={fieldCls}>
           <label className={labelCls}>
             Categoría Principal{' '}
-            <span className="text-sm text-gray-400">
+            <span className="text-sm text-slate-400">
               (ej. Materiales, Mano de obra, Maquinaria)
             </span>
           </label>
@@ -243,7 +243,7 @@ function CreateProveedorDialog({
               step="1"
               className={inputCls}
             />
-            <p className="text-xs text-gray-400 mt-1">
+            <p className="text-xs text-slate-400 mt-1">
               Plazo habitual de pago al proveedor
             </p>
           </div>
@@ -264,7 +264,7 @@ function CreateProveedorDialog({
               step="0.5"
               className={inputCls}
             />
-            <p className="text-xs text-gray-400 mt-1">
+            <p className="text-xs text-slate-400 mt-1">
               Porcentaje de retención de garantía (máx. 50%)
             </p>
           </div>

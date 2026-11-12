@@ -203,15 +203,15 @@ export default function DocumentosPage() {
           }}
           className={`mb-6 cursor-pointer rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-all ${
             dragOver
-              ? 'scale-[1.01] border-amber-500 bg-amber-50 shadow-lg shadow-amber-100'
-              : 'border-gray-300 bg-white hover:border-amber-400 hover:bg-amber-50/40'
+              ? 'border-brand-600 bg-brand-50'
+              : 'border-slate-300 bg-white hover:border-brand-500 hover:bg-brand-50/40'
           }`}
         >
           <span
             className={`mx-auto flex h-14 w-14 items-center justify-center rounded-2xl transition ${
               dragOver
-                ? 'bg-amber-500 text-white'
-                : 'bg-amber-50 text-amber-500'
+                ? 'bg-brand-600 text-white'
+                : 'bg-brand-50 text-brand-600'
             }`}
           >
             {uploading ? (
@@ -220,12 +220,12 @@ export default function DocumentosPage() {
               <IconUpload size={26} />
             )}
           </span>
-          <p className="mt-4 font-medium text-gray-700">
+          <p className="mt-4 font-medium text-slate-700">
             {uploading
               ? 'Subiendo archivos…'
               : 'Arrastra aquí facturas, albaranes o tickets, o haz clic para elegir archivos'}
           </p>
-          <p className="mt-1 text-xs text-gray-500">
+          <p className="mt-1 text-xs text-slate-500">
             PDF, JPG, PNG o WEBP · máximo {DOCUMENT_MAX_SIZE_MB} MB por archivo
             · los duplicados se detectan automáticamente
           </p>
@@ -244,14 +244,14 @@ export default function DocumentosPage() {
       </Puede>
 
       {results.length > 0 && (
-        <div className="animate-fade-in-up mb-6 rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm shadow-sm">
+        <div className="animate-fade-in-up mb-6 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm shadow-sm">
           <div className="mb-2 flex items-center">
-            <span className="font-medium text-gray-700">
+            <span className="font-medium text-slate-700">
               Resultado de la subida
             </span>
             <button
               onClick={() => setResults([])}
-              className="ml-auto rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600"
+              className="ml-auto rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
               aria-label="Cerrar resultado"
             >
               <IconX size={14} />
@@ -270,7 +270,7 @@ export default function DocumentosPage() {
                   {r.ok ? <IconCheck size={10} /> : <IconX size={10} />}
                 </span>
                 <span
-                  className={`truncate ${r.ok ? 'text-gray-700' : 'text-red-700'}`}
+                  className={`truncate ${r.ok ? 'text-slate-700' : 'text-red-700'}`}
                 >
                   {r.fileName}
                   {!r.ok && ` — ${r.message}`}
@@ -299,10 +299,10 @@ export default function DocumentosPage() {
       )}
 
       {docs.length > 0 && (
-        <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
+        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-gray-200 bg-gray-50/60 text-left text-xs tracking-wide text-gray-500 uppercase">
+              <tr className="border-b border-slate-200 bg-slate-50/60 text-left text-xs tracking-wide text-slate-500 uppercase">
                 <th className="px-4 py-3 font-medium">Archivo</th>
                 <th className="px-4 py-3 font-medium">Tipo</th>
                 <th className="px-4 py-3 font-medium">Estado</th>
@@ -315,11 +315,11 @@ export default function DocumentosPage() {
               {docs.map((d) => (
                 <tr
                   key={d.id}
-                  className="border-b border-gray-100 transition-colors last:border-0 hover:bg-amber-50/40"
+                  className="border-b border-slate-100 transition-colors last:border-0 hover:bg-brand-50/40"
                 >
                   <td className="max-w-xs px-4 py-3">
                     <div className="flex items-center gap-3">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-500">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500">
                         <IconFileText size={15} />
                       </span>
                       <div className="min-w-0">
@@ -329,7 +329,7 @@ export default function DocumentosPage() {
                         >
                           {d.fileName}
                         </span>
-                        <span className="block text-xs text-gray-500">
+                        <span className="block text-xs text-slate-500">
                           {formatBytes(d.fileSize)}
                         </span>
                       </div>
@@ -337,7 +337,7 @@ export default function DocumentosPage() {
                   </td>
                   <td className="px-4 py-3">
                     <select
-                      className="rounded-md border border-gray-200 bg-white px-2 py-1 text-xs transition focus:border-amber-500 focus:outline-none"
+                      className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs transition focus:border-brand-600 focus:outline-none"
                       value={d.docType ?? ''}
                       onChange={(e) =>
                         updateMutation.mutate({
@@ -364,7 +364,7 @@ export default function DocumentosPage() {
                   </td>
                   <td className="px-4 py-3">
                     <select
-                      className="max-w-40 rounded-md border border-gray-200 bg-white px-2 py-1 text-xs transition focus:border-amber-500 focus:outline-none"
+                      className="max-w-40 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs transition focus:border-brand-600 focus:outline-none"
                       value={d.projectId ?? ''}
                       onChange={(e) =>
                         updateMutation.mutate({
@@ -384,7 +384,7 @@ export default function DocumentosPage() {
                       ))}
                     </select>
                   </td>
-                  <td className="px-4 py-3 text-gray-600">
+                  <td className="px-4 py-3 text-slate-600">
                     {formatDate(d.createdAt.slice(0, 10))}
                   </td>
                   <td className="px-4 py-3">
@@ -394,7 +394,7 @@ export default function DocumentosPage() {
                         target="_blank"
                         rel="noreferrer"
                         title="Ver original"
-                        className="rounded-md p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700"
+                        className="rounded-md p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
                       >
                         <IconEye size={15} />
                       </a>
@@ -402,7 +402,7 @@ export default function DocumentosPage() {
                         <button
                           onClick={() => setDeleteTarget(d)}
                           title="Eliminar"
-                          className="rounded-md p-1.5 text-gray-400 transition hover:bg-red-50 hover:text-red-600"
+                          className="rounded-md p-1.5 text-slate-400 transition hover:bg-red-50 hover:text-red-600"
                         >
                           <IconTrash size={15} />
                         </button>

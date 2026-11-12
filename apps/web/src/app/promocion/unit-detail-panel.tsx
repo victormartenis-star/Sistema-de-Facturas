@@ -108,11 +108,13 @@ export function UnitDetailPanel({ unitId }: { unitId: string }) {
 
   return (
     <div className="space-y-5">
-      <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold">{unit.code}</h2>
-            <p className="text-sm text-gray-500">{formatEur(unit.salePrice)}</p>
+            <p className="text-sm text-slate-500">
+              {formatEur(unit.salePrice)}
+            </p>
           </div>
           {unit.status === 'disponible' && (
             <Puede accion="crear">
@@ -128,12 +130,12 @@ export function UnitDetailPanel({ unitId }: { unitId: string }) {
       </div>
 
       {reservation && (
-        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="mb-3 flex items-center justify-between">
             <h3 className="text-sm font-semibold">
               Reserva — {reservation.buyerName}
             </h3>
-            <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-600">
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
               {REAL_ESTATE_RESERVATION_STATUS_LABELS[reservation.status]}
             </span>
           </div>
@@ -217,19 +219,19 @@ export function UnitDetailPanel({ unitId }: { unitId: string }) {
           {/* Plan de cobros */}
           <div className="mt-5">
             <div className="mb-2 flex items-center justify-between">
-              <h4 className="text-xs font-semibold tracking-wide text-gray-500 uppercase">
+              <h4 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
                 Plan de cobros
               </h4>
               <Puede accion="crear">
                 <button
-                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-amber-600 hover:bg-amber-50"
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50"
                   onClick={() => setPaymentOpen(true)}
                 >
                   <IconPlus size={12} /> Hito
                 </button>
               </Puede>
             </div>
-            <div className="divide-y divide-gray-100">
+            <div className="divide-y divide-slate-100">
               {(paymentsQuery.data ?? []).map((p) => (
                 <div
                   key={p.id}
@@ -237,7 +239,7 @@ export function UnitDetailPanel({ unitId }: { unitId: string }) {
                 >
                   <span>
                     {p.concept}{' '}
-                    <span className="text-xs text-gray-400">
+                    <span className="text-xs text-slate-400">
                       ({formatDate(p.dueDate)})
                     </span>
                   </span>
@@ -259,7 +261,9 @@ export function UnitDetailPanel({ unitId }: { unitId: string }) {
                 </div>
               ))}
               {(paymentsQuery.data ?? []).length === 0 && (
-                <p className="py-2 text-sm text-gray-400">Sin hitos todavía.</p>
+                <p className="py-2 text-sm text-slate-400">
+                  Sin hitos todavía.
+                </p>
               )}
             </div>
           </div>
@@ -296,7 +300,7 @@ export function UnitDetailPanel({ unitId }: { unitId: string }) {
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <p className="text-xs text-gray-400">{label}</p>
+      <p className="text-xs text-slate-400">{label}</p>
       <p className="text-sm font-semibold tabular-nums">{value}</p>
     </div>
   );
@@ -370,7 +374,7 @@ function ReserveModal({
             <input
               type="number"
               step="0.01"
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               value={agreedPrice}
               onChange={(e) => setAgreedPrice(e.target.value)}
             />
@@ -380,7 +384,7 @@ function ReserveModal({
             <input
               type="number"
               step="0.01"
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               value={signalAmount}
               onChange={(e) => setSignalAmount(e.target.value)}
             />
@@ -390,7 +394,7 @@ function ReserveModal({
           <label className={labelCls}>Fecha de reserva</label>
           <input
             type="date"
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             value={reservationDate}
             onChange={(e) => setReservationDate(e.target.value)}
           />
@@ -445,7 +449,7 @@ function PaymentModal({
         <div className={fieldCls}>
           <label className={labelCls}>Concepto</label>
           <input
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             placeholder="Contrato privado 20%, Aplazado, Escritura…"
             value={concept}
             onChange={(e) => setConcept(e.target.value)}
@@ -457,7 +461,7 @@ function PaymentModal({
             <input
               type="number"
               step="0.01"
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
             />
@@ -466,7 +470,7 @@ function PaymentModal({
             <label className={labelCls}>Fecha</label>
             <input
               type="date"
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               value={dueDate}
               onChange={(e) => setDueDate(e.target.value)}
             />
@@ -522,7 +526,7 @@ function HandoverModal({
           <label className={labelCls}>Fecha de entrega</label>
           <input
             type="date"
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             value={handoverDate}
             onChange={(e) => setHandoverDate(e.target.value)}
           />
@@ -530,7 +534,7 @@ function HandoverModal({
         <div className={fieldCls}>
           <label className={labelCls}>Notas</label>
           <textarea
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             rows={2}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}

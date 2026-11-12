@@ -5,9 +5,9 @@ const STYLES: Record<ProjectStatus, string> = {
   adjudicada: 'bg-indigo-100 text-indigo-700',
   en_curso: 'bg-emerald-100 text-emerald-700',
   pausada: 'bg-amber-100 text-amber-700',
-  finalizada: 'bg-gray-200 text-gray-700',
+  finalizada: 'bg-slate-200 text-slate-700',
   garantia: 'bg-violet-100 text-violet-700',
-  cerrada: 'bg-gray-100 text-gray-500',
+  cerrada: 'bg-slate-100 text-slate-500',
 };
 
 export function StatusBadge({ status }: { status: ProjectStatus }) {

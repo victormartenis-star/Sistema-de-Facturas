@@ -142,7 +142,7 @@ export default function BimPage() {
       <div className="mb-6 flex flex-wrap items-center gap-3">
         <Link
           href={`/obras/${projectId}`}
-          className="text-sm text-gray-500 hover:text-gray-800"
+          className="text-sm text-slate-500 hover:text-slate-800"
         >
           ← {projectQuery.data?.name ?? 'Obra'}
         </Link>
@@ -173,10 +173,10 @@ export default function BimPage() {
         {/* Lista de modelos */}
         <div className="space-y-2">
           {modelsQuery.isLoading && (
-            <p className="text-sm text-gray-500">Cargando modelos…</p>
+            <p className="text-sm text-slate-500">Cargando modelos…</p>
           )}
           {modelsQuery.data?.length === 0 && (
-            <p className="text-sm text-gray-500">
+            <p className="text-sm text-slate-500">
               Sin modelos BIM todavía. Sube un .ifc para empezar.
             </p>
           )}
@@ -185,8 +185,8 @@ export default function BimPage() {
               key={model.id}
               className={`group flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${
                 selectedModelId === model.id
-                  ? 'border-amber-400 bg-amber-50'
-                  : 'border-gray-200 bg-white hover:bg-gray-50'
+                  ? 'border-brand-500 bg-brand-50'
+                  : 'border-slate-200 bg-white hover:bg-slate-50'
               }`}
             >
               <button
@@ -198,7 +198,7 @@ export default function BimPage() {
               </button>
               <Puede accion="eliminar">
                 <button
-                  className="shrink-0 text-gray-400 opacity-0 transition hover:text-red-600 group-hover:opacity-100"
+                  className="shrink-0 text-slate-400 opacity-0 transition hover:text-red-600 group-hover:opacity-100"
                   onClick={() => {
                     if (confirm(`¿Eliminar el modelo "${model.name}"?`)) {
                       removeMutation.mutate(model.id);
@@ -215,12 +215,12 @@ export default function BimPage() {
         {/* Visor */}
         <div>
           {!selectedModelId && (
-            <div className="flex h-[560px] items-center justify-center rounded-xl border border-dashed border-gray-300 text-sm text-gray-400">
+            <div className="flex h-[560px] items-center justify-center rounded-xl border border-dashed border-slate-300 text-sm text-slate-400">
               Elige un modelo de la lista o sube uno nuevo
             </div>
           )}
           {selectedModelId && loadingBuffer && (
-            <div className="flex h-[560px] items-center justify-center rounded-xl border border-gray-200 bg-gray-50 text-sm text-gray-500">
+            <div className="flex h-[560px] items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-500">
               Descargando modelo…
             </div>
           )}
@@ -232,9 +232,9 @@ export default function BimPage() {
               colorVersion={colorVersion}
             />
           )}
-          <div className="mt-3 flex flex-wrap gap-4 text-xs text-gray-500">
+          <div className="mt-3 flex flex-wrap gap-4 text-xs text-slate-500">
             <span className="flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full bg-gray-400" /> Sin
+              <span className="h-2.5 w-2.5 rounded-full bg-slate-400" /> Sin
               vincular
             </span>
             <span className="flex items-center gap-1.5">
@@ -314,7 +314,7 @@ function ElementLinkForm({
 
   return (
     <div className="space-y-4">
-      <p className="text-xs text-gray-500">
+      <p className="text-xs text-slate-500">
         {elementInfo.ifcType ?? 'Elemento IFC'} · {elementInfo.globalId}
       </p>
 
@@ -325,7 +325,7 @@ function ElementLinkForm({
       )}
 
       <div>
-        <p className="mb-1 text-xs font-medium text-gray-600">
+        <p className="mb-1 text-xs font-medium text-slate-600">
           Partida de presupuesto vinculada
         </p>
         {selected ? (
@@ -334,30 +334,30 @@ function ElementLinkForm({
               <strong>{selected.code}</strong> — {selected.name}
             </span>
             <button
-              className="shrink-0 text-gray-500 hover:text-red-600"
+              className="shrink-0 text-slate-500 hover:text-red-600"
               onClick={() => setBudgetItemId(null)}
             >
               <IconTrash size={14} />
             </button>
           </div>
         ) : (
-          <p className="mb-2 text-sm text-gray-400">Sin vincular</p>
+          <p className="mb-2 text-sm text-slate-400">Sin vincular</p>
         )}
         <input
-          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
           placeholder="Buscar partida por código o descripción…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
         {search && (
-          <div className="mt-1 max-h-40 overflow-y-auto rounded-lg border border-gray-200">
+          <div className="mt-1 max-h-40 overflow-y-auto rounded-lg border border-slate-200">
             {filtered.length === 0 && (
-              <p className="px-3 py-2 text-sm text-gray-400">Sin resultados</p>
+              <p className="px-3 py-2 text-sm text-slate-400">Sin resultados</p>
             )}
             {filtered.map((item) => (
               <button
                 key={item.id}
-                className="block w-full truncate px-3 py-2 text-left text-sm hover:bg-gray-50"
+                className="block w-full truncate px-3 py-2 text-left text-sm hover:bg-slate-50"
                 onClick={() => {
                   setBudgetItemId(item.id);
                   setSearch('');
@@ -371,9 +371,9 @@ function ElementLinkForm({
       </div>
 
       <div>
-        <p className="mb-1 text-xs font-medium text-gray-600">Notas</p>
+        <p className="mb-1 text-xs font-medium text-slate-600">Notas</p>
         <textarea
-          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
           rows={2}
           value={notes}
           onChange={(e) => setNotes(e.target.value)}

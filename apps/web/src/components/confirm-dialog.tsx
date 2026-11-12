@@ -36,7 +36,7 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-gray-900/40 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm"
       onClick={onCancel}
     >
       <div
@@ -50,9 +50,9 @@ export function ConfirmDialog({
             <IconAlertTriangle size={20} />
           </span>
           <div className="min-w-0">
-            <h2 className="font-semibold text-gray-900">{title}</h2>
+            <h2 className="font-semibold text-slate-900">{title}</h2>
             {description && (
-              <p className="mt-1 text-sm whitespace-pre-line text-gray-500">
+              <p className="mt-1 text-sm whitespace-pre-line text-slate-500">
                 {description}
               </p>
             )}
@@ -62,7 +62,7 @@ export function ConfirmDialog({
           <button
             onClick={onCancel}
             disabled={loading}
-            className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:opacity-50"
+            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
           >
             Cancelar
           </button>

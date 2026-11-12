@@ -35,7 +35,7 @@ import { Puede } from '@/lib/permisos';
 const CONFIDENCE_STYLES: Record<string, string> = {
   alta: 'bg-emerald-100 text-emerald-700',
   media: 'bg-amber-100 text-amber-700',
-  baja: 'bg-gray-100 text-gray-600',
+  baja: 'bg-slate-100 text-slate-600',
 };
 
 function ImportPanel({
@@ -69,9 +69,9 @@ function ImportPanel({
   });
 
   return (
-    <div className="flex flex-wrap items-end gap-3 rounded-xl border border-gray-200 bg-white p-4">
+    <div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4">
       <div>
-        <label className="mb-1 block text-xs font-medium text-gray-600">
+        <label className="mb-1 block text-xs font-medium text-slate-600">
           Formato del extracto
         </label>
         <select
@@ -85,7 +85,7 @@ function ImportPanel({
         </select>
       </div>
       <div>
-        <label className="mb-1 block text-xs font-medium text-gray-600">
+        <label className="mb-1 block text-xs font-medium text-slate-600">
           Fichero
         </label>
         <input
@@ -94,7 +94,7 @@ function ImportPanel({
           accept={format === 'csv' ? '.csv,text/csv' : '.txt,.43'}
           onChange={(e) => setFile(e.target.files?.[0] ?? null)}
           disabled={disabled}
-          className="block text-sm text-gray-600 file:mr-3 file:rounded-lg file:border-0 file:bg-gray-100 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-gray-700 hover:file:bg-gray-200"
+          className="block text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-slate-700 hover:file:bg-slate-200"
         />
       </div>
       <Puede accion="crear">
@@ -200,7 +200,7 @@ function ReconcileCell({
           setManualId('');
           if (id) reconcile.mutate(id);
         }}
-        className="rounded-lg border border-gray-200 bg-white px-2 py-1 text-xs text-gray-500"
+        className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-500"
       >
         <option value="">
           {candidates.length > 0 ? 'Elegir otro…' : 'Elegir a mano…'}
@@ -269,7 +269,7 @@ export default function ConciliacionPage() {
             </option>
           ))}
         </select>
-        <label className="flex items-center gap-1.5 text-sm text-gray-600">
+        <label className="flex items-center gap-1.5 text-sm text-slate-600">
           <input
             type="checkbox"
             checked={onlyPending}
@@ -284,7 +284,7 @@ export default function ConciliacionPage() {
           icon={<IconWallet size={40} />}
           title="Sin cuentas bancarias"
         >
-          <p className="text-sm text-gray-500">
+          <p className="text-sm text-slate-500">
             Da de alta una cuenta en Tesorería antes de importar un extracto.
           </p>
         </EmptyState>
@@ -305,17 +305,17 @@ export default function ConciliacionPage() {
                 icon={<IconWallet size={40} />}
                 title="Sin movimientos"
               >
-                <p className="text-sm text-gray-500">
+                <p className="text-sm text-slate-500">
                   Importa un extracto para empezar a conciliar.
                 </p>
               </EmptyState>
             )}
 
           {(transactionsQuery.data ?? []).length > 0 && (
-            <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+            <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
               <table className="w-full text-left text-sm">
                 <thead>
-                  <tr className="border-b border-gray-100 text-xs font-semibold tracking-wider text-gray-500 uppercase">
+                  <tr className="border-b border-slate-100 text-xs font-semibold tracking-wider text-slate-500 uppercase">
                     <th className="px-4 py-3">Fecha</th>
                     <th className="px-4 py-3">Concepto</th>
                     <th className="px-4 py-3 text-right">Importe</th>
@@ -326,15 +326,15 @@ export default function ConciliacionPage() {
                   {(transactionsQuery.data ?? []).map((tx) => (
                     <tr
                       key={tx.id}
-                      className="border-b border-gray-50 hover:bg-gray-50/40"
+                      className="border-b border-slate-50 hover:bg-slate-50/40"
                     >
-                      <td className="px-4 py-3 whitespace-nowrap text-gray-500">
+                      <td className="px-4 py-3 whitespace-nowrap text-slate-500">
                         {formatDate(tx.transactionDate)}
                       </td>
-                      <td className="px-4 py-3 text-gray-700">{tx.concept}</td>
+                      <td className="px-4 py-3 text-slate-700">{tx.concept}</td>
                       <td
                         className={`px-4 py-3 text-right font-medium tabular-nums ${
-                          tx.amount >= 0 ? 'text-emerald-700' : 'text-gray-900'
+                          tx.amount >= 0 ? 'text-emerald-700' : 'text-slate-900'
                         }`}
                       >
                         {formatEur(tx.amount)}

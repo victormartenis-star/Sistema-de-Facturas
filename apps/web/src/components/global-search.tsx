@@ -67,11 +67,11 @@ export function GlobalSearch() {
   };
 
   return (
-    <div ref={containerRef} className="fixed top-4 right-16 z-40 w-64">
+    <div ref={containerRef} className="relative w-full max-w-xs">
       <div className="relative">
         <IconSearch
           size={14}
-          className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-gray-400"
+          className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400"
         />
         <input
           value={raw}
@@ -81,7 +81,7 @@ export function GlobalSearch() {
           }}
           onFocus={() => setOpen(true)}
           placeholder="Buscar documentos, facturas…"
-          className="w-full rounded-full border border-gray-200 bg-white py-2 pr-8 pl-9 text-sm shadow-sm transition focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-200"
+          className="h-9 w-full rounded-md border border-slate-200 bg-slate-50 pr-8 pl-9 text-sm text-slate-900 transition-colors placeholder:text-slate-400 focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-1 focus:ring-brand-600"
         />
         {raw && (
           <button
@@ -89,7 +89,7 @@ export function GlobalSearch() {
               setRaw('');
               setOpen(false);
             }}
-            className="absolute top-1/2 right-2.5 -translate-y-1/2 text-gray-400 hover:text-gray-700"
+            className="absolute top-1/2 right-2.5 -translate-y-1/2 text-slate-400 hover:text-slate-700"
           >
             <IconX size={13} />
           </button>
@@ -97,14 +97,14 @@ export function GlobalSearch() {
       </div>
 
       {open && query.length >= 2 && (
-        <div className="absolute top-11 right-0 max-h-96 w-80 overflow-y-auto rounded-2xl border border-gray-200 bg-white shadow-2xl">
+        <div className="absolute top-11 left-0 z-50 max-h-96 w-96 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-md border border-slate-200 bg-white shadow-xl">
           {searchQuery.isLoading && (
-            <p className="px-4 py-6 text-center text-sm text-gray-400">
+            <p className="px-4 py-6 text-center text-sm text-slate-400">
               Buscando…
             </p>
           )}
           {!searchQuery.isLoading && results.length === 0 && (
-            <p className="px-4 py-6 text-center text-sm text-gray-400">
+            <p className="px-4 py-6 text-center text-sm text-slate-400">
               Sin resultados para «{query}»
             </p>
           )}
@@ -112,25 +112,25 @@ export function GlobalSearch() {
             const Icon = TYPE_ICON[type as SearchResultDto['type']];
             return (
               <div key={type}>
-                <p className="border-b border-gray-50 bg-gray-50/60 px-4 py-1.5 text-[11px] font-semibold tracking-wide text-gray-500 uppercase">
+                <p className="border-b border-slate-50 bg-slate-50/60 px-4 py-1.5 text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
                   {TYPE_LABEL[type as SearchResultDto['type']]}
                 </p>
-                <ul className="divide-y divide-gray-50">
+                <ul className="divide-y divide-slate-50">
                   {items.map((r) => (
                     <li key={`${r.type}-${r.id}`}>
                       <button
                         onClick={() => goTo(r)}
-                        className="flex w-full items-start gap-2.5 px-4 py-2.5 text-left hover:bg-gray-50/40"
+                        className="flex w-full items-start gap-2.5 px-4 py-2.5 text-left hover:bg-slate-50/40"
                       >
                         <Icon
                           size={15}
-                          className="mt-0.5 shrink-0 text-gray-400"
+                          className="mt-0.5 shrink-0 text-slate-400"
                         />
                         <span className="min-w-0">
-                          <span className="block truncate text-sm font-medium text-gray-900">
+                          <span className="block truncate text-sm font-medium text-slate-900">
                             {r.title}
                           </span>
-                          <span className="block truncate text-xs text-gray-500">
+                          <span className="block truncate text-xs text-slate-500">
                             {r.subtitle}
                           </span>
                         </span>

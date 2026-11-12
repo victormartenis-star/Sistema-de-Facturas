@@ -320,7 +320,7 @@ export default function PartesDiariosPage() {
           icon={<IconCalendar size={26} />}
           title="Elige una obra para empezar"
         >
-          <p className="mx-auto max-w-md text-sm text-gray-500">
+          <p className="mx-auto max-w-md text-sm text-slate-500">
             Los partes de personal y maquinaria se imputan obra a obra.
           </p>
         </EmptyState>
@@ -329,7 +329,7 @@ export default function PartesDiariosPage() {
       {projectId && (
         <div className="space-y-8">
           <Puede accion="crear">
-            <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+            <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
               <h2 className="mb-3 text-sm font-semibold">
                 Nuevo parte de personal
               </h2>
@@ -338,7 +338,7 @@ export default function PartesDiariosPage() {
           </Puede>
 
           <Puede accion="crear">
-            <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+            <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
               <h2 className="mb-3 text-sm font-semibold">
                 Nuevo parte de maquinaria
               </h2>
@@ -353,10 +353,10 @@ export default function PartesDiariosPage() {
             )}
             {personalQuery.isLoading && <TableSkeleton rows={3} />}
             {personal.length > 0 && (
-              <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
+              <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="border-b border-gray-200 bg-gray-50/60 text-left text-xs tracking-wide text-gray-500 uppercase">
+                    <tr className="border-b border-slate-200 bg-slate-50/60 text-left text-xs tracking-wide text-slate-500 uppercase">
                       <th className="px-4 py-2.5 font-medium">Fecha</th>
                       <th className="px-4 py-2.5 font-medium">Operario</th>
                       <th className="px-4 py-2.5 text-right font-medium">
@@ -375,7 +375,7 @@ export default function PartesDiariosPage() {
                     {personal.map((p) => (
                       <tr
                         key={p.id}
-                        className="border-b border-gray-100 last:border-0"
+                        className="border-b border-slate-100 last:border-0"
                       >
                         <td className="px-4 py-2.5 text-xs">{p.workDate}</td>
                         <td className="px-4 py-2.5">{p.workerName}</td>
@@ -396,7 +396,7 @@ export default function PartesDiariosPage() {
                           ) : (
                             <Puede accion="editar">
                               <button
-                                className="text-xs font-medium text-amber-600 hover:text-amber-800"
+                                className="text-xs font-medium text-brand-700 hover:text-brand-800"
                                 onClick={() => approvePersonal.mutate(p.id)}
                               >
                                 Aprobar
@@ -419,10 +419,10 @@ export default function PartesDiariosPage() {
             )}
             {maquinariaQuery.isLoading && <TableSkeleton rows={3} />}
             {maquinaria.length > 0 && (
-              <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
+              <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="border-b border-gray-200 bg-gray-50/60 text-left text-xs tracking-wide text-gray-500 uppercase">
+                    <tr className="border-b border-slate-200 bg-slate-50/60 text-left text-xs tracking-wide text-slate-500 uppercase">
                       <th className="px-4 py-2.5 font-medium">Fecha</th>
                       <th className="px-4 py-2.5 font-medium">Máquina</th>
                       <th className="px-4 py-2.5 font-medium">Titularidad</th>
@@ -439,11 +439,11 @@ export default function PartesDiariosPage() {
                     {maquinaria.map((m) => (
                       <tr
                         key={m.id}
-                        className="border-b border-gray-100 last:border-0"
+                        className="border-b border-slate-100 last:border-0"
                       >
                         <td className="px-4 py-2.5 text-xs">{m.workDate}</td>
                         <td className="px-4 py-2.5">{m.machineName}</td>
-                        <td className="px-4 py-2.5 text-xs text-gray-500">
+                        <td className="px-4 py-2.5 text-xs text-slate-500">
                           {MAQUINARIA_OWNERSHIP_LABELS[m.ownership]}
                         </td>
                         <td className="px-4 py-2.5 text-right tabular-nums">
@@ -460,7 +460,7 @@ export default function PartesDiariosPage() {
                           ) : (
                             <Puede accion="editar">
                               <button
-                                className="text-xs font-medium text-amber-600 hover:text-amber-800"
+                                className="text-xs font-medium text-brand-700 hover:text-brand-800"
                                 onClick={() => approveMaquinaria.mutate(m.id)}
                               >
                                 Aprobar

@@ -157,7 +157,7 @@ function PhaseModal({
             />
           </div>
         </div>
-        <p className="text-xs text-gray-400">
+        <p className="text-xs text-slate-400">
           Con las dos fechas puestas, esta partida aporta a la curva de avance
           planificada del control de costes.
         </p>
@@ -170,7 +170,7 @@ function PhaseModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100"
+            className="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100"
           >
             Cancelar
           </button>
@@ -286,10 +286,10 @@ function NewCertModal({
             onChange={(e) => setNotes(e.target.value)}
           />
         </div>
-        <div className="rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600">
+        <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
           Ya certificado: {prevPct.toFixed(2)} % · {formatEur(prevCumulative)}.
           {preview !== null && (
-            <span className="mt-0.5 block font-medium text-gray-800">
+            <span className="mt-0.5 block font-medium text-slate-800">
               Importe de este periodo:{' '}
               {formatEur(Math.round(preview * 100) / 100)}
             </span>
@@ -304,7 +304,7 @@ function NewCertModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100"
+            className="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100"
           >
             Cancelar
           </button>
@@ -433,16 +433,16 @@ function InvoiceCertModal({
           </div>
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm">
+          <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm">
             <input
               type="checkbox"
               checked={isp}
               onChange={(e) => setIsp(e.target.checked)}
-              className="h-4 w-4 accent-amber-500"
+              className="h-4 w-4 accent-brand-600"
             />
             <span>
               Inversión del sujeto pasivo (ISP)
-              <span className="block text-xs text-gray-500">
+              <span className="block text-xs text-slate-500">
                 IVA 0 % + leyenda legal en la factura
               </span>
             </span>
@@ -455,13 +455,13 @@ function InvoiceCertModal({
               value={releaseDate}
               onChange={(e) => setReleaseDate(e.target.value)}
             />
-            <p className="mt-1 text-xs text-gray-500">
+            <p className="mt-1 text-xs text-slate-500">
               Si se deja vacío: 1 año desde la emisión
             </p>
           </div>
         </div>
         {cert && (
-          <div className="rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600">
+          <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
             Base del periodo: {formatEur(cert.periodAmount)} · Retención{' '}
             {cert.retentionPct} %: {formatEur(cert.retentionAmount)}
           </div>
@@ -475,7 +475,7 @@ function InvoiceCertModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100"
+            className="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100"
           >
             Cancelar
           </button>
@@ -626,7 +626,7 @@ export default function ObraDetallePage() {
       <div>
         <Link
           href="/obras"
-          className="text-xs font-medium text-gray-500 hover:text-amber-600"
+          className="text-xs font-medium text-slate-500 hover:text-brand-700"
         >
           ← Obras
         </Link>
@@ -635,12 +635,12 @@ export default function ObraDetallePage() {
           <StatusBadge status={project.status} />
           <Link
             href={`/obras/${project.id}/bim`}
-            className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-600 transition hover:bg-gray-100"
+            className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100"
           >
             <IconCube size={14} /> Visor BIM
           </Link>
         </div>
-        <p className="mt-1 text-sm text-gray-500">
+        <p className="mt-1 text-sm text-slate-500">
           <span className="font-mono">{project.code}</span>
           {' · '}Contrato: {formatEur(project.contractAmount)} sin IVA
           {' · '}Retención de garantía: {project.retentionPct} %
@@ -649,7 +649,7 @@ export default function ObraDetallePage() {
       </div>
 
       {/* Partidas y desvío */}
-      <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-sm font-semibold">
             Partidas y desvío presupuestario
@@ -741,7 +741,7 @@ export default function ObraDetallePage() {
                 </Bar>
               </BarChart>
             </ResponsiveContainer>
-            <div className="mt-1 flex items-center gap-4 text-xs text-gray-400">
+            <div className="mt-1 flex items-center gap-4 text-xs text-slate-400">
               <span className="flex items-center gap-1">
                 <span className="inline-block h-2 w-4 rounded-sm bg-emerald-100" />
                 Presupuesto
@@ -759,7 +759,7 @@ export default function ObraDetallePage() {
         )}
 
         {phases.length === 0 && !deviation?.rows.length ? (
-          <p className="py-6 text-center text-sm text-gray-500">
+          <p className="py-6 text-center text-sm text-slate-500">
             Sin partidas: crea las fases de ejecución para controlar el
             presupuesto teórico frente al gasto real.
           </p>
@@ -767,7 +767,7 @@ export default function ObraDetallePage() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-gray-200 text-left text-xs tracking-wide text-gray-500 uppercase">
+                <tr className="border-b border-slate-200 text-left text-xs tracking-wide text-slate-500 uppercase">
                   <th className="px-3 py-2 font-medium">Partida</th>
                   <th className="px-3 py-2 text-right font-medium">
                     Presupuesto
@@ -789,10 +789,10 @@ export default function ObraDetallePage() {
                   return (
                     <tr
                       key={row.phaseId ?? 'sin-partida'}
-                      className="border-b border-gray-100 last:border-0"
+                      className="border-b border-slate-100 last:border-0"
                     >
                       <td className="px-3 py-2.5">
-                        <span className="font-mono text-xs text-gray-500">
+                        <span className="font-mono text-xs text-slate-500">
                           {row.code}
                         </span>{' '}
                         <span className="font-medium">{row.name}</span>
@@ -804,7 +804,7 @@ export default function ObraDetallePage() {
                         {formatEur(row.actual)}
                       </td>
                       <td className="px-3 py-2.5">
-                        <div className="h-2 overflow-hidden rounded-full bg-gray-100">
+                        <div className="h-2 overflow-hidden rounded-full bg-slate-100">
                           <div
                             className={
                               over
@@ -823,7 +823,7 @@ export default function ObraDetallePage() {
                         {row.deviation > 0 ? '+' : ''}
                         {formatEur(row.deviation)}
                         {row.deviationPct !== null && (
-                          <span className="block text-xs font-normal text-gray-400">
+                          <span className="block text-xs font-normal text-slate-400">
                             {row.deviationPct > 0 ? '+' : ''}
                             {row.deviationPct} %
                           </span>
@@ -840,7 +840,7 @@ export default function ObraDetallePage() {
                                   setPhaseModalOpen(true);
                                 }}
                                 title="Editar"
-                                className="rounded-md p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                                className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                               >
                                 <IconPencil size={14} />
                               </button>
@@ -849,7 +849,7 @@ export default function ObraDetallePage() {
                               <button
                                 onClick={() => setDeletePhase(phase)}
                                 title="Eliminar"
-                                className="rounded-md p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600"
+                                className="rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
                               >
                                 <IconTrash size={14} />
                               </button>
@@ -863,7 +863,7 @@ export default function ObraDetallePage() {
               </tbody>
               {deviation && (
                 <tfoot>
-                  <tr className="border-t border-gray-200 font-semibold">
+                  <tr className="border-t border-slate-200 font-semibold">
                     <td className="px-3 py-2.5">Total</td>
                     <td className="px-3 py-2.5 text-right tabular-nums">
                       {formatEur(deviation.budgetTotal)}
@@ -892,7 +892,7 @@ export default function ObraDetallePage() {
       </section>
 
       {/* Certificaciones */}
-      <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-sm font-semibold">
             Certificaciones (facturación a origen)
@@ -912,14 +912,14 @@ export default function ObraDetallePage() {
         </div>
 
         {certs.length === 0 ? (
-          <p className="py-6 text-center text-sm text-gray-500">
+          <p className="py-6 text-center text-sm text-slate-500">
             Sin certificaciones todavía. La primera parte del 0 % ejecutado.
           </p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-gray-200 text-left text-xs tracking-wide text-gray-500 uppercase">
+                <tr className="border-b border-slate-200 text-left text-xs tracking-wide text-slate-500 uppercase">
                   <th className="px-3 py-2 font-medium">Nº</th>
                   <th className="px-3 py-2 font-medium">Fecha</th>
                   <th className="px-3 py-2 text-right font-medium">
@@ -940,10 +940,10 @@ export default function ObraDetallePage() {
                 {certs.map((c) => (
                   <tr
                     key={c.id}
-                    className="border-b border-gray-100 last:border-0"
+                    className="border-b border-slate-100 last:border-0"
                   >
                     <td className="px-3 py-2.5 font-medium">{c.seq}</td>
-                    <td className="px-3 py-2.5 text-gray-600">
+                    <td className="px-3 py-2.5 text-slate-600">
                       {formatDate(c.certDate)}
                     </td>
                     <td className="px-3 py-2.5 text-right tabular-nums">
@@ -955,7 +955,7 @@ export default function ObraDetallePage() {
                     <td className="px-3 py-2.5 text-right font-medium tabular-nums">
                       {formatEur(c.periodAmount)}
                     </td>
-                    <td className="px-3 py-2.5 text-right text-gray-600 tabular-nums">
+                    <td className="px-3 py-2.5 text-right text-slate-600 tabular-nums">
                       {formatEur(c.retentionAmount)}
                     </td>
                     <td className="px-3 py-2.5">
@@ -979,7 +979,7 @@ export default function ObraDetallePage() {
                                 invoiceCert.reset();
                                 setInvoicingCert(c);
                               }}
-                              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-amber-600 hover:bg-amber-50"
+                              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50"
                             >
                               <IconReceipt size={13} />
                               Facturar
@@ -988,7 +988,7 @@ export default function ObraDetallePage() {
                               <button
                                 onClick={() => setDeleteCert(c)}
                                 title="Eliminar"
-                                className="rounded-md p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600"
+                                className="rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
                               >
                                 <IconTrash size={14} />
                               </button>

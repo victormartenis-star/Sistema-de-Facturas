@@ -75,7 +75,7 @@ export default function RegisterPage() {
           value={password}
           onChange={setPassword}
         />
-        <p className="text-xs text-gray-500">Mínimo 8 caracteres.</p>
+        <p className="text-xs text-slate-500">Mínimo 8 caracteres.</p>
         <AuthSubmit loading={loading}>Registrarme</AuthSubmit>
       </AuthForm>
     </AuthCard>

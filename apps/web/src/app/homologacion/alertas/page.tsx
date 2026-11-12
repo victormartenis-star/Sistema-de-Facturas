@@ -61,7 +61,7 @@ const STATUS_STYLES: Record<string, string> = {
   con_avisos: 'bg-amber-100 text-amber-700',
   homologado: 'bg-emerald-100 text-emerald-700',
   exento: 'bg-sky-100 text-sky-700',
-  no_aplica: 'bg-gray-100 text-gray-500',
+  no_aplica: 'bg-slate-100 text-slate-500',
 };
 const STATUS_LABELS: Record<string, string> = {
   bloqueado: 'Bloqueado',
@@ -127,7 +127,7 @@ export default function AlertasCompliancePage() {
 
       {!query.isLoading && !query.error && alertas.length === 0 && (
         <EmptyState icon={<IconShield size={40} />} title="Sin alertas">
-          <p className="text-sm text-gray-500">
+          <p className="text-sm text-slate-500">
             Ningún contacto tiene documentación bloqueante que caduque en los
             próximos {days} días.
           </p>
@@ -163,10 +163,10 @@ export default function AlertasCompliancePage() {
 
 function AlertTable({ rows }: { rows: ComplianceAlertDto[] }) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
       <table className="w-full text-left text-sm">
         <thead>
-          <tr className="border-b border-gray-100 text-xs font-semibold uppercase tracking-wider text-gray-500">
+          <tr className="border-b border-slate-100 text-xs font-semibold uppercase tracking-wider text-slate-500">
             <th className="px-4 py-3">Proveedor / Subcontrata</th>
             <th className="px-4 py-3">CIF</th>
             <th className="px-4 py-3">Estado</th>
@@ -178,17 +178,17 @@ function AlertTable({ rows }: { rows: ComplianceAlertDto[] }) {
           {rows.map((a) => (
             <tr
               key={a.contactId}
-              className="border-b border-gray-50 hover:bg-gray-50/40"
+              className="border-b border-slate-50 hover:bg-slate-50/40"
             >
-              <td className="px-4 py-3 font-medium text-gray-900">
+              <td className="px-4 py-3 font-medium text-slate-900">
                 {a.legalName}
               </td>
-              <td className="px-4 py-3 font-mono text-xs text-gray-500">
+              <td className="px-4 py-3 font-mono text-xs text-slate-500">
                 {a.taxId ?? '—'}
               </td>
               <td className="px-4 py-3">
                 <span
-                  className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLES[a.status] ?? 'bg-gray-100 text-gray-600'}`}
+                  className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLES[a.status] ?? 'bg-slate-100 text-slate-600'}`}
                 >
                   {STATUS_LABELS[a.status] ?? a.status}
                 </span>

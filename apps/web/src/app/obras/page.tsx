@@ -190,10 +190,10 @@ export default function ObrasPage() {
       )}
 
       {projects.length > 0 && (
-        <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
+        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-gray-200 bg-gray-50/60">
+              <tr className="border-b border-slate-200 bg-slate-50/60">
                 {th('Código', 'code')}
                 {th('Nombre', 'name')}
                 {th('Estado', 'status')}
@@ -206,15 +206,15 @@ export default function ObrasPage() {
               {sorted.map((p) => (
                 <tr
                   key={p.id}
-                  className="border-b border-gray-100 transition-colors last:border-0 hover:bg-amber-50/40"
+                  className="border-b border-slate-100 transition-colors last:border-0 hover:bg-brand-50/40"
                 >
-                  <td className="px-4 py-3 font-mono text-xs text-gray-600">
+                  <td className="px-4 py-3 font-mono text-xs text-slate-600">
                     {p.code}
                   </td>
                   <td className="px-4 py-3 font-medium">
                     <Link
                       href={`/obras/${p.id}`}
-                      className="hover:text-amber-600 hover:underline"
+                      className="hover:text-brand-700 hover:underline"
                     >
                       {p.name}
                     </Link>
@@ -222,7 +222,7 @@ export default function ObrasPage() {
                   <td className="px-4 py-3">
                     <StatusBadge status={p.status} />
                   </td>
-                  <td className="px-4 py-3 text-gray-600">
+                  <td className="px-4 py-3 text-slate-600">
                     {formatDate(p.startDate)}
                   </td>
                   <td className="px-4 py-3 text-right font-medium tabular-nums">
@@ -234,7 +234,7 @@ export default function ObrasPage() {
                         <button
                           onClick={() => openEdit(p)}
                           title="Editar"
-                          className="rounded-md p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700"
+                          className="rounded-md p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
                         >
                           <IconPencil size={15} />
                         </button>
@@ -243,7 +243,7 @@ export default function ObrasPage() {
                         <button
                           onClick={() => setDeleteTarget(p)}
                           title="Eliminar"
-                          className="rounded-md p-1.5 text-gray-400 transition hover:bg-red-50 hover:text-red-600"
+                          className="rounded-md p-1.5 text-slate-400 transition hover:bg-red-50 hover:text-red-600"
                         >
                           <IconTrash size={15} />
                         </button>

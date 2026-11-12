@@ -86,7 +86,7 @@ function RuleRow({ rule, canEdit }: { rule: AlertRuleDto; canEdit: boolean }) {
   };
 
   return (
-    <tr className="border-b border-gray-50 align-top hover:bg-gray-50/40">
+    <tr className="border-b border-slate-50 align-top hover:bg-slate-50/40">
       <td className="px-4 py-3">
         <div className="flex items-center gap-2">
           <label className="relative inline-flex cursor-pointer items-center">
@@ -97,10 +97,10 @@ function RuleRow({ rule, canEdit }: { rule: AlertRuleDto; canEdit: boolean }) {
               onChange={(e) => setEnabled(e.target.checked)}
               className="peer sr-only"
             />
-            <div className="h-5 w-9 rounded-full bg-gray-200 transition peer-checked:bg-amber-500 peer-disabled:opacity-50" />
+            <div className="h-5 w-9 rounded-full bg-slate-200 transition peer-checked:bg-brand-600 peer-disabled:opacity-50" />
             <div className="absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition peer-checked:translate-x-4" />
           </label>
-          <span className="font-medium text-gray-900">
+          <span className="font-medium text-slate-900">
             {ALERT_RULE_TYPE_LABELS[rule.type]}
           </span>
         </div>
@@ -116,7 +116,7 @@ function RuleRow({ rule, canEdit }: { rule: AlertRuleDto; canEdit: boolean }) {
               value={thresholdDays}
               disabled={!canEdit}
               onChange={(e) => setThresholdDays(Number(e.target.value))}
-              className="w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-sm focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-200 disabled:bg-gray-50"
+              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-200 disabled:bg-slate-50"
             />
           </div>
         ) : (
@@ -130,7 +130,7 @@ function RuleRow({ rule, canEdit }: { rule: AlertRuleDto; canEdit: boolean }) {
               value={thresholdPct}
               disabled={!canEdit}
               onChange={(e) => setThresholdPct(Number(e.target.value))}
-              className="w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-sm focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-200 disabled:bg-gray-50"
+              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-200 disabled:bg-slate-50"
             />
           </div>
         )}
@@ -140,7 +140,7 @@ function RuleRow({ rule, canEdit }: { rule: AlertRuleDto; canEdit: boolean }) {
           {ALERT_CHANNELS.map((ch) => (
             <label
               key={ch}
-              className="flex items-center gap-1.5 text-xs text-gray-600"
+              className="flex items-center gap-1.5 text-xs text-slate-600"
             >
               <input
                 type="checkbox"
@@ -234,17 +234,17 @@ export default function AlertasConfigPage() {
 
       {!query.isLoading && !query.error && sorted.length === 0 && (
         <EmptyState icon={<IconBell size={40} />} title="Sin reglas">
-          <p className="text-sm text-gray-500">
+          <p className="text-sm text-slate-500">
             No se han podido cargar las reglas de alerta.
           </p>
         </EmptyState>
       )}
 
       {sorted.length > 0 && (
-        <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
           <table className="w-full text-left text-sm">
             <thead>
-              <tr className="border-b border-gray-100 text-xs font-semibold tracking-wider text-gray-500 uppercase">
+              <tr className="border-b border-slate-100 text-xs font-semibold tracking-wider text-slate-500 uppercase">
                 <th className="px-4 py-3">Tipo de alerta</th>
                 <th className="px-4 py-3">Umbral</th>
                 <th className="px-4 py-3">Canales</th>
@@ -261,7 +261,7 @@ export default function AlertasConfigPage() {
       )}
 
       {!canEdit && (
-        <p className="text-xs text-gray-400">
+        <p className="text-xs text-slate-400">
           Solo un administrador puede cambiar estos umbrales.
         </p>
       )}

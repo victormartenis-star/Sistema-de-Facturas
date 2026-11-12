@@ -37,7 +37,7 @@ const ESTADO_BADGE: Record<EquipoEstado, string> = {
   operativo: 'text-emerald-600',
   en_mantenimiento: 'text-amber-600',
   averiado: 'text-red-600',
-  baja: 'text-gray-400',
+  baja: 'text-slate-400',
 };
 
 /** Alta rápida de un equipo del maestro (propio o alquilado). */
@@ -216,23 +216,23 @@ function MantenimientosPanel({ equipoId }: { equipoId: string }) {
   const mantenimientos = query.data ?? [];
 
   return (
-    <div className="space-y-3 border-t border-gray-100 bg-gray-50/60 p-4">
+    <div className="space-y-3 border-t border-slate-100 bg-slate-50/60 p-4">
       <Puede accion="crear">
         <MantenimientoQuickForm equipoId={equipoId} />
       </Puede>
       {query.isLoading && <TableSkeleton rows={2} />}
       {mantenimientos.length > 0 && (
-        <ul className="space-y-1 text-xs text-gray-600">
+        <ul className="space-y-1 text-xs text-slate-600">
           {mantenimientos.map((m) => (
             <li key={m.id} className="flex items-center gap-2">
-              <IconWrench size={12} className="shrink-0 text-gray-400" />
+              <IconWrench size={12} className="shrink-0 text-slate-400" />
               <span className="font-medium">{m.fecha}</span>
               <span>{MANTENIMIENTO_TIPO_LABELS[m.tipo]}</span>
               {m.coste !== null && (
                 <span className="tabular-nums">· {m.coste.toFixed(2)} €</span>
               )}
               {m.descripcion && (
-                <span className="text-gray-400">· {m.descripcion}</span>
+                <span className="text-slate-400">· {m.descripcion}</span>
               )}
             </li>
           ))}
@@ -275,7 +275,7 @@ export default function EquiposPage() {
 
       <div className="space-y-8">
         <Puede accion="crear">
-          <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <h2 className="mb-3 text-sm font-semibold">Nuevo equipo</h2>
             <EquipoQuickForm />
           </section>
@@ -292,17 +292,17 @@ export default function EquiposPage() {
               icon={<IconTruck size={26} />}
               title="Sin equipos todavía"
             >
-              <p className="mx-auto max-w-md text-sm text-gray-500">
+              <p className="mx-auto max-w-md text-sm text-slate-500">
                 Da de alta la primera máquina o vehículo con el formulario de
                 arriba.
               </p>
             </EmptyState>
           )}
           {equipos.length > 0 && (
-            <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
+            <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b border-gray-200 bg-gray-50/60 text-left text-xs tracking-wide text-gray-500 uppercase">
+                  <tr className="border-b border-slate-200 bg-slate-50/60 text-left text-xs tracking-wide text-slate-500 uppercase">
                     <th className="px-4 py-2.5 font-medium">Equipo</th>
                     <th className="px-4 py-2.5 font-medium">Tipo</th>
                     <th className="px-4 py-2.5 font-medium">Titularidad</th>
@@ -317,7 +317,7 @@ export default function EquiposPage() {
                   {equipos.map((eq) => (
                     <Fragment key={eq.id}>
                       <tr
-                        className="cursor-pointer border-b border-gray-100 hover:bg-gray-50/60 last:border-0"
+                        className="cursor-pointer border-b border-slate-100 hover:bg-slate-50/60 last:border-0"
                         onClick={() =>
                           setExpandido(expandido === eq.id ? null : eq.id)
                         }
@@ -325,15 +325,15 @@ export default function EquiposPage() {
                         <td className="px-4 py-2.5">
                           <div className="font-medium">{eq.nombre}</div>
                           {eq.matricula && (
-                            <div className="text-xs text-gray-400">
+                            <div className="text-xs text-slate-400">
                               {eq.matricula}
                             </div>
                           )}
                         </td>
-                        <td className="px-4 py-2.5 text-xs text-gray-500">
+                        <td className="px-4 py-2.5 text-xs text-slate-500">
                           {EQUIPO_TIPO_LABELS[eq.tipo]}
                         </td>
-                        <td className="px-4 py-2.5 text-xs text-gray-500">
+                        <td className="px-4 py-2.5 text-xs text-slate-500">
                           {MAQUINARIA_OWNERSHIP_LABELS[eq.ownership]}
                           {eq.proveedorAlquilerNombre &&
                             ` · ${eq.proveedorAlquilerNombre}`}
@@ -346,7 +346,7 @@ export default function EquiposPage() {
                         <td className="px-4 py-2.5 text-xs tabular-nums">
                           {eq.proximaRevisionFecha ?? '—'}
                         </td>
-                        <td className="px-4 py-2.5 text-right text-xs text-gray-400">
+                        <td className="px-4 py-2.5 text-right text-xs text-slate-400">
                           {expandido === eq.id ? 'Ocultar' : 'Mantenimientos'}
                         </td>
                       </tr>

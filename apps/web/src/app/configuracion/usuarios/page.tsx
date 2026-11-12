@@ -34,13 +34,13 @@ import {
 } from '@/components/icons';
 
 const ROLE_COLORS: Record<UserRole, string> = {
-  admin: 'bg-red-100 text-red-700',
-  gerente: 'bg-violet-100 text-violet-700',
-  administracion: 'bg-sky-100 text-sky-700',
-  obra: 'bg-amber-100 text-amber-700',
-  subcontrata: 'bg-teal-100 text-teal-700',
-  cliente: 'bg-emerald-100 text-emerald-700',
-  lector: 'bg-gray-100 text-gray-600',
+  admin: 'bg-brand-950 text-white',
+  gerente: 'bg-brand-50 text-brand-800 ring-1 ring-brand-200 ring-inset',
+  administracion: 'bg-brand-50 text-brand-800 ring-1 ring-brand-200 ring-inset',
+  obra: 'bg-brand-50 text-brand-800 ring-1 ring-brand-200 ring-inset',
+  subcontrata: 'bg-white text-slate-600 ring-1 ring-slate-300 ring-inset',
+  cliente: 'bg-white text-slate-600 ring-1 ring-slate-300 ring-inset',
+  lector: 'bg-slate-100 text-slate-600 ring-1 ring-slate-200 ring-inset',
 };
 
 function RoleBadge({ role }: { role: UserRole }) {
@@ -213,7 +213,7 @@ function EditarUsuarioModal({
             ))}
           </select>
         </div>
-        <p className="text-xs text-gray-500">
+        <p className="text-xs text-slate-500">
           Email: <span className="font-mono">{user.email}</span> · Alta:{' '}
           {formatDate(user.createdAt.slice(0, 10))}
         </p>
@@ -286,40 +286,40 @@ function AccesoObrasModal({
       onClose={onClose}
       wide
     >
-      <p className="mb-3 text-sm text-gray-500">
+      <p className="mb-3 text-sm text-slate-500">
         Marca las obras que este usuario puede ver (solo aplica al rol{' '}
         <strong>Obra</strong>).
       </p>
       {accessQuery.isLoading || projectsQuery.isLoading ? (
         <TableSkeleton rows={4} />
       ) : (
-        <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200">
+        <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
           {projects.map((p) => {
             const checked = effectiveSelected.has(p.id);
             return (
               <li
                 key={p.id}
-                className="flex cursor-pointer items-center gap-3 px-4 py-3 hover:bg-gray-50"
+                className="flex cursor-pointer items-center gap-3 px-4 py-3 hover:bg-slate-50"
                 onClick={() => toggle(p.id)}
               >
                 <span
                   className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border transition ${
                     checked
-                      ? 'border-amber-500 bg-amber-500 text-white'
-                      : 'border-gray-300 bg-white'
+                      ? 'border-brand-600 bg-brand-600 text-white'
+                      : 'border-slate-300 bg-white'
                   }`}
                 >
                   {checked && <IconCheck size={12} />}
                 </span>
-                <span className="flex-1 text-sm font-medium text-gray-800">
+                <span className="flex-1 text-sm font-medium text-slate-800">
                   {p.name}
                 </span>
-                <span className="text-xs text-gray-400">{p.code}</span>
+                <span className="text-xs text-slate-400">{p.code}</span>
               </li>
             );
           })}
           {projects.length === 0 && (
-            <li className="py-8 text-center text-sm text-gray-500">
+            <li className="py-8 text-center text-sm text-slate-500">
               Sin obras
             </li>
           )}
@@ -400,44 +400,44 @@ export default function UsuariosPage() {
 
       {!query.isLoading && !query.isError && userList.length === 0 && (
         <EmptyState icon={<IconUsers size={40} />} title="Sin usuarios">
-          <p className="text-sm text-gray-500">
+          <p className="text-sm text-slate-500">
             Crea el primer usuario del equipo con el botón de arriba.
           </p>
         </EmptyState>
       )}
 
       {!query.isLoading && userList.length > 0 && (
-        <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
+        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
           <table className="min-w-full text-sm">
-            <thead className="border-b border-gray-200 bg-gray-50">
+            <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
-                <th className="px-4 py-3 text-left font-medium text-gray-500">
+                <th className="px-4 py-3 text-left font-medium text-slate-500">
                   Nombre
                 </th>
-                <th className="px-4 py-3 text-left font-medium text-gray-500">
+                <th className="px-4 py-3 text-left font-medium text-slate-500">
                   Email
                 </th>
-                <th className="px-4 py-3 text-left font-medium text-gray-500">
+                <th className="px-4 py-3 text-left font-medium text-slate-500">
                   Rol
                 </th>
-                <th className="px-4 py-3 text-left font-medium text-gray-500">
+                <th className="px-4 py-3 text-left font-medium text-slate-500">
                   Estado
                 </th>
-                <th className="px-4 py-3 text-left font-medium text-gray-500">
+                <th className="px-4 py-3 text-left font-medium text-slate-500">
                   Alta
                 </th>
-                <th className="px-4 py-3 text-right font-medium text-gray-500">
+                <th className="px-4 py-3 text-right font-medium text-slate-500">
                   Acciones
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100">
+            <tbody className="divide-y divide-slate-100">
               {userList.map((u) => (
-                <tr key={u.id} className="hover:bg-gray-50">
-                  <td className="px-4 py-3 font-medium text-gray-900">
+                <tr key={u.id} className="hover:bg-slate-50">
+                  <td className="px-4 py-3 font-medium text-slate-900">
                     {u.fullName}
                   </td>
-                  <td className="px-4 py-3 font-mono text-xs text-gray-600">
+                  <td className="px-4 py-3 font-mono text-xs text-slate-600">
                     {u.email}
                   </td>
                   <td className="px-4 py-3">
@@ -450,7 +450,7 @@ export default function UsuariosPage() {
                       className={`flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium transition ${
                         u.isActive
                           ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200'
-                          : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                          : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
                       }`}
                     >
                       {u.isActive ? (
@@ -461,7 +461,7 @@ export default function UsuariosPage() {
                       {u.isActive ? 'Activo' : 'Inactivo'}
                     </button>
                   </td>
-                  <td className="px-4 py-3 text-gray-500">
+                  <td className="px-4 py-3 text-slate-500">
                     {formatDate(u.createdAt.slice(0, 10))}
                   </td>
                   <td className="px-4 py-3">
@@ -477,14 +477,14 @@ export default function UsuariosPage() {
                       )}
                       <button
                         onClick={() => setEditing(u)}
-                        className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600"
+                        className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
                         title="Editar"
                       >
                         <IconPencil size={15} />
                       </button>
                       <button
                         onClick={() => setDeleteTarget(u)}
-                        className="rounded p-1 text-gray-400 hover:bg-red-50 hover:text-red-600"
+                        className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
                         title="Eliminar"
                       >
                         <IconTrash size={15} />
@@ -499,15 +499,15 @@ export default function UsuariosPage() {
       )}
 
       {/* Leyenda de roles */}
-      <div className="mt-6 rounded-xl border border-gray-200 bg-gray-50 p-4">
-        <p className="mb-2 text-xs font-semibold text-gray-500 uppercase tracking-wide">
+      <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4">
+        <p className="mb-2 text-xs font-semibold text-slate-500 uppercase tracking-wide">
           Roles del sistema
         </p>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {USER_ROLES.map((r) => (
             <div key={r} className="flex items-start gap-2">
               <RoleBadge role={r} />
-              <span className="text-xs text-gray-500 leading-5">
+              <span className="text-xs text-slate-500 leading-5">
                 {r === 'admin' && 'Acceso total'}
                 {r === 'gerente' && 'Todas las obras, sin administrar usuarios'}
                 {r === 'administracion' && 'Facturas, contactos y tesorería'}

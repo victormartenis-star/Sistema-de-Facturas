@@ -65,7 +65,7 @@ function LineRow({
   const phases = phasesQuery.data ?? [];
 
   return (
-    <div className="space-y-2 rounded-xl border border-gray-200 p-3">
+    <div className="space-y-2 rounded-xl border border-slate-200 p-3">
       <div className="flex gap-2">
         <input
           className={`${fieldCls} flex-1`}
@@ -94,7 +94,7 @@ function LineRow({
           onClick={onRemove}
           disabled={!canRemove}
           title="Quitar línea"
-          className="shrink-0 rounded-md p-2 text-gray-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30"
+          className="shrink-0 rounded-md p-2 text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30"
         >
           <IconTrash size={15} />
         </button>
@@ -373,13 +373,13 @@ export function InvoiceFormModal({
         {/* Líneas con imputación analítica */}
         <div>
           <div className="mb-2 flex items-center justify-between">
-            <label className="text-xs font-semibold text-gray-700 uppercase">
+            <label className="text-xs font-semibold text-slate-700 uppercase">
               Líneas e imputación (obra · partida · categoría)
             </label>
             <button
               type="button"
               onClick={() => setLines((ls) => [...ls, EMPTY_LINE])}
-              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-amber-600 hover:bg-amber-50"
+              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50"
             >
               <IconPlus size={13} />
               Añadir línea
@@ -402,7 +402,7 @@ export function InvoiceFormModal({
               />
             ))}
           </div>
-          <p className="mt-1.5 text-xs text-gray-500">
+          <p className="mt-1.5 text-xs text-slate-500">
             Para repartir la factura entre varias obras o partidas, añade una
             línea por cada imputación con su parte de la base.
           </p>
@@ -410,16 +410,16 @@ export function InvoiceFormModal({
 
         {/* Fiscalidad: ISP y retención de garantía */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm">
+          <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm">
             <input
               type="checkbox"
               checked={isp}
               onChange={(e) => setIsp(e.target.checked)}
-              className="mt-0.5 h-4 w-4 accent-amber-500"
+              className="mt-0.5 h-4 w-4 accent-brand-600"
             />
             <span>
               Inversión del sujeto pasivo
-              <span className="block text-xs text-gray-500">
+              <span className="block text-xs text-slate-500">
                 Exime el IVA y añade la leyenda legal
               </span>
             </span>
@@ -452,12 +452,12 @@ export function InvoiceFormModal({
 
         {/* Punteado de albaranes (solo compra) */}
         {kind === 'compra' && contactId && (
-          <div className="rounded-xl border border-gray-200 p-3">
-            <p className="mb-2 text-xs font-semibold text-gray-700 uppercase">
+          <div className="rounded-xl border border-slate-200 p-3">
+            <p className="mb-2 text-xs font-semibold text-slate-700 uppercase">
               Albaranes validados del proveedor (punteado)
             </p>
             {availableNotes.length === 0 ? (
-              <p className="text-sm text-gray-500">
+              <p className="text-sm text-slate-500">
                 Este proveedor no tiene albaranes validados pendientes de
                 facturar. Sin albaranes no podrás aprobar la factura.
               </p>
@@ -466,12 +466,12 @@ export function InvoiceFormModal({
                 <ul className="max-h-40 space-y-1 overflow-y-auto">
                   {availableNotes.map((n) => (
                     <li key={n.id}>
-                      <label className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-gray-50">
+                      <label className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-slate-50">
                         <input
                           type="checkbox"
                           checked={selectedNotes.includes(n.id)}
                           onChange={() => toggleNote(n.id)}
-                          className="h-4 w-4 accent-amber-500"
+                          className="h-4 w-4 accent-brand-600"
                         />
                         <span className="flex-1 font-medium">
                           {n.noteNumber}
@@ -513,27 +513,27 @@ export function InvoiceFormModal({
         </div>
 
         {/* Totales */}
-        <div className="grid grid-cols-2 gap-2 rounded-xl bg-gray-50 px-4 py-3 text-sm sm:grid-cols-5">
+        <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-50 px-4 py-3 text-sm sm:grid-cols-5">
           <div>
-            <p className="text-xs text-gray-500">Base</p>
+            <p className="text-xs text-slate-500">Base</p>
             <p className="font-semibold tabular-nums">{formatEur(base)}</p>
           </div>
           <div>
-            <p className="text-xs text-gray-500">IVA {isp ? '(ISP)' : ''}</p>
+            <p className="text-xs text-slate-500">IVA {isp ? '(ISP)' : ''}</p>
             <p className="font-semibold tabular-nums">{formatEur(vat)}</p>
           </div>
           <div>
-            <p className="text-xs text-gray-500">Total</p>
+            <p className="text-xs text-slate-500">Total</p>
             <p className="font-semibold tabular-nums">{formatEur(total)}</p>
           </div>
           <div>
-            <p className="text-xs text-gray-500">Retención</p>
+            <p className="text-xs text-slate-500">Retención</p>
             <p className="font-semibold text-amber-700 tabular-nums">
               −{formatEur(retention)}
             </p>
           </div>
           <div>
-            <p className="text-xs text-gray-500">Líquido vencimiento</p>
+            <p className="text-xs text-slate-500">Líquido vencimiento</p>
             <p className="font-semibold tabular-nums">
               {formatEur(round2(total - retention))}
             </p>
@@ -559,7 +559,7 @@ export function InvoiceFormModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100"
+            className="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100"
           >
             Cancelar
           </button>

@@ -209,21 +209,21 @@ export default function ContactosPage() {
       )}
 
       {contactsList.length > 0 && (
-        <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
+        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-gray-200 bg-gray-50/60">
+              <tr className="border-b border-slate-200 bg-slate-50/60">
                 {th('Razón social', 'legalName')}
                 {th('NIF/CIF', 'taxId')}
                 {th('Tipo', 'kind')}
-                <th className="px-4 py-3 text-left text-xs font-medium tracking-wide text-gray-500 uppercase">
+                <th className="px-4 py-3 text-left text-xs font-medium tracking-wide text-slate-500 uppercase">
                   Email
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium tracking-wide text-gray-500 uppercase">
+                <th className="px-4 py-3 text-left text-xs font-medium tracking-wide text-slate-500 uppercase">
                   Teléfono
                 </th>
                 {th('Pago', 'paymentTermsDays')}
-                <th className="px-4 py-3 text-left text-xs font-medium tracking-wide text-gray-500 uppercase">
+                <th className="px-4 py-3 text-left text-xs font-medium tracking-wide text-slate-500 uppercase">
                   Categoría habitual
                 </th>
                 <th className="px-4 py-3" />
@@ -233,28 +233,28 @@ export default function ContactosPage() {
               {sorted.map((c) => (
                 <tr
                   key={c.id}
-                  className="border-b border-gray-100 transition-colors last:border-0 hover:bg-amber-50/40"
+                  className="border-b border-slate-100 transition-colors last:border-0 hover:bg-brand-50/40"
                 >
                   <td className="px-4 py-3 font-medium">
                     {c.legalName}
                     {c.tradeName && (
-                      <span className="block text-xs font-normal text-gray-500">
+                      <span className="block text-xs font-normal text-slate-500">
                         {c.tradeName}
                       </span>
                     )}
                   </td>
-                  <td className="px-4 py-3 font-mono text-xs text-gray-600">
+                  <td className="px-4 py-3 font-mono text-xs text-slate-600">
                     {c.taxId ?? '—'}
                   </td>
                   <td className="px-4 py-3">
                     <KindBadge kind={c.kind} />
                   </td>
-                  <td className="px-4 py-3 text-gray-600">{c.email ?? '—'}</td>
-                  <td className="px-4 py-3 text-gray-600">{c.phone ?? '—'}</td>
-                  <td className="px-4 py-3 text-gray-600 tabular-nums">
+                  <td className="px-4 py-3 text-slate-600">{c.email ?? '—'}</td>
+                  <td className="px-4 py-3 text-slate-600">{c.phone ?? '—'}</td>
+                  <td className="px-4 py-3 text-slate-600 tabular-nums">
                     {c.paymentTermsDays} días
                   </td>
-                  <td className="px-4 py-3 text-gray-600">
+                  <td className="px-4 py-3 text-slate-600">
                     {categoryName(c.defaultCategoryId)}
                   </td>
                   <td className="px-4 py-3">
@@ -263,7 +263,7 @@ export default function ContactosPage() {
                         <button
                           onClick={() => openEdit(c)}
                           title="Editar"
-                          className="rounded-md p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700"
+                          className="rounded-md p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
                         >
                           <IconPencil size={15} />
                         </button>
@@ -272,7 +272,7 @@ export default function ContactosPage() {
                         <button
                           onClick={() => setDeleteTarget(c)}
                           title="Eliminar"
-                          className="rounded-md p-1.5 text-gray-400 transition hover:bg-red-50 hover:text-red-600"
+                          className="rounded-md p-1.5 text-slate-400 transition hover:bg-red-50 hover:text-red-600"
                         >
                           <IconTrash size={15} />
                         </button>

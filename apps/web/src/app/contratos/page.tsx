@@ -40,7 +40,7 @@ const errText = (e: unknown) =>
   e instanceof Error ? e.message : 'Error inesperado';
 
 const ESTADO_TONE: Record<ContratoObraEstadoFirma, string> = {
-  borrador: 'bg-gray-100 text-gray-600',
+  borrador: 'bg-slate-100 text-slate-600',
   pendiente_firma: 'bg-amber-100 text-amber-700',
   firmado: 'bg-emerald-100 text-emerald-700',
   rescindido: 'bg-red-100 text-red-700',
@@ -258,7 +258,7 @@ function ContratoRow({ contrato }: { contrato: ContratoObraDto }) {
     contrato.estadoFirma === 'pendiente_firma';
 
   return (
-    <tr className="border-b border-gray-100 last:border-0 hover:bg-amber-50/40">
+    <tr className="border-b border-slate-100 last:border-0 hover:bg-brand-50/40">
       <td className="px-4 py-3 font-medium">
         {CONTRATO_OBRA_TIPO_LABELS[contrato.tipo]}
       </td>
@@ -268,7 +268,7 @@ function ContratoRow({ contrato }: { contrato: ContratoObraDto }) {
       <td className="px-4 py-3 text-right tabular-nums">
         {contrato.retencionPct.toFixed(1)} %
       </td>
-      <td className="px-4 py-3 text-gray-600">
+      <td className="px-4 py-3 text-slate-600">
         {contrato.fechaFirma ? formatDate(contrato.fechaFirma) : '—'}
       </td>
       <td className="px-4 py-3">
@@ -277,12 +277,12 @@ function ContratoRow({ contrato }: { contrato: ContratoObraDto }) {
             href={documentFileUrl(contrato.documentId)}
             target="_blank"
             rel="noreferrer"
-            className="text-xs font-medium text-amber-600 hover:underline"
+            className="text-xs font-medium text-brand-700 hover:underline"
           >
             Ver PDF
           </a>
         ) : (
-          <span className="text-xs text-gray-400">Sin adjuntar</span>
+          <span className="text-xs text-slate-400">Sin adjuntar</span>
         )}
       </td>
       <td className="px-4 py-3">
@@ -404,7 +404,7 @@ export default function ContratosObraPage() {
           icon={<IconEuro size={26} />}
           title="Todavía no hay contratos"
         >
-          <p className="mx-auto max-w-md text-sm text-gray-500">
+          <p className="mx-auto max-w-md text-sm text-slate-500">
             Crea un contrato para empezar a subir su PDF firmado y controlar sus
             cláusulas de retención y abonos.
           </p>
@@ -412,10 +412,10 @@ export default function ContratosObraPage() {
       )}
 
       {contratos.length > 0 && (
-        <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
+        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-gray-200 bg-gray-50/60 text-left text-xs tracking-wide text-gray-500 uppercase">
+              <tr className="border-b border-slate-200 bg-slate-50/60 text-left text-xs tracking-wide text-slate-500 uppercase">
                 <th className="px-4 py-3 font-medium">Tipo</th>
                 <th className="px-4 py-3 text-right font-medium">Importe</th>
                 <th className="px-4 py-3 text-right font-medium">Retención</th>

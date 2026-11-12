@@ -34,16 +34,16 @@ function Kpi({
       ? 'text-emerald-700'
       : tone === 'bad'
         ? 'text-red-700'
-        : 'text-gray-900';
+        : 'text-slate-900';
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-4">
-      <p className="text-[11px] font-semibold tracking-wide text-gray-500 uppercase">
+    <div className="rounded-xl border border-slate-200 bg-white p-4">
+      <p className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
         {label}
       </p>
       <p className={`mt-1 text-xl font-bold tabular-nums ${toneCls}`}>
         {value}
       </p>
-      {hint && <p className="mt-1 text-[11px] text-gray-500">{hint}</p>}
+      {hint && <p className="mt-1 text-[11px] text-slate-500">{hint}</p>}
     </div>
   );
 }
@@ -96,25 +96,25 @@ export function CostControlDashboard({ projectId }: { projectId: string }) {
         />
       </div>
 
-      <div className="rounded-xl border border-gray-200 bg-white p-4">
-        <p className="mb-1 text-[11px] font-semibold tracking-wide text-gray-500 uppercase">
+      <div className="rounded-xl border border-slate-200 bg-white p-4">
+        <p className="mb-1 text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
           Desglose del coste real imputado
         </p>
         <div className="mt-2 grid grid-cols-3 gap-3 text-sm">
           <div>
-            <p className="text-gray-500">Facturas de compra</p>
+            <p className="text-slate-500">Facturas de compra</p>
             <p className="font-semibold tabular-nums">
               {formatEur(cc.acBreakdown.facturasCompra)}
             </p>
           </div>
           <div>
-            <p className="text-gray-500">Partes de personal</p>
+            <p className="text-slate-500">Partes de personal</p>
             <p className="font-semibold tabular-nums">
               {formatEur(cc.acBreakdown.partesPersonal)}
             </p>
           </div>
           <div>
-            <p className="text-gray-500">Partes de maquinaria</p>
+            <p className="text-slate-500">Partes de maquinaria</p>
             <p className="font-semibold tabular-nums">
               {formatEur(cc.acBreakdown.partesMaquinaria)}
             </p>
@@ -123,8 +123,8 @@ export function CostControlDashboard({ projectId }: { projectId: string }) {
       </div>
 
       {cc.curvaS.length > 0 && (
-        <div className="rounded-xl border border-gray-200 bg-white p-4">
-          <p className="mb-3 text-[11px] font-semibold tracking-wide text-gray-500 uppercase">
+        <div className="rounded-xl border border-slate-200 bg-white p-4">
+          <p className="mb-3 text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
             Coste real vs. producción ganada (acumulado)
           </p>
           <div className="h-64">
@@ -170,7 +170,7 @@ export function CostControlDashboard({ projectId }: { projectId: string }) {
             </ResponsiveContainer>
           </div>
           {cc.curvaS.every((p) => p.plannedCumulative === null) ? (
-            <p className="mt-2 text-[11px] text-gray-400">
+            <p className="mt-2 text-[11px] text-slate-400">
               Sin curva planificada: ninguna partida de esta obra tiene
               cronograma (inicio/fin planificado) puesto todavía.
             </p>

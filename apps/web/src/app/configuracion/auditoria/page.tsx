@@ -88,7 +88,7 @@ const ENTITY_LABELS: Record<string, string> = {
 
 function ActionBadge({ action }: { action: string }) {
   const style =
-    ACTION_STYLES[action as AuditAction] ?? 'bg-gray-100 text-gray-600';
+    ACTION_STYLES[action as AuditAction] ?? 'bg-slate-100 text-slate-600';
   const label = ACTION_LABELS[action as AuditAction] ?? action;
   return (
     <span
@@ -100,11 +100,11 @@ function ActionBadge({ action }: { action: string }) {
 }
 
 function DataPreview({ data }: { data: unknown }) {
-  if (!data) return <span className="text-gray-300">—</span>;
+  if (!data) return <span className="text-slate-300">—</span>;
   const str = JSON.stringify(data);
   const short = str.length > 80 ? str.slice(0, 80) + '…' : str;
   return (
-    <code className="break-all rounded bg-gray-50 px-1.5 py-0.5 font-mono text-xs text-gray-600">
+    <code className="break-all rounded bg-slate-50 px-1.5 py-0.5 font-mono text-xs text-slate-600">
       {short}
     </code>
   );
@@ -221,7 +221,7 @@ export default function AuditoriaPage() {
           icon={<IconShield size={40} />}
           title="Sin registros de auditoría"
         >
-          <p className="text-sm text-gray-500">
+          <p className="text-sm text-slate-500">
             Las acciones de creación, modificación y borrado quedarán
             registradas aquí.
           </p>
@@ -229,10 +229,10 @@ export default function AuditoriaPage() {
       )}
 
       {entries.length > 0 && (
-        <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
           <table className="w-full text-left text-sm">
             <thead>
-              <tr className="border-b border-gray-100 text-xs font-semibold uppercase tracking-wider text-gray-500">
+              <tr className="border-b border-slate-100 text-xs font-semibold uppercase tracking-wider text-slate-500">
                 <th className="px-4 py-3">Fecha y hora</th>
                 <th className="px-4 py-3">Acción</th>
                 <th className="px-4 py-3">Entidad</th>
@@ -245,27 +245,27 @@ export default function AuditoriaPage() {
               {entries.map((e) => (
                 <tr
                   key={e.id}
-                  className="border-b border-gray-50 hover:bg-gray-50/40"
+                  className="border-b border-slate-50 hover:bg-slate-50/40"
                 >
-                  <td className="px-4 py-2.5 font-mono text-xs text-gray-500 whitespace-nowrap">
+                  <td className="px-4 py-2.5 font-mono text-xs text-slate-500 whitespace-nowrap">
                     {formatOccurredAt(e.occurredAt)}
                   </td>
                   <td className="px-4 py-2.5">
                     <ActionBadge action={e.action} />
                   </td>
-                  <td className="px-4 py-2.5 text-gray-700">
+                  <td className="px-4 py-2.5 text-slate-700">
                     <div className="font-medium">
                       {ENTITY_LABELS[e.entityType] ?? e.entityType}
                     </div>
                   </td>
-                  <td className="px-4 py-2.5 font-mono text-xs text-gray-400">
+                  <td className="px-4 py-2.5 font-mono text-xs text-slate-400">
                     {e.entityId.slice(0, 8)}…
                   </td>
-                  <td className="px-4 py-2.5 font-mono text-xs text-gray-400">
+                  <td className="px-4 py-2.5 font-mono text-xs text-slate-400">
                     {e.userId ? (
                       e.userId.slice(0, 8) + '…'
                     ) : (
-                      <span className="text-gray-300">sistema</span>
+                      <span className="text-slate-300">sistema</span>
                     )}
                   </td>
                   <td className="px-4 py-2.5 max-w-xs">
@@ -275,7 +275,7 @@ export default function AuditoriaPage() {
               ))}
             </tbody>
           </table>
-          <div className="border-t border-gray-100 px-4 py-2 text-right text-xs text-gray-400">
+          <div className="border-t border-slate-100 px-4 py-2 text-right text-xs text-slate-400">
             {entries.length} registros mostrados
           </div>
         </div>

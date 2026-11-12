@@ -87,8 +87,8 @@ export default function ChecklistPrlPage() {
 
       <div className="mx-auto max-w-md space-y-4">
         <Puede accion="crear">
-          <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-            <label className="mb-1 block text-xs font-medium text-gray-600">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <label className="mb-1 block text-xs font-medium text-slate-600">
               Obra
             </label>
             <select
@@ -104,11 +104,11 @@ export default function ChecklistPrlPage() {
               ))}
             </select>
 
-            <label className="mb-1 block text-xs font-medium text-gray-600">
+            <label className="mb-1 block text-xs font-medium text-slate-600">
               Tu nombre
             </label>
             <input
-              className="mb-4 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+              className="mb-4 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               value={workerName}
               onChange={(e) => setWorkerName(e.target.value)}
             />
@@ -121,14 +121,14 @@ export default function ChecklistPrlPage() {
                   className={`flex w-full items-center gap-3 rounded-xl border px-3 py-3 text-left text-sm transition ${
                     checked[i]
                       ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
-                      : 'border-gray-200 bg-white text-gray-600'
+                      : 'border-slate-200 bg-white text-slate-600'
                   }`}
                 >
                   <span
                     className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 ${
                       checked[i]
                         ? 'border-emerald-500 bg-emerald-500 text-white'
-                        : 'border-gray-300'
+                        : 'border-slate-300'
                     }`}
                   >
                     {checked[i] && <IconCheck size={14} />}
@@ -149,13 +149,13 @@ export default function ChecklistPrlPage() {
         </Puede>
 
         {projectId && (
-          <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <h2 className="mb-2 text-sm font-semibold">Checklists de hoy</h2>
             {checklistsQuery.isLoading && <TableSkeleton rows={3} />}
             {checklistsQuery.error && (
               <ErrorBanner message={errText(checklistsQuery.error)} />
             )}
-            <div className="divide-y divide-gray-100">
+            <div className="divide-y divide-slate-100">
               {checklistsQuery.data?.map((c) => (
                 <div
                   key={c.id}
@@ -163,7 +163,7 @@ export default function ChecklistPrlPage() {
                 >
                   <span>{c.workerName}</span>
                   <span className="flex items-center gap-2 text-xs">
-                    <span className="text-gray-400">
+                    <span className="text-slate-400">
                       {formatDate(c.checkDate)}
                     </span>
                     <span
@@ -179,7 +179,7 @@ export default function ChecklistPrlPage() {
                 </div>
               ))}
               {checklistsQuery.data?.length === 0 && (
-                <p className="py-2 text-sm text-gray-400">
+                <p className="py-2 text-sm text-slate-400">
                   Sin checklists todavía.
                 </p>
               )}

@@ -131,7 +131,7 @@ export function OrderFormModal({
           <div>
             <label className={labelCls}>Obra</label>
             {order ? (
-              <p className="rounded-lg bg-gray-50 px-3 py-2 text-sm">
+              <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm">
                 {order.projectCode} · {order.projectName}
               </p>
             ) : (

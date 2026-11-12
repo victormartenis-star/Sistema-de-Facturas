@@ -10,7 +10,7 @@ export default function Auth0CallbackPage() {
           El intercambio del código por JWT Auth0 en el backend NestJS aún no
           está cableado. Usa login email/contraseña mientras tanto.
         </p>
-        <a href="/login" className="inline-block font-semibold text-amber-300">
+        <a href="/login" className="inline-block font-semibold text-brand-300">
           Volver al login
         </a>
       </div>

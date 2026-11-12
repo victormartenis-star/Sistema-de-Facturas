@@ -62,7 +62,7 @@ const errText = (e: unknown) =>
 const pct = (n: number) => `${n.toFixed(2)} %`;
 
 const STATUS_STYLES: Record<CertStatus, string> = {
-  borrador: 'bg-gray-200 text-gray-600',
+  borrador: 'bg-slate-200 text-slate-600',
   facturada: 'bg-emerald-100 text-emerald-700',
 };
 
@@ -159,7 +159,7 @@ function NuevaCertModal({
         <div className={fieldCls}>
           <label className={labelCls}>
             % ejecutado acumulado a origen{' '}
-            <span className="font-normal text-gray-400">
+            <span className="font-normal text-slate-400">
               (total, no del periodo)
             </span>
           </label>
@@ -180,7 +180,7 @@ function NuevaCertModal({
         <div className={fieldCls}>
           <label className={labelCls}>
             % retención garantía{' '}
-            <span className="font-normal text-gray-400">
+            <span className="font-normal text-slate-400">
               (vacío = usa el de la obra)
             </span>
           </label>
@@ -288,19 +288,19 @@ function FacturarModal({
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Resumen de importes */}
-        <div className="grid grid-cols-3 gap-3 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm">
+        <div className="grid grid-cols-3 gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
           <div>
-            <p className="text-gray-500">Importe periodo</p>
+            <p className="text-slate-500">Importe periodo</p>
             <p className="font-semibold">{formatEur(cert.periodAmount)}</p>
           </div>
           <div>
-            <p className="text-gray-500">Retención</p>
+            <p className="text-slate-500">Retención</p>
             <p className="font-semibold text-amber-600">
               − {formatEur(cert.retentionAmount)}
             </p>
           </div>
           <div>
-            <p className="text-gray-500">Neto</p>
+            <p className="text-slate-500">Neto</p>
             <p className="font-semibold text-emerald-600">{formatEur(neto)}</p>
           </div>
         </div>
@@ -367,16 +367,16 @@ function FacturarModal({
           </div>
         </div>
 
-        <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-gray-200 px-4 py-3 hover:bg-gray-50">
+        <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 px-4 py-3 hover:bg-slate-50">
           <input
             type="checkbox"
             checked={isp}
             onChange={(e) => setIsp(e.target.checked)}
-            className="h-4 w-4 rounded accent-amber-500"
+            className="h-4 w-4 rounded accent-brand-600"
           />
-          <span className="text-sm text-gray-700">
+          <span className="text-sm text-slate-700">
             Inversión del sujeto pasivo (ISP)
-            <span className="ml-1.5 text-gray-400 text-xs">
+            <span className="ml-1.5 text-slate-400 text-xs">
               — habitual en construcción B2B
             </span>
           </span>
@@ -554,9 +554,9 @@ function LinesPanel({ certId }: { certId: string }) {
   const lines: CertificationLineDto[] = linesQuery.data ?? [];
 
   return (
-    <div className="border-t border-gray-100 bg-gray-50/60 px-6 py-4">
+    <div className="border-t border-slate-100 bg-slate-50/60 px-6 py-4">
       <div className="mb-3 flex items-center justify-between">
-        <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+        <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
           Líneas de certificación ({lines.length})
         </p>
         <Puede accion="crear">
@@ -571,11 +571,11 @@ function LinesPanel({ certId }: { certId: string }) {
       </div>
 
       {linesQuery.isLoading && (
-        <p className="text-xs text-gray-400">Cargando líneas…</p>
+        <p className="text-xs text-slate-400">Cargando líneas…</p>
       )}
 
       {lines.length === 0 && !linesQuery.isLoading && (
-        <p className="text-xs text-gray-400">
+        <p className="text-xs text-slate-400">
           Sin líneas. Añade partidas para desglosar la certificación.
         </p>
       )}
@@ -583,7 +583,7 @@ function LinesPanel({ certId }: { certId: string }) {
       {lines.length > 0 && (
         <table className="w-full text-xs">
           <thead>
-            <tr className="text-left font-semibold text-gray-500">
+            <tr className="text-left font-semibold text-slate-500">
               <th className="pb-1 pr-4">Partida ID</th>
               <th className="pb-1 pr-4 text-right">% Acum.</th>
               <th className="pb-1 pr-4 text-right">Importe periodo</th>
@@ -593,8 +593,8 @@ function LinesPanel({ certId }: { certId: string }) {
           </thead>
           <tbody>
             {lines.map((ln) => (
-              <tr key={ln.id} className="border-t border-gray-100">
-                <td className="py-1 pr-4 font-mono text-gray-600">
+              <tr key={ln.id} className="border-t border-slate-100">
+                <td className="py-1 pr-4 font-mono text-slate-600">
                   {ln.budgetItemId.slice(0, 8)}…
                 </td>
                 <td className="py-1 pr-4 text-right font-mono">
@@ -610,7 +610,7 @@ function LinesPanel({ certId }: { certId: string }) {
                   <Puede accion="editar">
                     <button
                       onClick={() => removeLine.mutate(ln.id)}
-                      className="rounded p-0.5 text-gray-300 hover:text-red-500"
+                      className="rounded p-0.5 text-slate-300 hover:text-red-500"
                       title="Eliminar línea"
                     >
                       <IconTrash size={12} />
@@ -641,7 +641,7 @@ function KpiCard({
   label,
   value,
   sub,
-  accent = 'text-gray-900',
+  accent = 'text-slate-900',
 }: {
   label: string;
   value: string;
@@ -649,12 +649,12 @@ function KpiCard({
   accent?: string;
 }) {
   return (
-    <div className="rounded-xl border border-gray-200 bg-white px-5 py-4 shadow-sm">
-      <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+    <div className="rounded-xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
+      <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
         {label}
       </p>
       <p className={`mt-1 text-2xl font-bold ${accent}`}>{value}</p>
-      {sub && <p className="mt-0.5 text-xs text-gray-400">{sub}</p>}
+      {sub && <p className="mt-0.5 text-xs text-slate-400">{sub}</p>}
     </div>
   );
 }
@@ -671,10 +671,10 @@ function CertTable({ certs, onFacturar, onDelete }: CertTableProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
       <table className="w-full text-left text-sm">
         <thead>
-          <tr className="border-b border-gray-100 text-xs font-semibold uppercase tracking-wider text-gray-500">
+          <tr className="border-b border-slate-100 text-xs font-semibold uppercase tracking-wider text-slate-500">
             <th className="px-4 py-3 text-center">Nº</th>
             <th className="px-4 py-3">Fecha</th>
             <th className="px-4 py-3 text-right">% Acumulado</th>
@@ -690,12 +690,12 @@ function CertTable({ certs, onFacturar, onDelete }: CertTableProps) {
             <>
               <tr
                 key={cert.id}
-                className="border-b border-gray-50 hover:bg-gray-50/50"
+                className="border-b border-slate-50 hover:bg-slate-50/50"
               >
                 <td className="px-4 py-3 text-center font-semibold text-amber-600">
                   {cert.seq}
                 </td>
-                <td className="px-4 py-3 text-gray-600">
+                <td className="px-4 py-3 text-slate-600">
                   {formatDate(cert.certDate)}
                 </td>
                 <td className="px-4 py-3 text-right font-mono font-medium">
@@ -703,13 +703,13 @@ function CertTable({ certs, onFacturar, onDelete }: CertTableProps) {
                 </td>
                 <td className="px-4 py-3 text-right font-mono">
                   <div>{formatEur(cert.periodAmount)}</div>
-                  <div className="text-xs text-gray-400">
+                  <div className="text-xs text-slate-400">
                     acum. {formatEur(cert.cumulativeAmount)}
                   </div>
                 </td>
                 <td className="px-4 py-3 text-right font-mono text-amber-600">
                   {formatEur(cert.retentionAmount)}
-                  <div className="text-xs text-gray-400">
+                  <div className="text-xs text-slate-400">
                     {cert.retentionPct.toFixed(1)} %
                   </div>
                 </td>
@@ -725,7 +725,7 @@ function CertTable({ certs, onFacturar, onDelete }: CertTableProps) {
                       onClick={() =>
                         setExpandedId(expandedId === cert.id ? null : cert.id)
                       }
-                      className="rounded p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                      className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                       title="Ver líneas"
                     >
                       {expandedId === cert.id ? (
@@ -749,7 +749,7 @@ function CertTable({ certs, onFacturar, onDelete }: CertTableProps) {
                       <Puede accion="eliminar">
                         <button
                           onClick={() => onDelete(cert)}
-                          className="rounded p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-500"
+                          className="rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-500"
                           title="Eliminar"
                         >
                           <IconTrash size={14} />
@@ -850,7 +850,7 @@ export default function CertificacionesPage() {
 
       {/* Selector de obra */}
       <div className="max-w-sm">
-        <label className="mb-1.5 block text-sm font-medium text-gray-700">
+        <label className="mb-1.5 block text-sm font-medium text-slate-700">
           Obra
         </label>
         <select
@@ -873,7 +873,7 @@ export default function CertificacionesPage() {
           icon={<IconClipboard size={40} />}
           title="Selecciona una obra"
         >
-          <p className="text-sm text-gray-500">
+          <p className="text-sm text-slate-500">
             Elige una obra para ver y gestionar sus certificaciones
           </p>
         </EmptyState>
@@ -920,7 +920,7 @@ export default function CertificacionesPage() {
               icon={<IconClipboard size={40} />}
               title="Sin certificaciones"
             >
-              <p className="text-sm text-gray-500">
+              <p className="text-sm text-slate-500">
                 Crea la primera certificación para registrar el avance de la
                 obra
               </p>

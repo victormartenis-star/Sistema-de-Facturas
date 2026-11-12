@@ -40,21 +40,19 @@ const STATUS_BAR_COLORS: Record<ProjectStatus, string> = {
   adjudicada: 'bg-indigo-400',
   en_curso: 'bg-emerald-500',
   pausada: 'bg-amber-400',
-  finalizada: 'bg-gray-400',
+  finalizada: 'bg-slate-400',
   garantia: 'bg-violet-400',
-  cerrada: 'bg-gray-300',
+  cerrada: 'bg-slate-300',
 };
 
 function KpiCard({
   icon: Icon,
-  tone,
   label,
   value,
   hint,
   alert,
 }: {
   icon: (p: IconProps) => ReactNode;
-  tone: string;
   label: string;
   value: string;
   hint?: string;
@@ -62,22 +60,23 @@ function KpiCard({
 }) {
   return (
     <div
-      className={`animate-fade-in-up rounded-2xl border bg-white p-5 shadow-sm ${alert ? 'border-red-200' : 'border-gray-200'}`}
+      className={`rounded-lg border bg-white px-5 py-4 ${alert ? 'border-red-200 border-l-4 border-l-red-600' : 'border-slate-200'}`}
     >
-      <div className="flex items-center gap-3">
-        <span
-          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${tone}`}
-        >
-          <Icon size={19} />
-        </span>
-        <p className="text-sm font-medium text-gray-500">{label}</p>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase">
+          {label}
+        </p>
+        <Icon
+          size={16}
+          className={`shrink-0 ${alert ? 'text-red-500' : 'text-slate-400'}`}
+        />
       </div>
-      <p className="mt-4 text-2xl font-bold tracking-tight tabular-nums">
+      <p className="mt-3 text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
         {value}
       </p>
       {hint && (
         <p
-          className={`mt-1 text-xs ${alert ? 'font-medium text-red-600' : 'text-gray-500'}`}
+          className={`mt-1 text-xs ${alert ? 'font-medium text-red-600' : 'text-slate-500'}`}
         >
           {hint}
         </p>
@@ -96,9 +95,9 @@ function Card({
   children: ReactNode;
 }) {
   return (
-    <section className="animate-fade-in-up rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+    <section className="rounded-lg border border-slate-200 bg-white p-5">
       <div className="mb-4 flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-gray-900">{title}</h2>
+        <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
         {action}
       </div>
       {children}
@@ -120,16 +119,18 @@ function QuickAction({
   return (
     <Link
       href={href}
-      className="group flex items-center gap-4 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm transition hover:border-amber-300 hover:shadow-md"
+      className="group flex items-center gap-3.5 rounded-lg border border-slate-200 bg-white px-4 py-3.5 transition-colors hover:border-brand-300 hover:bg-brand-50/40"
     >
-      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-500 transition group-hover:bg-amber-500 group-hover:text-white">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-600 transition-colors group-hover:bg-brand-600 group-hover:text-white">
         {icon}
       </span>
       <span className="min-w-0">
-        <span className="block text-sm font-semibold text-gray-900">
+        <span className="block text-sm font-semibold text-slate-900">
           {title}
         </span>
-        <span className="block truncate text-xs text-gray-500">{subtitle}</span>
+        <span className="block truncate text-xs text-slate-500">
+          {subtitle}
+        </span>
       </span>
     </Link>
   );
@@ -213,8 +214,10 @@ export default function DashboardPage() {
   return (
     <div>
       <div className="mb-6">
-        <h1 className="text-2xl font-bold tracking-tight">Panel de control</h1>
-        <p className="mt-1 text-sm text-gray-500">{today || ' '}</p>
+        <h1 className="text-xl font-semibold tracking-tight text-slate-900">
+          Panel de control
+        </h1>
+        <p className="mt-1 text-sm text-slate-500">{today || ' '}</p>
       </div>
 
       {resumenQuery.isError && (
@@ -246,7 +249,7 @@ export default function DashboardPage() {
             {r.certificaciones.certsPendientesFacturar > 0 && (
               <Link
                 href="/certificaciones"
-                className="flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-700 hover:bg-amber-100"
+                className="flex items-center gap-2 rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-700 hover:bg-brand-100"
               >
                 <span className="font-bold">
                   {r.certificaciones.certsPendientesFacturar}
@@ -278,7 +281,7 @@ export default function DashboardPage() {
             {vencidosCount === 0 && proximosCount > 0 && (
               <Link
                 href="/homologacion/alertas"
-                className="flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-700 hover:bg-amber-100"
+                className="flex items-center gap-2 rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-700 hover:bg-brand-100"
               >
                 <IconBell size={14} />
                 <span className="font-bold">{proximosCount}</span>
@@ -297,7 +300,7 @@ export default function DashboardPage() {
           {Array.from({ length: 8 }).map((_, i) => (
             <div
               key={i}
-              className="rounded-2xl border border-gray-200 bg-white p-5"
+              className="rounded-2xl border border-slate-200 bg-white p-5"
             >
               <div className="skeleton h-10 w-10 rounded-xl" />
               <div className="skeleton mt-4 h-6 w-24" />
@@ -313,28 +316,24 @@ export default function DashboardPage() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <KpiCard
               icon={IconBuilding}
-              tone="bg-emerald-50 text-emerald-600"
               label="Obras en curso"
               value={String(r.obras.enCurso)}
               hint={`de ${r.obras.total} en total`}
             />
             <KpiCard
               icon={IconEuro}
-              tone="bg-amber-50 text-amber-600"
               label="Contratado (en curso)"
               value={formatEur(r.obras.contratado)}
               hint="Suma de contratos sin IVA"
             />
             <KpiCard
               icon={IconClipboard}
-              tone="bg-indigo-50 text-indigo-600"
               label="Total certificado"
               value={formatEur(r.certificaciones.totalCertificado)}
               hint={`Retención acumulada: ${formatEur(r.certificaciones.retencionAcumulada)}`}
             />
             <KpiCard
               icon={IconTrendingUp}
-              tone="bg-violet-50 text-violet-600"
               label="Pedidos pendientes"
               value={String(r.compras.pedidosPendientes)}
               hint={formatEur(r.compras.importePedidosPendientes)}
@@ -345,7 +344,6 @@ export default function DashboardPage() {
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <KpiCard
               icon={IconCalendar}
-              tone="bg-sky-50 text-sky-600"
               label="Pendiente de cobro"
               value={formatEur(r.tesoreria.pendienteCobro)}
               hint={
@@ -357,7 +355,6 @@ export default function DashboardPage() {
             />
             <KpiCard
               icon={IconCalendar}
-              tone="bg-orange-50 text-orange-600"
               label="Pendiente de pago"
               value={formatEur(r.tesoreria.pendientePago)}
               hint={
@@ -369,14 +366,12 @@ export default function DashboardPage() {
             />
             <KpiCard
               icon={IconFileText}
-              tone="bg-rose-50 text-rose-600"
               label="Facturas de venta en borrador"
               value={String(r.facturas.ventaBorradores)}
               hint="Pendientes de aprobar"
             />
             <KpiCard
               icon={IconUsers}
-              tone="bg-teal-50 text-teal-600"
               label="Facturas de compra en borrador"
               value={String(r.facturas.compraBorradores)}
               hint="Pendientes de aprobar"
@@ -390,19 +385,19 @@ export default function DashboardPage() {
               action={
                 <Link
                   href="/obras"
-                  className="text-xs font-medium text-amber-600 hover:text-amber-700"
+                  className="text-xs font-medium text-brand-700 hover:text-brand-700"
                 >
                   Ver obras →
                 </Link>
               }
             >
               {projects.length === 0 ? (
-                <p className="py-8 text-center text-sm text-gray-500">
+                <p className="py-8 text-center text-sm text-slate-500">
                   Todavía no hay obras registradas
                 </p>
               ) : (
                 <>
-                  <div className="flex h-2.5 overflow-hidden rounded-full bg-gray-100">
+                  <div className="flex h-2.5 overflow-hidden rounded-full bg-slate-100">
                     {statusCounts.map(({ status, count }) => (
                       <div
                         key={status}
@@ -421,13 +416,13 @@ export default function DashboardPage() {
                         <span
                           className={`h-2.5 w-2.5 shrink-0 rounded-full ${STATUS_BAR_COLORS[status]}`}
                         />
-                        <span className="flex-1 text-gray-700">
+                        <span className="flex-1 text-slate-700">
                           {PROJECT_STATUS_LABELS[status]}
                         </span>
                         <span className="font-semibold tabular-nums">
                           {count}
                         </span>
-                        <span className="w-12 text-right text-xs text-gray-400 tabular-nums">
+                        <span className="w-12 text-right text-xs text-slate-400 tabular-nums">
                           {Math.round((count / projects.length) * 100)} %
                         </span>
                       </li>
@@ -442,31 +437,31 @@ export default function DashboardPage() {
               action={
                 <Link
                   href="/documentos"
-                  className="text-xs font-medium text-amber-600 hover:text-amber-700"
+                  className="text-xs font-medium text-brand-700 hover:text-brand-700"
                 >
                   Ver todos →
                 </Link>
               }
             >
               {recentDocs.length === 0 ? (
-                <p className="py-8 text-center text-sm text-gray-500">
+                <p className="py-8 text-center text-sm text-slate-500">
                   Todavía no hay documentos: sube la primera factura
                 </p>
               ) : (
-                <ul className="divide-y divide-gray-100">
+                <ul className="divide-y divide-slate-100">
                   {recentDocs.map((d) => (
                     <li key={d.id} className="flex items-center gap-3 py-2.5">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-500">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500">
                         <IconFileText size={15} />
                       </span>
                       <div className="min-w-0 flex-1">
                         <p
-                          className="truncate text-sm font-medium text-gray-800"
+                          className="truncate text-sm font-medium text-slate-800"
                           title={d.fileName}
                         >
                           {d.fileName}
                         </p>
-                        <p className="text-xs text-gray-500">
+                        <p className="text-xs text-slate-500">
                           {formatDate(d.createdAt.slice(0, 10))}
                         </p>
                       </div>
@@ -521,18 +516,18 @@ export default function DashboardPage() {
           {/* Bandeja de validación de la IA */}
           <Link
             href="/validacion"
-            className="mt-6 flex items-start gap-4 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 p-5 text-white shadow-lg shadow-amber-500/20 transition hover:shadow-xl"
+            className="mt-6 flex items-start gap-4 rounded-lg border border-l-4 border-slate-200 border-l-brand-600 bg-white p-5 transition-colors hover:bg-slate-50"
           >
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/20">
-              <IconSparkles size={20} />
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-brand-50 text-brand-700">
+              <IconSparkles size={18} />
             </span>
             <div>
-              <p className="font-semibold">
+              <p className="text-sm font-semibold text-slate-900">
                 {pendientesOcr > 0
                   ? `${pendientesOcr} documento${pendientesOcr > 1 ? 's' : ''} leído${pendientesOcr > 1 ? 's' : ''} por la IA esperando validación`
                   : 'Lectura automática de facturas con IA'}
               </p>
-              <p className="mt-1 text-sm text-amber-50">
+              <p className="mt-1 text-sm text-slate-600">
                 {pendientesOcr > 0
                   ? 'Revisa número, fecha, proveedor e importes y confirma en segundos: la factura se crea en borrador →'
                   : 'Sube una factura en Documentos y la IA extraerá número, fecha, proveedor, base, IVA y total para que solo tengas que validarla →'}

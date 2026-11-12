@@ -105,13 +105,13 @@ export default function AuditoriaContratosPage() {
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
         {/* Formulario de auditoría */}
-        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="mb-4 flex gap-2">
             <button
               className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
                 mode === 'text'
-                  ? 'bg-amber-500 text-white'
-                  : 'bg-gray-100 text-gray-600'
+                  ? 'bg-brand-600 text-white'
+                  : 'bg-slate-100 text-slate-600'
               }`}
               onClick={() => setMode('text')}
             >
@@ -120,8 +120,8 @@ export default function AuditoriaContratosPage() {
             <button
               className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
                 mode === 'document'
-                  ? 'bg-amber-500 text-white'
-                  : 'bg-gray-100 text-gray-600'
+                  ? 'bg-brand-600 text-white'
+                  : 'bg-slate-100 text-slate-600'
               }`}
               onClick={() => setMode('document')}
             >
@@ -133,7 +133,7 @@ export default function AuditoriaContratosPage() {
             <div className={fieldCls}>
               <label className={labelCls}>Texto del contrato o pliego</label>
               <textarea
-                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 rows={10}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
@@ -204,7 +204,7 @@ export default function AuditoriaContratosPage() {
         </div>
 
         {/* Resultado de la última auditoría */}
-        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <h2 className="mb-3 text-sm font-semibold">Resultado</h2>
           {!result && (
             <EmptyState
@@ -218,31 +218,31 @@ export default function AuditoriaContratosPage() {
             <div className="space-y-4">
               <div className="flex items-center gap-2">
                 <RiskBadge risk={result.overallRisk} />
-                <span className="text-xs text-gray-400">
+                <span className="text-xs text-slate-400">
                   Modelo: {result.model}
                 </span>
               </div>
-              <p className="text-sm text-gray-700">{result.summary}</p>
+              <p className="text-sm text-slate-700">{result.summary}</p>
               <div className="space-y-2">
                 {result.findings.length === 0 && (
-                  <p className="text-sm text-gray-400">
+                  <p className="text-sm text-slate-400">
                     Sin cláusulas de riesgo detectadas.
                   </p>
                 )}
                 {result.findings.map((f, i) => (
                   <div
                     key={i}
-                    className="rounded-lg border border-gray-200 p-3 text-sm"
+                    className="rounded-lg border border-slate-200 p-3 text-sm"
                   >
                     <div className="mb-1 flex items-center justify-between gap-2">
-                      <span className="font-medium text-gray-700">
+                      <span className="font-medium text-slate-700">
                         {f.category}
                       </span>
                       <RiskBadge risk={f.riskLevel} />
                     </div>
-                    <p className="mb-1 text-gray-500 italic">"{f.clause}"</p>
-                    <p className="text-gray-700">{f.explanation}</p>
-                    <p className="mt-1 text-xs text-gray-500">
+                    <p className="mb-1 text-slate-500 italic">"{f.clause}"</p>
+                    <p className="text-slate-700">{f.explanation}</p>
+                    <p className="mt-1 text-xs text-slate-500">
                       Recomendación: {f.recommendation}
                     </p>
                   </div>
@@ -254,27 +254,27 @@ export default function AuditoriaContratosPage() {
       </div>
 
       {/* Histórico */}
-      <div className="mt-6 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+      <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <h2 className="mb-3 text-sm font-semibold">Auditorías anteriores</h2>
         {historyQuery.isLoading && <TableSkeleton rows={3} />}
         {historyQuery.data?.length === 0 && (
-          <p className="text-sm text-gray-400">Sin auditorías todavía.</p>
+          <p className="text-sm text-slate-400">Sin auditorías todavía.</p>
         )}
         {historyQuery.error && (
           <ErrorBanner message={errText(historyQuery.error)} />
         )}
-        <div className="divide-y divide-gray-100">
+        <div className="divide-y divide-slate-100">
           {historyQuery.data?.map((a) => (
             <button
               key={a.id}
-              className="flex w-full items-center justify-between gap-3 py-2.5 text-left text-sm hover:bg-gray-50"
+              className="flex w-full items-center justify-between gap-3 py-2.5 text-left text-sm hover:bg-slate-50"
               onClick={() => setResult(a)}
             >
-              <span className="min-w-0 flex-1 truncate text-gray-700">
+              <span className="min-w-0 flex-1 truncate text-slate-700">
                 {a.summary}
               </span>
               <RiskBadge risk={a.overallRisk} />
-              <span className="w-24 shrink-0 text-right text-xs text-gray-400">
+              <span className="w-24 shrink-0 text-right text-xs text-slate-400">
                 {formatDate(a.createdAt.slice(0, 10))}
               </span>
             </button>

@@ -36,7 +36,7 @@ const errText = (e: unknown) =>
   e instanceof Error ? e.message : 'Error inesperado';
 
 const ESTADO_STYLES: Record<ChangeOrderEstado, string> = {
-  borrador: 'bg-gray-100 text-gray-600',
+  borrador: 'bg-slate-100 text-slate-600',
   enviado_df: 'bg-amber-100 text-amber-700',
   aprobado: 'bg-emerald-100 text-emerald-700',
   rechazado: 'bg-red-100 text-red-700',
@@ -99,7 +99,7 @@ export default function ContradictoriosPage() {
       </PageHeader>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[340px_1fr]">
-        <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           {listQuery.isLoading && <TableSkeleton rows={4} />}
           {listQuery.error && (
             <ErrorBanner message={errText(listQuery.error)} />
@@ -111,8 +111,8 @@ export default function ContradictoriosPage() {
                 onClick={() => setSelectedId(co.id)}
                 className={`block w-full rounded-lg px-3 py-2 text-left text-sm ${
                   selectedId === co.id
-                    ? 'bg-amber-50 text-amber-700'
-                    : 'hover:bg-gray-50'
+                    ? 'bg-brand-50 text-brand-700'
+                    : 'hover:bg-slate-50'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -123,14 +123,14 @@ export default function ContradictoriosPage() {
                     {CHANGE_ORDER_ESTADO_LABELS[co.estado]}
                   </span>
                 </div>
-                <p className="truncate text-xs text-gray-400">{co.titulo}</p>
-                <p className="text-xs text-gray-400">
+                <p className="truncate text-xs text-slate-400">{co.titulo}</p>
+                <p className="text-xs text-slate-400">
                   {formatEur(co.importeEstimado)}
                 </p>
               </button>
             ))}
             {listQuery.data?.length === 0 && (
-              <p className="px-2 py-4 text-sm text-gray-400">Sin registros.</p>
+              <p className="px-2 py-4 text-sm text-slate-400">Sin registros.</p>
             )}
           </div>
         </div>
@@ -189,11 +189,11 @@ function ChangeOrderDetail({
 
   return (
     <div className="space-y-5">
-      <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-lg font-semibold">{changeOrder.numero}</h2>
-            <p className="text-sm text-gray-500">{changeOrder.titulo}</p>
+            <p className="text-sm text-slate-500">{changeOrder.titulo}</p>
           </div>
           <span
             className={`rounded-full px-2.5 py-1 text-xs font-semibold ${ESTADO_STYLES[changeOrder.estado]}`}
@@ -201,9 +201,9 @@ function ChangeOrderDetail({
             {CHANGE_ORDER_ESTADO_LABELS[changeOrder.estado]}
           </span>
         </div>
-        <p className="mb-3 text-sm text-gray-600">{changeOrder.descripcion}</p>
+        <p className="mb-3 text-sm text-slate-600">{changeOrder.descripcion}</p>
         {changeOrder.motivo && (
-          <p className="mb-3 text-xs text-gray-400">
+          <p className="mb-3 text-xs text-slate-400">
             Motivo: {changeOrder.motivo}
           </p>
         )}
@@ -232,7 +232,7 @@ function ChangeOrderDetail({
         </div>
 
         {changeOrder.comentarioResolucion && (
-          <p className="mt-3 rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600">
+          <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
             Resolución: {changeOrder.comentarioResolucion}
           </p>
         )}
@@ -271,18 +271,18 @@ function ChangeOrderDetail({
         </div>
       </div>
 
-      <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <h3 className="mb-3 text-sm font-semibold">Líneas</h3>
         <table className="w-full text-sm">
           <thead>
-            <tr className="text-left text-xs text-gray-400">
+            <tr className="text-left text-xs text-slate-400">
               <th className="pb-2">Descripción</th>
               <th className="pb-2 text-right">Cantidad</th>
               <th className="pb-2 text-right">Precio</th>
               <th className="pb-2 text-right">Importe</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-100">
+          <tbody className="divide-y divide-slate-100">
             {changeOrder.lineas.map((l) => (
               <tr key={l.id}>
                 <td className="py-1.5">{l.descripcion}</td>
@@ -321,7 +321,7 @@ function ChangeOrderDetail({
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <p className="text-xs text-gray-400">{label}</p>
+      <p className="text-xs text-slate-400">{label}</p>
       <p className="text-sm font-semibold tabular-nums">{value}</p>
     </div>
   );
@@ -438,7 +438,7 @@ function ResolverModal({
               className={`flex-1 rounded-lg py-2 text-sm font-medium ${
                 estado === 'aprobado'
                   ? 'bg-emerald-500 text-white'
-                  : 'bg-gray-100 text-gray-600'
+                  : 'bg-slate-100 text-slate-600'
               }`}
               onClick={() => setEstado('aprobado')}
             >
@@ -448,7 +448,7 @@ function ResolverModal({
               className={`flex-1 rounded-lg py-2 text-sm font-medium ${
                 estado === 'rechazado'
                   ? 'bg-red-500 text-white'
-                  : 'bg-gray-100 text-gray-600'
+                  : 'bg-slate-100 text-slate-600'
               }`}
               onClick={() => setEstado('rechazado')}
             >
@@ -462,7 +462,7 @@ function ResolverModal({
             <input
               type="number"
               step="0.01"
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               value={importeAprobado}
               onChange={(e) => setImporteAprobado(e.target.value)}
             />
@@ -471,7 +471,7 @@ function ResolverModal({
         <div className={fieldCls}>
           <label className={labelCls}>Comentario (opcional)</label>
           <textarea
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             rows={2}
             value={comentario}
             onChange={(e) => setComentario(e.target.value)}
@@ -580,7 +580,7 @@ function NewChangeOrderModal({
         <div className={fieldCls}>
           <label className={labelCls}>Título</label>
           <input
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             value={titulo}
             onChange={(e) => setTitulo(e.target.value)}
           />
@@ -588,7 +588,7 @@ function NewChangeOrderModal({
         <div className={fieldCls}>
           <label className={labelCls}>Descripción</label>
           <textarea
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             rows={2}
             value={descripcion}
             onChange={(e) => setDescripcion(e.target.value)}
@@ -597,7 +597,7 @@ function NewChangeOrderModal({
         <div className={fieldCls}>
           <label className={labelCls}>Motivo (opcional)</label>
           <input
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             value={motivo}
             onChange={(e) => setMotivo(e.target.value)}
           />
@@ -607,7 +607,7 @@ function NewChangeOrderModal({
           <div className="mb-1 flex items-center justify-between">
             <label className={labelCls}>Líneas</label>
             <button
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-amber-600 hover:bg-amber-50"
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50"
               onClick={addLinea}
             >
               <IconPlus size={12} /> Añadir línea
@@ -617,7 +617,7 @@ function NewChangeOrderModal({
             {lineas.map((l, i) => (
               <div key={i} className="grid grid-cols-12 items-center gap-2">
                 <select
-                  className="col-span-3 rounded-lg border border-gray-300 px-2 py-1.5 text-xs"
+                  className="col-span-3 rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
                   value={l.budgetItemId ?? ''}
                   onChange={(e) =>
                     updateLinea(i, { budgetItemId: e.target.value || null })
@@ -631,7 +631,7 @@ function NewChangeOrderModal({
                   ))}
                 </select>
                 <input
-                  className="col-span-4 rounded-lg border border-gray-300 px-2 py-1.5 text-xs"
+                  className="col-span-4 rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
                   placeholder="Descripción"
                   value={l.descripcion}
                   onChange={(e) =>
@@ -639,14 +639,14 @@ function NewChangeOrderModal({
                   }
                 />
                 <input
-                  className="col-span-1 rounded-lg border border-gray-300 px-2 py-1.5 text-xs"
+                  className="col-span-1 rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
                   placeholder="Ud"
                   value={l.unidad}
                   onChange={(e) => updateLinea(i, { unidad: e.target.value })}
                 />
                 <input
                   type="number"
-                  className="col-span-2 rounded-lg border border-gray-300 px-2 py-1.5 text-xs"
+                  className="col-span-2 rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
                   placeholder="Cantidad"
                   value={l.cantidad}
                   onChange={(e) =>
@@ -655,7 +655,7 @@ function NewChangeOrderModal({
                 />
                 <input
                   type="number"
-                  className="col-span-1 rounded-lg border border-gray-300 px-2 py-1.5 text-xs"
+                  className="col-span-1 rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
                   placeholder="Precio"
                   value={l.precioUnitario}
                   onChange={(e) =>
@@ -663,7 +663,7 @@ function NewChangeOrderModal({
                   }
                 />
                 <button
-                  className="col-span-1 text-gray-400 hover:text-red-600"
+                  className="col-span-1 text-slate-400 hover:text-red-600"
                   onClick={() => removeLinea(i)}
                 >
                   <IconTrash size={14} />
@@ -671,7 +671,7 @@ function NewChangeOrderModal({
               </div>
             ))}
             {lineas.length === 0 && (
-              <p className="text-xs text-gray-400">Sin líneas todavía.</p>
+              <p className="text-xs text-slate-400">Sin líneas todavía.</p>
             )}
           </div>
         </div>

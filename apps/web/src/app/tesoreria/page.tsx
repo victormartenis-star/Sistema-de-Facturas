@@ -48,8 +48,8 @@ function CashflowTooltip({
 }) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-3 shadow-lg text-xs">
-      <p className="mb-2 font-semibold text-gray-700">{label}</p>
+    <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-lg text-xs">
+      <p className="mb-2 font-semibold text-slate-700">{label}</p>
       {payload.map((p) => (
         <p key={p.name} style={{ color: p.color }} className="tabular-nums">
           {p.name}: {formatEur(p.value)}
@@ -145,12 +145,12 @@ export default function TesoreriaPage() {
         <>
           {/* Indicadores */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="flex items-center gap-3">
                 <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
                   <IconTrendingUp size={19} />
                 </span>
-                <p className="text-sm font-medium text-gray-500">
+                <p className="text-sm font-medium text-slate-500">
                   Cobros previstos
                 </p>
               </div>
@@ -158,12 +158,12 @@ export default function TesoreriaPage() {
                 {formatEur(report.totalCobros)}
               </p>
             </div>
-            <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="flex items-center gap-3">
                 <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-red-50 text-red-500">
                   <IconEuro size={19} />
                 </span>
-                <p className="text-sm font-medium text-gray-500">
+                <p className="text-sm font-medium text-slate-500">
                   Pagos previstos
                 </p>
               </div>
@@ -171,16 +171,16 @@ export default function TesoreriaPage() {
                 {formatEur(report.totalPagos)}
               </p>
             </div>
-            <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="flex items-center gap-3">
                 <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-50 text-sky-600">
                   <IconWallet size={19} />
                 </span>
-                <p className="text-sm font-medium text-gray-500">Saldo neto</p>
+                <p className="text-sm font-medium text-slate-500">Saldo neto</p>
               </div>
               <p
                 className={`mt-4 text-2xl font-bold tracking-tight tabular-nums ${
-                  report.saldoFinal < 0 ? 'text-red-600' : 'text-gray-900'
+                  report.saldoFinal < 0 ? 'text-red-600' : 'text-slate-900'
                 }`}
               >
                 {formatEur(report.saldoFinal)}
@@ -190,7 +190,7 @@ export default function TesoreriaPage() {
               className={`rounded-2xl border p-5 shadow-sm ${
                 report.alertas > 0
                   ? 'border-red-200 bg-red-50'
-                  : 'border-gray-200 bg-white'
+                  : 'border-slate-200 bg-white'
               }`}
             >
               <div className="flex items-center gap-3">
@@ -198,18 +198,18 @@ export default function TesoreriaPage() {
                   className={`flex h-10 w-10 items-center justify-center rounded-xl ${
                     report.alertas > 0
                       ? 'bg-red-100 text-red-600'
-                      : 'bg-gray-100 text-gray-500'
+                      : 'bg-slate-100 text-slate-500'
                   }`}
                 >
                   <IconAlertTriangle size={19} />
                 </span>
-                <p className="text-sm font-medium text-gray-500">
+                <p className="text-sm font-medium text-slate-500">
                   Tensión de caja
                 </p>
               </div>
               <p
                 className={`mt-4 text-2xl font-bold tracking-tight tabular-nums ${
-                  report.alertas > 0 ? 'text-red-600' : 'text-gray-900'
+                  report.alertas > 0 ? 'text-red-600' : 'text-slate-900'
                 }`}
               >
                 {report.alertas > 0
@@ -233,21 +233,21 @@ export default function TesoreriaPage() {
           <CrossedMaturitiesPanel />
 
           {/* Gráfico de flujo de caja */}
-          <section className="mt-6 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+          <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="text-sm font-semibold">
                 Flujo de caja previsto ({formatDate(report.from)} –{' '}
                 {formatDate(report.to)})
               </h2>
-              <div className="inline-flex rounded-lg border border-gray-200 p-0.5">
+              <div className="inline-flex rounded-lg border border-slate-200 p-0.5">
                 {(['semana', 'mes'] as const).map((g) => (
                   <button
                     key={g}
                     onClick={() => setGroupBy(g)}
                     className={`rounded-md px-3 py-1 text-xs font-medium transition ${
                       groupBy === g
-                        ? 'bg-amber-500 text-white'
-                        : 'text-gray-600 hover:text-gray-900'
+                        ? 'bg-brand-600 text-white'
+                        : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
                     {g === 'semana' ? 'Semanas' : 'Meses'}
@@ -316,7 +316,7 @@ export default function TesoreriaPage() {
       )}
 
       {/* Calendario de vencimientos */}
-      <section className="mt-6 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+      <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="mb-4 flex flex-wrap items-center gap-3">
           <h2 className="text-sm font-semibold">Calendario de vencimientos</h2>
           {overdue.length > 0 && (
@@ -351,14 +351,14 @@ export default function TesoreriaPage() {
         )}
 
         {milestones.length === 0 && milestonesQuery.isSuccess ? (
-          <p className="py-8 text-center text-sm text-gray-500">
+          <p className="py-8 text-center text-sm text-slate-500">
             Sin vencimientos: se generan automáticamente al aprobar facturas.
           </p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-gray-200 text-left text-xs tracking-wide text-gray-500 uppercase">
+                <tr className="border-b border-slate-200 text-left text-xs tracking-wide text-slate-500 uppercase">
                   <th className="px-3 py-2 font-medium">Vencimiento</th>
                   <th className="px-3 py-2 font-medium">Factura</th>
                   <th className="px-3 py-2 font-medium">Contacto</th>
@@ -375,7 +375,7 @@ export default function TesoreriaPage() {
                   return (
                     <tr
                       key={m.id}
-                      className="border-b border-gray-100 last:border-0 hover:bg-amber-50/40"
+                      className="border-b border-slate-100 last:border-0 hover:bg-brand-50/40"
                     >
                       <td className="px-3 py-2.5">
                         <span
@@ -395,7 +395,7 @@ export default function TesoreriaPage() {
                         {m.invoiceNumber}
                       </td>
                       <td className="px-3 py-2.5">{m.contactName}</td>
-                      <td className="px-3 py-2.5 text-gray-600">
+                      <td className="px-3 py-2.5 text-slate-600">
                         {m.kind === 'retencion'
                           ? MILESTONE_KIND_LABELS.retencion
                           : m.direction === 'cobro'
@@ -404,7 +404,7 @@ export default function TesoreriaPage() {
                       </td>
                       <td className="px-3 py-2.5">
                         <select
-                          className="rounded-md border border-gray-200 bg-transparent px-1.5 py-1 text-xs text-gray-600"
+                          className="rounded-md border border-slate-200 bg-transparent px-1.5 py-1 text-xs text-slate-600"
                           value={m.paymentInstrument}
                           onChange={(e) =>
                             instrumentMutation.mutate({
@@ -446,7 +446,7 @@ export default function TesoreriaPage() {
                           <Puede accion="editar">
                             <button
                               onClick={() => reopenMutation.mutate(m.id)}
-                              className="rounded-md px-2 py-1 text-xs font-medium text-gray-500 hover:bg-gray-100"
+                              className="rounded-md px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100"
                             >
                               Reabrir
                             </button>

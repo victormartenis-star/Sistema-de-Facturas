@@ -85,7 +85,7 @@ function getColumns(
       header: 'Estado',
       cell: ({ row }) => {
         const statusStyles: Record<string, string> = {
-          borrador: 'bg-gray-200 text-gray-600',
+          borrador: 'bg-slate-200 text-slate-600',
           facturada: 'bg-emerald-100 text-emerald-700',
         };
         return (
@@ -123,7 +123,7 @@ function getColumns(
               <Puede accion="eliminar">
                 <button
                   onClick={() => onDelete?.(cert)}
-                  className="rounded p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-500"
+                  className="rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-500"
                   title="Eliminar"
                 >
                   <IconTrash size={12} />
@@ -170,18 +170,18 @@ function CertificadosTable({
   const columns = getColumns(onFacturar, onDelete, onVerLinas);
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
       {certs.length > 0 && (
-        <div className="flex gap-6 border-b border-gray-100 px-6 py-4 text-sm">
+        <div className="flex gap-6 border-b border-slate-100 px-6 py-4 text-sm">
           <div>
-            <span className="text-gray-500">Total certificado: </span>
-            <span className="font-semibold text-gray-800">
+            <span className="text-slate-500">Total certificado: </span>
+            <span className="font-semibold text-slate-800">
               {formatEur(totalCertificado)}
             </span>
           </div>
           <div>
-            <span className="text-gray-500">Retención acumulada: </span>
-            <span className="font-semibold text-gray-800">
+            <span className="text-slate-500">Retención acumulada: </span>
+            <span className="font-semibold text-slate-800">
               {formatEur(totalRetencion)}
             </span>
           </div>
@@ -196,7 +196,7 @@ function CertificadosTable({
             icon={<IconClipboard size={40} />}
             title="Sin certificaciones"
           >
-            <p className="text-sm text-gray-500">
+            <p className="text-sm text-slate-500">
               Crea la primera certificación para registrar el avance de la obra
             </p>
           </EmptyState>
@@ -233,10 +233,10 @@ function Table<T extends { id: string }>({
   }
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
       <table className="w-full text-left text-sm">
         <thead>
-          <tr className="border-b border-gray-100 text-xs font-semibold uppercase tracking-wider text-gray-500">
+          <tr className="border-b border-slate-100 text-xs font-semibold uppercase tracking-wider text-slate-500">
             {columns.map((col) => (
               <th key={col.accessorKey} className="px-4 py-3">
                 {col.header}
@@ -249,7 +249,7 @@ function Table<T extends { id: string }>({
             <Fragment key={row.id}>
               <tr
                 key={row.id}
-                className="border-b border-gray-50 hover:bg-gray-50/50 cursor-pointer"
+                className="border-b border-slate-50 hover:bg-slate-50/50 cursor-pointer"
                 onClick={() =>
                   setExpandedId(expandedId === row.id ? null : row.id)
                 }
@@ -273,7 +273,7 @@ function Table<T extends { id: string }>({
               {expandedId === row.id && (
                 <tr key={`${row.id}-lines`}>
                   <td colSpan={columns.length} className="p-0">
-                    <p className="text-xs text-gray-400 py-2 px-4">
+                    <p className="text-xs text-slate-400 py-2 px-4">
                       Haz clic en &quot;Ver líneas&quot; para ver el desglose
                       por partida
                     </p>

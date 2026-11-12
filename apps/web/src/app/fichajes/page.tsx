@@ -103,8 +103,8 @@ export default function FichajesPage() {
       />
 
       <div className="mx-auto max-w-md space-y-4">
-        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-          <label className="mb-1 block text-xs font-medium text-gray-600">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <label className="mb-1 block text-xs font-medium text-slate-600">
             Obra
           </label>
           <select
@@ -120,11 +120,11 @@ export default function FichajesPage() {
             ))}
           </select>
 
-          <label className="mb-1 block text-xs font-medium text-gray-600">
+          <label className="mb-1 block text-xs font-medium text-slate-600">
             Tu nombre
           </label>
           <input
-            className="mb-4 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+            className="mb-4 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             value={workerName}
             onChange={(e) => setWorkerName(e.target.value)}
           />
@@ -142,7 +142,7 @@ export default function FichajesPage() {
             </Puede>
             <Puede accion="editar">
               <button
-                className="flex flex-col items-center gap-1 rounded-xl bg-gray-700 py-5 text-white shadow-sm hover:bg-gray-800 disabled:opacity-50"
+                className="flex flex-col items-center gap-1 rounded-xl bg-slate-700 py-5 text-white shadow-sm hover:bg-slate-800 disabled:opacity-50"
                 disabled={submitting !== null}
                 onClick={() => fichar('salida')}
               >
@@ -151,16 +151,16 @@ export default function FichajesPage() {
               </button>
             </Puede>
           </div>
-          <p className="mt-3 flex items-center gap-1 text-xs text-gray-400">
+          <p className="mt-3 flex items-center gap-1 text-xs text-slate-400">
             <IconMapPin size={12} /> Se guarda tu ubicación si el navegador la
             comparte.
           </p>
         </div>
 
-        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <label
             htmlFor="foto-avance-input"
-            className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-gray-300 py-6 text-gray-500 hover:border-amber-400 hover:text-amber-600"
+            className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-slate-300 py-6 text-slate-500 hover:border-brand-500 hover:text-brand-700"
           >
             <IconCamera size={24} />
             <span className="text-sm font-medium">Foto de avance</span>
@@ -180,13 +180,13 @@ export default function FichajesPage() {
         </div>
 
         {projectId && (
-          <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <h2 className="mb-2 text-sm font-semibold">Fichajes de hoy</h2>
             {fichajesQuery.isLoading && <TableSkeleton rows={3} />}
             {fichajesQuery.error && (
               <ErrorBanner message={errText(fichajesQuery.error)} />
             )}
-            <div className="divide-y divide-gray-100">
+            <div className="divide-y divide-slate-100">
               {fichajesQuery.data?.map((f) => (
                 <div
                   key={f.id}
@@ -194,18 +194,18 @@ export default function FichajesPage() {
                 >
                   <span>
                     {f.workerName} —{' '}
-                    <span className="text-gray-500">
+                    <span className="text-slate-500">
                       {FICHAJE_TYPE_LABELS[f.type]}
                     </span>
                   </span>
-                  <span className="text-xs text-gray-400">
+                  <span className="text-xs text-slate-400">
                     {formatDate(f.occurredAt.slice(0, 10))}{' '}
                     {f.occurredAt.slice(11, 16)}
                   </span>
                 </div>
               ))}
               {fichajesQuery.data?.length === 0 && (
-                <p className="py-2 text-sm text-gray-400">
+                <p className="py-2 text-sm text-slate-400">
                   Sin fichajes todavía.
                 </p>
               )}

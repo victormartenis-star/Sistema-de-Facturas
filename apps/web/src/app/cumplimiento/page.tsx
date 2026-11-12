@@ -38,7 +38,7 @@ import {
 import { Puede } from '@/lib/permisos';
 
 const STATUS_STYLES: Record<ComplianceStatus, string> = {
-  no_aplica: 'bg-gray-100 text-gray-600',
+  no_aplica: 'bg-slate-100 text-slate-600',
   homologado: 'bg-emerald-100 text-emerald-700',
   con_avisos: 'bg-amber-100 text-amber-700',
   bloqueado: 'bg-red-100 text-red-700',
@@ -50,7 +50,7 @@ const DOC_STATUS_STYLES: Record<ComplianceDocStatus, string> = {
   vigente: 'text-emerald-600',
   proximo_vencimiento: 'text-amber-600',
   vencido: 'text-red-600',
-  no_aportado: 'text-gray-400',
+  no_aportado: 'text-slate-400',
   rechazado: 'text-red-600',
 };
 
@@ -215,12 +215,12 @@ export default function CumplimientoPage() {
         count={items.length}
         subtitle="Documentación de PRL, seguros y Seguridad Social al día"
       >
-        <label className="flex items-center gap-2 text-sm text-gray-600">
+        <label className="flex items-center gap-2 text-sm text-slate-600">
           <input
             type="checkbox"
             checked={showAll}
             onChange={(e) => setShowAll(e.target.checked)}
-            className="h-4 w-4 rounded border-gray-300 text-amber-500 focus:ring-amber-200"
+            className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-200"
           />
           Ver todos los contactos
         </label>
@@ -252,7 +252,7 @@ export default function CumplimientoPage() {
           icon={<IconUsers size={26} />}
           title="Ninguna empresa sujeta a homologación todavía"
         >
-          <p className="text-sm text-gray-500">
+          <p className="text-sm text-slate-500">
             Marca en Contactos las subcontratas que deban aportar documentación
             de PRL, o activa «Ver todos los contactos» para hacerlo desde aquí.
           </p>
@@ -261,15 +261,15 @@ export default function CumplimientoPage() {
 
       {items.length > 0 && (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-          <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white">
-            <ul className="divide-y divide-gray-100">
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+            <ul className="divide-y divide-slate-100">
               {items.map((item) => (
                 <li key={item.contactId}>
                   <button
                     onClick={() => setSelected(item)}
-                    className={`w-full px-4 py-3 text-left transition hover:bg-gray-50 ${
+                    className={`w-full px-4 py-3 text-left transition hover:bg-slate-50 ${
                       selected?.contactId === item.contactId
-                        ? 'bg-amber-50/70'
+                        ? 'bg-brand-50/70'
                         : ''
                     }`}
                   >
@@ -281,7 +281,7 @@ export default function CumplimientoPage() {
                         <StatusBadge status={item.status} />
                       </span>
                     </div>
-                    <p className="mt-1 truncate text-xs text-gray-500">
+                    <p className="mt-1 truncate text-xs text-slate-500">
                       {item.taxId ?? 'sin NIF'}
                       {item.reasons.length > 0 && ` · ${item.reasons[0]}`}
                     </p>
@@ -292,13 +292,13 @@ export default function CumplimientoPage() {
           </div>
 
           {selected ? (
-            <div className="animate-fade-in-up rounded-2xl border border-gray-200 bg-white p-5">
+            <div className="animate-fade-in-up rounded-2xl border border-slate-200 bg-white p-5">
               <div className="mb-4 flex items-start gap-3">
                 <div className="min-w-0">
                   <h2 className="truncate font-semibold">
                     {selected.legalName}
                   </h2>
-                  <p className="mt-0.5 text-xs text-gray-500">
+                  <p className="mt-0.5 text-xs text-slate-500">
                     {selected.taxId ?? 'sin NIF'}
                   </p>
                 </div>
@@ -328,8 +328,8 @@ export default function CumplimientoPage() {
               )}
 
               {!selected.requiresCompliance ? (
-                <div className="rounded-xl border border-dashed border-gray-300 px-4 py-6 text-center">
-                  <p className="text-sm text-gray-500">
+                <div className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center">
+                  <p className="text-sm text-slate-500">
                     Este contacto no está sujeto a control documental.
                   </p>
                   <Puede accion="editar">
@@ -349,7 +349,7 @@ export default function CumplimientoPage() {
               ) : (
                 <>
                   <div className="mb-2 flex items-center">
-                    <h3 className="text-xs font-semibold tracking-wide text-gray-500 uppercase">
+                    <h3 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
                       Documentación
                     </h3>
                     <Puede accion="crear">
@@ -364,11 +364,11 @@ export default function CumplimientoPage() {
                   </div>
 
                   {selected.docs.length === 0 ? (
-                    <p className="rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-500">
+                    <p className="rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-500">
                       No ha aportado ningún documento todavía.
                     </p>
                   ) : (
-                    <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200">
+                    <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
                       {selected.docs.map((doc) => (
                         <li
                           key={doc.id}
@@ -386,7 +386,7 @@ export default function CumplimientoPage() {
                                 </span>
                               )}
                             </p>
-                            <p className="text-xs text-gray-500">
+                            <p className="text-xs text-slate-500">
                               {doc.expiresAt
                                 ? `Caduca el ${formatDate(doc.expiresAt)}`
                                 : 'Sin caducidad'}
@@ -404,7 +404,7 @@ export default function CumplimientoPage() {
                             <button
                               onClick={() => setRemoveDocId(doc.id)}
                               title="Eliminar documento"
-                              className="shrink-0 rounded-md p-1.5 text-gray-400 transition hover:bg-red-50 hover:text-red-600"
+                              className="shrink-0 rounded-md p-1.5 text-slate-400 transition hover:bg-red-50 hover:text-red-600"
                             >
                               <IconTrash size={14} />
                             </button>
@@ -414,7 +414,7 @@ export default function CumplimientoPage() {
                     </ul>
                   )}
 
-                  <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-4">
+                  <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
                     {selected.status === 'bloqueado_manual' ? (
                       <Puede accion="editar">
                         <button
@@ -471,7 +471,7 @@ export default function CumplimientoPage() {
                             required: false,
                           })
                         }
-                        className={`${btnGhostCls} ml-auto text-gray-400`}
+                        className={`${btnGhostCls} ml-auto text-slate-400`}
                       >
                         No exigir homologación
                       </button>
@@ -481,7 +481,7 @@ export default function CumplimientoPage() {
               )}
             </div>
           ) : (
-            <div className="hidden items-center justify-center rounded-2xl border border-dashed border-gray-300 bg-white p-8 text-center text-sm text-gray-500 lg:flex">
+            <div className="hidden items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500 lg:flex">
               Selecciona una empresa para ver y gestionar su documentación
             </div>
           )}
@@ -489,7 +489,7 @@ export default function CumplimientoPage() {
       )}
 
       {showAll && candidates.length > 0 && (
-        <p className="mt-4 text-xs text-gray-400">
+        <p className="mt-4 text-xs text-slate-400">
           {candidates.length} contactos más sin control documental. Selecciona
           uno arriba para exigirle homologación.
         </p>
@@ -536,7 +536,7 @@ export default function CumplimientoPage() {
             <div>
               <label className={labelCls}>
                 Caducidad{' '}
-                <span className="font-normal text-gray-400">
+                <span className="font-normal text-slate-400">
                   (vacío = permanente)
                 </span>
               </label>
@@ -583,7 +583,7 @@ export default function CumplimientoPage() {
         title="Bloquear empresa"
         onClose={() => setBlockModal(false)}
       >
-        <p className="mb-3 text-sm text-gray-500">
+        <p className="mb-3 text-sm text-slate-500">
           Mientras esté bloqueada no se podrán aprobar sus facturas ni liquidar
           sus pagos.
         </p>
@@ -620,7 +620,7 @@ export default function CumplimientoPage() {
         title="Conceder exención temporal"
         onClose={() => setWaiverModal(false)}
       >
-        <p className="mb-3 text-sm text-gray-500">
+        <p className="mb-3 text-sm text-slate-500">
           Permite operar pese al bloqueo hasta la fecha indicada. Queda
           registrada con su justificación.
         </p>

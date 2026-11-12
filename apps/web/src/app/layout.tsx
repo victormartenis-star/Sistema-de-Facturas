@@ -4,13 +4,13 @@ import { AppShell } from '@/components/app-shell';
 import { Providers } from './providers';
 
 export const metadata: Metadata = {
-  title: 'Sistema de Facturas · ERP Construcción',
+  title: { default: 'Dintel ERP', template: '%s · Dintel ERP' },
   description: 'ERP de gestión integral para empresas de construcción',
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
-    title: 'ERP Obra',
+    title: 'Dintel ERP',
   },
   icons: {
     icon: ['/icons/icon-192.png', '/icons/icon-512.png'],
@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport = {
-  themeColor: '#f59e0b',
+  themeColor: '#0b1f3a',
 };
 
 export default function RootLayout({

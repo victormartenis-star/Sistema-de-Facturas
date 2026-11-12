@@ -40,7 +40,7 @@ function getColumns(
       accessorKey: 'cifNif',
       header: 'Razón Social / CIF',
       cell: ({ row }) => (
-        <div className="font-medium text-gray-800">
+        <div className="font-medium text-slate-800">
           {row.original.cifNif} - {row.original.razonSocial || 'Sin nombre'}
         </div>
       ),
@@ -66,7 +66,7 @@ function getColumns(
       accessorKey: 'categoriaPrincipal',
       header: 'Categoría',
       cell: ({ row }) => (
-        <span className="text-sm text-gray-500">
+        <span className="text-sm text-slate-500">
           {row.original.categoriaPrincipal || '—'}
         </span>
       ),
@@ -106,7 +106,7 @@ function getColumns(
         <div className="flex items-center justify-end gap-2">
           <button
             onClick={() => onVerPRL?.(row.original.id)}
-            className={btnGhostCls + ' gap-1 text-xs text-amber-500'}
+            className={btnGhostCls + ' gap-1 text-xs text-brand-600'}
             title="Ver PRL"
           >
             <IconChevronDown size={12} />
@@ -144,12 +144,12 @@ function ProveedoresTable({
   const activos = proveedores.filter((p) => p.activo).length;
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
-      <div className="px-6 py-4 flex justify-between items-center border-b border-gray-100">
-        <h2 className="text-xl font-bold text-gray-900">
+    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+      <div className="px-6 py-4 flex justify-between items-center border-b border-slate-100">
+        <h2 className="text-xl font-bold text-slate-900">
           Proveedores y Subcontratas{' '}
           {totalProveedores > 0 && (
-            <span className="text-amber-500">{totalProveedores}</span>
+            <span className="text-brand-600">{totalProveedores}</span>
           )}
         </h2>
         <div className="flex items-center gap-2">
@@ -177,7 +177,7 @@ function ProveedoresTable({
       )}
 
       {!isLoading && proveedores.length === 0 && (
-        <div className="p-8 text-center text-gray-500">
+        <div className="p-8 text-center text-slate-500">
           <IconAlertTriangle size={48} className="mx-auto mb-4 opacity-50" />
           <p>No hay proveedores registrados</p>
           <p className="mt-2 text-sm">
@@ -191,7 +191,7 @@ function ProveedoresTable({
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
-              <tr className="border-b border-gray-100 text-xs font-semibold uppercase tracking-wider text-gray-500">
+              <tr className="border-b border-slate-100 text-xs font-semibold uppercase tracking-wider text-slate-500">
                 {columns.map((col) => (
                   <th key={col.accessorKey} className="px-4 py-3">
                     {col.header}
@@ -203,7 +203,7 @@ function ProveedoresTable({
               {proveedores.map((row) => (
                 <tr
                   key={row.id}
-                  className="border-b border-gray-50 hover:bg-gray-50/50"
+                  className="border-b border-slate-50 hover:bg-slate-50/50"
                   onClick={() => setExpandedId(row.id)}
                 >
                   {columns.map((col) => (

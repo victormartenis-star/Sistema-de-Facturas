@@ -200,9 +200,9 @@ function RepasosPanel({ actaId }: { actaId: string }) {
   const pendientes = repasos.filter((r) => r.estado === 'pendiente').length;
 
   return (
-    <div className="space-y-3 border-t border-gray-100 bg-gray-50/60 p-4">
+    <div className="space-y-3 border-t border-slate-100 bg-slate-50/60 p-4">
       {repasosQuery.isLoading && (
-        <p className="text-xs text-gray-400">Cargando repasos…</p>
+        <p className="text-xs text-slate-400">Cargando repasos…</p>
       )}
       <ul className="space-y-1.5">
         {repasos.map((r) => (
@@ -213,29 +213,29 @@ function RepasosPanel({ actaId }: { actaId: string }) {
               onChange={(e) =>
                 toggleMutation.mutate({ id: r.id, subsanado: e.target.checked })
               }
-              className="h-4 w-4 rounded border-gray-300 text-amber-500 focus:ring-amber-400"
+              className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
             />
             <span
               className={
                 r.estado === 'subsanado'
-                  ? 'text-gray-400 line-through'
-                  : 'text-gray-800'
+                  ? 'text-slate-400 line-through'
+                  : 'text-slate-800'
               }
             >
               {r.descripcion}
             </span>
             {r.responsable && (
-              <span className="text-xs text-gray-400">({r.responsable})</span>
+              <span className="text-xs text-slate-400">({r.responsable})</span>
             )}
             {r.fechaLimite && (
-              <span className="text-xs text-gray-400">
+              <span className="text-xs text-slate-400">
                 límite {formatDate(r.fechaLimite)}
               </span>
             )}
           </li>
         ))}
         {repasos.length === 0 && !repasosQuery.isLoading && (
-          <li className="text-xs text-gray-400">
+          <li className="text-xs text-slate-400">
             Sin repasos: recepción limpia.
           </li>
         )}
@@ -265,7 +265,7 @@ function RepasosPanel({ actaId }: { actaId: string }) {
       </form>
 
       <div className="flex items-center justify-between pt-1">
-        <p className="text-xs text-gray-500">
+        <p className="text-xs text-slate-500">
           {pendientes === 0
             ? 'Todos los repasos están subsanados.'
             : `${pendientes} repaso${pendientes !== 1 ? 's' : ''} pendiente${pendientes !== 1 ? 's' : ''}.`}
@@ -350,29 +350,29 @@ export default function ActasRecepcionPage() {
           icon={<IconCheck size={26} />}
           title="Todavía no hay actas de recepción"
         >
-          <p className="mx-auto max-w-md text-sm text-gray-500">
+          <p className="mx-auto max-w-md text-sm text-slate-500">
             Crea un acta provisional o definitiva y añade su lista de repasos.
           </p>
         </EmptyState>
       )}
 
       {actas.length > 0 && (
-        <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           {actas.map((a) => {
             const expanded = expandedId === a.id;
             return (
               <div
                 key={a.id}
-                className="border-b border-gray-100 last:border-0"
+                className="border-b border-slate-100 last:border-0"
               >
                 <button
-                  className="flex w-full items-center gap-4 px-4 py-3 text-left hover:bg-amber-50/40"
+                  className="flex w-full items-center gap-4 px-4 py-3 text-left hover:bg-brand-50/40"
                   onClick={() => setExpandedId(expanded ? null : a.id)}
                 >
                   <span className="text-sm font-medium">
                     {ACTA_RECEPCION_TIPO_LABELS[a.tipo]}
                   </span>
-                  <span className="text-sm text-gray-500">
+                  <span className="text-sm text-slate-500">
                     {formatDate(a.fecha)}
                   </span>
                   <span
@@ -382,7 +382,7 @@ export default function ActasRecepcionPage() {
                   </span>
                   <IconChevronDown
                     size={14}
-                    className={`text-gray-400 transition-transform ${expanded ? 'rotate-180' : ''}`}
+                    className={`text-slate-400 transition-transform ${expanded ? 'rotate-180' : ''}`}
                   />
                 </button>
                 {expanded && <RepasosPanel actaId={a.id} />}

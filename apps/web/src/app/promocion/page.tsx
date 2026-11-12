@@ -34,7 +34,7 @@ const STATUS_STYLES: Record<RealEstateUnitStatus, string> = {
   disponible: 'bg-emerald-100 text-emerald-700',
   reservada: 'bg-amber-100 text-amber-700',
   vendida: 'bg-sky-100 text-sky-700',
-  entregada: 'bg-gray-200 text-gray-700',
+  entregada: 'bg-slate-200 text-slate-700',
 };
 
 export default function PromocionPage() {
@@ -117,21 +117,21 @@ export default function PromocionPage() {
 
       {commercializationQuery.data && (
         <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
-            <p className="text-xs text-gray-400">Unidades</p>
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <p className="text-xs text-slate-400">Unidades</p>
             <p className="text-xl font-bold tabular-nums">
               {commercializationQuery.data.total}
             </p>
           </div>
-          <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
-            <p className="text-xs text-gray-400">% Vendido</p>
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <p className="text-xs text-slate-400">% Vendido</p>
             <p className="text-xl font-bold tabular-nums text-sky-600">
               {commercializationQuery.data.vendidasPct}%
             </p>
           </div>
-          <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
-            <p className="text-xs text-gray-400">% Entregado</p>
-            <p className="text-xl font-bold tabular-nums text-gray-700">
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <p className="text-xs text-slate-400">% Entregado</p>
+            <p className="text-xl font-bold tabular-nums text-slate-700">
               {commercializationQuery.data.entregadasPct}%
             </p>
           </div>
@@ -139,14 +139,14 @@ export default function PromocionPage() {
       )}
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[280px_1fr]">
-        <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <h2 className="mb-2 text-sm font-semibold">Unidades</h2>
           {unitsQuery.isLoading && <TableSkeleton rows={4} />}
           {unitsQuery.error && (
             <ErrorBanner message={errText(unitsQuery.error)} />
           )}
           {unitsQuery.data?.length === 0 && (
-            <p className="text-sm text-gray-400">
+            <p className="text-sm text-slate-400">
               Sin unidades — elige una obra y crea la primera.
             </p>
           )}
@@ -157,8 +157,8 @@ export default function PromocionPage() {
                 onClick={() => setSelectedUnitId(u.id)}
                 className={`block w-full rounded-lg px-2 py-1.5 text-left text-sm ${
                   selectedUnitId === u.id
-                    ? 'bg-amber-50 text-amber-700'
-                    : 'hover:bg-gray-50'
+                    ? 'bg-brand-50 text-brand-700'
+                    : 'hover:bg-slate-50'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -169,7 +169,7 @@ export default function PromocionPage() {
                     {REAL_ESTATE_UNIT_STATUS_LABELS[u.status]}
                   </span>
                 </div>
-                <p className="text-xs text-gray-400">
+                <p className="text-xs text-slate-400">
                   {REAL_ESTATE_UNIT_KIND_LABELS[u.kind]} ·{' '}
                   {formatEur(u.salePrice)}
                 </p>
@@ -229,7 +229,7 @@ function NewUnitModal({
             Identificador (p.ej. "1ºA", "Local 3")
           </label>
           <input
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             value={code}
             onChange={(e) => setCode(e.target.value)}
           />
@@ -254,7 +254,7 @@ function NewUnitModal({
             <input
               type="number"
               step="0.01"
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               value={surfaceM2}
               onChange={(e) => setSurfaceM2(e.target.value)}
             />
@@ -264,7 +264,7 @@ function NewUnitModal({
             <input
               type="number"
               step="0.01"
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               value={salePrice}
               onChange={(e) => setSalePrice(e.target.value)}
             />

@@ -16,9 +16,9 @@ export function IlliquidityPanel() {
   });
 
   return (
-    <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <h2 className="mb-1 text-sm font-semibold">Proyección de iliquidez</h2>
-      <p className="mb-4 text-xs text-gray-500">
+      <p className="mb-4 text-xs text-slate-500">
         Saldo inicial (cuentas activas):{' '}
         {formatEur(query.data?.saldoInicial ?? null)}
       </p>
@@ -30,15 +30,15 @@ export function IlliquidityPanel() {
             className={`rounded-xl border p-3 text-center ${
               h.tension
                 ? 'border-red-200 bg-red-50'
-                : 'border-gray-200 bg-gray-50'
+                : 'border-slate-200 bg-slate-50'
             }`}
           >
-            <p className="text-xs font-medium text-gray-500">
+            <p className="text-xs font-medium text-slate-500">
               {h.horizon} días
             </p>
             <p
               className={`mt-1 text-lg font-bold tabular-nums ${
-                h.tension ? 'text-red-600' : 'text-gray-900'
+                h.tension ? 'text-red-600' : 'text-slate-900'
               }`}
             >
               {formatEur(h.saldoFinal)}

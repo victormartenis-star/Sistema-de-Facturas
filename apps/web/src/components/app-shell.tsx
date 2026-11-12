@@ -3,10 +3,9 @@
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { Sidebar } from '@/components/sidebar';
+import { Topbar } from '@/components/topbar';
 import { Copiloto } from '@/components/copiloto';
 import { OfflineSyncIndicator } from '@/components/offline-sync-indicator';
-import { NotificationsBell } from '@/components/notifications-bell';
-import { GlobalSearch } from '@/components/global-search';
 import { AccesoDenegado } from '@/components/acceso-denegado';
 import { useAuth } from '@/lib/auth';
 import { esRutaAdmin, usePermisos } from '@/lib/permisos';
@@ -28,7 +27,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   if (!ready || !user) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f4f6f8] text-sm text-gray-500">
+      <div className="flex min-h-screen items-center justify-center bg-[#f3f5f8] text-sm text-slate-500">
         Cargando sesión…
       </div>
     );
@@ -37,8 +36,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <>
       <Sidebar />
-      <div className="min-h-screen pl-16 lg:pl-56">
-        <main className="mx-auto max-w-6xl px-4 py-8 lg:px-8">
+      <div className="min-h-screen pl-16 lg:pl-60">
+        <Topbar />
+        <main className="mx-auto max-w-7xl px-4 py-6 lg:px-8">
           {/* Entrar por URL a una ruta de administración sin ser admin: la
               página ni se monta (no lanza sus consultas, que darían 403). */}
           {esRutaAdmin(pathname) && !esAdmin ? <AccesoDenegado /> : children}
@@ -46,8 +46,6 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
       <Copiloto />
       <OfflineSyncIndicator />
-      <GlobalSearch />
-      <NotificationsBell />
     </>
   );
 }

@@ -47,12 +47,12 @@ export function BankAccountsPanel() {
   });
 
   return (
-    <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="mb-3 flex items-center justify-between">
         <h2 className="text-sm font-semibold">Cuentas bancarias y caja</h2>
         <Puede accion="crear">
           <button
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-amber-600 hover:bg-amber-50"
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50"
             onClick={() => setOpen(true)}
           >
             <IconPlus size={13} /> Nueva
@@ -63,21 +63,21 @@ export function BankAccountsPanel() {
         <ErrorBanner message={errText(accountsQuery.error)} />
       )}
       {accountsQuery.data?.length === 0 && (
-        <p className="text-sm text-gray-400">
+        <p className="text-sm text-slate-400">
           Sin cuentas dadas de alta — la proyección de iliquidez parte de saldo
           0.
         </p>
       )}
-      <div className="divide-y divide-gray-100">
+      <div className="divide-y divide-slate-100">
         {accountsQuery.data?.map((a) => (
           <div
             key={a.id}
             className="flex items-center justify-between py-2 text-sm"
           >
             <div className="flex items-center gap-2">
-              <IconWallet size={14} className="text-gray-400" />
+              <IconWallet size={14} className="text-slate-400" />
               <span>{a.name}</span>
-              <span className="text-xs text-gray-400">
+              <span className="text-xs text-slate-400">
                 {BANK_ACCOUNT_KIND_LABELS[a.kind]}
               </span>
             </div>
@@ -93,7 +93,7 @@ export function BankAccountsPanel() {
           <div className={fieldCls}>
             <label className={labelCls}>Nombre</label>
             <input
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
@@ -101,7 +101,7 @@ export function BankAccountsPanel() {
           <div className={fieldCls}>
             <label className={labelCls}>Tipo</label>
             <select
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               value={kind}
               onChange={(e) => setKind(e.target.value as BankAccountKind)}
             >
@@ -117,7 +117,7 @@ export function BankAccountsPanel() {
             <input
               type="number"
               step="0.01"
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               value={currentBalance}
               onChange={(e) => setCurrentBalance(e.target.value)}
             />

@@ -31,7 +31,7 @@ const errText = (e: unknown) =>
 const STATUS_TONE: Record<ComparativoStatus, string> = {
   abierto: 'bg-sky-100 text-sky-700',
   adjudicado: 'bg-emerald-100 text-emerald-700',
-  cancelado: 'bg-gray-200 text-gray-600',
+  cancelado: 'bg-slate-200 text-slate-600',
 };
 
 /** Alta de una oferta: proveedor + un precio unitario por cada partida de la fase. */
@@ -155,9 +155,9 @@ function NewOfertaModal({
 
         <div>
           <p className={labelCls}>Precio por partida</p>
-          <div className="max-h-72 overflow-y-auto rounded-lg border border-gray-200">
+          <div className="max-h-72 overflow-y-auto rounded-lg border border-slate-200">
             <table className="w-full text-sm">
-              <thead className="sticky top-0 bg-gray-50 text-left text-xs text-gray-500">
+              <thead className="sticky top-0 bg-slate-50 text-left text-xs text-slate-500">
                 <tr>
                   <th className="px-3 py-2 font-medium">Partida</th>
                   <th className="px-3 py-2 text-right font-medium">
@@ -173,15 +173,18 @@ function NewOfertaModal({
               </thead>
               <tbody>
                 {partidas.map((p) => (
-                  <tr key={p.budgetItemId} className="border-t border-gray-100">
+                  <tr
+                    key={p.budgetItemId}
+                    className="border-t border-slate-100"
+                  >
                     <td className="px-3 py-2">
-                      <span className="font-mono text-xs text-gray-400">
+                      <span className="font-mono text-xs text-slate-400">
                         {p.code}
                       </span>{' '}
                       {p.name}{' '}
-                      <span className="text-xs text-gray-400">({p.unit})</span>
+                      <span className="text-xs text-slate-400">({p.unit})</span>
                     </td>
-                    <td className="px-3 py-2 text-right tabular-nums text-gray-500">
+                    <td className="px-3 py-2 text-right tabular-nums text-slate-500">
                       {p.targetQuantity} {p.unit}
                     </td>
                     <td className="px-3 py-2 text-right">
@@ -217,7 +220,7 @@ function NewOfertaModal({
               </tbody>
             </table>
           </div>
-          <p className="mt-1 text-xs text-gray-400">
+          <p className="mt-1 text-xs text-slate-400">
             Deja el precio en blanco si el proveedor no cubre esa partida. Sin
             medición propia, se usa la del presupuesto.
           </p>
@@ -233,7 +236,7 @@ function NewOfertaModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100"
+            className="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100"
           >
             Cancelar
           </button>
@@ -318,7 +321,7 @@ export default function ComparativoDetailPage() {
         </span>
         <Link
           href="/comparativos"
-          className="text-xs font-medium text-gray-500 hover:text-gray-800"
+          className="text-xs font-medium text-slate-500 hover:text-slate-800"
         >
           ← Comparativos
         </Link>
@@ -335,18 +338,18 @@ export default function ComparativoDetailPage() {
       </PageHeader>
 
       {matriz.partidas.length === 0 && (
-        <p className="rounded-xl border border-dashed border-gray-300 bg-white p-6 text-center text-sm text-gray-500">
+        <p className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
           Esta fase no tiene partidas de presupuesto — añade primero un
           presupuesto con partidas ligadas a esta fase.
         </p>
       )}
 
       {matriz.partidas.length > 0 && (
-        <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
+        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-gray-200 bg-gray-50/60 text-left text-xs tracking-wide text-gray-500 uppercase">
-                <th className="sticky left-0 bg-gray-50/95 px-4 py-3 font-medium">
+              <tr className="border-b border-slate-200 bg-slate-50/60 text-left text-xs tracking-wide text-slate-500 uppercase">
+                <th className="sticky left-0 bg-slate-50/95 px-4 py-3 font-medium">
                   Partida
                 </th>
                 <th className="px-4 py-3 text-right font-medium">Objetivo</th>
@@ -378,15 +381,15 @@ export default function ComparativoDetailPage() {
               {matriz.partidas.map((partida) => (
                 <tr
                   key={partida.budgetItemId}
-                  className="border-b border-gray-100 last:border-0"
+                  className="border-b border-slate-100 last:border-0"
                 >
                   <td className="sticky left-0 bg-white px-4 py-2.5">
-                    <span className="font-mono text-xs text-gray-400">
+                    <span className="font-mono text-xs text-slate-400">
                       {partida.code}
                     </span>{' '}
                     {partida.name}
                   </td>
-                  <td className="px-4 py-2.5 text-right tabular-nums text-gray-500">
+                  <td className="px-4 py-2.5 text-right tabular-nums text-slate-500">
                     {formatEur(partida.targetTotal)}
                   </td>
                   {matriz.ofertas.map((o) => {
@@ -404,7 +407,7 @@ export default function ComparativoDetailPage() {
                       >
                         {celda?.totalAmount === null ||
                         celda?.totalAmount === undefined ? (
-                          <span className="text-gray-300">sin precio</span>
+                          <span className="text-slate-300">sin precio</span>
                         ) : (
                           formatEur(celda.totalAmount)
                         )}
@@ -414,9 +417,9 @@ export default function ComparativoDetailPage() {
                 </tr>
               ))}
             </tbody>
-            <tfoot className="border-t-2 border-gray-200 bg-gray-50/60 text-sm">
+            <tfoot className="border-t-2 border-slate-200 bg-slate-50/60 text-sm">
               <tr>
-                <td className="sticky left-0 bg-gray-50/95 px-4 py-3 font-semibold">
+                <td className="sticky left-0 bg-slate-50/95 px-4 py-3 font-semibold">
                   Total
                 </td>
                 <td className="px-4 py-3 text-right font-semibold tabular-nums">
@@ -436,7 +439,7 @@ export default function ComparativoDetailPage() {
                 ))}
               </tr>
               <tr>
-                <td className="sticky left-0 bg-gray-50/95 px-4 py-2 text-xs text-gray-500">
+                <td className="sticky left-0 bg-slate-50/95 px-4 py-2 text-xs text-slate-500">
                   Desviación vs. objetivo
                 </td>
                 <td className="px-4 py-2" />
@@ -457,14 +460,14 @@ export default function ComparativoDetailPage() {
                 ))}
               </tr>
               <tr>
-                <td className="sticky left-0 bg-gray-50/95 px-4 py-2 text-xs text-gray-500">
+                <td className="sticky left-0 bg-slate-50/95 px-4 py-2 text-xs text-slate-500">
                   Plazo · condiciones
                 </td>
                 <td className="px-4 py-2" />
                 {matriz.ofertas.map((o) => (
                   <td
                     key={o.ofertaId}
-                    className="px-4 py-2 text-right text-xs text-gray-500"
+                    className="px-4 py-2 text-right text-xs text-slate-500"
                   >
                     {o.leadTimeDays !== null ? `${o.leadTimeDays} d` : '—'}
                     {o.paymentTerms ? ` · ${o.paymentTerms}` : ''}
@@ -473,7 +476,7 @@ export default function ComparativoDetailPage() {
               </tr>
               {abierto && (
                 <tr>
-                  <td className="sticky left-0 bg-gray-50/95 px-4 py-3" />
+                  <td className="sticky left-0 bg-slate-50/95 px-4 py-3" />
                   <td className="px-4 py-3" />
                   {matriz.ofertas.map((o) => (
                     <td key={o.ofertaId} className="px-4 py-3 text-right">
@@ -487,7 +490,7 @@ export default function ComparativoDetailPage() {
                       </Puede>
                       <Puede accion="editar">
                         <button
-                          className="text-xs text-gray-400 hover:text-red-600"
+                          className="text-xs text-slate-400 hover:text-red-600"
                           onClick={() =>
                             removeOfertaMutation.mutate(o.ofertaId)
                           }

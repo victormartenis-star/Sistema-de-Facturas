@@ -107,7 +107,7 @@ export default function EsgPage() {
       </PageHeader>
 
       {!projectId && (
-        <p className="text-sm text-gray-400">
+        <p className="text-sm text-slate-400">
           Elige una obra para ver su huella de carbono y trazabilidad de
           residuos.
         </p>
@@ -116,7 +116,7 @@ export default function EsgPage() {
       {projectId && (
         <div className="space-y-6">
           {/* Huella de carbono */}
-          <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="flex items-center gap-1.5 text-sm font-semibold">
                 <IconLeaf size={14} /> Huella de carbono
@@ -161,7 +161,7 @@ export default function EsgPage() {
             {registrosQuery.error && (
               <ErrorBanner message={errText(registrosQuery.error)} />
             )}
-            <div className="divide-y divide-gray-100">
+            <div className="divide-y divide-slate-100">
               {registrosQuery.data?.map((r) => (
                 <div
                   key={r.id}
@@ -169,18 +169,18 @@ export default function EsgPage() {
                 >
                   <span>
                     {r.factorNombre}{' '}
-                    <span className="text-xs text-gray-400">
+                    <span className="text-xs text-slate-400">
                       ({formatDate(r.fecha)})
                     </span>
                   </span>
                   <div className="flex items-center gap-3">
-                    <span className="tabular-nums text-gray-600">
+                    <span className="tabular-nums text-slate-600">
                       {r.cantidad} {r.unidad} → {r.emisionesKgCo2e.toFixed(2)}{' '}
                       kg CO₂e
                     </span>
                     <Puede accion="eliminar">
                       <button
-                        className="text-gray-400 hover:text-red-600"
+                        className="text-slate-400 hover:text-red-600"
                         onClick={() => removeRegistroMutation.mutate(r.id)}
                       >
                         <IconTrash size={13} />
@@ -190,7 +190,7 @@ export default function EsgPage() {
                 </div>
               ))}
               {registrosQuery.data?.length === 0 && (
-                <p className="py-2 text-sm text-gray-400">
+                <p className="py-2 text-sm text-slate-400">
                   Sin consumos registrados.
                 </p>
               )}
@@ -198,7 +198,7 @@ export default function EsgPage() {
           </div>
 
           {/* RCD */}
-          <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-sm font-semibold">
                 Trazabilidad de residuos (RCD)
@@ -238,38 +238,38 @@ export default function EsgPage() {
             {valesQuery.error && (
               <ErrorBanner message={errText(valesQuery.error)} />
             )}
-            <div className="divide-y divide-gray-100">
+            <div className="divide-y divide-slate-100">
               {valesQuery.data?.map((v) => (
                 <div
                   key={v.id}
                   className="flex items-center justify-between py-2 text-sm"
                 >
                   <span>
-                    <span className="font-mono text-xs text-gray-500">
+                    <span className="font-mono text-xs text-slate-500">
                       {v.lerCode}
                     </span>{' '}
                     {v.description}{' '}
-                    <span className="text-xs text-gray-400">
+                    <span className="text-xs text-slate-400">
                       · {v.managerName} · vale {v.ticketNumber} (
                       {formatDate(v.ticketDate)})
                     </span>
                   </span>
                   <div className="flex items-center gap-3">
-                    <span className="tabular-nums text-gray-600">
+                    <span className="tabular-nums text-slate-600">
                       {v.quantity} {v.unit}
                     </span>
                     <span
                       className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                         v.treatment === 'valorizacion'
                           ? 'bg-emerald-100 text-emerald-700'
-                          : 'bg-gray-100 text-gray-600'
+                          : 'bg-slate-100 text-slate-600'
                       }`}
                     >
                       {RCD_TREATMENT_LABELS[v.treatment]}
                     </span>
                     <Puede accion="eliminar">
                       <button
-                        className="text-gray-400 hover:text-red-600"
+                        className="text-slate-400 hover:text-red-600"
                         onClick={() => removeValeMutation.mutate(v.id)}
                       >
                         <IconTrash size={13} />
@@ -279,7 +279,9 @@ export default function EsgPage() {
                 </div>
               ))}
               {valesQuery.data?.length === 0 && (
-                <p className="py-2 text-sm text-gray-400">Sin vales todavía.</p>
+                <p className="py-2 text-sm text-slate-400">
+                  Sin vales todavía.
+                </p>
               )}
             </div>
           </div>
@@ -310,8 +312,8 @@ export default function EsgPage() {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl bg-gray-50 p-3">
-      <p className="text-xs text-gray-400">{label}</p>
+    <div className="rounded-xl bg-slate-50 p-3">
+      <p className="text-xs text-slate-400">{label}</p>
       <p className="text-sm font-semibold tabular-nums">{value}</p>
     </div>
   );
@@ -369,7 +371,7 @@ function NewFactorModal({
         <div className={fieldCls}>
           <label className={labelCls}>Nombre</label>
           <input
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             placeholder="Gasóleo B, Electricidad red…"
             value={nombre}
             onChange={(e) => setNombre(e.target.value)}
@@ -379,7 +381,7 @@ function NewFactorModal({
           <div className={fieldCls}>
             <label className={labelCls}>Unidad</label>
             <input
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               placeholder="litro, kWh, kg…"
               value={unidad}
               onChange={(e) => setUnidad(e.target.value)}
@@ -390,7 +392,7 @@ function NewFactorModal({
             <input
               type="number"
               step="0.0001"
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               value={factorKgCo2e}
               onChange={(e) => setFactorKgCo2e(e.target.value)}
             />
@@ -466,7 +468,7 @@ function NewRegistroModal({
             <input
               type="number"
               step="0.01"
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               value={cantidad}
               onChange={(e) => setCantidad(e.target.value)}
             />
@@ -475,7 +477,7 @@ function NewRegistroModal({
             <label className={labelCls}>Fecha</label>
             <input
               type="date"
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               value={fecha}
               onChange={(e) => setFecha(e.target.value)}
             />
@@ -553,7 +555,7 @@ function NewValeModal({
           <div className={fieldCls}>
             <label className={labelCls}>Código LER</label>
             <input
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               placeholder="17 01 01"
               value={lerCode}
               onChange={(e) => setLerCode(e.target.value)}
@@ -577,7 +579,7 @@ function NewValeModal({
         <div className={fieldCls}>
           <label className={labelCls}>Descripción del residuo</label>
           <input
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
           />
@@ -588,7 +590,7 @@ function NewValeModal({
             <input
               type="number"
               step="0.001"
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               value={quantity}
               onChange={(e) => setQuantity(e.target.value)}
             />
@@ -627,7 +629,7 @@ function NewValeModal({
           <div className={fieldCls}>
             <label className={labelCls}>Nº de vale</label>
             <input
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               value={ticketNumber}
               onChange={(e) => setTicketNumber(e.target.value)}
             />
@@ -636,7 +638,7 @@ function NewValeModal({
             <label className={labelCls}>Fecha</label>
             <input
               type="date"
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               value={ticketDate}
               onChange={(e) => setTicketDate(e.target.value)}
             />

@@ -136,7 +136,7 @@ export default function TrabajadoresPage() {
         title="Trabajadores"
         subtitle="Maestro de personal propio y subcontratado, con su tarifa habitual"
       >
-        <label className="flex items-center gap-1.5 text-xs text-gray-500">
+        <label className="flex items-center gap-1.5 text-xs text-slate-500">
           <input
             type="checkbox"
             checked={soloActivos}
@@ -160,7 +160,7 @@ export default function TrabajadoresPage() {
 
       <div className="space-y-8">
         <Puede accion="crear">
-          <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <h2 className="mb-3 text-sm font-semibold">Nuevo trabajador</h2>
             <TrabajadorQuickForm />
           </section>
@@ -179,16 +179,16 @@ export default function TrabajadoresPage() {
               icon={<IconUsers size={26} />}
               title="Sin trabajadores todavía"
             >
-              <p className="mx-auto max-w-md text-sm text-gray-500">
+              <p className="mx-auto max-w-md text-sm text-slate-500">
                 Da de alta el primer operario con el formulario de arriba.
               </p>
             </EmptyState>
           )}
           {trabajadores.length > 0 && (
-            <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
+            <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b border-gray-200 bg-gray-50/60 text-left text-xs tracking-wide text-gray-500 uppercase">
+                  <tr className="border-b border-slate-200 bg-slate-50/60 text-left text-xs tracking-wide text-slate-500 uppercase">
                     <th className="px-4 py-2.5 font-medium">Trabajador</th>
                     <th className="px-4 py-2.5 font-medium">Tipo</th>
                     <th className="px-4 py-2.5 font-medium">Tarifa ord.</th>
@@ -200,17 +200,17 @@ export default function TrabajadoresPage() {
                   {trabajadores.map((t) => (
                     <tr
                       key={t.id}
-                      className="border-b border-gray-100 hover:bg-gray-50/60 last:border-0"
+                      className="border-b border-slate-100 hover:bg-slate-50/60 last:border-0"
                     >
                       <td className="px-4 py-2.5">
                         <div className="font-medium">{t.nombre}</div>
                         {t.documentoIdentidad && (
-                          <div className="text-xs text-gray-400">
+                          <div className="text-xs text-slate-400">
                             {t.documentoIdentidad}
                           </div>
                         )}
                       </td>
-                      <td className="px-4 py-2.5 text-xs text-gray-500">
+                      <td className="px-4 py-2.5 text-xs text-slate-500">
                         {TRABAJADOR_TIPO_LABELS[t.tipo]}
                         {t.proveedorNombre && ` · ${t.proveedorNombre}`}
                       </td>
@@ -221,7 +221,7 @@ export default function TrabajadoresPage() {
                       </td>
                       <td
                         className={`px-4 py-2.5 text-xs font-medium ${
-                          t.activo ? 'text-emerald-700' : 'text-gray-400'
+                          t.activo ? 'text-emerald-700' : 'text-slate-400'
                         }`}
                       >
                         {t.activo ? 'Activo' : 'De baja'}
@@ -232,7 +232,7 @@ export default function TrabajadoresPage() {
                             <button
                               type="button"
                               onClick={() => bajaMutation.mutate(t.id)}
-                              className="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-red-600"
+                              className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-red-600"
                             >
                               <IconTrash size={12} />
                               Dar de baja

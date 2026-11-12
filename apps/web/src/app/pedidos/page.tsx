@@ -38,7 +38,7 @@ const STATUS_TONE: Record<PurchaseOrderStatus, string> = {
   servido_parcial: 'bg-amber-100 text-amber-700',
   servido: 'bg-emerald-100 text-emerald-700',
   facturado: 'bg-indigo-100 text-indigo-700',
-  cerrado: 'bg-gray-200 text-gray-600',
+  cerrado: 'bg-slate-200 text-slate-600',
   anulado: 'bg-red-100 text-red-700',
 };
 
@@ -152,25 +152,25 @@ export default function PedidosPage() {
             Provisión del cierre: sin ella el coste del mes sale a la baja
           </p>
         </div>
-        <div className="rounded-xl border border-gray-200 bg-white p-4">
-          <p className="text-[11px] font-semibold tracking-wide text-gray-500 uppercase">
+        <div className="rounded-xl border border-slate-200 bg-white p-4">
+          <p className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
             Pedidos con retraso
           </p>
           <p className="mt-1 text-2xl font-bold tabular-nums">
             {lateOrders.length}
           </p>
-          <p className="mt-1 text-[11px] text-gray-500">
+          <p className="mt-1 text-[11px] text-slate-500">
             {lateOrders.length > 0
               ? `El mayor, ${Math.max(...lateOrders.map((o) => o.daysLate))} días`
               : 'Todas las entregas en fecha'}
           </p>
         </div>
-        <div className="rounded-xl border border-gray-200 bg-white p-4">
-          <p className="text-[11px] font-semibold tracking-wide text-gray-500 uppercase">
+        <div className="rounded-xl border border-slate-200 bg-white p-4">
+          <p className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
             Pedidos urgentes
           </p>
           <p className="mt-1 text-2xl font-bold tabular-nums">{urgentCount}</p>
-          <p className="mt-1 text-[11px] text-gray-500">
+          <p className="mt-1 text-[11px] text-slate-500">
             Autorizados verbalmente y regularizados después
           </p>
         </div>
@@ -222,7 +222,7 @@ export default function PedidosPage() {
               : 'Todavía no hay pedidos'
           }
         >
-          <p className="mx-auto max-w-md text-sm text-gray-500">
+          <p className="mx-auto max-w-md text-sm text-slate-500">
             El pedido es lo que permite validar albaranes y aprobar facturas.
             Empieza por aquí.
           </p>
@@ -230,10 +230,10 @@ export default function PedidosPage() {
       )}
 
       {orders.length > 0 && (
-        <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
+        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-gray-200 bg-gray-50/60 text-left text-xs tracking-wide text-gray-500 uppercase">
+              <tr className="border-b border-slate-200 bg-slate-50/60 text-left text-xs tracking-wide text-slate-500 uppercase">
                 <th className="px-4 py-3 font-medium">Nº pedido</th>
                 <th className="px-4 py-3 font-medium">Proveedor</th>
                 <th className="px-4 py-3 font-medium">Descripción</th>
@@ -251,7 +251,7 @@ export default function PedidosPage() {
               {orders.map((o) => (
                 <tr
                   key={o.id}
-                  className="border-b border-gray-100 transition-colors last:border-0 hover:bg-amber-50/40"
+                  className="border-b border-slate-100 transition-colors last:border-0 hover:bg-brand-50/40"
                 >
                   <td className="px-4 py-3 font-mono text-xs font-semibold">
                     {o.orderNumber}
@@ -260,13 +260,13 @@ export default function PedidosPage() {
                         URGENTE
                       </span>
                     )}
-                    <span className="block font-sans text-[11px] font-normal text-gray-400">
+                    <span className="block font-sans text-[11px] font-normal text-slate-400">
                       {o.projectCode}
                     </span>
                   </td>
                   <td className="px-4 py-3">{o.contactName}</td>
                   <td
-                    className="max-w-56 truncate px-4 py-3 text-gray-600"
+                    className="max-w-56 truncate px-4 py-3 text-slate-600"
                     title={o.description}
                   >
                     {o.description}
@@ -274,7 +274,7 @@ export default function PedidosPage() {
                   <td className="px-4 py-3 text-right tabular-nums">
                     {formatEur(o.amount)}
                   </td>
-                  <td className="px-4 py-3 text-right tabular-nums text-gray-600">
+                  <td className="px-4 py-3 text-right tabular-nums text-slate-600">
                     {formatEur(o.deliveredAmount)}
                   </td>
                   <td className="px-4 py-3 text-right tabular-nums">
@@ -283,7 +283,7 @@ export default function PedidosPage() {
                         {formatEur(o.pendingToInvoice)}
                       </span>
                     ) : (
-                      <span className="text-gray-300">—</span>
+                      <span className="text-slate-300">—</span>
                     )}
                   </td>
                   <td className="px-4 py-3 text-xs">
@@ -300,7 +300,7 @@ export default function PedidosPage() {
                   <td className="px-4 py-3 text-right whitespace-nowrap">
                     <Puede accion="editar">
                       <button
-                        className="text-xs text-gray-500 hover:text-gray-900"
+                        className="text-xs text-slate-500 hover:text-slate-900"
                         onClick={() => {
                           setEditing(o);
                           setFormOpen(true);
@@ -312,7 +312,7 @@ export default function PedidosPage() {
                     {o.status !== 'cerrado' && o.status !== 'anulado' && (
                       <Puede accion="editar">
                         <button
-                          className="ml-3 text-xs text-gray-500 hover:text-gray-900"
+                          className="ml-3 text-xs text-slate-500 hover:text-slate-900"
                           onClick={() => setClosing(o)}
                         >
                           Cerrar
@@ -333,13 +333,13 @@ export default function PedidosPage() {
           <h2 className="mb-1 text-sm font-semibold">
             Cuadro de trazabilidad pedido – albarán – factura
           </h2>
-          <p className="mb-3 text-xs text-gray-500">
+          <p className="mb-3 text-xs text-slate-500">
             Se entrega a Administración en cada cierre. Los pedidos con albarán
             y sin factura son la provisión del mes.
           </p>
-          <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
             <table className="w-full text-sm">
-              <thead className="border-b border-gray-200 bg-gray-50 text-left text-xs text-gray-500">
+              <thead className="border-b border-slate-200 bg-slate-50 text-left text-xs text-slate-500">
                 <tr>
                   <th className="px-4 py-2.5 font-medium">Pedido</th>
                   <th className="px-4 py-2.5 font-medium">Proveedor</th>
@@ -359,7 +359,7 @@ export default function PedidosPage() {
                 {traceQuery.data.rows.map((r) => (
                   <tr
                     key={r.orderId}
-                    className="border-b border-gray-100 last:border-0"
+                    className="border-b border-slate-100 last:border-0"
                   >
                     <td className="px-4 py-2.5 font-mono text-xs">
                       {r.orderNumber}
@@ -376,7 +376,9 @@ export default function PedidosPage() {
                     </td>
                     <td
                       className={`px-4 py-2.5 text-xs ${
-                        r.accrualAmount > 0 ? 'text-amber-700' : 'text-gray-500'
+                        r.accrualAmount > 0
+                          ? 'text-amber-700'
+                          : 'text-slate-500'
                       }`}
                     >
                       {r.reading}
@@ -384,7 +386,7 @@ export default function PedidosPage() {
                   </tr>
                 ))}
               </tbody>
-              <tfoot className="border-t border-gray-200 bg-gray-50 text-sm">
+              <tfoot className="border-t border-slate-200 bg-slate-50 text-sm">
                 <tr>
                   <td className="px-4 py-2.5 font-semibold" colSpan={2}>
                     Provisión de albaranes recibidos sin facturar

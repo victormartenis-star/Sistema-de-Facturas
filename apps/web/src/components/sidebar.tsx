@@ -2,109 +2,17 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import type { ComponentType } from 'react';
 import {
-  IconAlertTriangle,
-  IconBell,
-  IconBuilding,
-  IconCalculator,
-  IconCalendar,
-  IconCheck,
-  IconChart,
-  IconClipboard,
-  IconDashboard,
-  IconEuro,
-  IconFileText,
-  IconClock,
-  IconGavel,
-  IconHome,
-  IconInbox,
-  IconLeaf,
-  IconLock,
-  IconPercent,
-  IconReceipt,
-  IconShield,
-  IconSparkles,
-  IconTrendingUp,
-  IconTruck,
-  IconUpload,
-  IconUsers,
-  IconWallet,
-  type IconProps,
-} from './icons';
+  NAV_PANEL,
+  NAV_SECCIONES,
+  navItemActivo,
+  type NavItem,
+} from '@/lib/navegacion';
 import { usePermisos } from '@/lib/permisos';
-
-interface NavItem {
-  href: string;
-  label: string;
-  icon: ComponentType<IconProps>;
-  exact?: boolean;
-}
-
-const MAIN: NavItem[] = [
-  { href: '/', label: 'Panel', icon: IconDashboard, exact: true },
-];
-
-const GESTION: NavItem[] = [
-  { href: '/obras', label: 'Obras', icon: IconBuilding },
-  { href: '/presupuestos', label: 'Presupuestos', icon: IconCalculator },
-  { href: '/certificaciones', label: 'Certificaciones', icon: IconClipboard },
-  { href: '/contactos', label: 'Contactos', icon: IconUsers },
-  { href: '/documentos', label: 'Documentos', icon: IconFileText },
-  { href: '/validacion', label: 'Validación IA', icon: IconSparkles },
-  {
-    href: '/auditoria-contratos',
-    label: 'Auditoría de contratos',
-    icon: IconGavel,
-  },
-  { href: '/comparativos', label: 'Comparativos', icon: IconTrendingUp },
-  { href: '/partes', label: 'Partes diarios', icon: IconCalendar },
-  { href: '/equipos', label: 'Maquinaria y equipos', icon: IconTruck },
-  { href: '/trabajadores', label: 'Trabajadores', icon: IconUsers },
-  { href: '/pedidos', label: 'Pedidos', icon: IconClipboard },
-  { href: '/facturas', label: 'Facturas', icon: IconReceipt },
-  { href: '/albaranes', label: 'Albaranes', icon: IconInbox },
-  { href: '/tesoreria', label: 'Tesorería', icon: IconWallet },
-  {
-    href: '/tesoreria/conciliacion',
-    label: 'Conciliación bancaria',
-    icon: IconUpload,
-  },
-  { href: '/inversores', label: 'Inversores', icon: IconPercent },
-  { href: '/promocion', label: 'Promoción y postventa', icon: IconHome },
-  { href: '/esg', label: 'Sostenibilidad y RCD', icon: IconLeaf },
-  { href: '/fichajes', label: 'Fichajes', icon: IconClock },
-  { href: '/checklist-prl', label: 'Checklist PRL', icon: IconShield },
-  { href: '/cumplimiento', label: 'Homologación', icon: IconLock },
-  { href: '/homologacion/alertas', label: 'Alertas PRL', icon: IconBell },
-  { href: '/permisos', label: 'Permisos y licencias', icon: IconFileText },
-  { href: '/contratos', label: 'Contratos de obra', icon: IconEuro },
-  {
-    href: '/contradictorios',
-    label: 'Contradictorios y Modificados',
-    icon: IconClipboard,
-  },
-  { href: '/actas-recepcion', label: 'Actas de recepción', icon: IconCheck },
-  {
-    href: '/incidencias-prl',
-    label: 'Incidencias PRL',
-    icon: IconAlertTriangle,
-  },
-  { href: '/informes', label: 'Informes', icon: IconChart },
-];
-
-const CONFIGURACION: NavItem[] = [
-  { href: '/configuracion/usuarios', label: 'Usuarios', icon: IconUsers },
-  { href: '/configuracion/auditoria', label: 'Auditoría', icon: IconShield },
-  { href: '/configuracion/alertas', label: 'Reglas de alerta', icon: IconBell },
-];
-
-/** Módulos previstos en la hoja de ruta que aún no están construidos. */
-const PROXIMAMENTE: { label: string; icon: ComponentType<IconProps> }[] = [];
 
 function SectionTitle({ children }: { children: string }) {
   return (
-    <p className="mt-6 mb-2 hidden px-3 text-[11px] font-semibold tracking-wider text-slate-500 uppercase lg:block">
+    <p className="mt-5 mb-1 hidden px-3 text-[10px] font-semibold tracking-[0.08em] text-slate-400/80 uppercase lg:block">
       {children}
     </p>
   );
@@ -114,81 +22,68 @@ export function Sidebar() {
   const pathname = usePathname();
   const { esAdmin } = usePermisos();
 
-  const isActive = (item: NavItem) =>
-    item.exact ? pathname === item.href : pathname.startsWith(item.href);
-
   const renderItem = (item: NavItem) => {
-    const active = isActive(item);
+    const active = navItemActivo(item, pathname);
     const Icon = item.icon;
     return (
       <Link
         key={item.href}
         href={item.href}
         title={item.label}
-        className={`flex items-center justify-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition lg:justify-start ${
+        aria-current={active ? 'page' : undefined}
+        className={`relative flex items-center justify-center gap-2.5 rounded-md px-3 py-1.5 text-[13px] transition-colors lg:justify-start ${
           active
-            ? 'bg-amber-500/15 text-amber-300'
-            : 'text-slate-400 hover:bg-white/5 hover:text-slate-100'
+            ? 'bg-white/10 font-medium text-white'
+            : 'text-slate-300 hover:bg-white/5 hover:text-white'
         }`}
       >
-        <Icon size={18} className="shrink-0" />
-        <span className="hidden lg:inline">{item.label}</span>
+        {active && (
+          <span
+            aria-hidden
+            className="absolute top-1.5 bottom-1.5 left-0 w-0.5 rounded-full bg-brand-400"
+          />
+        )}
+        <Icon
+          size={16}
+          className={`shrink-0 ${active ? 'text-white' : 'text-slate-400'}`}
+        />
+        <span className="hidden truncate lg:inline">{item.label}</span>
       </Link>
     );
   };
 
   return (
-    <aside className="fixed inset-y-0 left-0 z-20 flex w-16 flex-col border-r border-white/10 bg-slate-900 lg:w-56">
-      {/* Logo */}
-      <div className="flex h-16 items-center justify-center gap-3 border-b border-white/10 px-3 lg:justify-start lg:px-4">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-sm font-bold text-white shadow-lg shadow-amber-500/25">
-          SF
+    <aside className="fixed inset-y-0 left-0 z-30 flex w-16 flex-col bg-brand-950 lg:w-60">
+      {/* Marca */}
+      <div className="flex h-14 shrink-0 items-center justify-center gap-2.5 border-b border-white/10 px-3 lg:justify-start lg:px-5">
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-white text-[13px] font-bold text-brand-950">
+          D
         </span>
-        <div className="hidden min-w-0 lg:block">
-          <p className="truncate text-sm font-semibold text-white">
-            Sistema de Facturas
+        <div className="hidden min-w-0 leading-tight lg:block">
+          <p className="text-sm font-semibold tracking-[0.12em] text-white">
+            DINTEL
           </p>
-          <p className="text-[11px] text-slate-500">ERP Construcción</p>
+          <p className="text-[10px] tracking-wide text-slate-400">
+            ERP Construcción
+          </p>
         </div>
       </div>
 
       {/* Navegación */}
-      <nav className="flex-1 overflow-y-auto px-2 py-4 lg:px-3">
-        <div className="space-y-1">{MAIN.map(renderItem)}</div>
-
-        <SectionTitle>Gestión</SectionTitle>
-        <div className="space-y-1">{GESTION.map(renderItem)}</div>
-
-        {esAdmin && (
-          <>
-            <SectionTitle>Configuración</SectionTitle>
-            <div className="space-y-1">{CONFIGURACION.map(renderItem)}</div>
-          </>
-        )}
-
-        <SectionTitle>Próximamente</SectionTitle>
-        <div className="space-y-1">
-          {PROXIMAMENTE.map(({ label, icon: Icon }) => (
-            <div
-              key={label}
-              title={`${label} (próximamente)`}
-              className="flex cursor-not-allowed items-center justify-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 lg:justify-start"
-            >
-              <Icon size={18} className="shrink-0" />
-              <span className="hidden flex-1 lg:inline">{label}</span>
-              <IconLock size={12} className="hidden text-slate-700 lg:block" />
+      <nav
+        aria-label="Navegación principal"
+        className="flex-1 overflow-y-auto px-2 py-3 lg:px-3"
+      >
+        <div className="space-y-0.5">{renderItem(NAV_PANEL)}</div>
+        {NAV_SECCIONES.filter((s) => !s.soloAdmin || esAdmin).map((s) => (
+          <div key={s.titulo}>
+            <SectionTitle>{s.titulo}</SectionTitle>
+            <div className="mt-1 space-y-0.5 border-t border-white/5 pt-1 lg:mt-0 lg:border-0 lg:pt-0">
+              {s.items.map(renderItem)}
             </div>
-          ))}
-        </div>
+          </div>
+        ))}
       </nav>
-
-      {/* Pie */}
-      <div className="border-t border-white/10 px-4 py-3">
-        <p className="hidden text-[11px] text-slate-500 lg:block">
-          v0.1 · Fase 1
-        </p>
-        <p className="text-center text-[11px] text-slate-600 lg:hidden">v0.1</p>
-      </div>
     </aside>
   );
 }

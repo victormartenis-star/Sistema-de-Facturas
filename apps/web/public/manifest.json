@@ -1,12 +1,12 @@
 {
-  "name": "Sistema de Facturas · ERP Construcción",
-  "short_name": "ERP Obra",
+  "name": "Dintel ERP · Construcción",
+  "short_name": "Dintel ERP",
   "description": "App de obra offline-first: partes diarios, fichajes, checklist PRL y fotos de avance",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#f59e0b",
+  "background_color": "#0b1f3a",
+  "theme_color": "#0b1f3a",
   "orientation": "portrait-primary",
   "icons": [
     {

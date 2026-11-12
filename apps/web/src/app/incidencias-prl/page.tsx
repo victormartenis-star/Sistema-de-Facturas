@@ -74,7 +74,7 @@ function AltaRapidaForm({
 
   return (
     <form
-      className="mb-6 space-y-3 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm"
+      className="mb-6 space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
       onSubmit={(e) => {
         e.preventDefault();
         onSave({
@@ -91,7 +91,7 @@ function AltaRapidaForm({
         setFechaLimiteSubsanacion('');
       }}
     >
-      <p className="text-sm font-semibold text-gray-700">
+      <p className="text-sm font-semibold text-slate-700">
         Alta rápida de inspección
       </p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-5">
@@ -272,17 +272,17 @@ export default function IncidenciasPRLPage() {
           icon={<IconAlertTriangle size={26} />}
           title="Sin incidencias registradas"
         >
-          <p className="mx-auto max-w-md text-sm text-gray-500">
+          <p className="mx-auto max-w-md text-sm text-slate-500">
             Usa el alta rápida de arriba para registrar la primera inspección.
           </p>
         </EmptyState>
       )}
 
       {incidencias.length > 0 && (
-        <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
+        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-gray-200 bg-gray-50/60 text-left text-xs tracking-wide text-gray-500 uppercase">
+              <tr className="border-b border-slate-200 bg-slate-50/60 text-left text-xs tracking-wide text-slate-500 uppercase">
                 <th className="px-4 py-3 font-medium">Fecha</th>
                 <th className="px-4 py-3 font-medium">Punto de inspección</th>
                 <th className="px-4 py-3 font-medium">Gravedad</th>
@@ -295,14 +295,14 @@ export default function IncidenciasPRLPage() {
               {incidencias.map((i) => (
                 <tr
                   key={i.id}
-                  className="border-b border-gray-100 last:border-0 hover:bg-amber-50/40"
+                  className="border-b border-slate-100 last:border-0 hover:bg-brand-50/40"
                 >
-                  <td className="px-4 py-3 text-gray-600">
+                  <td className="px-4 py-3 text-slate-600">
                     {formatDate(i.fecha)}
                   </td>
                   <td className="px-4 py-3">
                     <p className="font-medium">{i.puntoInspeccion}</p>
-                    <p className="text-xs text-gray-400">{i.descripcion}</p>
+                    <p className="text-xs text-slate-400">{i.descripcion}</p>
                   </td>
                   <td className="px-4 py-3">
                     <span
@@ -311,7 +311,7 @@ export default function IncidenciasPRLPage() {
                       {INCIDENCIA_PRL_GRAVEDAD_LABELS[i.gravedad]}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-gray-600">
+                  <td className="px-4 py-3 text-slate-600">
                     {i.fechaLimiteSubsanacion ? (
                       <span
                         className={

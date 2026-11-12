@@ -86,8 +86,8 @@ export function OfflineSyncIndicator() {
         disabled={syncing || !online}
         className={`flex items-center gap-2 rounded-full px-4 py-2 text-xs font-medium shadow-lg ${
           !online
-            ? 'bg-gray-800 text-white'
-            : 'bg-amber-500 text-white hover:bg-amber-600'
+            ? 'bg-slate-800 text-white'
+            : 'bg-brand-600 text-white hover:bg-brand-700'
         }`}
       >
         {syncing ? (

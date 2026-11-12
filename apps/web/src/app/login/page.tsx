@@ -70,10 +70,10 @@ export default function LoginPage() {
         <AuthSubmit loading={loading}>Entrar</AuthSubmit>
       </AuthForm>
 
-      <div className="my-5 flex items-center gap-3 text-xs text-gray-400">
-        <span className="h-px flex-1 bg-gray-200" />
+      <div className="my-5 flex items-center gap-3 text-xs text-slate-400">
+        <span className="h-px flex-1 bg-slate-200" />
         o
-        <span className="h-px flex-1 bg-gray-200" />
+        <span className="h-px flex-1 bg-slate-200" />
       </div>
       <Auth0Button />
     </AuthCard>

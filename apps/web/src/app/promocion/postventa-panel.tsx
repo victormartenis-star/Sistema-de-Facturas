@@ -55,14 +55,14 @@ export function PostventaPanel({ unitId }: { unitId: string | null }) {
   });
 
   return (
-    <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="mb-3 flex items-center justify-between">
         <h3 className="flex items-center gap-1.5 text-sm font-semibold">
           <IconWrench size={14} /> Postventa
         </h3>
         <Puede accion="crear">
           <button
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-amber-600 hover:bg-amber-50 disabled:opacity-40"
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50 disabled:opacity-40"
             disabled={!unitId}
             title={
               !unitId
@@ -75,7 +75,7 @@ export function PostventaPanel({ unitId }: { unitId: string | null }) {
           </button>
         </Puede>
       </div>
-      <div className="divide-y divide-gray-100">
+      <div className="divide-y divide-slate-100">
         {(incidentsQuery.data ?? []).map((i) => (
           <div key={i.id} className="py-2.5 text-sm">
             <div className="flex items-center justify-between gap-2">
@@ -88,8 +88,8 @@ export function PostventaPanel({ unitId }: { unitId: string | null }) {
                 {POSTVENTA_INCIDENT_STATUS_LABELS[i.status]}
               </span>
             </div>
-            <p className="text-gray-600">{i.description}</p>
-            <div className="mt-1 flex items-center justify-between text-xs text-gray-400">
+            <p className="text-slate-600">{i.description}</p>
+            <div className="mt-1 flex items-center justify-between text-xs text-slate-400">
               <span>
                 Reportada {formatDate(i.reportedAt)}
                 {i.warrantyExpired && (
@@ -103,7 +103,7 @@ export function PostventaPanel({ unitId }: { unitId: string | null }) {
                   {i.status === 'abierta' && (
                     <Puede accion="editar">
                       <button
-                        className="text-amber-600 hover:underline"
+                        className="text-brand-700 hover:underline"
                         onClick={() =>
                           statusMutation.mutate({
                             id: i.id,
@@ -131,7 +131,7 @@ export function PostventaPanel({ unitId }: { unitId: string | null }) {
           </div>
         ))}
         {(incidentsQuery.data ?? []).length === 0 && (
-          <p className="py-2 text-sm text-gray-400">Sin incidencias.</p>
+          <p className="py-2 text-sm text-slate-400">Sin incidencias.</p>
         )}
       </div>
 
@@ -210,7 +210,7 @@ function NewIncidentModal({
         <div className={fieldCls}>
           <label className={labelCls}>Descripción</label>
           <textarea
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             rows={3}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
@@ -221,7 +221,7 @@ function NewIncidentModal({
             <label className={labelCls}>Fecha</label>
             <input
               type="date"
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               value={reportedAt}
               onChange={(e) => setReportedAt(e.target.value)}
             />
@@ -230,7 +230,7 @@ function NewIncidentModal({
             <label className={labelCls}>Fin de garantía (opcional)</label>
             <input
               type="date"
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               value={warrantyDeadline}
               onChange={(e) => setWarrantyDeadline(e.target.value)}
             />

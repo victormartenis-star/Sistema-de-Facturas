@@ -119,15 +119,15 @@ function NuevaCertificacionModal({
         )}
 
         {budgetInfo && (
-          <div className="grid grid-cols-2 gap-3 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm">
+          <div className="grid grid-cols-2 gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
             <div>
-              <p className="text-gray-500">Presupuesto base</p>
+              <p className="text-slate-500">Presupuesto base</p>
               <p className="font-semibold text-amber-600">
                 {formatEur(presupuestoBase)}
               </p>
             </div>
             <div>
-              <p className="text-gray-500">Retención habitual</p>
+              <p className="text-slate-500">Retención habitual</p>
               <p className="font-semibold text-amber-600">
                 {budgetInfo?.retencionAplicada > 0
                   ? formatEur(budgetInfo.retencionAplicada)
@@ -151,7 +151,7 @@ function NuevaCertificacionModal({
         <div className={fieldCls}>
           <label className={labelCls}>
             % ejecutado acumulado a origen{' '}
-            <span className="font-normal text-gray-400">
+            <span className="font-normal text-slate-400">
               (total, no del periodo)
             </span>
           </label>
@@ -181,7 +181,7 @@ function NuevaCertificacionModal({
               className={inputCls}
               disabled
             />
-            <p className="mt-1 text-xs text-gray-400">
+            <p className="mt-1 text-xs text-slate-400">
               {presupuestoBase > 0
                 ? `(${pct(parseFloat(cumulativePct) % 100)} × ${formatEur(presupuestoBase)})`
                 : ''}
@@ -201,7 +201,7 @@ function NuevaCertificacionModal({
               className={inputCls}
               disabled
             />
-            <p className="mt-1 text-xs text-gray-400">
+            <p className="mt-1 text-xs text-slate-400">
               {retencionCalculada > 0
                 ? `(${parseFloat(retentionPct ?? '5')} × ${formatEur(montoAcumuladoPresupuesto)})`
                 : ''}
@@ -336,7 +336,7 @@ function StandaloneNuevaCertModal({
         <div className={fieldCls}>
           <label className={labelCls}>
             % ejecutado acumulado a origen{' '}
-            <span className="font-normal text-gray-400">
+            <span className="font-normal text-slate-400">
               (total, no del periodo)
             </span>
           </label>
@@ -357,7 +357,7 @@ function StandaloneNuevaCertModal({
         <div className={fieldCls}>
           <label className={labelCls}>
             % retención garantía{' '}
-            <span className="font-normal text-gray-400">
+            <span className="font-normal text-slate-400">
               (vacío = usa el de la obra)
             </span>
           </label>

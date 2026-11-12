@@ -165,7 +165,7 @@ function DocumentosPRLList({
       case EstadoPRL.NO_APLICA:
         return {
           clase:
-            'inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-gray-500 bg-gray-100 rounded',
+            'inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-500 bg-slate-100 rounded',
           icono: null,
           texto: 'No Aplica PRL',
           descripcion:
@@ -177,7 +177,7 @@ function DocumentosPRLList({
   const { clase, icono, texto, descripcion } = getEstadoInfo();
 
   return (
-    <div className="p-5 bg-white rounded-lg border border-gray-200">
+    <div className="p-5 bg-white rounded-lg border border-slate-200">
       <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
         {/* Badge de estado */}
         <div className={clase}>
@@ -186,7 +186,7 @@ function DocumentosPRLList({
         </div>
 
         {/* Información del proveedor */}
-        <div className="w-full sm:w-auto text-sm text-gray-600">
+        <div className="w-full sm:w-auto text-sm text-slate-600">
           <span className="font-medium">
             {proveedorNombre || `Proveedor #${proveedorId.substring(0, 8)}...`}
           </span>{' '}
@@ -195,11 +195,11 @@ function DocumentosPRLList({
       </div>
 
       {/* Descripción del estado */}
-      <p className="mt-2 text-sm text-gray-400 line-clamp-2">{descripcion}</p>
+      <p className="mt-2 text-sm text-slate-400 line-clamp-2">{descripcion}</p>
 
       {/* Lista de documentos */}
       {cargando ? (
-        <p className="mt-3 text-xs text-gray-400">Cargando documentos…</p>
+        <p className="mt-3 text-xs text-slate-400">Cargando documentos…</p>
       ) : documentos.length > 0 ? (
         <div className="mt-4 space-y-2">
           {documentos.map((doc) => {
@@ -230,15 +230,15 @@ function DocumentosPRLList({
             return (
               <div
                 key={doc.id}
-                className="flex items-center gap-3 p-2 rounded bg-gray-50"
+                className="flex items-center gap-3 p-2 rounded bg-slate-50"
               >
-                <span className="text-xs font-medium text-gray-500">
+                <span className="text-xs font-medium text-slate-500">
                   {tipoLabel[doc.docType] || doc.docType}
                 </span>
-                <span className="text-xs font-medium text-gray-500">
+                <span className="text-xs font-medium text-slate-500">
                   {estadoDoc[doc.status] || doc.status}
                 </span>
-                <span className="text-xs text-gray-400">
+                <span className="text-xs text-slate-400">
                   Vence: {formatDate(doc.fechaVencimiento)}
                 </span>
                 {esBloqueante && (
@@ -248,7 +248,7 @@ function DocumentosPRLList({
                 )}
                 <button
                   onClick={() => onVerDocumento?.(doc)}
-                  className="text-xs text-amber-500 hover:underline underline-offset-2"
+                  className="text-xs text-brand-600 hover:underline underline-offset-2"
                   title="Ver detalles"
                 >
                   Ver
@@ -258,7 +258,7 @@ function DocumentosPRLList({
           })}
         </div>
       ) : (
-        <p className="mt-2 text-xs text-gray-400">
+        <p className="mt-2 text-xs text-slate-400">
           No hay documentos registrados para este proveedor
         </p>
       )}

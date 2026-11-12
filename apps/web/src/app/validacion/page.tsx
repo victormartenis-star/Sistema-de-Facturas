@@ -85,7 +85,7 @@ function EditableField({
   return (
     <div>
       <div className="mb-1 flex items-center gap-2">
-        <label className="text-xs font-medium text-gray-600">{label}</label>
+        <label className="text-xs font-medium text-slate-600">{label}</label>
         <Confidence value={confidence} />
       </div>
       <input
@@ -110,12 +110,12 @@ function ReadOnlyField({
   confidence?: number;
 }) {
   return (
-    <div className="rounded-lg bg-gray-50 px-3 py-2">
+    <div className="rounded-lg bg-slate-50 px-3 py-2">
       <div className="flex items-center gap-2">
-        <p className="text-[11px] font-medium text-gray-500">{label}</p>
+        <p className="text-[11px] font-medium text-slate-500">{label}</p>
         <Confidence value={confidence} />
       </div>
-      <p className="mt-0.5 truncate text-sm font-medium text-gray-800">
+      <p className="mt-0.5 truncate text-sm font-medium text-slate-800">
         {value || '—'}
       </p>
     </div>
@@ -317,8 +317,8 @@ export default function ValidacionPage() {
       )}
 
       {statusQuery.data?.enabled && (
-        <p className="mb-4 flex items-center gap-1.5 text-xs text-gray-500">
-          <IconSparkles size={13} className="text-amber-500" />
+        <p className="mb-4 flex items-center gap-1.5 text-xs text-slate-500">
+          <IconSparkles size={13} className="text-brand-600" />
           Lectura automática activa con el modelo{' '}
           <code className="font-mono">{statusQuery.data.model}</code>
         </p>
@@ -346,7 +346,7 @@ export default function ValidacionPage() {
               : 'No hay nada pendiente de validar'
           }
         >
-          <p className="text-sm text-gray-500">
+          <p className="text-sm text-slate-500">
             Sube facturas en Documentos: la IA las leerá y aparecerán aquí.
           </p>
         </EmptyState>
@@ -366,20 +366,20 @@ export default function ValidacionPage() {
                   onClick={() => setSelectedId(item.documentId)}
                   className={`w-full rounded-xl border px-3 py-3 text-left transition ${
                     active
-                      ? 'border-amber-400 bg-amber-50/60 shadow-sm'
-                      : 'border-gray-200 bg-white hover:border-amber-300'
+                      ? 'border-brand-500 bg-brand-50/60 shadow-sm'
+                      : 'border-slate-200 bg-white hover:border-brand-300'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <p
-                      className="truncate text-sm font-medium text-gray-800"
+                      className="truncate text-sm font-medium text-slate-800"
                       title={item.fileName}
                     >
                       {item.fileName}
                     </p>
                     <DocStatusBadge status={item.status as DocStatus} />
                   </div>
-                  <p className="mt-1 truncate text-xs text-gray-500">
+                  <p className="mt-1 truncate text-xs text-slate-500">
                     {p?.issuerName ?? 'Emisor sin identificar'}
                     {p?.totalAmount !== null && p?.totalAmount !== undefined
                       ? ` · ${formatEur(p.totalAmount)}`
@@ -398,7 +398,7 @@ export default function ValidacionPage() {
 
           {/* Detalle: original + datos leídos */}
           {selected && form && (
-            <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="mb-4 flex flex-wrap items-center gap-3">
                 <h2 className="min-w-0 flex-1 truncate font-semibold">
                   {selected.fileName}
@@ -407,7 +407,7 @@ export default function ValidacionPage() {
                   href={documentFileUrl(selected.documentId)}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-gray-600 transition hover:bg-gray-100"
+                  className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100"
                 >
                   <IconExternalLink size={13} />
                   Abrir original
@@ -418,7 +418,7 @@ export default function ValidacionPage() {
                       reprocessMutation.mutate(selected.documentId)
                     }
                     disabled={reprocessMutation.isPending || pipelineOff}
-                    className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-amber-600 transition hover:bg-amber-50 disabled:opacity-40"
+                    className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-brand-700 transition hover:bg-brand-50 disabled:opacity-40"
                   >
                     {reprocessMutation.isPending ? (
                       <IconLoader size={13} className="animate-spin" />
@@ -438,7 +438,7 @@ export default function ValidacionPage() {
               )}
 
               {!selected.extraction && selected.status !== 'procesando' && (
-                <p className="mb-4 rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-600">
+                <p className="mb-4 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
                   Este documento todavía no tiene ninguna lectura. Pulsa «Releer
                   con IA» para procesarlo.
                 </p>
@@ -465,10 +465,10 @@ export default function ValidacionPage() {
               <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
                 {/* Vista del original */}
                 <div>
-                  <p className="mb-2 text-xs font-semibold text-gray-600 uppercase">
+                  <p className="mb-2 text-xs font-semibold text-slate-600 uppercase">
                     Original
                   </p>
-                  <div className="overflow-hidden rounded-xl border border-gray-200 bg-gray-50">
+                  <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
                     {selected.mimeType === 'application/pdf' ? (
                       <iframe
                         src={documentFileUrl(selected.documentId)}
@@ -486,7 +486,7 @@ export default function ValidacionPage() {
                     )}
                   </div>
                   {payload?.summary && (
-                    <p className="mt-2 text-xs text-gray-500 italic">
+                    <p className="mt-2 text-xs text-slate-500 italic">
                       {payload.summary}
                     </p>
                   )}
@@ -494,7 +494,7 @@ export default function ValidacionPage() {
 
                 {/* Datos leídos */}
                 <div className="space-y-4">
-                  <p className="text-xs font-semibold text-gray-600 uppercase">
+                  <p className="text-xs font-semibold text-slate-600 uppercase">
                     Datos leídos
                   </p>
 
@@ -648,18 +648,18 @@ export default function ValidacionPage() {
                     </div>
                   </div>
 
-                  <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm">
+                  <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm">
                     <input
                       type="checkbox"
                       checked={form.createInvoice}
                       onChange={(e) =>
                         setForm({ ...form, createInvoice: e.target.checked })
                       }
-                      className="mt-0.5 h-4 w-4 accent-amber-500"
+                      className="mt-0.5 h-4 w-4 accent-brand-600"
                     />
                     <span>
                       Crear la factura en borrador al validar
-                      <span className="block text-xs text-gray-500">
+                      <span className="block text-xs text-slate-500">
                         Requiere proveedor, nº de factura, fecha y base
                       </span>
                     </span>

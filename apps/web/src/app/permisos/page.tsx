@@ -32,7 +32,7 @@ const errText = (e: unknown) =>
   e instanceof Error ? e.message : 'Error inesperado';
 
 const STATUS_TONE: Record<PermisoStatus, string> = {
-  solicitado: 'bg-gray-100 text-gray-600 border-gray-200',
+  solicitado: 'bg-slate-100 text-slate-600 border-slate-200',
   en_tramite: 'bg-sky-100 text-sky-700 border-sky-200',
   concedido: 'bg-emerald-100 text-emerald-700 border-emerald-200',
   denegado: 'bg-red-100 text-red-700 border-red-200',
@@ -55,20 +55,22 @@ function AlertBadge({ permiso }: { permiso: PermisoPublicoDto }) {
 
 function PermisoCard({ permiso }: { permiso: PermisoPublicoDto }) {
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-3 shadow-sm">
+    <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
       <div className="mb-1 flex items-start justify-between gap-2">
-        <span className="text-xs font-semibold text-gray-500">
+        <span className="text-xs font-semibold text-slate-500">
           {PERMISO_TIPO_LABELS[permiso.tipo]}
         </span>
         <AlertBadge permiso={permiso} />
       </div>
-      <p className="text-sm font-medium text-gray-900">
+      <p className="text-sm font-medium text-slate-900">
         {permiso.organismoPublico}
       </p>
       {permiso.numeroExpediente && (
-        <p className="text-xs text-gray-400">Exp. {permiso.numeroExpediente}</p>
+        <p className="text-xs text-slate-400">
+          Exp. {permiso.numeroExpediente}
+        </p>
       )}
-      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-gray-500">
+      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-slate-500">
         <span>Solicitud: {formatDate(permiso.fechaSolicitud)}</span>
         {permiso.fechaVencimiento && (
           <span>Vence: {formatDate(permiso.fechaVencimiento)}</span>
@@ -341,7 +343,7 @@ export default function PermisosPage() {
           icon={<IconFileText size={26} />}
           title="Todavía no hay trámites registrados"
         >
-          <p className="mx-auto max-w-md text-sm text-gray-500">
+          <p className="mx-auto max-w-md text-sm text-slate-500">
             Da de alta una licencia de obra, vado, ocupación de vía pública o
             gestión de residuos para empezar a hacerle seguimiento.
           </p>

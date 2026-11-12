@@ -32,9 +32,9 @@ interface BimViewerProps {
   colorVersion: number;
 }
 
-const COLOR_SIN_VINCULAR = new THREE.Color(0x9ca3af); // gris (gray-400)
+const COLOR_SIN_VINCULAR = new THREE.Color(0x9ca3af); // gris (slate-400)
 const COLOR_VINCULADA_SIN_PCT = new THREE.Color(0x60a5fa); // azul (blue-400)
-const COLOR_SELECCIONADA = new THREE.Color(0xf59e0b); // ámbar (amber-500)
+const COLOR_SELECCIONADA = new THREE.Color(0x1d4ed8); // azul de marca (brand-600)
 
 /** Gradiente rojo (0%) → verde (100%) para el % certificado a origen. */
 function colorForPct(pct: number): THREE.Color {
@@ -277,15 +277,15 @@ export function BimViewer({
   }, [linksByGlobalId, colorVersion]);
 
   return (
-    <div className="relative h-[560px] w-full overflow-hidden rounded-xl border border-gray-200 bg-gray-50">
+    <div className="relative h-[560px] w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
       <div ref={containerRef} className="h-full w-full" />
       {status === 'cargando' && (
-        <div className="absolute inset-0 flex items-center justify-center bg-gray-50/80 text-sm text-gray-500">
+        <div className="absolute inset-0 flex items-center justify-center bg-slate-50/80 text-sm text-slate-500">
           Cargando modelo 3D…
         </div>
       )}
       {status === 'error' && (
-        <div className="absolute inset-0 flex items-center justify-center bg-gray-50/90 px-6 text-center text-sm text-red-600">
+        <div className="absolute inset-0 flex items-center justify-center bg-slate-50/90 px-6 text-center text-sm text-red-600">
           No se ha podido cargar el modelo: {errorMsg}
         </div>
       )}
