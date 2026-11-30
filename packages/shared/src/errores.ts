@@ -84,6 +84,12 @@ export const TITULO_POR_CODIGO: Readonly<Record<string, string>> = {
   CLOSE_TASK_FORBIDDEN: 'Firma reservada a admin y gerente',
   CLOSE_PERIOD_CLOSED: 'El periodo ya está cerrado',
   CLOSE_PERIOD_INVALID: 'Periodo de cierre no válido',
+  CLOSE_BLOCKED_CONCURRENT:
+    'Un cambio concurrente ha bloqueado el cierre: revisa el checklist',
+  CLOSE_TECHNICAL_FORBIDDEN:
+    'Cierre técnico deshabilitado: cierra desde el Close Cockpit',
+  CLOSE_BYPASS_FORBIDDEN: 'Solo un admin puede forzar el cierre técnico',
+  CLOSE_BYPASS_REASON_REQUIRED: 'Forzar el cierre técnico exige un motivo',
   MATERIAL_REQUEST_OVER_SERVED: 'Se sirve más de lo solicitado',
   WIP_ALREADY_POSTED: 'Obra en curso ya contabilizada en el periodo',
   WIP_PERIOD_OUT_OF_ORDER: 'Periodo anterior al último cierre de obra en curso',

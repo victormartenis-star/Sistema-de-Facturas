@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   HttpException,
   Injectable,
   NotFoundException,
@@ -18,6 +19,7 @@ import {
   SQL,
 } from 'drizzle-orm';
 import {
+  closePolicies,
   contacts,
   costCenters,
   fiscalPeriods,
@@ -30,6 +32,7 @@ import {
   paymentMilestones,
   paymentSettlements,
   projects,
+  type ClosePolicy,
   type JournalEntry,
   type LedgerAccount,
   type DbOrTx,
@@ -69,6 +72,15 @@ import {
   tipoCuentaPorCodigo,
   toCents,
   todayIso,
+  MOTIVO_MINIMO_BYPASS_CIERRE,
+  cierreTecnicoSchema,
+  politicaCierreSchema,
+  politicaCierreTecnico,
+  type CierreTecnicoInput,
+  type DecisionCierreTecnico,
+  type ModoCierreTecnico,
+  type PoliticaCierreDto,
+  type PoliticaCierreInput,
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
 import {
@@ -76,7 +88,7 @@ import {
   usuarioPersistible,
 } from '../common/request-context';
 import { cambiarEstado } from '../common/cambiar-estado';
-import { verificarVersion } from '../common/version';
+import { exigirVersionActivo, verificarVersion } from '../common/version';
 import { DbService } from '../db/db.service';
 
 /** Máximo de documentos que procesa una pasada de la interfaz contable. */
@@ -133,6 +145,55 @@ function periodoCerrado(ejercicio: number, mes: number): HttpException {
     code: 'FISCAL_PERIOD_CLOSED',
     message: `El período ${String(mes).padStart(2, '0')}/${ejercicio} está cerrado: reábrelo o usa una fecha de un período abierto`,
   });
+}
+
+function validarPeriodoFiscal(ejercicio: number, mes: number): void {
+  if (
+    !Number.isInteger(mes) ||
+    mes < 1 ||
+    mes > 12 ||
+    ejercicio < 2000 ||
+    ejercicio > 2100
+  ) {
+    throw new UnprocessableEntityException({
+      code: 'FISCAL_PERIOD_INVALID',
+      message: 'Período no válido: ejercicio 2000-2100 y mes 1-12',
+    });
+  }
+}
+
+/** Error RFC 7807 de una decisión negativa de `politicaCierreTecnico`. */
+function errorCierreTecnico(
+  codigo: NonNullable<DecisionCierreTecnico['errorCode']>,
+): HttpException {
+  switch (codigo) {
+    case 'CLOSE_TECHNICAL_FORBIDDEN':
+      return new ConflictException({
+        code: codigo,
+        message:
+          'La empresa exige cerrar desde el Close Cockpit (modo estricto). Un admin puede forzarlo con motivo.',
+      });
+    case 'CLOSE_BYPASS_FORBIDDEN':
+      return new ForbiddenException({
+        code: codigo,
+        message:
+          'Solo un admin puede forzar el cierre técnico en modo estricto',
+      });
+    default:
+      return new UnprocessableEntityException({
+        code: codigo,
+        message: `Forzar el cierre técnico exige un motivo de al menos ${MOTIVO_MINIMO_BYPASS_CIERRE} caracteres`,
+      });
+  }
+}
+
+function politicaDto(p: ClosePolicy | undefined): PoliticaCierreDto {
+  return {
+    modo: (p?.mode ?? 'compatible') as ModoCierreTecnico,
+    version: p?.version ?? 0,
+    actualizadaEn: p?.updatedAt.toISOString() ?? null,
+    actualizadaPor: p?.updatedBy ?? null,
+  };
 }
 
 @Injectable()
@@ -984,80 +1045,212 @@ export class ContabilidadService {
     });
   }
 
+  /**
+   * Cambio de estado de un mes por la vía directa de contabilidad. Al cerrar
+   * aplica la política de cierre de la empresa (`politicaCierreTecnico`):
+   * en modo compatible se permite y se audita como `tecnico`; en estricto
+   * solo un admin con `forzar` y motivo (auditado como `excepcion`).
+   */
   async cambiarEstadoPeriodo(
     ejercicio: number,
     mes: number,
     estado: 'abierto' | 'cerrado',
+    opciones: CierreTecnicoInput = {},
   ): Promise<PeriodoContableDto> {
-    if (
-      !Number.isInteger(mes) ||
-      mes < 1 ||
-      mes > 12 ||
-      ejercicio < 2000 ||
-      ejercicio > 2100
-    ) {
-      throw new UnprocessableEntityException({
-        code: 'FISCAL_PERIOD_INVALID',
-        message: 'Período no válido: ejercicio 2000-2100 y mes 1-12',
-      });
-    }
+    validarPeriodoFiscal(ejercicio, mes);
     const companyId = this.dbs.getCompanyId();
-    const userId = getRequestContext()?.userId ?? null;
+    const ctx = getRequestContext();
+    const d = cierreTecnicoSchema.parse(opciones);
     await this.dbs.db.transaction(async (tx) => {
-      if (estado === 'abierto') {
-        // Un mes de un ejercicio cerrado no se reabre: se revierte el cierre.
-        await tx.execute(
-          sql`select pg_advisory_xact_lock_shared(hashtext(${claveBloqueoEjercicio(companyId, ejercicio)}))`,
-        );
-        const [cerrado] = await tx
-          .select({ id: fiscalYearClosings.id })
-          .from(fiscalYearClosings)
-          .where(
-            and(
-              eq(fiscalYearClosings.companyId, companyId),
-              eq(fiscalYearClosings.year, ejercicio),
-              eq(fiscalYearClosings.status, 'cerrado'),
-            ),
-          )
-          .limit(1);
-        if (cerrado) throw ejercicioCerrado(ejercicio);
+      let via: 'tecnico' | 'excepcion' | null = null;
+      if (estado === 'cerrado') {
+        const [pol] = await tx
+          .select({ modo: closePolicies.mode })
+          .from(closePolicies)
+          .where(eq(closePolicies.companyId, companyId));
+        const decision = politicaCierreTecnico({
+          modo: (pol?.modo ?? 'compatible') as ModoCierreTecnico,
+          rol: ctx?.role,
+          forzar: d.forzar,
+          motivo: d.motivo,
+        });
+        if (!decision.permitido) throw errorCierreTecnico(decision.errorCode!);
+        via = decision.via;
       }
-      await tx.execute(
-        sql`select pg_advisory_xact_lock(hashtext(${`periodo:${companyId}:${ejercicio}:${mes}`}))`,
-      );
-      const [fila] = await tx
-        .insert(fiscalPeriods)
-        .values({
-          companyId,
-          year: ejercicio,
-          month: mes,
-          status: estado,
-          closedAt: estado === 'cerrado' ? new Date() : null,
-          closedBy: estado === 'cerrado' ? userId : null,
-        })
-        .onConflictDoUpdate({
-          target: [
-            fiscalPeriods.companyId,
-            fiscalPeriods.year,
-            fiscalPeriods.month,
-          ],
-          set: {
-            status: estado,
-            closedAt: estado === 'cerrado' ? new Date() : null,
-            closedBy: estado === 'cerrado' ? userId : null,
-            updatedAt: new Date(),
-          },
-        })
-        .returning();
-      await this.audit.registrar(tx, {
-        entityType: 'fiscal_period',
-        entityId: fila.id,
-        action: 'update',
-        newData: { ejercicio, mes, estado },
+      await this.fijarEstadoPeriodoEnTx(tx, companyId, ejercicio, mes, estado, {
+        ...(via && { via }),
+        ...(d.motivo && { motivo: d.motivo }),
+        ...(d.forzar && { forzado: true }),
       });
     });
     const lista = await this.periodos(ejercicio);
     return lista[mes - 1];
+  }
+
+  /**
+   * Fija el estado de un mes dentro de una transacción ajena (lo usa el
+   * Close Cockpit para cerrar en la misma transacción en la que re-verifica
+   * el checklist). Toma el bloqueo del periodo (el mismo que `contabilizar`):
+   * mientras dure la transacción no entra ningún asiento en ese mes.
+   */
+  async fijarEstadoPeriodoEnTx(
+    tx: Tx,
+    companyId: string,
+    ejercicio: number,
+    mes: number,
+    estado: 'abierto' | 'cerrado',
+    auditoria: Record<string, unknown> = {},
+  ): Promise<{ id: string; estadoAnterior: 'abierto' | 'cerrado' }> {
+    validarPeriodoFiscal(ejercicio, mes);
+    const userId = getRequestContext()?.userId ?? null;
+    if (estado === 'abierto') {
+      // Un mes de un ejercicio cerrado no se reabre: se revierte el cierre.
+      await tx.execute(
+        sql`select pg_advisory_xact_lock_shared(hashtext(${claveBloqueoEjercicio(companyId, ejercicio)}))`,
+      );
+      const [cerrado] = await tx
+        .select({ id: fiscalYearClosings.id })
+        .from(fiscalYearClosings)
+        .where(
+          and(
+            eq(fiscalYearClosings.companyId, companyId),
+            eq(fiscalYearClosings.year, ejercicio),
+            eq(fiscalYearClosings.status, 'cerrado'),
+          ),
+        )
+        .limit(1);
+      if (cerrado) throw ejercicioCerrado(ejercicio);
+    }
+    await this.bloquearPeriodoEnTx(tx, companyId, ejercicio, mes);
+    const [anterior] = await tx
+      .select({ status: fiscalPeriods.status })
+      .from(fiscalPeriods)
+      .where(
+        and(
+          eq(fiscalPeriods.companyId, companyId),
+          eq(fiscalPeriods.year, ejercicio),
+          eq(fiscalPeriods.month, mes),
+        ),
+      );
+    const estadoAnterior = (anterior?.status ?? 'abierto') as
+      'abierto' | 'cerrado';
+    const [fila] = await tx
+      .insert(fiscalPeriods)
+      .values({
+        companyId,
+        year: ejercicio,
+        month: mes,
+        status: estado,
+        closedAt: estado === 'cerrado' ? new Date() : null,
+        closedBy: estado === 'cerrado' ? userId : null,
+      })
+      .onConflictDoUpdate({
+        target: [
+          fiscalPeriods.companyId,
+          fiscalPeriods.year,
+          fiscalPeriods.month,
+        ],
+        set: {
+          status: estado,
+          closedAt: estado === 'cerrado' ? new Date() : null,
+          closedBy: estado === 'cerrado' ? userId : null,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    await this.audit.registrar(tx, {
+      entityType: 'fiscal_period',
+      entityId: fila.id,
+      action: 'update',
+      oldData: { ejercicio, mes, estado: estadoAnterior },
+      newData: { ejercicio, mes, estado, ...auditoria },
+    });
+    return { id: fila.id, estadoAnterior };
+  }
+
+  /** Bloqueo del mes: el mismo que toma `contabilizar` antes de numerar. */
+  async bloquearPeriodoEnTx(
+    tx: Tx,
+    companyId: string,
+    ejercicio: number,
+    mes: number,
+  ): Promise<void> {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext(${`periodo:${companyId}:${ejercicio}:${mes}`}))`,
+    );
+  }
+
+  /** Política de cierre de la empresa (sin fila: compatible, versión 0). */
+  async politicaCierre(): Promise<PoliticaCierreDto> {
+    const [p] = await this.dbs.db
+      .select()
+      .from(closePolicies)
+      .where(eq(closePolicies.companyId, this.dbs.getCompanyId()));
+    return politicaDto(p);
+  }
+
+  /** Cambia la política (admin). If-Match obligatorio si ya existe la fila. */
+  async fijarPoliticaCierre(
+    input: PoliticaCierreInput,
+    version?: number,
+  ): Promise<PoliticaCierreDto> {
+    const { modo } = politicaCierreSchema.parse(input);
+    const companyId = this.dbs.getCompanyId();
+    const userId = getRequestContext()?.userId ?? null;
+    const fila = await this.dbs.db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtext(${`politica-cierre:${companyId}`}))`,
+      );
+      const [actual] = await tx
+        .select()
+        .from(closePolicies)
+        .where(eq(closePolicies.companyId, companyId))
+        .for('update');
+      if (actual) {
+        if (version === undefined && exigirVersionActivo()) {
+          throw new HttpException(
+            {
+              code: 'PRECONDITION_REQUIRED',
+              message:
+                'Falta la cabecera If-Match con la versión de la política',
+            },
+            428,
+          );
+        }
+        verificarVersion(actual.version, version);
+        const [nueva] = await tx
+          .update(closePolicies)
+          .set({
+            mode: modo,
+            updatedBy: userId,
+            version: actual.version + 1,
+            updatedAt: new Date(),
+          })
+          .where(eq(closePolicies.id, actual.id))
+          .returning();
+        await this.audit.registrar(tx, {
+          entityType: 'close_policy',
+          entityId: nueva.id,
+          action: 'update',
+          oldData: { modo: actual.mode, version: actual.version },
+          newData: { modo: nueva.mode, version: nueva.version },
+        });
+        return nueva;
+      }
+      const [nueva] = await tx
+        .insert(closePolicies)
+        .values({ companyId, mode: modo, updatedBy: userId })
+        .returning();
+      await this.audit.registrar(tx, {
+        entityType: 'close_policy',
+        entityId: nueva.id,
+        action: 'create',
+        oldData: { modo: 'compatible', version: 0 },
+        newData: { modo: nueva.mode, version: nueva.version },
+      });
+      return nueva;
+    });
+    return politicaDto(fila);
   }
 
   /**

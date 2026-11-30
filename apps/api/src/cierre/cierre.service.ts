@@ -17,10 +17,15 @@ import {
   stockItems,
   users,
   type CloseChecklistItem,
+  type DbOrTx,
   type Tx,
 } from '@erp/db';
 import {
+  CONTROLES_VOLATILES_CIERRE,
   TAREAS_CIERRE,
+  reverificarCierre,
+  type PoliticaCierreDto,
+  type PoliticaCierreInput,
   clavePeriodo,
   cuadroAmortizacion,
   evaluarCierre,
@@ -113,9 +118,12 @@ export class CierreService {
 
   /* ───────────────────────── controles automáticos ───────────────────────── */
 
-  private async periodoAnterior(p: Periodo): Promise<ControlAutomaticoDto> {
+  private async periodoAnterior(
+    p: Periodo,
+    ex: DbOrTx = this.dbs.db,
+  ): Promise<ControlAutomaticoDto> {
     const companyId = this.ctx().companyId;
-    const [prev] = await this.dbs.db
+    const [prev] = await ex
       .select({ estado: fiscalPeriods.status })
       .from(fiscalPeriods)
       .where(
@@ -128,7 +136,7 @@ export class CierreService {
     const etiqueta = `${p.anterior.mes}/${p.anterior.ejercicio}`;
     if (prev?.estado === 'cerrado')
       return ok(`El periodo ${etiqueta} está cerrado`);
-    const r = await this.dbs.db.execute(sql`
+    const r = await ex.execute(sql`
       select exists (select 1 from journal_entries je
         where je.company_id = ${companyId} and je.entry_date < ${p.desde}) as hay`);
     const hay = (r.rows[0] as { hay: boolean }).hay;
@@ -142,9 +150,12 @@ export class CierreService {
       : ok('Sin movimientos anteriores');
   }
 
-  private async interfaz(p: Periodo): Promise<ControlAutomaticoDto> {
+  private async interfaz(
+    p: Periodo,
+    ex: DbOrTx = this.dbs.db,
+  ): Promise<ControlAutomaticoDto> {
     const companyId = this.ctx().companyId;
-    const r = await this.dbs.db.execute(sql`
+    const r = await ex.execute(sql`
       select count(*)::int as n, coalesce(sum(i.base_amount), 0)::text as importe
       from invoices i
       where i.company_id = ${companyId} and i.deleted_at is null
@@ -166,8 +177,11 @@ export class CierreService {
         };
   }
 
-  private async asientos(p: Periodo): Promise<ControlAutomaticoDto> {
-    const r = await this.dbs.db.execute(sql`
+  private async asientos(
+    p: Periodo,
+    ex: DbOrTx = this.dbs.db,
+  ): Promise<ControlAutomaticoDto> {
+    const r = await ex.execute(sql`
       select coalesce(sum(jl.debit), 0)::text as debe, coalesce(sum(jl.credit), 0)::text as haber
       from journal_entries je join journal_entry_lines jl on jl.entry_id = je.id
       where je.company_id = ${this.ctx().companyId}
@@ -187,9 +201,12 @@ export class CierreService {
         };
   }
 
-  private async amortizacion(p: Periodo): Promise<ControlAutomaticoDto> {
+  private async amortizacion(
+    p: Periodo,
+    ex: DbOrTx = this.dbs.db,
+  ): Promise<ControlAutomaticoDto> {
     const companyId = this.ctx().companyId;
-    const activos = await this.dbs.db
+    const activos = await ex
       .select()
       .from(fixedAssets)
       .where(
@@ -200,7 +217,7 @@ export class CierreService {
         ),
       );
     if (activos.length === 0) return ok('Sin activos en uso');
-    const hechas = await this.dbs.db
+    const hechas = await ex
       .select({
         assetId: fixedAssetDepreciations.assetId,
         year: fixedAssetDepreciations.year,
@@ -273,8 +290,11 @@ export class CierreService {
     };
   }
 
-  private async extractos(p: Periodo): Promise<ControlAutomaticoDto> {
-    const [f] = await this.dbs.db
+  private async extractos(
+    p: Periodo,
+    ex: DbOrTx = this.dbs.db,
+  ): Promise<ControlAutomaticoDto> {
+    const [f] = await ex
       .select({
         n: sql<number>`count(*)::int`,
         importe: sql<string>`coalesce(sum(abs(${bankTransactions.amount})), 0)::text`,
@@ -321,8 +341,8 @@ export class CierreService {
         };
   }
 
-  private async stock(): Promise<ControlAutomaticoDto> {
-    const [f] = await this.dbs.db
+  private async stock(ex: DbOrTx = this.dbs.db): Promise<ControlAutomaticoDto> {
+    const [f] = await ex
       .select({ n: sql<number>`count(*)::int` })
       .from(stockItems)
       .where(
@@ -787,7 +807,47 @@ export class CierreService {
     return this.calcular(p);
   }
 
-  /** Cierra el periodo solo si no quedan tareas obligatorias pendientes. */
+  /** Controles volátiles recalculados con el ejecutor de la transacción. */
+  private async controlesVolatiles(
+    p: Periodo,
+    tx: Tx,
+  ): Promise<Record<string, ControlAutomaticoDto>> {
+    const out: Record<string, ControlAutomaticoDto> = {};
+    for (const codigo of CONTROLES_VOLATILES_CIERRE) {
+      switch (codigo) {
+        case 'periodo_anterior':
+          out[codigo] = await this.periodoAnterior(p, tx);
+          break;
+        case 'interfaz_contable':
+          out[codigo] = await this.interfaz(p, tx);
+          break;
+        case 'asientos_cuadrados':
+          out[codigo] = await this.asientos(p, tx);
+          break;
+        case 'amortizacion':
+          out[codigo] = await this.amortizacion(p, tx);
+          break;
+        case 'extractos_bancarios':
+          out[codigo] = await this.extractos(p, tx);
+          break;
+        case 'stock_negativo':
+          out[codigo] = await this.stock(tx);
+          break;
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Cierre atómico. 1) Evaluación completa fuera de la transacción (incluye
+   * la conciliación y los repartos, que son costosos). 2) En una sola
+   * transacción: bloqueo del cockpit y del periodo —el mismo que toma
+   * `contabilizar`, así que ningún asiento entra en el mes hasta el
+   * commit—, re-verificación de los controles volátiles con ese ejecutor
+   * (`reverificarCierre`), cierre del mes y auditoría. Si un cambio
+   * concurrente crea un bloqueo nuevo: 409 `CLOSE_BLOCKED_CONCURRENT` y el
+   * periodo sigue abierto.
+   */
   async cerrar(ejercicio: number, mes: number): Promise<CockpitCierreDto> {
     const p = this.periodo(ejercicio, mes);
     const c = await this.calcular(p);
@@ -804,35 +864,98 @@ export class CierreService {
         bloqueos: c.bloqueos,
       });
     }
-    await this.contabilidad.cambiarEstadoPeriodo(ejercicio, mes, 'cerrado');
-    const [fila] = await this.dbs.db
-      .select({ id: fiscalPeriods.id })
-      .from(fiscalPeriods)
-      .where(
-        and(
-          eq(fiscalPeriods.companyId, this.ctx().companyId),
-          eq(fiscalPeriods.year, ejercicio),
-          eq(fiscalPeriods.month, mes),
-        ),
-      );
+    const { companyId } = this.ctx();
     await this.dbs.db.transaction(async (tx) => {
+      await this.bloquear(tx, p);
+      await this.contabilidad.bloquearPeriodoEnTx(
+        tx,
+        companyId,
+        ejercicio,
+        mes,
+      );
+      const [actual] = await tx
+        .select({ status: fiscalPeriods.status })
+        .from(fiscalPeriods)
+        .where(
+          and(
+            eq(fiscalPeriods.companyId, companyId),
+            eq(fiscalPeriods.year, ejercicio),
+            eq(fiscalPeriods.month, mes),
+          ),
+        );
+      if (actual?.status === 'cerrado') {
+        throw new ConflictException({
+          code: 'CLOSE_PERIOD_CLOSED',
+          message: `El periodo ${mes}/${ejercicio} ya está cerrado`,
+        });
+      }
+      const recalculados = await this.controlesVolatiles(p, tx);
+      const r = reverificarCierre({
+        periodoCerrado: false,
+        tareas: c.tareas.map((t) => ({
+          codigo: t.codigo,
+          tipo: t.tipo,
+          obligatoria: t.obligatoria,
+          admiteExcepcion: t.admiteExcepcion,
+          automatico: t.automatico,
+          firma: t.firma,
+        })),
+        recalculados,
+      });
+      if (r.bloqueos.length > 0) {
+        throw new ConflictException({
+          code: 'CLOSE_BLOCKED_CONCURRENT',
+          message: `Un cambio concurrente ha bloqueado el cierre de ${mes}/${ejercicio}: ${r.nuevosBloqueos.join(', ') || r.bloqueos.join(', ')}`,
+          bloqueos: r.bloqueos,
+          nuevosBloqueos: r.nuevosBloqueos,
+          detalle: Object.fromEntries(
+            r.bloqueos
+              .filter((b) => recalculados[b])
+              .map((b) => [b, recalculados[b].detalle]),
+          ),
+        });
+      }
+      const fila = await this.contabilidad.fijarEstadoPeriodoEnTx(
+        tx,
+        companyId,
+        ejercicio,
+        mes,
+        'cerrado',
+        { via: 'cockpit' },
+      );
       await this.audit.registrar(tx, {
         entityType: 'fiscal_period_close',
         entityId: fila.id,
         action: 'update',
-        oldData: { estado: 'abierto' },
+        oldData: { estado: fila.estadoAnterior },
         newData: {
           estado: 'cerrado',
-          progresoPct: c.progresoPct,
-          avisos: c.avisos,
-          tareas: c.tareas.map((t) => ({
+          via: 'cockpit',
+          reverificados: [...CONTROLES_VOLATILES_CIERRE],
+          cambiados: r.cambiados,
+          progresoPct: r.progresoPct,
+          avisos: r.avisos,
+          tareas: c.tareas.map((t, i) => ({
             codigo: t.codigo,
-            satisfecha: t.satisfecha,
-            motivo: t.motivo,
+            satisfecha: r.tareas[i].satisfecha,
+            motivo: r.tareas[i].motivo,
           })),
         },
       });
     });
     return this.calcular(p);
+  }
+
+  /* ───────────────────────── política de cierre ───────────────────────── */
+
+  politica(): Promise<PoliticaCierreDto> {
+    return this.contabilidad.politicaCierre();
+  }
+
+  fijarPolitica(
+    input: PoliticaCierreInput,
+    version?: number,
+  ): Promise<PoliticaCierreDto> {
+    return this.contabilidad.fijarPoliticaCierre(input, version);
   }
 }

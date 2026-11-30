@@ -76,6 +76,7 @@ export const AUDIT_ENTITY_TYPES = [
   'forecast_snapshot',
   'close_checklist_item',
   'fiscal_period_close',
+  'close_policy',
   'material_request',
   'work_in_progress',
   'loss_provision',

@@ -4744,6 +4744,86 @@ export function evaluarCierre(p: {
 }
 
 /**
+ * Re-verificación del cierre dentro de su transacción (cierre atómico): se
+ * sustituyen los controles recalculados bajo el bloqueo del periodo y se
+ * vuelve a evaluar. `nuevosBloqueos` son los que no estaban en la evaluación
+ * previa (entró un asiento, una factura o un movimiento entre la consulta y
+ * el cierre). Pura: no muta la entrada.
+ */
+export function reverificarCierre(p: {
+  periodoCerrado: boolean;
+  tareas: readonly TareaCierreEntrada[];
+  recalculados: Readonly<Record<string, { estado: EstadoControlCierre }>>;
+}): EvaluacionCierre & { nuevosBloqueos: string[]; cambiados: string[] } {
+  const antes = evaluarCierre({ periodoCerrado: false, tareas: p.tareas });
+  const cambiados: string[] = [];
+  const tareas = p.tareas.map((t) => {
+    const r = p.recalculados[t.codigo];
+    if (!r) return t;
+    if (r.estado !== t.automatico?.estado) cambiados.push(t.codigo);
+    return { ...t, automatico: { estado: r.estado } };
+  });
+  const despues = evaluarCierre({ periodoCerrado: p.periodoCerrado, tareas });
+  const previos = new Set(antes.bloqueos);
+  return {
+    ...despues,
+    nuevosBloqueos: despues.bloqueos.filter((b) => !previos.has(b)),
+    cambiados,
+  };
+}
+
+export type ModoCierreTecnico = 'compatible' | 'estricto';
+
+export interface DecisionCierreTecnico {
+  permitido: boolean;
+  /** `tecnico` (modo compatible) o `excepcion` (bypass del modo estricto). */
+  via: 'tecnico' | 'excepcion' | null;
+  errorCode:
+    | 'CLOSE_TECHNICAL_FORBIDDEN'
+    | 'CLOSE_BYPASS_FORBIDDEN'
+    | 'CLOSE_BYPASS_REASON_REQUIRED'
+    | null;
+}
+
+/** Longitud mínima del motivo de un bypass del cierre estricto. */
+export const MOTIVO_MINIMO_BYPASS_CIERRE = 10;
+
+/**
+ * Política del cierre técnico directo (`POST /contabilidad/periodos/…/cerrar`,
+ * sin checklist). Compatible: se permite y se audita como `tecnico`.
+ * Estricto: solo el cockpit cierra; el directo exige `forzar`, rol admin y
+ * un motivo (≥ 10 caracteres) y se audita como `excepcion`.
+ */
+export function politicaCierreTecnico(p: {
+  modo: ModoCierreTecnico;
+  rol: string | null | undefined;
+  forzar?: boolean;
+  motivo?: string | null;
+}): DecisionCierreTecnico {
+  if (p.modo === 'compatible') {
+    return { permitido: true, via: 'tecnico', errorCode: null };
+  }
+  if (!p.forzar) {
+    return {
+      permitido: false,
+      via: null,
+      errorCode: 'CLOSE_TECHNICAL_FORBIDDEN',
+    };
+  }
+  if (p.rol !== 'admin') {
+    return { permitido: false, via: null, errorCode: 'CLOSE_BYPASS_FORBIDDEN' };
+  }
+  if ((p.motivo?.trim().length ?? 0) < MOTIVO_MINIMO_BYPASS_CIERRE) {
+    return {
+      permitido: false,
+      via: null,
+      errorCode: 'CLOSE_BYPASS_REASON_REQUIRED',
+    };
+  }
+  return { permitido: true, via: 'excepcion', errorCode: null };
+}
+
+/**
  * Descuadre de los asientos (integridad): asientos con debe ≠ haber y la
  * suma absoluta de sus diferencias, en céntimos exactos.
  */

@@ -17,6 +17,8 @@ import {
   asientoCreateSchema,
   cuentaCreateSchema,
   cuentaUpdateSchema,
+  cierreTecnicoSchema,
+  type CierreTecnicoInput,
   type AsientoAnularInput,
   type AsientoCreateInput,
   type CuentaCreateInput,
@@ -172,14 +174,20 @@ export class ContabilidadController {
     return this.service.periodos(ejercicio);
   }
 
+  /**
+   * Cierre técnico directo (sin checklist). Sujeto a la política de cierre
+   * de la empresa: en modo estricto exige `{ forzar: true, motivo }` y rol
+   * admin; siempre queda auditado con su vía (`tecnico` / `excepcion`).
+   */
   @Post('periodos/:ejercicio/:mes/cerrar')
   @Roles('admin', 'gerente')
   @HttpCode(200)
   cerrar(
     @Param('ejercicio', ParseIntPipe) ejercicio: number,
     @Param('mes', ParseIntPipe) mes: number,
+    @Body(new ZodValidationPipe(cierreTecnicoSchema)) body: CierreTecnicoInput,
   ) {
-    return this.service.cambiarEstadoPeriodo(ejercicio, mes, 'cerrado');
+    return this.service.cambiarEstadoPeriodo(ejercicio, mes, 'cerrado', body);
   }
 
   @Post('periodos/:ejercicio/:mes/reabrir')

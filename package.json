@@ -12,6 +12,7 @@
     "build": "npm run build:packages && npm run build -w @erp/api && npm run build -w @erp/web",
     "db:generate": "npm run generate -w @erp/db",
     "db:migrate": "npm run migrate -w @erp/db",
+    "db:verificar-restauracion": "powershell -NoProfile -ExecutionPolicy Bypass -File infra/verificar-restauracion.ps1",
     "db:seed": "npm run seed -w @erp/db",
     "dev:api": "npm run dev -w @erp/api",
     "dev:web": "npm run dev -w @erp/web",

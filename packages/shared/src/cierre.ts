@@ -10,14 +10,63 @@ import { z } from 'zod';
 import type {
   EstadoControlCierre,
   EstadoGlobalCierre,
+  ModoCierreTecnico,
   TipoTareaCierre,
 } from './calculo';
 
 export type {
   EstadoControlCierre,
   EstadoGlobalCierre,
+  ModoCierreTecnico,
   TipoTareaCierre,
 } from './calculo';
+
+/**
+ * Controles que pueden cambiar por un asiento, una factura o un movimiento
+ * concurrente: se recalculan dentro de la transacción del cierre, bajo el
+ * bloqueo del periodo (cierre atómico).
+ */
+export const CONTROLES_VOLATILES_CIERRE = [
+  'periodo_anterior',
+  'interfaz_contable',
+  'asientos_cuadrados',
+  'amortizacion',
+  'extractos_bancarios',
+  'stock_negativo',
+] as const;
+
+export const MODOS_CIERRE_TECNICO = [
+  'compatible',
+  'estricto',
+] as const satisfies readonly ModoCierreTecnico[];
+
+export const MODO_CIERRE_TECNICO_LABELS: Record<ModoCierreTecnico, string> = {
+  compatible: 'Compatible: el cierre técnico directo se permite y se audita',
+  estricto:
+    'Estricto: solo el Close Cockpit cierra; el directo es una excepción de admin con motivo',
+};
+
+export const politicaCierreSchema = z.object({
+  modo: z.enum(MODOS_CIERRE_TECNICO),
+});
+export type PoliticaCierreInput = z.input<typeof politicaCierreSchema>;
+
+/** Cuerpo opcional del cierre técnico directo de contabilidad. */
+export const cierreTecnicoSchema = z
+  .object({
+    forzar: z.boolean().optional(),
+    motivo: z.string().trim().max(240).optional(),
+  })
+  .default({});
+export type CierreTecnicoInput = z.input<typeof cierreTecnicoSchema>;
+
+export interface PoliticaCierreDto {
+  modo: ModoCierreTecnico;
+  /** 0 si la empresa nunca la cambió (modo compatible por defecto). */
+  version: number;
+  actualizadaEn: string | null;
+  actualizadaPor: string | null;
+}
 
 export interface DefinicionTareaCierre {
   codigo: string;

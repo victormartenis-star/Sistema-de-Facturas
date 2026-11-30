@@ -10,7 +10,9 @@ import {
 } from '@nestjs/common';
 import {
   firmaTareaCierreSchema,
+  politicaCierreSchema,
   type FirmaTareaCierreInput,
+  type PoliticaCierreInput,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
@@ -28,6 +30,25 @@ import { CierreService } from './cierre.service';
 @Roles('admin', 'gerente', 'administracion', 'lector')
 export class CierreController {
   constructor(private readonly service: CierreService) {}
+
+  /**
+   * Política del cierre técnico directo (compatible o estricto). Se declara
+   * antes de `:ejercicio` para que «politica» no se lea como un número.
+   */
+  @Get('politica')
+  politica() {
+    return this.service.politica();
+  }
+
+  @Put('politica')
+  @Roles('admin')
+  fijarPolitica(
+    @Body(new ZodValidationPipe(politicaCierreSchema))
+    body: PoliticaCierreInput,
+    @VersionEsperada() version: number | undefined,
+  ) {
+    return this.service.fijarPolitica(body, version);
+  }
 
   /** Estado de los 12 meses del ejercicio y firmas por mes. */
   @Get(':ejercicio')

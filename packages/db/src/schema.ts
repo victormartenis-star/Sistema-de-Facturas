@@ -6370,6 +6370,39 @@ export const closeChecklistItems = pgTable(
 
 export type CloseChecklistItem = typeof closeChecklistItems.$inferSelect;
 
+export const closePolicyModeEnum = pgEnum('close_policy_mode', [
+  'compatible',
+  'estricto',
+]);
+
+/**
+ * Política de cierre por empresa (Fase 11). Sin fila = `compatible`: el
+ * cierre técnico directo de contabilidad se permite y se audita. En
+ * `estricto`, solo cierra el Close Cockpit y el directo es una excepción de
+ * admin con motivo, auditada.
+ */
+export const closePolicies = pgTable(
+  'close_policies',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    mode: closePolicyModeEnum('mode').notNull().default('compatible'),
+    updatedBy: uuid('updated_by').references(() => users.id),
+    version: integer('version').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [uniqueIndex('close_policies_company_unique').on(t.companyId)],
+);
+
+export type ClosePolicy = typeof closePolicies.$inferSelect;
+
 /**
  * Historial de tasas de comisión de un aval: la de cada fecha rige desde ese
  * día (null: sin comisión). El devengo de un mes con cambio de tasa se

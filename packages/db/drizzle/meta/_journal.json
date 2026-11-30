@@ -526,6 +526,13 @@
       "when": 1795882732615,
       "tag": "0074_close_cockpit",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1796054920232,
+      "tag": "0075_close_policy",
+      "breakpoints": true
     }
   ]
 }

@@ -2,10 +2,145 @@ import { describe, expect, it } from 'vitest';
 import {
   evaluarCierre,
   limitesPeriodo,
+  politicaCierreTecnico,
   resumenDescuadreAsientos,
+  reverificarCierre,
   type TareaCierreEntrada,
 } from './calculo';
-import { TAREAS_CIERRE, firmaTareaCierreSchema } from './cierre';
+import {
+  CONTROLES_VOLATILES_CIERRE,
+  TAREAS_CIERRE,
+  cierreTecnicoSchema,
+  firmaTareaCierreSchema,
+} from './cierre';
+
+describe('reverificarCierre (cierre atómico)', () => {
+  const base = (): TareaCierreEntrada[] => [
+    {
+      codigo: 'interfaz_contable',
+      tipo: 'automatica',
+      obligatoria: true,
+      admiteExcepcion: false,
+      automatico: { estado: 'ok' },
+      firma: null,
+    },
+    {
+      codigo: 'amortizacion',
+      tipo: 'automatica',
+      obligatoria: true,
+      admiteExcepcion: true,
+      automatico: { estado: 'pendiente' },
+      firma: { estado: 'completada' },
+    },
+    {
+      codigo: 'remesas',
+      tipo: 'automatica',
+      obligatoria: false,
+      admiteExcepcion: true,
+      automatico: { estado: 'ok' },
+      firma: null,
+    },
+  ];
+
+  it('sin cambios concurrentes: listo, sin nuevos bloqueos', () => {
+    const r = reverificarCierre({
+      periodoCerrado: false,
+      tareas: base(),
+      recalculados: { interfaz_contable: { estado: 'ok' } },
+    });
+    expect(r).toMatchObject({
+      estado: 'listo',
+      nuevosBloqueos: [],
+      cambiados: [],
+    });
+  });
+
+  it('una factura entra entre la consulta y el cierre: nuevo bloqueo detectado', () => {
+    const tareas = base();
+    const copia = structuredClone(tareas);
+    const r = reverificarCierre({
+      periodoCerrado: false,
+      tareas,
+      recalculados: {
+        interfaz_contable: { estado: 'pendiente' },
+        remesas: { estado: 'aviso' },
+      },
+    });
+    expect(r.estado).toBe('bloqueado');
+    expect(r.nuevosBloqueos).toEqual(['interfaz_contable']);
+    expect(r.avisos).toEqual(['remesas']);
+    expect(r.cambiados).toEqual(['interfaz_contable', 'remesas']);
+    expect(tareas).toEqual(copia);
+  });
+
+  it('una excepción firmada sigue valiendo si el control recalculado sigue fallando', () => {
+    const r = reverificarCierre({
+      periodoCerrado: false,
+      tareas: base(),
+      recalculados: { amortizacion: { estado: 'error' } },
+    });
+    expect(r.bloqueos).toEqual([]);
+    expect(r.cambiados).toEqual(['amortizacion']);
+  });
+
+  it('los controles volátiles son automáticos del catálogo', () => {
+    for (const c of CONTROLES_VOLATILES_CIERRE) {
+      expect(TAREAS_CIERRE.find((t) => t.codigo === c)?.tipo).toBe(
+        'automatica',
+      );
+    }
+  });
+});
+
+describe('politicaCierreTecnico', () => {
+  it('compatible: permitido y auditado como técnico', () => {
+    expect(
+      politicaCierreTecnico({ modo: 'compatible', rol: 'gerente' }),
+    ).toEqual({
+      permitido: true,
+      via: 'tecnico',
+      errorCode: null,
+    });
+  });
+
+  it('estricto: sin forzar, sin admin o sin motivo, rechazado con su código', () => {
+    expect(
+      politicaCierreTecnico({ modo: 'estricto', rol: 'admin' }).errorCode,
+    ).toBe('CLOSE_TECHNICAL_FORBIDDEN');
+    expect(
+      politicaCierreTecnico({
+        modo: 'estricto',
+        rol: 'gerente',
+        forzar: true,
+        motivo: 'Motivo suficiente',
+      }).errorCode,
+    ).toBe('CLOSE_BYPASS_FORBIDDEN');
+    expect(
+      politicaCierreTecnico({
+        modo: 'estricto',
+        rol: 'admin',
+        forzar: true,
+        motivo: '  corto   ',
+      }).errorCode,
+    ).toBe('CLOSE_BYPASS_REASON_REQUIRED');
+  });
+
+  it('estricto: admin con forzar y motivo, excepción auditada', () => {
+    expect(
+      politicaCierreTecnico({
+        modo: 'estricto',
+        rol: 'admin',
+        forzar: true,
+        motivo: 'Incidencia en producción: cierre urgente',
+      }),
+    ).toEqual({ permitido: true, via: 'excepcion', errorCode: null });
+  });
+
+  it('cuerpo del cierre técnico opcional (compatibilidad)', () => {
+    expect(cierreTecnicoSchema.parse(undefined)).toEqual({});
+    expect(cierreTecnicoSchema.safeParse({ forzar: 'si' }).success).toBe(false);
+  });
+});
 
 const tarea = (t: Partial<TareaCierreEntrada>): TareaCierreEntrada => ({
   codigo: 'x',
