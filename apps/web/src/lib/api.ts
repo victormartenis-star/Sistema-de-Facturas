@@ -95,6 +95,8 @@ import type {
   CompensacionCreateInput,
   CompensacionDto,
   ConciliacionCarteraDto,
+  ConciliacionDocumentosDto,
+  RetencionesCarteraDto,
   LoteDto,
   PartidasCarteraDto,
   TipoCartera,
@@ -2317,6 +2319,20 @@ const siVersion = (version: number | undefined): Record<string, string> =>
 
 /** Cartera de clientes y proveedores (subledgers AR/AP). */
 export const carteraApi = {
+  /** Retenciones 4301 / 4001 con su estado (Fase 12). */
+  retenciones: (tipo: TipoCartera, fecha?: string) =>
+    request<RetencionesCarteraDto>(
+      `/cartera/retenciones${qs({ tipo, fecha })}`,
+    ),
+  /** Conciliación auxiliar ↔ mayor por tercero y factura (Fase 12). */
+  conciliacionDocumentos: (
+    tipo: TipoCartera,
+    fecha?: string,
+    contactId?: string,
+  ) =>
+    request<ConciliacionDocumentosDto>(
+      `/cartera/conciliacion/documentos${qs({ tipo, fecha, contactId })}`,
+    ),
   partidas: (q: {
     tipo: TipoCartera;
     fecha?: string;

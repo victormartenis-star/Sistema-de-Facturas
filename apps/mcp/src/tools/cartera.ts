@@ -7,7 +7,12 @@ import {
   carteraQuerySchema,
   compensacionCreateSchema,
   conciliacionCarteraQuerySchema,
+  conciliacionDocumentosQuerySchema,
   lotesQuerySchema,
+  retencionesCarteraQuerySchema,
+  type ConciliacionDocumentosDto,
+  type EfeDirectoDto,
+  type RetencionesCarteraDto,
   type AnticipoDto,
   type AntiguedadDto,
   type CompensacionDto,
@@ -27,6 +32,76 @@ const motivo = z.string().trim().min(3).max(240).describe('Motivo (auditado)');
  * y número de serie. Todo pasa por la API (mismas reglas que la web).
  */
 export function registrarCartera(server: McpServer) {
+  server.registerTool(
+    'retenciones_cartera',
+    {
+      title: 'Retenciones de garantía en cartera',
+      description:
+        'Retenciones 4301 (clientes) o 4001 (proveedores y subcontratas) como partidas ' +
+        'abiertas con su estado (en_garantia, vencida, liberada, sustituida_aval, ' +
+        'liquidada), liberación del Project System (hito o aval), obra, antigüedad y ' +
+        'totales por estado, exigible y no exigible. Son las mismas partidas `retencion` ' +
+        'de partidas_abiertas: sin doble cómputo. `fecha` nunca futura.',
+      inputSchema: {
+        ...retencionesCarteraQuerySchema.omit({ incluirLiquidadas: true })
+          .shape,
+        incluirLiquidadas: z.boolean().optional(),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ incluirLiquidadas, ...q }) =>
+      ejecutar(() =>
+        pedir<RetencionesCarteraDto>(
+          `/cartera/retenciones${query({ ...q, incluirLiquidadas: incluirLiquidadas ? 'true' : undefined })}`,
+        ),
+      ),
+  );
+
+  server.registerTool(
+    'conciliacion_documentos',
+    {
+      title: 'Conciliación auxiliar ↔ mayor por tercero y factura',
+      description:
+        'Por factura: importe, retenido, cobrado o pagado, anticipos aplicados, ' +
+        'compensado, pendiente ordinario y de retención frente al saldo atribuido en ' +
+        '430x / 400x, con la diferencia. Lo del mayor sin documento (apertura, manuales) ' +
+        'va aparte por tercero. Filtro `contactId`; `incluirSaldados` lista también los ' +
+        'documentos a cero.',
+      inputSchema: {
+        ...conciliacionDocumentosQuerySchema.omit({ incluirSaldados: true })
+          .shape,
+        incluirSaldados: z.boolean().optional(),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ incluirSaldados, ...q }) =>
+      ejecutar(() =>
+        pedir<ConciliacionDocumentosDto>(
+          `/cartera/conciliacion/documentos${query({ ...q, incluirSaldados: incluirSaldados ? 'true' : undefined })}`,
+        ),
+      ),
+  );
+
+  server.registerTool(
+    'efe_directo',
+    {
+      title: 'Estado de flujos de efectivo por el método directo',
+      description:
+        'Del ejercicio: cobros a clientes, pagos a proveedores, personal, tributos, ' +
+        'intereses y otros de explotación; inversión y financiación (con dividendos); ' +
+        'retenciones cobradas y pagadas, frente al método indirecto. Ambos cuadran con ' +
+        'la variación de 57x (los traspasos 5729 ↔ 5720 no son flujo).',
+      inputSchema: { ejercicio: z.number().int().min(2000).max(2100) },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ ejercicio }) =>
+      ejecutar(() =>
+        pedir<EfeDirectoDto>(
+          `/contabilidad/ejercicios/${ejercicio}/efe-directo`,
+        ),
+      ),
+  );
+
   server.registerTool(
     'partidas_abiertas',
     {

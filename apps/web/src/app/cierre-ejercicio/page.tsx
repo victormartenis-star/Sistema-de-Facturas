@@ -849,6 +849,60 @@ function CuentasAnuales({ ejercicio }: { ejercicio: number }) {
                 )}
               </p>
             )}
+            {c.efe.metodoDirecto && (
+              <div className="mt-3 border-t pt-2 text-xs">
+                <p className="mb-1 font-semibold uppercase text-gray-500">
+                  Método directo (por contrapartidas de 57x)
+                  <span
+                    className={`ml-2 normal-case ${c.efe.metodoDirecto.cuadra ? 'text-emerald-700' : 'text-red-700'}`}
+                  >
+                    {c.efe.metodoDirecto.cuadra
+                      ? 'cuadra con la variación de tesorería'
+                      : 'no cuadra con 57x'}
+                  </span>
+                </p>
+                {(
+                  [
+                    [
+                      'Cobros de clientes',
+                      c.efe.metodoDirecto.explotacion.cobrosClientes,
+                    ],
+                    [
+                      'Pagos a proveedores y subcontratas',
+                      c.efe.metodoDirecto.explotacion.pagosProveedores,
+                    ],
+                    [
+                      'Pagos al personal',
+                      c.efe.metodoDirecto.explotacion.pagosPersonal,
+                    ],
+                    ['Tributos', c.efe.metodoDirecto.explotacion.tributos],
+                    ['Intereses', c.efe.metodoDirecto.explotacion.intereses],
+                    [
+                      'Otros de explotación',
+                      c.efe.metodoDirecto.explotacion.otros,
+                    ],
+                    ['Explotación', c.efe.metodoDirecto.explotacion.total],
+                    ['Inversión', c.efe.metodoDirecto.inversion.total],
+                    [
+                      'Financiación (con dividendos)',
+                      c.efe.metodoDirecto.financiacion.total,
+                    ],
+                    ['Total', c.efe.metodoDirecto.total],
+                  ] as const
+                ).map(([k, v]) => (
+                  <p key={k} className="flex justify-between">
+                    <span>{k}</span>
+                    <span className="tabular-nums">{formatEur(v)}</span>
+                  </p>
+                ))}
+                <p className="mt-1 text-gray-500">
+                  Retenciones de garantía cobradas{' '}
+                  {formatEur(c.efe.metodoDirecto.retenciones.cobradas)} ·
+                  pagadas {formatEur(c.efe.metodoDirecto.retenciones.pagadas)}{' '}
+                  (incluidas arriba)
+                </p>
+              </div>
+            )}
           </div>
         </div>
       )}

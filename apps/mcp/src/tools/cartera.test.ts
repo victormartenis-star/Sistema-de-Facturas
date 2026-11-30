@@ -35,6 +35,76 @@ describe('herramientas MCP de cartera y lotes', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
+  it('retenciones: filtros en la query y booleano incluirLiquidadas', async () => {
+    fetchMock.mockResolvedValueOnce(
+      json({ tipo: 'clientes', cuenta: '4301', retenciones: [], total: 0 }),
+    );
+    const r = await herramientas().get('retenciones_cartera')!({
+      tipo: 'clientes',
+      fecha: '2026-11-30',
+      estado: 'liberada',
+      incluirLiquidadas: true,
+    });
+    expect(r.structuredContent).toMatchObject({ cuenta: '4301', total: 0 });
+    const url = String(fetchMock.mock.calls[0][0]);
+    expect(url).toContain('/cartera/retenciones?');
+    expect(url).toContain('estado=liberada');
+    expect(url).toContain('incluirLiquidadas=true');
+  });
+
+  it('conciliación por factura y EFE directo: structuredContent completo', async () => {
+    fetchMock.mockResolvedValueOnce(
+      json({
+        tipo: 'proveedores',
+        cuadra: false,
+        documentosDescuadrados: 1,
+        terceros: [],
+      }),
+    );
+    const c = await herramientas().get('conciliacion_documentos')!({
+      tipo: 'proveedores',
+      contactId: CLI,
+    });
+    expect(c.structuredContent).toMatchObject({
+      cuadra: false,
+      documentosDescuadrados: 1,
+    });
+    expect(String(fetchMock.mock.calls[0][0])).toContain(`contactId=${CLI}`);
+    fetchMock.mockResolvedValueOnce(
+      json({
+        ejercicio: 2026,
+        cuadraConIndirecto: true,
+        metodoDirecto: { cuadra: true },
+      }),
+    );
+    const e = await herramientas().get('efe_directo')!({ ejercicio: 2026 });
+    expect(e.structuredContent).toMatchObject({ cuadraConIndirecto: true });
+    expect(String(fetchMock.mock.calls[1][0])).toContain(
+      '/contabilidad/ejercicios/2026/efe-directo',
+    );
+  });
+
+  it('fecha futura en retenciones: el error llega con su código', async () => {
+    fetchMock.mockResolvedValueOnce(
+      json(
+        {
+          status: 422,
+          errorCode: 'AR_AP_DATE_INVALID',
+          detail: 'Fecha futura',
+        },
+        422,
+      ),
+    );
+    const r = await herramientas().get('retenciones_cartera')!({
+      tipo: 'clientes',
+      fecha: '2099-01-01',
+    });
+    expect(r.isError).toBe(true);
+    expect(r.structuredContent).toMatchObject({
+      errorCode: 'AR_AP_DATE_INVALID',
+    });
+  });
+
   it('antigüedad: query con tipo y fecha, structuredContent completo', async () => {
     fetchMock.mockResolvedValueOnce(
       json({

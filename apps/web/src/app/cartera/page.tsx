@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import {
+  ESTADO_RETENCION_LABELS,
   TRAMOS_ANTIGUEDAD,
   TRAMO_ANTIGUEDAD_LABELS,
   type AnticipoDto,
@@ -286,9 +287,222 @@ export default function CarteraPage() {
         )}
       </section>
 
+      <ConciliacionDocumentos tipo={tipo} corte={corte} />
+      <Retenciones tipo={tipo} corte={corte} />
       <Anticipos tipo={tipo} />
       <Compensaciones />
     </div>
+  );
+}
+
+/** Retenciones de garantía (4301 / 4001) como partidas abiertas, por estado. */
+function Retenciones({
+  tipo,
+  corte,
+}: {
+  tipo: TipoCartera;
+  corte: string | undefined;
+}) {
+  const q = useQuery({
+    queryKey: ['cartera', 'retenciones', tipo, corte],
+    queryFn: () => carteraApi.retenciones(tipo, corte),
+  });
+  const r = q.data;
+  return (
+    <section className="mb-8">
+      <h2 className="mb-2 text-sm font-semibold">
+        Retenciones de garantía ({r?.cuenta ?? '…'})
+        {r && (
+          <span className="ml-2 text-xs font-normal text-gray-500">
+            exigible {formatEur(r.exigible)} · en garantía{' '}
+            {formatEur(r.noExigible)} · total {formatEur(r.total)}
+          </span>
+        )}
+      </h2>
+      {q.isError && <ErrorBanner message={(q.error as Error).message} />}
+      {q.isLoading && <TableSkeleton rows={2} />}
+      {r && r.retenciones.length === 0 && (
+        <p className="rounded-xl border bg-white p-3 text-sm text-gray-500">
+          Sin retenciones pendientes a la fecha.
+        </p>
+      )}
+      {r && r.retenciones.length > 0 && (
+        <div className="overflow-x-auto rounded-xl border bg-white shadow-sm">
+          <table className="w-full text-sm">
+            <thead className="bg-gray-50 text-left text-xs text-gray-500">
+              <tr>
+                <th className="px-3 py-2">Tercero</th>
+                <th className="px-3 py-2">Factura / obra</th>
+                <th className="px-3 py-2">Vence</th>
+                <th className="px-3 py-2">Estado</th>
+                <th className="px-3 py-2 text-right">Importe</th>
+                <th className="px-3 py-2 text-right">Pendiente</th>
+              </tr>
+            </thead>
+            <tbody>
+              {r.retenciones.map((x) => (
+                <tr key={x.id} className="border-t border-gray-100">
+                  <td className="px-3 py-1.5">{x.contactName}</td>
+                  <td className="px-3 py-1.5">
+                    {x.invoiceNumber}
+                    {x.projectCode && (
+                      <span className="ml-1 text-xs text-gray-500">
+                        · {x.projectCode}
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-3 py-1.5 tabular-nums">
+                    {formatDate(x.vencimiento)}
+                    {x.vencimientoOriginal !== x.vencimiento && (
+                      <span className="block text-xs text-gray-500">
+                        garantía {formatDate(x.vencimientoOriginal)}
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-3 py-1.5 text-xs">
+                    <span
+                      className={`rounded px-1.5 py-0.5 ${x.exigible ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-700'}`}
+                    >
+                      {ESTADO_RETENCION_LABELS[x.estado]}
+                    </span>
+                  </td>
+                  <td className="px-3 py-1.5 text-right tabular-nums">
+                    {formatEur(x.importe)}
+                  </td>
+                  <td className="px-3 py-1.5 text-right tabular-nums">
+                    {formatEur(x.pendiente)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Conciliación auxiliar ↔ mayor por tercero y factura. */
+function ConciliacionDocumentos({
+  tipo,
+  corte,
+}: {
+  tipo: TipoCartera;
+  corte: string | undefined;
+}) {
+  const [abierto, setAbierto] = useState<string | null>(null);
+  const q = useQuery({
+    queryKey: ['cartera', 'conciliacion-documentos', tipo, corte],
+    queryFn: () => carteraApi.conciliacionDocumentos(tipo, corte),
+  });
+  const c = q.data;
+  return (
+    <section className="mb-8">
+      <h2 className="mb-2 text-sm font-semibold">
+        Conciliación por factura ({c?.cuentas ?? '…'})
+        {c && (
+          <span
+            className={`ml-2 text-xs ${c.cuadra ? 'text-emerald-700' : 'text-red-700'}`}
+          >
+            {c.cuadra
+              ? 'cuadra documento a documento'
+              : `${c.documentosDescuadrados} factura(s) descuadrada(s) · diferencia ${formatEur(c.totales.diferencia)}`}
+          </span>
+        )}
+      </h2>
+      {q.isError && <ErrorBanner message={(q.error as Error).message} />}
+      {q.isLoading && <TableSkeleton rows={2} />}
+      {c && c.terceros.length > 0 && (
+        <div className="divide-y rounded-xl border bg-white text-sm shadow-sm">
+          {c.terceros.map((t) => {
+            const clave = t.contactId ?? 'sin-tercero';
+            return (
+              <div key={clave}>
+                <button
+                  type="button"
+                  className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left"
+                  onClick={() => setAbierto(abierto === clave ? null : clave)}
+                  aria-expanded={abierto === clave}
+                >
+                  <span className="font-medium">
+                    {t.contactName}
+                    <span className="ml-2 text-xs font-normal text-gray-500">
+                      {t.documentos.length} factura(s)
+                      {t.sinDocumento !== 0 &&
+                        ` · sin documento ${formatEur(t.sinDocumento)}`}
+                    </span>
+                  </span>
+                  <span
+                    className={`tabular-nums ${t.cuadra ? 'text-emerald-700' : 'font-semibold text-red-700'}`}
+                  >
+                    {formatEur(t.auxiliar)} / {formatEur(t.mayor)}
+                  </span>
+                </button>
+                {abierto === clave && t.documentos.length > 0 && (
+                  <div className="overflow-x-auto px-3 pb-3">
+                    <table className="w-full text-xs">
+                      <thead className="text-left text-gray-500">
+                        <tr>
+                          <th className="py-1">Factura</th>
+                          <th className="py-1 text-right">Importe</th>
+                          <th className="py-1 text-right">
+                            {tipo === 'clientes' ? 'Cobrado' : 'Pagado'}
+                          </th>
+                          <th className="py-1 text-right">Anticipos</th>
+                          <th className="py-1 text-right">Compensado</th>
+                          <th className="py-1 text-right">Retención pte.</th>
+                          <th className="py-1 text-right">Pendiente</th>
+                          <th className="py-1 text-right">Mayor</th>
+                          <th className="py-1 text-right">Dif.</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {t.documentos.map((d) => (
+                          <tr key={d.invoiceId} className="border-t">
+                            <td className="py-1">
+                              {d.invoiceNumber}{' '}
+                              <span className="text-gray-500">
+                                {formatDate(d.fecha)}
+                              </span>
+                            </td>
+                            <td className="py-1 text-right tabular-nums">
+                              {formatEur(d.importe)}
+                            </td>
+                            <td className="py-1 text-right tabular-nums">
+                              {formatEur(d.cobradoPagado)}
+                            </td>
+                            <td className="py-1 text-right tabular-nums">
+                              {formatEur(d.anticiposAplicados)}
+                            </td>
+                            <td className="py-1 text-right tabular-nums">
+                              {formatEur(d.compensado)}
+                            </td>
+                            <td className="py-1 text-right tabular-nums">
+                              {formatEur(d.pendienteRetencion)}
+                            </td>
+                            <td className="py-1 text-right tabular-nums">
+                              {formatEur(d.pendiente)}
+                            </td>
+                            <td className="py-1 text-right tabular-nums">
+                              {formatEur(d.mayor)}
+                            </td>
+                            <td
+                              className={`py-1 text-right tabular-nums ${d.cuadra ? 'text-emerald-700' : 'font-semibold text-red-700'}`}
+                            >
+                              {formatEur(d.diferencia)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
   );
 }
 
