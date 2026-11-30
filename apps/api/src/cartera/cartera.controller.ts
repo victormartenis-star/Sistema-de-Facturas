@@ -15,7 +15,11 @@ import {
   carteraQuerySchema,
   compensacionCreateSchema,
   conciliacionCarteraQuerySchema,
+  conciliacionDocumentosQuerySchema,
   documentoCarteraAnularSchema,
+  retencionesCarteraQuerySchema,
+  type ConciliacionDocumentosQuery,
+  type RetencionesCarteraQuery,
   type AnticipoAplicarInput,
   type AnticipoCreateInput,
   type AnticiposQuery,
@@ -62,6 +66,24 @@ export class CarteraController {
     q: ConciliacionCarteraQuery,
   ) {
     return this.service.conciliacion(q);
+  }
+
+  /** Conciliación auxiliar ↔ mayor por tercero y factura (Fase 12). */
+  @Get('conciliacion/documentos')
+  conciliacionDocumentos(
+    @Query(new ZodValidationPipe(conciliacionDocumentosQuerySchema))
+    q: ConciliacionDocumentosQuery,
+  ) {
+    return this.service.conciliacionDocumentos(q);
+  }
+
+  /** Retenciones de garantía (4301 / 4001) con su estado y liberación (Fase 12). */
+  @Get('retenciones')
+  retenciones(
+    @Query(new ZodValidationPipe(retencionesCarteraQuerySchema))
+    q: RetencionesCarteraQuery,
+  ) {
+    return this.service.retenciones(q);
   }
 
   @Get('anticipos')

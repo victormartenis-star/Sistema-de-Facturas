@@ -731,3 +731,363 @@ export interface ConciliacionCarteraDto {
   cuadra: boolean;
   descuadres: number;
 }
+
+/* ─────────────── Fase 12: retenciones como partidas abiertas ───────────────
+ * Las retenciones de garantía (vencimientos `retencion`: 4301 clientes,
+ * 4001 proveedores y subcontratas) ya son partidas de la cartera; aquí se
+ * clasifican por estado sin duplicar importes: la vista de retenciones es un
+ * subconjunto de las partidas, con la liberación del Project System.
+ */
+
+export const ESTADOS_RETENCION = [
+  'en_garantia',
+  'vencida',
+  'liberada',
+  'sustituida_aval',
+  'liquidada',
+] as const;
+export type EstadoRetencion = (typeof ESTADOS_RETENCION)[number];
+
+export const ESTADO_RETENCION_LABELS: Record<EstadoRetencion, string> = {
+  en_garantia: 'En plazo de garantía',
+  vencida: 'Garantía vencida (exigible)',
+  liberada: 'Liberada por hito',
+  sustituida_aval: 'Sustituida por aval',
+  liquidada: 'Liquidada',
+};
+
+/**
+ * Estado de una retención a la fecha. Una liberación vigente (por hito o por
+ * aval) prevalece sobre el plazo: la retención es exigible aunque la
+ * garantía no haya vencido. Liquidada si no queda pendiente.
+ */
+export function estadoRetencion(p: {
+  pendiente: Importe;
+  vencimiento: string;
+  fecha: string;
+  liberacion: 'hito' | 'aval' | null;
+}): EstadoRetencion {
+  if (toCents(p.pendiente) === 0n) return 'liquidada';
+  if (p.liberacion === 'aval') return 'sustituida_aval';
+  if (p.liberacion === 'hito') return 'liberada';
+  return p.vencimiento <= p.fecha ? 'vencida' : 'en_garantia';
+}
+
+export interface RetencionCarteraDto {
+  id: string;
+  contactId: string;
+  contactName: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  projectId: string | null;
+  projectCode: string | null;
+  vencimiento: string;
+  /** Vencimiento de la garantía antes de la liberación (si la hay). */
+  vencimientoOriginal: string;
+  importe: number;
+  liquidado: number;
+  pendiente: number;
+  estado: EstadoRetencion;
+  /** Exigible a la fecha: vencida, liberada o sustituida. */
+  exigible: boolean;
+  diasVencido: number;
+  tramo: TramoAntiguedad;
+  liberacion: {
+    releaseId: string;
+    tipo: 'hito' | 'aval';
+    fecha: string;
+    avalId: string | null;
+  } | null;
+}
+
+export interface RetencionesCarteraDto {
+  tipo: TipoCartera;
+  fecha: string;
+  cuenta: '4301' | '4001';
+  retenciones: RetencionCarteraDto[];
+  /** Pendiente por estado (la suma es `total`). */
+  porEstado: Record<EstadoRetencion, number>;
+  exigible: number;
+  noExigible: number;
+  /** Igual al pendiente `retencion` de las partidas abiertas. */
+  total: number;
+}
+
+/** Totales por estado de las retenciones, exactos en céntimos. */
+export function resumenRetenciones(
+  rs: readonly { estado: EstadoRetencion; pendiente: Importe }[],
+): Pick<
+  RetencionesCarteraDto,
+  'porEstado' | 'exigible' | 'noExigible' | 'total'
+> {
+  const por: Record<EstadoRetencion, bigint> = {
+    en_garantia: 0n,
+    vencida: 0n,
+    liberada: 0n,
+    sustituida_aval: 0n,
+    liquidada: 0n,
+  };
+  for (const r of rs) por[r.estado] += toCents(r.pendiente);
+  const exigible = por.vencida + por.liberada + por.sustituida_aval;
+  return {
+    porEstado: Object.fromEntries(
+      ESTADOS_RETENCION.map((e) => [e, fromCents(por[e])]),
+    ) as Record<EstadoRetencion, number>,
+    exigible: fromCents(exigible),
+    noExigible: fromCents(por.en_garantia),
+    total: fromCents(sumCents(Object.values(por))),
+  };
+}
+
+export const retencionesCarteraQuerySchema = z.object({
+  tipo: z.enum(TIPOS_CARTERA),
+  fecha: fecha.optional(),
+  contactId: z.string().uuid().optional(),
+  projectId: z.string().uuid().optional(),
+  estado: z.enum(ESTADOS_RETENCION).optional(),
+  incluirLiquidadas: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
+});
+export type RetencionesCarteraQuery = z.infer<
+  typeof retencionesCarteraQuerySchema
+>;
+
+/* ─────────────── Fase 12: conciliación por tercero y factura ───────────────
+ * SAP FBL5N/FBL1N con conciliación auxiliar ↔ mayor por documento: cada
+ * apunte de 430x/400x (incluidas 4301/4001) se atribuye a su factura por el
+ * origen del asiento (la factura o la liquidación de uno de sus vencimientos,
+ * y los contra-asientos al documento anulado). Lo no atribuible (saldos de
+ * apertura, asientos manuales, 4309) queda «sin documento» por tercero, de
+ * modo que la suma por tercero cuadra con la conciliación por tercero.
+ */
+
+export interface DocumentoConciliacionEntrada {
+  invoiceId: string;
+  invoiceNumber: string;
+  contactId: string;
+  contactName: string;
+  fecha: string;
+  vencimientos: readonly {
+    kind: 'ordinario' | 'retencion';
+    importe: Importe;
+    /** Liquidado vigente a la fecha, por origen. */
+    tesoreria: Importe;
+    anticipo: Importe;
+    compensacion: Importe;
+  }[];
+}
+
+export interface DocumentoConciliadoDto {
+  invoiceId: string;
+  invoiceNumber: string;
+  contactId: string;
+  contactName: string;
+  fecha: string;
+  /** Total de los vencimientos (ordinario + retención). */
+  importe: number;
+  retenido: number;
+  cobradoPagado: number;
+  anticiposAplicados: number;
+  compensado: number;
+  pendienteOrdinario: number;
+  pendienteRetencion: number;
+  /** Auxiliar: pendiente total del documento. */
+  pendiente: number;
+  /** Mayor: saldo atribuido al documento en 430x / 400x. */
+  mayor: number;
+  diferencia: number;
+  cuadra: boolean;
+}
+
+export interface TerceroDocumentosDto {
+  contactId: string | null;
+  contactName: string;
+  documentos: DocumentoConciliadoDto[];
+  /** Saldo del mayor no atribuible a ninguna factura. */
+  sinDocumento: number;
+  auxiliar: number;
+  mayor: number;
+  diferencia: number;
+  cuadra: boolean;
+}
+
+export interface ConciliacionDocumentosDto {
+  tipo: TipoCartera;
+  fecha: string;
+  cuentas: string;
+  terceros: TerceroDocumentosDto[];
+  documentosDescuadrados: number;
+  /** Solo documentos con pendiente o descuadre (salvo `incluirSaldados`). */
+  totales: { auxiliar: number; mayor: number; diferencia: number };
+  cuadra: boolean;
+}
+
+/**
+ * Concilia documento a documento. El mayor llega por documento
+ * (`invoiceId`) o sin documento (null) y por tercero; los saldos de signo
+ * contrario se respetan. Pura, en céntimos exactos.
+ */
+export function conciliarDocumentos(p: {
+  documentos: readonly DocumentoConciliacionEntrada[];
+  mayor: readonly {
+    invoiceId: string | null;
+    contactId: string | null;
+    contactName?: string;
+    saldo: Importe;
+  }[];
+  incluirSaldados?: boolean;
+}): Omit<ConciliacionDocumentosDto, 'tipo' | 'fecha' | 'cuentas'> {
+  const mayorDoc = new Map<string, bigint>();
+  const sinDoc = new Map<string, { nombre: string; v: bigint }>();
+  const nombreTercero = new Map<string, string>();
+  for (const d of p.documentos) nombreTercero.set(d.contactId, d.contactName);
+  for (const m of p.mayor) {
+    const v = toCents(m.saldo);
+    if (m.invoiceId) {
+      mayorDoc.set(m.invoiceId, (mayorDoc.get(m.invoiceId) ?? 0n) + v);
+    } else {
+      const k = m.contactId ?? '';
+      const f = sinDoc.get(k) ?? {
+        nombre: m.contactName ?? nombreTercero.get(k) ?? 'Sin tercero',
+        v: 0n,
+      };
+      f.v += v;
+      sinDoc.set(k, f);
+    }
+  }
+  const terceros = new Map<
+    string,
+    {
+      contactName: string;
+      documentos: DocumentoConciliadoDto[];
+      aux: bigint;
+      may: bigint;
+    }
+  >();
+  const tercero = (id: string, nombre: string) => {
+    const t = terceros.get(id) ?? {
+      contactName: nombre,
+      documentos: [],
+      aux: 0n,
+      may: 0n,
+    };
+    terceros.set(id, t);
+    return t;
+  };
+  let descuadrados = 0;
+  for (const d of p.documentos) {
+    let importe = 0n;
+    let retenido = 0n;
+    let tes = 0n;
+    let ant = 0n;
+    let comp = 0n;
+    let pendOrd = 0n;
+    let pendRet = 0n;
+    for (const v of d.vencimientos) {
+      const imp = toCents(v.importe);
+      const liq =
+        toCents(v.tesoreria) + toCents(v.anticipo) + toCents(v.compensacion);
+      importe += imp;
+      tes += toCents(v.tesoreria);
+      ant += toCents(v.anticipo);
+      comp += toCents(v.compensacion);
+      if (v.kind === 'retencion') {
+        retenido += imp;
+        pendRet += imp - liq;
+      } else pendOrd += imp - liq;
+    }
+    const pendiente = pendOrd + pendRet;
+    const mayor = mayorDoc.get(d.invoiceId) ?? 0n;
+    mayorDoc.delete(d.invoiceId);
+    const dif = mayor - pendiente;
+    const t = tercero(d.contactId, d.contactName);
+    t.aux += pendiente;
+    t.may += mayor;
+    if (dif !== 0n) descuadrados += 1;
+    if (!p.incluirSaldados && pendiente === 0n && dif === 0n) continue;
+    t.documentos.push({
+      invoiceId: d.invoiceId,
+      invoiceNumber: d.invoiceNumber,
+      contactId: d.contactId,
+      contactName: d.contactName,
+      fecha: d.fecha,
+      importe: fromCents(importe),
+      retenido: fromCents(retenido),
+      cobradoPagado: fromCents(tes),
+      anticiposAplicados: fromCents(ant),
+      compensado: fromCents(comp),
+      pendienteOrdinario: fromCents(pendOrd),
+      pendienteRetencion: fromCents(pendRet),
+      pendiente: fromCents(pendiente),
+      mayor: fromCents(mayor),
+      diferencia: fromCents(dif),
+      cuadra: dif === 0n,
+    });
+  }
+  // Apuntes atribuidos a facturas que no están en el auxiliar (anuladas,
+  // borradas o fuera de alcance): también son mayor sin documento vivo.
+  // Sin el tercero de la factura, se agregan como «sin documento» global.
+  for (const [, v] of mayorDoc) {
+    const f = sinDoc.get('') ?? { nombre: 'Sin tercero', v: 0n };
+    f.v += v;
+    sinDoc.set('', f);
+  }
+  for (const [k, f] of sinDoc) tercero(k, f.nombre);
+  let tAux = 0n;
+  let tMay = 0n;
+  const lista: TerceroDocumentosDto[] = [...terceros.entries()]
+    .map(([id, t]) => {
+      const sd = sinDoc.get(id)?.v ?? 0n;
+      const may = t.may + sd;
+      tAux += t.aux;
+      tMay += may;
+      return {
+        contactId: id === '' ? null : id,
+        contactName: t.contactName,
+        documentos: t.documentos.sort((a, b) =>
+          a.fecha === b.fecha
+            ? a.invoiceNumber.localeCompare(b.invoiceNumber)
+            : a.fecha.localeCompare(b.fecha),
+        ),
+        sinDocumento: fromCents(sd),
+        auxiliar: fromCents(t.aux),
+        mayor: fromCents(may),
+        diferencia: fromCents(may - t.aux),
+        cuadra: may === t.aux,
+      };
+    })
+    .filter(
+      (t) =>
+        p.incluirSaldados ||
+        t.documentos.length > 0 ||
+        t.sinDocumento !== 0 ||
+        t.auxiliar !== 0 ||
+        !t.cuadra,
+    )
+    .sort((a, b) => a.contactName.localeCompare(b.contactName));
+  return {
+    terceros: lista,
+    documentosDescuadrados: descuadrados,
+    totales: {
+      auxiliar: fromCents(tAux),
+      mayor: fromCents(tMay),
+      diferencia: fromCents(tMay - tAux),
+    },
+    cuadra: tMay === tAux && descuadrados === 0,
+  };
+}
+
+export const conciliacionDocumentosQuerySchema = z.object({
+  tipo: z.enum(TIPOS_CARTERA),
+  fecha: fecha.optional(),
+  contactId: z.string().uuid().optional(),
+  incluirSaldados: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
+});
+export type ConciliacionDocumentosQuery = z.infer<
+  typeof conciliacionDocumentosQuerySchema
+>;

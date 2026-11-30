@@ -25,6 +25,9 @@ import {
   cuentasAnualesACsv,
   cuentasAnualesAJson,
   cobrosPagosEfe,
+  efeMetodoDirecto,
+  type AsientoTesoreria,
+  type EfeDirectoDto,
   identificacionCuentas,
   memoriaAbreviada,
   movimientoMasa,
@@ -523,6 +526,10 @@ export class AplicacionResultadoService {
           await this.tesoreriaPorOrigen(companyId, ejercicio),
           efe.variacionEfectivo,
         ),
+        metodoDirecto: efeMetodoDirecto(
+          await this.asientosTesoreria(companyId, ejercicio),
+          efe.variacionEfectivo,
+        ),
       },
       memoria,
       identificacion: identificacionCuentas({
@@ -569,6 +576,69 @@ export class AplicacionResultadoService {
    * cuenta como el que anula), sin apertura, regularización ni cierre: base
    * del detalle de cobros a clientes y pagos a proveedores del EFE.
    */
+  /**
+   * Asientos del ejercicio que mueven tesorería (alguna línea 57x), con todas
+   * sus líneas, sin apertura, regularización ni cierre (ni sus contra-
+   * asientos): la entrada del EFE por el método directo.
+   */
+  private async asientosTesoreria(
+    companyId: string,
+    ejercicio: number,
+  ): Promise<AsientoTesoreria[]> {
+    const r = await this.dbs.db.execute(sql`
+      select je.id as asiento, la.code as cuenta,
+        l.debit::text as debe, l.credit::text as haber
+      from journal_entry_lines l
+      join journal_entries je on je.id = l.entry_id
+      join ledger_accounts la on la.id = l.account_id
+      left join journal_entries o on o.id = je.reverses_id
+      where l.company_id = ${companyId} and je.fiscal_year = ${ejercicio}
+        and coalesce(o.source, je.source) not in
+          ('apertura_ejercicio', 'regularizacion_ejercicio', 'cierre_ejercicio')
+        and exists (select 1 from journal_entry_lines l2
+          join ledger_accounts a2 on a2.id = l2.account_id
+          where l2.entry_id = je.id and a2.code like '57%')
+      order by je.id, l.line_no`);
+    const porAsiento = new Map<
+      string,
+      { cuenta: string; debe: string; haber: string }[]
+    >();
+    for (const f of r.rows as {
+      asiento: string;
+      cuenta: string;
+      debe: string;
+      haber: string;
+    }[]) {
+      const lineas = porAsiento.get(f.asiento) ?? [];
+      lineas.push({ cuenta: f.cuenta, debe: f.debe, haber: f.haber });
+      porAsiento.set(f.asiento, lineas);
+    }
+    return [...porAsiento.values()].map((lineas) => ({ lineas }));
+  }
+
+  /**
+   * EFE por el método directo del ejercicio (Fase 12), con su comparación
+   * con el método indirecto: ambos deben sumar la variación de 57x.
+   */
+  async efeDirecto(ejercicio: number): Promise<EfeDirectoDto> {
+    const ca = await this.cuentasAnuales(ejercicio);
+    const directo = ca.efe.metodoDirecto!;
+    return {
+      ejercicio,
+      metodoDirecto: directo,
+      indirecto: {
+        explotacion: ca.efe.explotacion.total,
+        inversion: ca.efe.inversion,
+        financiacion: ca.efe.financiacion,
+        flujoNeto: ca.efe.flujoNeto,
+      },
+      efectivoInicial: ca.efe.efectivoInicial,
+      efectivoFinal: ca.efe.efectivoFinal,
+      variacionEfectivo: ca.efe.variacionEfectivo,
+      cuadraConIndirecto: toCents(directo.total) === toCents(ca.efe.flujoNeto),
+    };
+  }
+
   private async tesoreriaPorOrigen(companyId: string, ejercicio: number) {
     const r = await this.dbs.db.execute(sql`
       select coalesce(o.source, je.source)::text as origen,

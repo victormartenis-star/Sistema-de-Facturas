@@ -55,6 +55,17 @@ import {
   type PartidasCarteraDto,
   type PartidaImputable,
   type TipoCartera,
+  conciliarDocumentos,
+  diasEntre,
+  estadoRetencion,
+  resumenRetenciones,
+  tramoAntiguedad,
+  type ConciliacionDocumentosDto,
+  type ConciliacionDocumentosQuery,
+  type DocumentoConciliacionEntrada,
+  type RetencionCarteraDto,
+  type RetencionesCarteraDto,
+  type RetencionesCarteraQuery,
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
 import { cambiarEstado } from '../common/cambiar-estado';
@@ -312,6 +323,272 @@ export class CarteraService {
       fecha,
       cuentas: clientes ? '430x + 438x' : '400x + 407x',
       ...r,
+    };
+  }
+
+  /* ─────────────── Fase 12: retenciones como partidas abiertas ─────────────── */
+
+  /** Filtro de obra de las facturas (`getObrasAccesibles` y `projectId`). */
+  private async filtroObras(projectId?: string): Promise<SQL[] | null> {
+    const accesibles = await this.dbs.getObrasAccesibles();
+    const conObra = (ids: string[]) =>
+      sql`exists (select 1 from invoice_lines il where il.invoice_id = i.id and il.project_id in (${sql.join(
+        ids.map((x) => sql`${x}`),
+        sql`, `,
+      )}))`;
+    const f: SQL[] = [];
+    if (projectId) f.push(sql`and ${conObra([projectId])}`);
+    if (accesibles !== null) {
+      if (accesibles.length === 0) return null;
+      f.push(sql`and ${conObra(accesibles)}`);
+    }
+    return f;
+  }
+
+  /**
+   * Retenciones de garantía de la cartera (4301 / 4001) con su estado, la
+   * liberación vigente del Project System (hito o aval) y su antigüedad. Son
+   * las mismas partidas `retencion` de la cartera: su total coincide con el
+   * pendiente de retención de las partidas abiertas (sin doble cómputo).
+   */
+  async retenciones(
+    q: RetencionesCarteraQuery,
+  ): Promise<RetencionesCarteraDto> {
+    const fecha = this.fechaValida(q.fecha);
+    const companyId = this.dbs.getCompanyId();
+    const vacio = {
+      tipo: q.tipo,
+      fecha,
+      cuenta: q.tipo === 'clientes' ? ('4301' as const) : ('4001' as const),
+    };
+    const filtros = await this.filtroObras(q.projectId);
+    if (filtros === null) {
+      return { ...vacio, retenciones: [], ...resumenRetenciones([]) };
+    }
+    if (q.contactId) filtros.push(sql`and i.contact_id = ${q.contactId}`);
+    const r = await this.dbs.db.execute(sql`
+      select pm.id, i.contact_id as "contactId", c.legal_name as "contactName",
+        i.id as "invoiceId", i.invoice_number as "invoiceNumber",
+        pm.due_date::text as vencimiento, pm.amount::text as importe,
+        coalesce((select sum(ps.amount) from payment_settlements ps
+          where ps.milestone_id = pm.id and ${liquidacionEnVigorA(fecha)}
+            and ps.settled_on <= ${fecha}), 0)::text as liquidado,
+        pr.id as "projectId", pr.code as "projectCode",
+        rel.release_id as "releaseId", rel.kind as "releaseKind",
+        rel.release_date::text as "releaseDate", rel.guarantee_id as "avalId",
+        rel.previous_due_date::text as "vencimientoOriginal"
+      from payment_milestones pm
+      join invoices i on i.id = pm.invoice_id
+      join contacts c on c.id = i.contact_id
+      left join lateral (select il.project_id from invoice_lines il
+        where il.invoice_id = i.id and il.project_id is not null
+        order by il.project_id limit 1) ip on true
+      left join projects pr on pr.id = ip.project_id
+      left join lateral (select rl.release_id, r.kind, r.release_date,
+          r.guarantee_id, rl.previous_due_date
+        from retention_release_lines rl
+        join retention_releases r on r.id = rl.release_id
+        where rl.milestone_id = pm.id and r.status = 'vigente'
+          and r.release_date <= ${fecha}
+        order by r.release_date desc, r.created_at desc limit 1) rel on true
+      where pm.company_id = ${companyId} and pm.kind = 'retencion'
+        and pm.direction = ${DIRECCION_CARTERA[q.tipo]}
+        and i.kind = ${KIND_FACTURA[q.tipo]}
+        and i.status in ${FACTURAS_CONTABLES}
+        and i.deleted_at is null and i.issue_date <= ${fecha}
+        ${sql.join(filtros, sql` `)}
+      order by c.legal_name, pm.due_date, i.invoice_number`);
+    const filas = r.rows as {
+      id: string;
+      contactId: string;
+      contactName: string;
+      invoiceId: string;
+      invoiceNumber: string;
+      vencimiento: string;
+      importe: string;
+      liquidado: string;
+      projectId: string | null;
+      projectCode: string | null;
+      releaseId: string | null;
+      releaseKind: 'hito' | 'aval' | null;
+      releaseDate: string | null;
+      avalId: string | null;
+      vencimientoOriginal: string | null;
+    }[];
+    let retenciones: RetencionCarteraDto[] = filas.map((f) => {
+      const pendiente = toCents(f.importe) - toCents(f.liquidado);
+      const estado = estadoRetencion({
+        pendiente: centsToNumeric(pendiente),
+        vencimiento: f.vencimiento,
+        fecha,
+        liberacion: f.releaseKind,
+      });
+      const dias = diasEntre(f.vencimiento, fecha);
+      return {
+        id: f.id,
+        contactId: f.contactId,
+        contactName: f.contactName,
+        invoiceId: f.invoiceId,
+        invoiceNumber: f.invoiceNumber,
+        projectId: f.projectId,
+        projectCode: f.projectCode,
+        vencimiento: f.vencimiento,
+        vencimientoOriginal: f.vencimientoOriginal ?? f.vencimiento,
+        importe: fromCents(toCents(f.importe)),
+        liquidado: fromCents(toCents(f.liquidado)),
+        pendiente: fromCents(pendiente),
+        estado,
+        exigible:
+          estado === 'vencida' ||
+          estado === 'liberada' ||
+          estado === 'sustituida_aval',
+        diasVencido: estado === 'liquidada' ? 0 : Math.max(dias, 0),
+        tramo: tramoAntiguedad(estado === 'liquidada' ? 0 : dias),
+        liberacion:
+          f.releaseId && f.releaseKind && f.releaseDate
+            ? {
+                releaseId: f.releaseId,
+                tipo: f.releaseKind,
+                fecha: f.releaseDate,
+                avalId: f.avalId,
+              }
+            : null,
+      };
+    });
+    if (!q.incluirLiquidadas) {
+      retenciones = retenciones.filter((x) => x.estado !== 'liquidada');
+    }
+    if (q.estado)
+      retenciones = retenciones.filter((x) => x.estado === q.estado);
+    return { ...vacio, retenciones, ...resumenRetenciones(retenciones) };
+  }
+
+  /* ─────────────── Fase 12: conciliación por tercero y factura ─────────────── */
+
+  /**
+   * Conciliación auxiliar ↔ mayor documento a documento: cada apunte de
+   * 430x / 400x se atribuye a su factura por el origen de su asiento (la
+   * factura, o la liquidación de un vencimiento suyo; los contra-asientos,
+   * al documento anulado). Lo no atribuible queda «sin documento». Los
+   * anticipos (438 / 407) se concilian en la vista por tercero.
+   */
+  async conciliacionDocumentos(
+    q: ConciliacionDocumentosQuery,
+  ): Promise<ConciliacionDocumentosDto> {
+    const fecha = this.fechaValida(q.fecha);
+    const companyId = this.dbs.getCompanyId();
+    const clientes = q.tipo === 'clientes';
+    const cuentas = clientes ? '430x (incl. 4301)' : '400x (incl. 4001)';
+    const filtros = await this.filtroObras();
+    if (filtros === null) {
+      return {
+        tipo: q.tipo,
+        fecha,
+        cuentas,
+        ...conciliarDocumentos({ documentos: [], mayor: [] }),
+      };
+    }
+    if (q.contactId) filtros.push(sql`and i.contact_id = ${q.contactId}`);
+    const docs = await this.dbs.db.execute(sql`
+      select i.id as "invoiceId", i.invoice_number as "invoiceNumber",
+        i.contact_id as "contactId", c.legal_name as "contactName",
+        i.issue_date::text as fecha, pm.kind, pm.amount::text as importe,
+        coalesce(sum(ps.amount) filter (where ps.source not in ('anticipo', 'compensacion')), 0)::text as tesoreria,
+        coalesce(sum(ps.amount) filter (where ps.source = 'anticipo'), 0)::text as anticipo,
+        coalesce(sum(ps.amount) filter (where ps.source = 'compensacion'), 0)::text as compensacion
+      from payment_milestones pm
+      join invoices i on i.id = pm.invoice_id
+      join contacts c on c.id = i.contact_id
+      left join payment_settlements ps on ps.milestone_id = pm.id
+        and ${liquidacionEnVigorA(fecha)} and ps.settled_on <= ${fecha}
+      where pm.company_id = ${companyId}
+        and pm.direction = ${DIRECCION_CARTERA[q.tipo]}
+        and i.kind = ${KIND_FACTURA[q.tipo]}
+        and i.status in ${FACTURAS_CONTABLES}
+        and i.deleted_at is null and i.issue_date <= ${fecha}
+        ${sql.join(filtros, sql` `)}
+      group by pm.id, i.id, c.legal_name
+      order by i.issue_date, i.invoice_number`);
+    const porFactura = new Map<string, DocumentoConciliacionEntrada>();
+    for (const f of docs.rows as {
+      invoiceId: string;
+      invoiceNumber: string;
+      contactId: string;
+      contactName: string;
+      fecha: string;
+      kind: 'ordinario' | 'retencion';
+      importe: string;
+      tesoreria: string;
+      anticipo: string;
+      compensacion: string;
+    }[]) {
+      const d = porFactura.get(f.invoiceId) ?? {
+        invoiceId: f.invoiceId,
+        invoiceNumber: f.invoiceNumber,
+        contactId: f.contactId,
+        contactName: f.contactName,
+        fecha: f.fecha,
+        vencimientos: [],
+      };
+      (
+        d.vencimientos as DocumentoConciliacionEntrada['vencimientos'][number][]
+      ).push({
+        kind: f.kind,
+        importe: f.importe,
+        tesoreria: f.tesoreria,
+        anticipo: f.anticipo,
+        compensacion: f.compensacion,
+      });
+      porFactura.set(f.invoiceId, d);
+    }
+    const prefijo = clientes ? '430%' : '400%';
+    const mayor = await this.dbs.db.execute(sql`
+      select case when d.source in ('factura_venta', 'factura_compra') then d.source_id
+          else pmx.invoice_id end as "invoiceId",
+        l.contact_id as "contactId", c.legal_name as "contactName",
+        sum(${clientes ? sql`l.debit - l.credit` : sql`l.credit - l.debit`})::text as saldo
+      from journal_entry_lines l
+      join journal_entries je on je.id = l.entry_id
+      join ledger_accounts la on la.id = l.account_id
+      left join journal_entries o on o.id = je.reverses_id
+      cross join lateral (select coalesce(o.source, je.source)::text as source,
+        coalesce(o.source_id, je.source_id) as source_id) d
+      left join payment_settlements psx on d.source in ('cobro', 'pago')
+        and psx.id = d.source_id
+      left join payment_milestones pmx on pmx.id = psx.milestone_id
+      left join contacts c on c.id = l.contact_id
+      where l.company_id = ${companyId} and je.entry_date <= ${fecha}
+        and la.code like ${prefijo}
+        ${q.contactId ? sql`and l.contact_id = ${q.contactId}` : sql``}
+      group by 1, 2, 3`);
+    let filasMayor = (
+      mayor.rows as {
+        invoiceId: string | null;
+        contactId: string | null;
+        contactName: string | null;
+        saldo: string;
+      }[]
+    ).map((m) => ({
+      invoiceId: m.invoiceId,
+      contactId: m.contactId,
+      contactName: m.contactName ?? undefined,
+      saldo: m.saldo,
+    }));
+    // Con acceso limitado por obra: solo el mayor de sus documentos.
+    if ((await this.dbs.getObrasAccesibles()) !== null) {
+      filasMayor = filasMayor.filter(
+        (m) => m.invoiceId !== null && porFactura.has(m.invoiceId),
+      );
+    }
+    return {
+      tipo: q.tipo,
+      fecha,
+      cuentas,
+      ...conciliarDocumentos({
+        documentos: [...porFactura.values()],
+        mayor: filasMayor,
+        incluirSaldados: q.incluirSaldados,
+      }),
     };
   }
 

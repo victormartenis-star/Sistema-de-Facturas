@@ -76,6 +76,18 @@ export class CierreEjercicioController {
   }
 
   /**
+   * EFE por el método directo (por contrapartidas de 57x) frente al
+   * indirecto: ambos suman exactamente la variación de tesorería.
+   */
+  @Get(':ejercicio/efe-directo')
+  efeDirecto(
+    @Param('ejercicio', new ZodValidationPipe(ejercicioParamSchema))
+    ejercicio: number,
+  ) {
+    return this.aplicacion.efeDirecto(ejercicio);
+  }
+
+  /**
    * Exportación de las cuentas anuales (CSV con BOM o JSON canónico). La
    * huella SHA-256 del contenido va en `X-Content-SHA256` y en la auditoría.
    */

@@ -472,6 +472,32 @@ export function cuentasAnualesACsv(ca: {
     ]);
     filas.push(['efe', 'cobros_pagos', 'otros', e.cobrosPagos.otros]);
   }
+  if (e.metodoDirecto) {
+    const d = e.metodoDirecto;
+    for (const [k, v] of Object.entries(d.explotacion)) {
+      filas.push(['efe', 'directo_explotacion', k, v]);
+    }
+    filas.push([
+      'efe',
+      'directo_retenciones',
+      'cobradas',
+      d.retenciones.cobradas,
+    ]);
+    filas.push([
+      'efe',
+      'directo_retenciones',
+      'pagadas',
+      d.retenciones.pagadas,
+    ]);
+    for (const [k, v] of Object.entries(d.inversion)) {
+      filas.push(['efe', 'directo_inversion', k, v]);
+    }
+    for (const [k, v] of Object.entries(d.financiacion)) {
+      filas.push(['efe', 'directo_financiacion', k, v]);
+    }
+    filas.push(['efe', 'directo', 'total', d.total]);
+    filas.push(['efe', 'directo', 'cuadra', d.cuadra ? 'si' : 'no']);
+  }
   for (const [k, v] of Object.entries(ca.memoria.indicadores)) {
     filas.push(['memoria', 'indicadores', k, v === null ? null : String(v)]);
   }

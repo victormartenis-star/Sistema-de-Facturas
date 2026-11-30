@@ -14,10 +14,28 @@
 import { z } from 'zod';
 import type {
   CuentasAnualesCalculo,
+  EfeMetodoDirecto,
   EstadoFlujosEfectivo,
   FilaEcpn,
   PartidaConciliacion,
 } from './calculo';
+
+/** EFE por el método directo frente al indirecto (Fase 12). */
+export interface EfeDirectoDto {
+  ejercicio: number;
+  metodoDirecto: EfeMetodoDirecto;
+  indirecto: {
+    explotacion: number;
+    inversion: number;
+    financiacion: number;
+    flujoNeto: number;
+  };
+  efectivoInicial: number;
+  efectivoFinal: number;
+  variacionEfectivo: number;
+  /** Ambos métodos suman exactamente lo mismo (la variación de 57x). */
+  cuadraConIndirecto: boolean;
+}
 import type { Transiciones } from './maquina-estados';
 import {
   FORMATOS_EXPORTACION_CUENTAS,

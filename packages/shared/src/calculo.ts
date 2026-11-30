@@ -4077,6 +4077,181 @@ export function partidaCapitalCorriente(
   return 'otros';
 }
 
+/* ───────────────────── EFE por el método directo (Fase 12) ─────────────────────
+ * SAP S/4HANA Cash Flow Statement (direct) / Oracle Cash Flow: cada asiento
+ * que mueve tesorería (57x) se desglosa por sus CONTRAPARTIDAS: el flujo de
+ * cada línea no 57 es `haber − debe` (positivo = cobro), así que la suma de
+ * todas las líneas es exactamente la variación de 57x. Los traspasos entre
+ * cuentas de tesorería (5729 talones en tránsito ↔ 5720 bancos) no tienen
+ * contrapartida y no generan flujo. El IVA de un asiento con cliente o
+ * proveedor (incluidas compras 60x–62x y ventas 70x–75x al contado) se imputa
+ * a ese tercero: el pago de una factura es un pago a proveedores por su total.
+ */
+
+export type ActividadFlujoDirecto =
+  | 'clientes'
+  | 'proveedores'
+  | 'personal'
+  | 'tributos'
+  | 'intereses'
+  | 'otros_explotacion'
+  | 'inversion'
+  | 'financiacion'
+  | 'dividendos'
+  | 'tesoreria';
+
+/** IVA soportado o repercutido: sigue al tercero (o a la operación) del asiento. */
+function esIva(cuenta: string): boolean {
+  return cuenta.startsWith('472') || cuenta.startsWith('477');
+}
+
+/**
+ * Actividad de la contrapartida de un movimiento de tesorería. Compras y
+ * servicios exteriores (60x–62x) son pagos a proveedores y las ventas e
+ * ingresos de explotación (70x–75x), cobros de clientes, aunque se paguen
+ * o cobren al contado sin pasar por 400 / 430.
+ */
+export function actividadFlujoDirecto(cuenta: string): ActividadFlujoDirecto {
+  const g2 = cuenta.slice(0, 2);
+  const g3 = cuenta.slice(0, 3);
+  if (g2 === '57') return 'tesoreria';
+  if (g2 === '43' || g2 === '44') return 'clientes';
+  if (g2 === '40' || g2 === '41') return 'proveedores';
+  if (g2 === '60' || g2 === '61' || g2 === '62') return 'proveedores';
+  if (['70', '71', '72', '73', '74', '75'].includes(g2)) return 'clientes';
+  if (g2 === '64' || g3 === '465' || g3 === '476') return 'personal';
+  if (g2 === '47' || g2 === '63') return 'tributos';
+  if (g2 === '66' || g2 === '76') return 'intereses';
+  if (g3 === '526') return 'dividendos';
+  if (cuenta.startsWith('2') || g2 === '53' || g2 === '54') return 'inversion';
+  if (cuenta.startsWith('1') || g2 === '51' || g2 === '52')
+    return 'financiacion';
+  return 'otros_explotacion';
+}
+
+export interface AsientoTesoreria {
+  lineas: readonly { cuenta: string; debe: Importe; haber: Importe }[];
+}
+
+export interface EfeMetodoDirecto {
+  explotacion: {
+    cobrosClientes: number;
+    pagosProveedores: number;
+    pagosPersonal: number;
+    tributos: number;
+    intereses: number;
+    otros: number;
+    total: number;
+  };
+  /** Informativo (ya incluido en clientes y proveedores): retenciones 4301 / 4001. */
+  retenciones: { cobradas: number; pagadas: number };
+  inversion: { pagos: number; cobros: number; total: number };
+  financiacion: {
+    cobros: number;
+    pagos: number;
+    dividendos: number;
+    total: number;
+  };
+  total: number;
+  variacionEfectivo: number;
+  /** total = variación de 57x (exacto, en céntimos). */
+  cuadra: boolean;
+  asientos: number;
+}
+
+export function efeMetodoDirecto(
+  asientos: readonly AsientoTesoreria[],
+  variacionEfectivo: Importe,
+): EfeMetodoDirecto {
+  const acc: Record<Exclude<ActividadFlujoDirecto, 'tesoreria'>, bigint> = {
+    clientes: 0n,
+    proveedores: 0n,
+    personal: 0n,
+    tributos: 0n,
+    intereses: 0n,
+    otros_explotacion: 0n,
+    inversion: 0n,
+    financiacion: 0n,
+    dividendos: 0n,
+  };
+  let invPagos = 0n;
+  let invCobros = 0n;
+  let finCobros = 0n;
+  let finPagos = 0n;
+  let retCobradas = 0n;
+  let retPagadas = 0n;
+  let n = 0;
+  for (const a of asientos) {
+    const conTesoreria = a.lineas.some((l) => l.cuenta.startsWith('57'));
+    if (!conTesoreria) continue;
+    n += 1;
+    const actividades = a.lineas.map((l) => actividadFlujoDirecto(l.cuenta));
+    // Tercero dominante del asiento: el IVA y los 6x/7x van con él.
+    const tercero = actividades.includes('clientes')
+      ? 'clientes'
+      : actividades.includes('proveedores')
+        ? 'proveedores'
+        : null;
+    a.lineas.forEach((l, i) => {
+      let act = actividades[i];
+      if (act === 'tesoreria') return;
+      const flujo = toCents(l.haber) - toCents(l.debe);
+      // El IVA va con el cliente o proveedor del asiento; sin ellos, a tributos.
+      if (tercero && esIva(l.cuenta)) act = tercero;
+      acc[act] += flujo;
+      if (act === 'inversion') {
+        if (flujo < 0n) invPagos += flujo;
+        else invCobros += flujo;
+      }
+      if (act === 'financiacion') {
+        if (flujo < 0n) finPagos += flujo;
+        else finCobros += flujo;
+      }
+      if (l.cuenta.startsWith('4301')) retCobradas += flujo;
+      if (l.cuenta.startsWith('4001')) retPagadas += flujo;
+    });
+  }
+  const explotacion =
+    acc.clientes +
+    acc.proveedores +
+    acc.personal +
+    acc.tributos +
+    acc.intereses +
+    acc.otros_explotacion;
+  const financiacion = acc.financiacion + acc.dividendos;
+  const total = explotacion + acc.inversion + financiacion;
+  return {
+    explotacion: {
+      cobrosClientes: fromCents(acc.clientes),
+      pagosProveedores: fromCents(acc.proveedores),
+      pagosPersonal: fromCents(acc.personal),
+      tributos: fromCents(acc.tributos),
+      intereses: fromCents(acc.intereses),
+      otros: fromCents(acc.otros_explotacion),
+      total: fromCents(explotacion),
+    },
+    retenciones: {
+      cobradas: fromCents(retCobradas),
+      pagadas: fromCents(retPagadas),
+    },
+    inversion: {
+      pagos: fromCents(invPagos),
+      cobros: fromCents(invCobros),
+      total: fromCents(acc.inversion),
+    },
+    financiacion: {
+      cobros: fromCents(finCobros),
+      pagos: fromCents(finPagos),
+      dividendos: fromCents(acc.dividendos),
+      total: fromCents(financiacion),
+    },
+    total: fromCents(total),
+    variacionEfectivo: fromCents(toCents(variacionEfectivo)),
+    cuadra: total === toCents(variacionEfectivo),
+    asientos: n,
+  };
+}
+
 export interface EstadoFlujosEfectivo {
   /**
    * Detalle de cobros a clientes y pagos a proveedores según el origen de los
@@ -4089,6 +4264,8 @@ export interface EstadoFlujosEfectivo {
     total: number;
     cuadra: boolean;
   };
+  /** Método directo por contrapartidas (Fase 12; lo añade el servicio). */
+  metodoDirecto?: EfeMetodoDirecto;
   explotacion: {
     resultado: number;
     ajustes: number;
