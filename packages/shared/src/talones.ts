@@ -17,7 +17,7 @@
  */
 
 import { z } from 'zod';
-import { toCents } from './dinero';
+import { fromCents, sumCents, toCents } from './dinero';
 import type { Transiciones } from './maquina-estados';
 
 export const DIRECCIONES_TALON = ['emitido', 'recibido'] as const;
@@ -203,6 +203,357 @@ export function importeTalon(importe: string | number): bigint {
   return c;
 }
 
+/* ─────────────── talón multi-vencimiento (Fase 14) ─────────────── */
+
+export interface VencimientoTalonEntrada {
+  id: string;
+  /** Pendiente vivo del vencimiento (importe − liquidado). */
+  pendiente: string | number;
+  /** Parte del talón aplicada a este vencimiento. */
+  importe: string | number;
+}
+
+/**
+ * Reparto de un talón entre varios vencimientos del mismo tercero (SAP F-58
+ * con varias partidas / Oracle Payments con varias facturas): cada parte es
+ * positiva y no supera el pendiente de su vencimiento, ningún vencimiento se
+ * repite y la suma cuadra **exactamente** con el importe del talón.
+ */
+export function planTalonVencimientos(x: {
+  importe: string | number;
+  vencimientos: readonly VencimientoTalonEntrada[];
+}): { total: number; lineas: { id: string; importe: number }[] } {
+  const total = importeTalon(x.importe);
+  if (x.vencimientos.length === 0) {
+    throw new ErrorTalon(
+      'CHECK_ALLOCATION_MISMATCH',
+      'El talón liquida al menos un vencimiento',
+    );
+  }
+  const vistos = new Set<string>();
+  let suma = 0n;
+  const lineas = x.vencimientos.map((v) => {
+    if (vistos.has(v.id)) {
+      throw new ErrorTalon(
+        'CHECK_DUE_DUPLICATE',
+        'Un vencimiento se repite en el talón',
+      );
+    }
+    vistos.add(v.id);
+    const c = toCents(v.importe);
+    if (c <= 0n) {
+      throw new ErrorTalon(
+        'CHECK_AMOUNT_INVALID',
+        'Cada vencimiento del talón lleva un importe mayor que cero',
+      );
+    }
+    const pendiente = toCents(v.pendiente);
+    if (c > pendiente) {
+      throw new ErrorTalon(
+        'CHECK_DUE_EXCEEDS_OUTSTANDING',
+        `Se aplicarían ${fromCents(c)} a un vencimiento con ${fromCents(pendiente > 0n ? pendiente : 0n)} pendientes`,
+      );
+    }
+    suma += c;
+    return { id: v.id, importe: fromCents(c) };
+  });
+  if (suma !== total) {
+    throw new ErrorTalon(
+      'CHECK_ALLOCATION_MISMATCH',
+      `El talón es de ${fromCents(total)} y los vencimientos suman ${fromCents(suma)}`,
+    );
+  }
+  return { total: fromCents(total), lineas };
+}
+
+/* ───────────────────── importe en letra (cheques) ───────────────────── */
+
+const UNIDADES = [
+  '',
+  'uno',
+  'dos',
+  'tres',
+  'cuatro',
+  'cinco',
+  'seis',
+  'siete',
+  'ocho',
+  'nueve',
+];
+const DIEZ_A_VEINTINUEVE = [
+  'diez',
+  'once',
+  'doce',
+  'trece',
+  'catorce',
+  'quince',
+  'dieciséis',
+  'diecisiete',
+  'dieciocho',
+  'diecinueve',
+  'veinte',
+  'veintiuno',
+  'veintidós',
+  'veintitrés',
+  'veinticuatro',
+  'veinticinco',
+  'veintiséis',
+  'veintisiete',
+  'veintiocho',
+  'veintinueve',
+];
+const DECENAS = [
+  '',
+  '',
+  '',
+  'treinta',
+  'cuarenta',
+  'cincuenta',
+  'sesenta',
+  'setenta',
+  'ochenta',
+  'noventa',
+];
+const CENTENAS = [
+  '',
+  'ciento',
+  'doscientos',
+  'trescientos',
+  'cuatrocientos',
+  'quinientos',
+  'seiscientos',
+  'setecientos',
+  'ochocientos',
+  'novecientos',
+];
+
+function menorDeMil(n: number): string {
+  if (n === 0) return '';
+  if (n === 100) return 'cien';
+  const c = Math.floor(n / 100);
+  const r = n % 100;
+  let d = '';
+  if (r > 0 && r < 10) d = UNIDADES[r];
+  else if (r >= 10 && r < 30) d = DIEZ_A_VEINTINUEVE[r - 10];
+  else if (r >= 30) {
+    const u = r % 10;
+    d = DECENAS[Math.floor(r / 10)] + (u ? ` y ${UNIDADES[u]}` : '');
+  }
+  return [CENTENAS[c], d].filter(Boolean).join(' ');
+}
+
+/** «uno» se apocopa ante sustantivo: un euro, veintiún mil, treinta y un millones. */
+function apocope(t: string): string {
+  if (t.endsWith('veintiuno')) return `${t.slice(0, -9)}veintiún`;
+  if (t.endsWith('uno')) return `${t.slice(0, -3)}un`;
+  return t;
+}
+
+function menorDeMillon(n: number): string {
+  const miles = Math.floor(n / 1000);
+  const resto = n % 1000;
+  const partes: string[] = [];
+  if (miles === 1) partes.push('mil');
+  else if (miles > 1) partes.push(`${apocope(menorDeMil(miles))} mil`);
+  if (resto > 0) partes.push(apocope(menorDeMil(resto)));
+  return partes.join(' ');
+}
+
+/**
+ * Importe en letra para el talón, en mayúsculas («MIL DOSCIENTOS DIEZ EUROS
+ * CON CINCO CÉNTIMOS»). Determinista; hasta 9.999.999.999,99.
+ */
+export function importeEnLetras(importe: string | number | bigint): string {
+  const c = typeof importe === 'bigint' ? importe : toCents(importe);
+  if (c < 0n || c > 999_999_999_999n) {
+    throw new ErrorTalon(
+      'CHECK_AMOUNT_INVALID',
+      'Importe fuera del rango imprimible en un talón',
+    );
+  }
+  const euros = Number(c / 100n);
+  const cent = Number(c % 100n);
+  const millones = Math.floor(euros / 1_000_000);
+  const resto = euros % 1_000_000;
+  const partes: string[] = [];
+  if (millones === 1) partes.push('un millón');
+  else if (millones > 1) partes.push(`${menorDeMillon(millones)} millones`);
+  if (resto > 0) partes.push(menorDeMillon(resto));
+  let texto = partes.length ? partes.join(' ') : 'cero';
+  if (millones > 0 && resto === 0) texto += ' de';
+  texto += euros === 1 ? ' euro' : ' euros';
+  if (cent > 0) {
+    texto += ` con ${apocope(menorDeMil(cent))} ${cent === 1 ? 'céntimo' : 'céntimos'}`;
+  }
+  return texto.toUpperCase();
+}
+
+/** Importe con formato español fijo (1.210,00), sin depender de la configuración regional. */
+export function formatearImporteEs(importe: string | number | bigint): string {
+  const c = typeof importe === 'bigint' ? importe : toCents(importe);
+  const neg = c < 0n;
+  const abs = neg ? -c : c;
+  const entero = (abs / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const dec = (abs % 100n).toString().padStart(2, '0');
+  return `${neg ? '-' : ''}${entero},${dec}`;
+}
+
+/* ───────────── soporte de impresión / remesa de talones ───────────── */
+
+/** Versión del formato del soporte (cambia si cambia la estructura). */
+export const FORMATO_SOPORTE_TALONES = 'DINTEL-TALONES-1';
+
+/** Estados en que un talón emitido puede imprimirse o remesarse. */
+export const ESTADOS_TALON_IMPRIMIBLES: readonly EstadoTalon[] = [
+  'emitido',
+  'entregado',
+];
+
+export interface TalonSoporteEntrada {
+  numero: string;
+  fechaEmision: string;
+  fechaPago: string | null;
+  beneficiario: string;
+  nif: string | null;
+  importe: string | number;
+  concepto: string | null;
+  vencimientos: readonly {
+    invoiceNumber: string;
+    vencimiento: string;
+    importe: string | number;
+  }[];
+}
+
+export interface TalonSoporteDto {
+  numero: string;
+  fechaEmision: string;
+  fechaPago: string | null;
+  beneficiario: string;
+  nif: string | null;
+  importe: number;
+  importeTexto: string;
+  importeLetras: string;
+  concepto: string | null;
+  vencimientos: {
+    invoiceNumber: string;
+    vencimiento: string;
+    importe: number;
+  }[];
+}
+
+export interface SoporteTalonesContenido {
+  formato: typeof FORMATO_SOPORTE_TALONES;
+  cuenta: { nombre: string; iban: string | null };
+  numeroTalones: number;
+  importeTotal: number;
+  importeTotalTexto: string;
+  talones: TalonSoporteDto[];
+  /** CSV (separador `;`, fin de línea CRLF) listo para impresión o remesa interna. */
+  csv: string;
+}
+
+function campoCsv(v: string): string {
+  return /[;"\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+}
+
+/**
+ * Soporte estructurado y **determinista** para imprimir talones o remitirlos
+ * al banco: mismos talones → mismo contenido byte a byte (ordenados por
+ * número, sin marcas de tiempo, importes con formato fijo). Comprueba que el
+ * desglose de vencimientos de cada talón cuadra con su importe.
+ */
+export function soporteImpresionTalones(x: {
+  cuenta: { nombre: string; iban: string | null };
+  talones: readonly TalonSoporteEntrada[];
+}): SoporteTalonesContenido {
+  if (x.talones.length === 0) {
+    throw new ErrorTalon(
+      'CHECK_PRINT_INVALID',
+      'Elige al menos un talón para el soporte',
+    );
+  }
+  const numeros = new Set<string>();
+  let total = 0n;
+  const talones = [...x.talones]
+    .sort((a, b) => (a.numero < b.numero ? -1 : a.numero > b.numero ? 1 : 0))
+    .map((t) => {
+      if (numeros.has(t.numero)) {
+        throw new ErrorTalon(
+          'CHECK_PRINT_INVALID',
+          `El talón ${t.numero} se repite en el soporte`,
+        );
+      }
+      numeros.add(t.numero);
+      const imp = importeTalon(t.importe);
+      const desglose = sumCents(t.vencimientos.map((v) => toCents(v.importe)));
+      if (desglose !== imp) {
+        throw new ErrorTalon(
+          'CHECK_ALLOCATION_MISMATCH',
+          `El talón ${t.numero} es de ${fromCents(imp)} y su desglose suma ${fromCents(desglose)}`,
+        );
+      }
+      total += imp;
+      return {
+        numero: t.numero,
+        fechaEmision: t.fechaEmision,
+        fechaPago: t.fechaPago,
+        beneficiario: t.beneficiario,
+        nif: t.nif,
+        importe: fromCents(imp),
+        importeTexto: formatearImporteEs(imp),
+        importeLetras: importeEnLetras(imp),
+        concepto: t.concepto,
+        vencimientos: [...t.vencimientos]
+          .sort((a, b) =>
+            a.vencimiento === b.vencimiento
+              ? a.invoiceNumber < b.invoiceNumber
+                ? -1
+                : a.invoiceNumber > b.invoiceNumber
+                  ? 1
+                  : 0
+              : a.vencimiento < b.vencimiento
+                ? -1
+                : 1,
+          )
+          .map((v) => ({
+            invoiceNumber: v.invoiceNumber,
+            vencimiento: v.vencimiento,
+            importe: fromCents(toCents(v.importe)),
+          })),
+      };
+    });
+  const filas = [
+    'numero;fecha_emision;fecha_pago;beneficiario;nif;importe;importe_letras;concepto;facturas',
+    ...talones.map((t) =>
+      [
+        t.numero,
+        t.fechaEmision,
+        t.fechaPago ?? '',
+        t.beneficiario,
+        t.nif ?? '',
+        t.importeTexto,
+        t.importeLetras,
+        t.concepto ?? '',
+        t.vencimientos
+          .map((v) => `${v.invoiceNumber}:${formatearImporteEs(v.importe)}`)
+          .join('|'),
+      ]
+        .map(campoCsv)
+        .join(';'),
+    ),
+    `TOTAL;;;;;${formatearImporteEs(total)};${talones.length};;`,
+  ];
+  return {
+    formato: FORMATO_SOPORTE_TALONES,
+    cuenta: x.cuenta,
+    numeroTalones: talones.length,
+    importeTotal: fromCents(total),
+    importeTotalTexto: formatearImporteEs(total),
+    talones,
+    csv: `${filas.join('\r\n')}\r\n`,
+  };
+}
+
 /* ───────────────────────────── contratos ───────────────────────────── */
 
 const fecha = z
@@ -223,20 +574,36 @@ export const talonarioCreateSchema = z.object({
 });
 export type TalonarioCreateInput = z.input<typeof talonarioCreateSchema>;
 
-/** Emitir un talón (pago) o registrar uno recibido (cobro) contra un vencimiento. */
+const importeTalonSchema = z
+  .number()
+  .finite()
+  .positive()
+  .max(9_999_999_999.99)
+  .refine(
+    (n) => Math.abs(Math.round(n * 100) - n * 100) < 1e-6,
+    'Como máximo dos decimales',
+  );
+
+/**
+ * Emitir un talón (pago) o registrar uno recibido (cobro) contra un
+ * vencimiento (`vencimientoId`) o contra varios del mismo tercero
+ * (`vencimientos`, Fase 14: su suma cuadra con `importe`).
+ */
 export const talonCreateSchema = z
   .object({
     direccion: z.enum(DIRECCIONES_TALON),
-    vencimientoId: z.string().uuid(),
-    importe: z
-      .number()
-      .finite()
-      .positive()
-      .max(9_999_999_999.99)
-      .refine(
-        (n) => Math.abs(Math.round(n * 100) - n * 100) < 1e-6,
-        'Como máximo dos decimales',
-      ),
+    vencimientoId: z.string().uuid().optional(),
+    vencimientos: z
+      .array(
+        z.object({
+          vencimientoId: z.string().uuid(),
+          importe: importeTalonSchema,
+        }),
+      )
+      .min(1)
+      .max(100)
+      .optional(),
+    importe: importeTalonSchema,
     fechaEmision: fecha,
     /** Fecha de pago del talón (diferido); sin ella, a la vista. */
     fechaVencimiento: fecha.nullish(),
@@ -260,8 +627,42 @@ export const talonCreateSchema = z
   .refine((t) => !t.fechaVencimiento || t.fechaVencimiento >= t.fechaEmision, {
     path: ['fechaVencimiento'],
     message: 'La fecha de pago no puede ser anterior a la emisión',
+  })
+  .refine((t) => Boolean(t.vencimientoId) !== Boolean(t.vencimientos), {
+    path: ['vencimientos'],
+    message: 'Indica un vencimiento (vencimientoId) o varios (vencimientos)',
   });
 export type TalonCreateInput = z.input<typeof talonCreateSchema>;
+
+/** Talones emitidos para el soporte de impresión / remesa (misma cuenta). */
+export const soporteTalonesQuerySchema = z.object({
+  ids: z
+    .string()
+    .transform((s) =>
+      s
+        .split(',')
+        .map((x) => x.trim())
+        .filter(Boolean),
+    )
+    .pipe(z.array(z.string().uuid()).min(1).max(200)),
+});
+export type SoporteTalonesQuery = z.infer<typeof soporteTalonesQuerySchema>;
+
+export interface SoporteTalonesDto extends SoporteTalonesContenido {
+  bankAccountId: string;
+  /** SHA-256 del CSV: identifica el soporte (mismo contenido → misma huella). */
+  huella: string;
+}
+
+/** Vencimiento que liquida un talón (uno o varios, Fase 14). */
+export interface TalonVencimientoDto {
+  vencimientoId: string;
+  invoiceNumber: string;
+  vencimiento: string;
+  importe: number;
+  liquidacionId: string;
+  estadoLiquidacion: 'vigente' | 'anulada';
+}
 
 export const talonAccionSchema = z.object({
   accion: z.enum(['entregar', 'cobrar', 'anular', 'detener', 'devolver']),
@@ -312,5 +713,7 @@ export interface TalonDto {
   concepto: string | null;
   liquidacionId: string | null;
   asientoCompensacionId: string | null;
+  /** Vencimientos que liquida (uno o varios). */
+  vencimientos: TalonVencimientoDto[];
   version: number;
 }

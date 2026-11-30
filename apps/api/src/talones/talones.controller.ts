@@ -9,6 +9,8 @@ import {
   Query,
 } from '@nestjs/common';
 import {
+  soporteTalonesQuerySchema,
+  type SoporteTalonesQuery,
   talonAccionSchema,
   talonCreateSchema,
   talonarioCreateSchema,
@@ -62,6 +64,15 @@ export class TalonesController {
   @Get('talones')
   talones(@Query(new ZodValidationPipe(talonesQuerySchema)) q: TalonesQuery) {
     return this.service.talones(q);
+  }
+
+  /** Soporte determinista de impresión / remesa interna (solo lectura). */
+  @Get('soporte-talones')
+  soporte(
+    @Query(new ZodValidationPipe(soporteTalonesQuerySchema))
+    q: SoporteTalonesQuery,
+  ) {
+    return this.service.soporte(q);
   }
 
   @Get('talones/:id')

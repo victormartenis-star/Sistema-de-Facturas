@@ -540,6 +540,13 @@
       "when": 1796057998096,
       "tag": "0076_service_entry_sheets",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1796079819787,
+      "tag": "0077_retenciones_parciales",
+      "breakpoints": true
     }
   ]
 }

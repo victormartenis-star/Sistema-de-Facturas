@@ -392,6 +392,7 @@ export class CarteraService {
           and r.release_date <= ${fecha}
         order by r.release_date desc, r.created_at desc limit 1) rel on true
       where pm.company_id = ${companyId} and pm.kind = 'retencion'
+        and pm.amount <> 0
         and pm.direction = ${DIRECCION_CARTERA[q.tipo]}
         and i.kind = ${KIND_FACTURA[q.tipo]}
         and i.status in ${FACTURAS_CONTABLES}

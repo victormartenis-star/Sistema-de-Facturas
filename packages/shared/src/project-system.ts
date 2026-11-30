@@ -14,7 +14,7 @@
  */
 
 import { z } from 'zod';
-import { fromCents, sumCents, toCents } from './dinero';
+import { centsToNumeric, fromCents, sumCents, toCents } from './dinero';
 
 type Importe = string | number;
 
@@ -49,12 +49,29 @@ export interface RetencionLiberable {
   /** Pendiente vivo del vencimiento de retención (importe − liquidado). */
   pendiente: Importe;
   vencimiento: string;
+  /**
+   * Importe a liberar (Fase 14). Sin él se libera todo el pendiente; con un
+   * importe menor, la liberación es **parcial**: el vencimiento se divide y
+   * solo la parte liberada adelanta su fecha.
+   */
+  importe?: Importe | null;
+}
+
+export interface LineaPlanLiberacion {
+  id: string;
+  importe: number;
+  vencimientoAnterior: string;
+  /** Se libera solo una parte del pendiente (el vencimiento se divide). */
+  parcial: boolean;
+  /** Pendiente que sigue retenido en el vencimiento original. */
+  restante: number;
 }
 
 /**
  * Plan de una liberación de retenciones: todas las retenciones elegidas
  * están abiertas y aún no vencidas a la fecha (si ya vencieron, no hay nada
- * que adelantar) y, en una sustitución por aval, el total no supera el saldo
+ * que adelantar), el importe a liberar de cada una es positivo y no supera
+ * su pendiente y, en una sustitución por aval, el total no supera el saldo
  * vivo del aval menos lo que ya sustituye. Devuelve el total liberado.
  */
 export function planLiberacionRetenciones(x: {
@@ -63,7 +80,7 @@ export function planLiberacionRetenciones(x: {
   aval?: { saldoVivo: Importe; yaSustituido: Importe } | null;
 }): {
   total: number;
-  lineas: { id: string; importe: number; vencimientoAnterior: string }[];
+  lineas: LineaPlanLiberacion[];
 } {
   if (x.retenciones.length === 0) {
     throw new ErrorProyecto(
@@ -93,7 +110,26 @@ export function planLiberacionRetenciones(x: {
         `La retención ya es liberable (vence el ${r.vencimiento}): no hay nada que adelantar`,
       );
     }
-    return { id: r.id, c, vencimientoAnterior: r.vencimiento };
+    const pedido =
+      r.importe === undefined || r.importe === null ? c : toCents(r.importe);
+    if (pedido <= 0n) {
+      throw new ErrorProyecto(
+        'PS_RELEASE_AMOUNT_INVALID',
+        'El importe a liberar debe ser mayor que cero',
+      );
+    }
+    if (pedido > c) {
+      throw new ErrorProyecto(
+        'PS_RELEASE_EXCEEDS_PENDING',
+        `Se liberarían ${fromCents(pedido)} y la retención solo tiene ${fromCents(c)} pendientes`,
+      );
+    }
+    return {
+      id: r.id,
+      c: pedido,
+      restante: c - pedido,
+      vencimientoAnterior: r.vencimiento,
+    };
   });
   const total = sumCents(lineas.map((l) => l.c));
   if (x.aval) {
@@ -111,8 +147,56 @@ export function planLiberacionRetenciones(x: {
       id: l.id,
       importe: fromCents(l.c),
       vencimientoAnterior: l.vencimientoAnterior,
+      parcial: l.restante > 0n,
+      restante: fromCents(l.restante),
     })),
   };
+}
+
+/**
+ * División de un vencimiento de retención por una liberación parcial (como
+ * el *residual item* de SAP): el original conserva lo liquidado y el resto
+ * del pendiente; el nuevo nace con el importe liberado y sin liquidar. La
+ * suma de ambos es el importe original: la cartera no duplica nada.
+ */
+export function dividirVencimientoRetencion(x: {
+  importe: Importe;
+  liquidado: Importe;
+  liberar: Importe;
+}): { importeOriginal: string; importeLiberado: string } {
+  const imp = toCents(x.importe);
+  const liq = toCents(x.liquidado);
+  const lib = toCents(x.liberar);
+  if (lib <= 0n || lib >= imp - liq) {
+    throw new ErrorProyecto(
+      'PS_RELEASE_EXCEEDS_PENDING',
+      'Una liberación parcial deja pendiente en el vencimiento original',
+    );
+  }
+  return {
+    importeOriginal: centsToNumeric(imp - lib),
+    importeLiberado: centsToNumeric(lib),
+  };
+}
+
+/**
+ * Deshacer una liberación parcial: el importe del vencimiento dividido vuelve
+ * al original (que recupera su pendiente) y el dividido queda a cero, siempre
+ * que no se haya cobrado ni pagado nada de él.
+ */
+export function reunirVencimientoRetencion(x: {
+  importeOriginal: Importe;
+  importeDividido: Importe;
+  liquidadoDividido: Importe;
+}): { importeOriginal: string } {
+  if (toCents(x.liquidadoDividido) !== 0n) {
+    throw new ErrorProyecto(
+      'PS_RELEASE_SETTLED',
+      'La parte liberada ya se ha cobrado o pagado (total o parcialmente): no se deshace',
+    );
+  }
+  const total = toCents(x.importeOriginal) + toCents(x.importeDividido);
+  return { importeOriginal: centsToNumeric(total) };
 }
 
 /**
@@ -229,20 +313,63 @@ const fecha = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato esperado: AAAA-MM-DD');
 
+const importePositivo = z
+  .number()
+  .finite()
+  .positive()
+  .max(9_999_999_999.99)
+  .refine(
+    (n) => Math.abs(Math.round(n * 100) - n * 100) < 1e-6,
+    'Como máximo dos decimales',
+  );
+
 export const liberacionRetencionSchema = z
   .object({
     tipo: z.enum(TIPOS_LIBERACION_RETENCION),
     fecha,
-    /** Vencimientos de retención que se liberan (enteros). */
+    /** Vencimientos de retención que se liberan. */
     vencimientoIds: z.array(z.string().uuid()).min(1).max(200),
+    /**
+     * Liberación o sustitución **parcial** (Fase 14): importe a liberar de
+     * algunos de los vencimientos. Los que no aparecen se liberan enteros.
+     */
+    importes: z
+      .array(
+        z.object({
+          vencimientoId: z.string().uuid(),
+          importe: importePositivo,
+        }),
+      )
+      .max(200)
+      .optional(),
     /** Aval que sustituye la retención (obligatorio en `aval`). */
     avalId: z.string().uuid().optional(),
     motivo: z.string().trim().min(3).max(240),
   })
-  .refine((l) => (l.tipo === 'aval') === Boolean(l.avalId), {
-    path: ['avalId'],
-    message:
-      'La sustitución por aval indica el aval; la liberación por hito no lleva aval',
+  .superRefine((l, ctx) => {
+    if ((l.tipo === 'aval') !== Boolean(l.avalId)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['avalId'],
+        message:
+          'La sustitución por aval indica el aval; la liberación por hito no lleva aval',
+      });
+    }
+    const vistos = new Set<string>();
+    for (const [i, p] of (l.importes ?? []).entries()) {
+      if (
+        !l.vencimientoIds.includes(p.vencimientoId) ||
+        vistos.has(p.vencimientoId)
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['importes', i, 'vencimientoId'],
+          message:
+            'Cada importe parcial es de un vencimiento elegido y no se repite',
+        });
+      }
+      vistos.add(p.vencimientoId);
+    }
   });
 export type LiberacionRetencionInput = z.input<
   typeof liberacionRetencionSchema
@@ -282,6 +409,11 @@ export interface RetencionProyectoDto {
   vencimiento: string;
   /** Vencimiento original (antes de adelantarlo), si se liberó. */
   vencimientoOriginal: string | null;
+  /**
+   * Vencimiento del que se separó esta parte por una liberación parcial
+   * (Fase 14); null si es un vencimiento de la factura.
+   */
+  vencimientoOrigenId: string | null;
   liberacion: {
     id: string;
     tipo: TipoLiberacionRetencion;
@@ -314,7 +446,12 @@ export interface LiberacionRetencionDto {
     vencimientoId: string;
     importe: number;
     vencimientoAnterior: string;
+    /** Liberación parcial: vencimiento original del que se separó la parte liberada. */
+    vencimientoOrigenId: string | null;
+    parcial: boolean;
   }[];
+  /** Alguna línea libera solo una parte de su retención. */
+  parcial: boolean;
   version: number;
 }
 

@@ -201,8 +201,20 @@ describe('retenciones: liberación por hito y sustitución por aval', () => {
     ).toEqual({
       total: 75,
       lineas: [
-        { id: 'r1', importe: 50, vencimientoAnterior: '2027-05-10' },
-        { id: 'r2', importe: 25, vencimientoAnterior: '2027-09-01' },
+        {
+          id: 'r1',
+          importe: 50,
+          vencimientoAnterior: '2027-05-10',
+          parcial: false,
+          restante: 0,
+        },
+        {
+          id: 'r2',
+          importe: 25,
+          vencimientoAnterior: '2027-09-01',
+          parcial: false,
+          restante: 0,
+        },
       ],
     });
   });

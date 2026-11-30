@@ -7065,11 +7065,26 @@ export const retentionReleaseLines = pgTable(
       .references(() => paymentMilestones.id),
     amount: numeric('amount', { precision: 14, scale: 2 }).notNull(),
     previousDueDate: date('previous_due_date').notNull(),
+    /**
+     * Liberación parcial (0077): vencimiento original del que se separó la
+     * parte liberada (`milestone_id` es el nuevo). Al anular, el importe
+     * vuelve a él. Null en las liberaciones enteras.
+     */
+    sourceMilestoneId: uuid('source_milestone_id').references(
+      () => paymentMilestones.id,
+    ),
   },
   (t) => [
     index('retention_release_lines_release_idx').on(t.releaseId),
     index('retention_release_lines_milestone_idx').on(t.milestoneId),
+    index('retention_release_lines_company_source_idx')
+      .on(t.companyId, t.sourceMilestoneId)
+      .where(sql`source_milestone_id IS NOT NULL`),
     check('retention_release_lines_importe', sql`${t.amount} > 0`),
+    check(
+      'retention_release_lines_origen',
+      sql`${t.sourceMilestoneId} IS NULL OR ${t.sourceMilestoneId} <> ${t.milestoneId}`,
+    ),
   ],
 );
 

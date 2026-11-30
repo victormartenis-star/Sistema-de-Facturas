@@ -15,6 +15,7 @@ import {
   retentionReleases,
   subcontractChanges,
   type DbOrTx,
+  type PaymentMilestone,
   type RetentionRelease,
 } from '@erp/db';
 import {
@@ -23,6 +24,7 @@ import {
   aplicarModificado,
   anularLiberacionSchema,
   centsToNumeric,
+  dividirVencimientoRetencion,
   esCertSubcontrataVigente,
   fromCents,
   liberacionRetencionSchema,
@@ -30,6 +32,7 @@ import {
   mulDivRound,
   planLiberacionRetenciones,
   resumenRetencionesObra,
+  reunirVencimientoRetencion,
   todayIso,
   toCents,
   type AnularLiberacionInput,
@@ -42,10 +45,11 @@ import {
   type RetencionesProyectoDto,
   type TipoLiberacionRetencion,
 } from '@erp/shared';
-import { AuditService } from '../audit/audit.service';
+import { AuditService, type EntradaAuditoria } from '../audit/audit.service';
 import { cambiarEstado } from '../common/cambiar-estado';
 import { usuarioPersistible } from '../common/request-context';
 import { verificarVersion } from '../common/version';
+import { ContabilidadService } from '../contabilidad/contabilidad.service';
 import { DbService } from '../db/db.service';
 import { sustituidoPorAval } from './retenciones';
 
@@ -76,12 +80,18 @@ const FACTURAS_CONTABLES = sql.raw(`('aprobada', 'pagada', 'rectificada')`);
  * cobro o pago lo hace después tesorería, así que no hay asiento propio ni
  * duplicidad. Anular la liberación devuelve el vencimiento si aún no se ha
  * cobrado o pagado nada de él.
+ *
+ * Liberación o sustitución **parcial** (Fase 14): el vencimiento se divide
+ * en dos (el original con el resto y uno nuevo con lo liberado, a la fecha de
+ * la liberación); la suma no cambia, así que la cartera no duplica nada.
+ * Anularla reúne el importe en el original y deja el separado a cero.
  */
 @Injectable()
 export class ProjectSystemService {
   constructor(
     private readonly dbs: DbService,
     private readonly audit: AuditService,
+    private readonly contabilidad: ContabilidadService,
   ) {}
 
   private async obra(ex: DbOrTx, projectId: string) {
@@ -115,13 +125,14 @@ export class ProjectSystemService {
     const r = await ex.execute(sql`
       select pm.id, pm.direction as lado, pm.amount::text as importe,
         pm.settled_amount::text as liquidado, pm.due_date::text as vencimiento,
-        pm.status, pm.version,
+        pm.status, pm.version, pm.payment_instrument as instrumento,
         i.id as "invoiceId", i.invoice_number as "invoiceNumber",
         c.id as "contactId", c.legal_name as "contactName"
       from payment_milestones pm
       join invoices i on i.id = pm.invoice_id
       join contacts c on c.id = i.contact_id
       where pm.company_id = ${this.dbs.getCompanyId()} and pm.kind = 'retencion'
+        and pm.amount <> 0
         and i.status in ${FACTURAS_CONTABLES} and i.deleted_at is null
         and exists (select 1 from invoice_lines il where il.invoice_id = i.id and il.project_id = ${projectId})
         ${
@@ -141,6 +152,7 @@ export class ProjectSystemService {
       vencimiento: string;
       status: string;
       version: number;
+      instrumento: PaymentMilestone['paymentInstrument'];
       invoiceId: string;
       invoiceNumber: string;
       contactId: string;
@@ -153,7 +165,12 @@ export class ProjectSystemService {
     if (milestoneIds.length === 0)
       return new Map<
         string,
-        { r: RetentionRelease; anterior: string; avalRef: string | null }
+        {
+          r: RetentionRelease;
+          anterior: string;
+          avalRef: string | null;
+          origen: string | null;
+        }
       >();
     const filas = await ex
       .select({
@@ -179,7 +196,12 @@ export class ProjectSystemService {
     return new Map(
       filas.map((f) => [
         f.l.milestoneId,
-        { r: f.r, anterior: f.l.previousDueDate, avalRef: f.avalRef },
+        {
+          r: f.r,
+          anterior: f.l.previousDueDate,
+          avalRef: f.avalRef,
+          origen: f.l.sourceMilestoneId,
+        },
       ]),
     );
   }
@@ -223,6 +245,7 @@ export class ProjectSystemService {
           pendiente: fromCents(toCents(f.importe) - toCents(f.liquidado)),
           vencimiento: f.vencimiento,
           vencimientoOriginal: l?.anterior ?? null,
+          vencimientoOrigenId: l?.origen ?? null,
           liberacion: l
             ? {
                 id: l.r.id,
@@ -261,7 +284,10 @@ export class ProjectSystemService {
         vencimientoId: l.milestoneId,
         importe: fromCents(toCents(l.amount)),
         vencimientoAnterior: l.previousDueDate,
+        vencimientoOrigenId: l.sourceMilestoneId,
+        parcial: l.sourceMilestoneId !== null,
       })),
+      parcial: lineas.some((l) => l.sourceMilestoneId !== null),
       version: r.version,
     };
   }
@@ -304,6 +330,8 @@ export class ProjectSystemService {
     const companyId = this.dbs.getCompanyId();
     const id = await this.dbs.db.transaction(async (tx) => {
       await this.obra(tx, projectId);
+      // Sin asiento propio, pero cambia la cartera a esa fecha: período abierto.
+      await this.contabilidad.exigirPeriodoAbiertoEnTx(tx, companyId, d.fecha);
       const ids = [...new Set(d.vencimientoIds)].sort();
       // Bloqueo estable de los vencimientos (orden por id).
       await tx
@@ -364,6 +392,9 @@ export class ProjectSystemService {
           yaSustituido: await sustituidoPorAval(tx, g.id),
         };
       }
+      const parciales = new Map(
+        (d.importes ?? []).map((p) => [p.vencimientoId, p.importe]),
+      );
       const plan = regla(() =>
         planLiberacionRetenciones({
           fecha: d.fecha,
@@ -373,6 +404,7 @@ export class ProjectSystemService {
               toCents(f.importe) - toCents(f.liquidado),
             ),
             vencimiento: f.vencimiento,
+            importe: parciales.get(f.id) ?? null,
           })),
           aval,
         }),
@@ -392,24 +424,105 @@ export class ProjectSystemService {
           createdBy: usuarioPersistible(),
         })
         .returning();
-      await tx.insert(retentionReleaseLines).values(
-        plan.lineas.map((l) => ({
-          companyId,
-          releaseId: rel.id,
-          milestoneId: l.id,
-          amount: centsToNumeric(toCents(l.importe)),
-          previousDueDate: l.vencimientoAnterior,
-        })),
-      );
-      for (const f of filas) {
+      const auditoria: EntradaAuditoria[] = [];
+      for (const l of plan.lineas) {
+        const f = filas.find((x) => x.id === l.id)!;
+        if (!l.parcial) {
+          // Liberación entera: se adelanta el vencimiento (como hasta ahora).
+          await tx.insert(retentionReleaseLines).values({
+            companyId,
+            releaseId: rel.id,
+            milestoneId: f.id,
+            amount: centsToNumeric(toCents(l.importe)),
+            previousDueDate: l.vencimientoAnterior,
+          });
+          await tx
+            .update(paymentMilestones)
+            .set({
+              dueDate: d.fecha,
+              version: f.version + 1,
+              updatedAt: new Date(),
+            })
+            .where(
+              and(
+                eq(paymentMilestones.id, f.id),
+                eq(paymentMilestones.version, f.version),
+              ),
+            );
+          auditoria.push({
+            entityType: 'payment_milestone',
+            entityId: f.id,
+            action: 'update',
+            oldData: { dueDate: f.vencimiento },
+            newData: { dueDate: d.fecha, liberacion: rel.id },
+          });
+          continue;
+        }
+        // Liberación parcial: el vencimiento se divide; solo la parte
+        // liberada adelanta su fecha. La suma no cambia (sin duplicidad).
+        const div = regla(() =>
+          dividirVencimientoRetencion({
+            importe: f.importe,
+            liquidado: f.liquidado,
+            liberar: l.importe,
+          }),
+        );
         await tx
           .update(paymentMilestones)
           .set({
-            dueDate: d.fecha,
+            amount: div.importeOriginal,
             version: f.version + 1,
             updatedAt: new Date(),
           })
-          .where(eq(paymentMilestones.id, f.id));
+          .where(
+            and(
+              eq(paymentMilestones.id, f.id),
+              eq(paymentMilestones.version, f.version),
+            ),
+          );
+        const [nuevo] = await tx
+          .insert(paymentMilestones)
+          .values({
+            companyId,
+            invoiceId: f.invoiceId,
+            direction: f.lado,
+            kind: 'retencion',
+            paymentInstrument: f.instrumento,
+            dueDate: d.fecha,
+            amount: div.importeLiberado,
+          })
+          .returning();
+        await tx.insert(retentionReleaseLines).values({
+          companyId,
+          releaseId: rel.id,
+          milestoneId: nuevo.id,
+          sourceMilestoneId: f.id,
+          amount: div.importeLiberado,
+          previousDueDate: l.vencimientoAnterior,
+        });
+        auditoria.push(
+          {
+            entityType: 'payment_milestone',
+            entityId: f.id,
+            action: 'update',
+            oldData: { amount: f.importe },
+            newData: {
+              amount: div.importeOriginal,
+              liberacionParcial: rel.id,
+              vencimientoSeparado: nuevo.id,
+            },
+          },
+          {
+            entityType: 'payment_milestone',
+            entityId: nuevo.id,
+            action: 'create',
+            newData: {
+              ...nuevo,
+              liberacion: rel.id,
+              vencimientoOrigen: f.id,
+            },
+          },
+        );
       }
       await this.audit.registrar(tx, [
         {
@@ -418,13 +531,7 @@ export class ProjectSystemService {
           action: 'create',
           newData: { ...rel, lineas: plan.lineas },
         },
-        ...filas.map((f) => ({
-          entityType: 'payment_milestone' as const,
-          entityId: f.id,
-          action: 'update' as const,
-          oldData: { dueDate: f.vencimiento },
-          newData: { dueDate: d.fecha, liberacion: rel.id },
-        })),
+        ...auditoria,
       ]);
       return rel.id;
     });
@@ -470,38 +577,130 @@ export class ProjectSystemService {
         .select()
         .from(retentionReleaseLines)
         .where(eq(retentionReleaseLines.releaseId, r.id));
+      const implicados = [
+        ...new Set(
+          lineas.flatMap((l) =>
+            l.sourceMilestoneId
+              ? [l.milestoneId, l.sourceMilestoneId]
+              : [l.milestoneId],
+          ),
+        ),
+      ];
       const ms = await tx
         .select()
         .from(paymentMilestones)
-        .where(
-          inArray(
-            paymentMilestones.id,
-            lineas.map((l) => l.milestoneId),
-          ),
-        )
+        .where(inArray(paymentMilestones.id, implicados))
         .orderBy(paymentMilestones.id)
         .for('update');
+      const liquidada = () =>
+        new ConflictException({
+          code: 'PS_RELEASE_SETTLED',
+          message:
+            'La retención liberada ya se ha cobrado o pagado (total o parcialmente): no se deshace',
+        });
       for (const l of lineas) {
         const m = ms.find((x) => x.id === l.milestoneId)!;
         // Liquidado más allá de lo que había al liberar: ya se cobró o pagó.
         if (toCents(m.amount) - toCents(m.settledAmount) < toCents(l.amount)) {
-          throw new ConflictException({
-            code: 'PS_RELEASE_SETTLED',
-            message:
-              'La retención liberada ya se ha cobrado o pagado (total o parcialmente): no se deshace',
-          });
+          throw liquidada();
+        }
+        // La parte separada en una liberación parcial no puede tener nada liquidado.
+        if (l.sourceMilestoneId && toCents(m.settledAmount) !== 0n) {
+          throw liquidada();
         }
       }
+      const auditoria: EntradaAuditoria[] = [];
       for (const l of lineas) {
         const m = ms.find((x) => x.id === l.milestoneId)!;
-        await tx
-          .update(paymentMilestones)
-          .set({
-            dueDate: l.previousDueDate,
-            version: m.version + 1,
-            updatedAt: new Date(),
-          })
-          .where(eq(paymentMilestones.id, m.id));
+        if (!l.sourceMilestoneId) {
+          await tx
+            .update(paymentMilestones)
+            .set({
+              dueDate: l.previousDueDate,
+              version: m.version + 1,
+              updatedAt: new Date(),
+            })
+            .where(eq(paymentMilestones.id, m.id));
+          auditoria.push({
+            entityType: 'payment_milestone',
+            entityId: l.milestoneId,
+            action: 'update',
+            oldData: { dueDate: r.releaseDate },
+            newData: { dueDate: l.previousDueDate },
+          });
+          continue;
+        }
+        // Liberación parcial: el importe vuelve al vencimiento original y la
+        // parte separada queda a cero (cerrada, trazable en la auditoría).
+        const o = ms.find((x) => x.id === l.sourceMilestoneId)!;
+        const reunido = regla(() =>
+          reunirVencimientoRetencion({
+            importeOriginal: o.amount,
+            importeDividido: m.amount,
+            liquidadoDividido: m.settledAmount,
+          }),
+        );
+        if (o.status === 'pagado') {
+          // Liquidado entero entretanto: recupera pendiente y vuelve a previsto.
+          await cambiarEstado(
+            tx,
+            paymentMilestones,
+            'milestone',
+            o.id,
+            'pagado',
+            'previsto',
+            { amount: reunido.importeOriginal, paidAt: null },
+            o.version,
+          );
+        } else {
+          await tx
+            .update(paymentMilestones)
+            .set({
+              amount: reunido.importeOriginal,
+              version: o.version + 1,
+              updatedAt: new Date(),
+            })
+            .where(
+              and(
+                eq(paymentMilestones.id, o.id),
+                eq(paymentMilestones.version, o.version),
+              ),
+            );
+        }
+        await cambiarEstado(
+          tx,
+          paymentMilestones,
+          'milestone',
+          m.id,
+          'previsto',
+          'pagado',
+          { amount: '0.00', paidAt: todayIso() },
+          m.version,
+        );
+        auditoria.push(
+          {
+            entityType: 'payment_milestone',
+            entityId: o.id,
+            action: 'update',
+            oldData: { amount: o.amount, status: o.status },
+            newData: {
+              amount: reunido.importeOriginal,
+              status: 'previsto',
+              liberacionAnulada: r.id,
+            },
+          },
+          {
+            entityType: 'payment_milestone',
+            entityId: m.id,
+            action: 'update',
+            oldData: { amount: m.amount, status: m.status },
+            newData: {
+              amount: '0.00',
+              status: 'pagado',
+              reunidoEn: o.id,
+            },
+          },
+        );
       }
       await cambiarEstado(
         tx,
@@ -521,13 +720,7 @@ export class ProjectSystemService {
           oldData: { status: 'vigente' },
           newData: { status: 'anulado', motivo },
         },
-        ...lineas.map((l) => ({
-          entityType: 'payment_milestone' as const,
-          entityId: l.milestoneId,
-          action: 'update' as const,
-          oldData: { dueDate: r.releaseDate },
-          newData: { dueDate: l.previousDueDate },
-        })),
+        ...auditoria,
       ]);
     });
     const [r] = await this.dbs.db

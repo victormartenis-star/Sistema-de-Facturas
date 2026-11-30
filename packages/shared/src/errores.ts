@@ -177,6 +177,15 @@ export const TITULO_POR_CODIGO: Readonly<Record<string, string>> = {
   CHECK_SETTLEMENT_LOCKED:
     'La liquidación es de un talón: se anula desde el talón',
   CHECK_REASON_REQUIRED: 'Anular, detener o devolver un talón exige motivo',
+  CHECK_ALLOCATION_MISMATCH:
+    'El reparto del talón entre vencimientos no cuadra con su importe',
+  CHECK_DUE_DUPLICATE: 'Un vencimiento se repite en el talón',
+  CHECK_DUE_EXCEEDS_OUTSTANDING:
+    'El importe aplicado supera el pendiente del vencimiento',
+  CHECK_DUE_MIXED_CONTACT:
+    'Un talón solo liquida vencimientos de un mismo tercero',
+  CHECK_PRINT_INVALID:
+    'Talón no imprimible (solo talones emitidos vivos de una misma cuenta)',
   SEPA_REMITTANCE_NOT_FOUND: 'Remesa no encontrada',
   SEPA_INVALID_TRANSITION: 'Transición de remesa no permitida',
   SEPA_DUE_INVALID: 'El vencimiento no se puede remesar',
@@ -243,6 +252,9 @@ export const TITULO_POR_CODIGO: Readonly<Record<string, string>> = {
   PS_RELEASE_NOT_FOUND: 'Liberación de retenciones no encontrada',
   PS_RELEASE_SETTLED: 'La retención liberada ya se ha cobrado o pagado',
   PS_RELEASE_ALREADY_CANCELLED: 'La liberación ya está anulada',
+  PS_RELEASE_AMOUNT_INVALID: 'Importe de liberación no válido',
+  PS_RELEASE_EXCEEDS_PENDING:
+    'El importe a liberar supera el pendiente de la retención',
   PS_CHANGE_INVALID: 'Modificado de contrato no válido',
   PS_CHANGE_BELOW_CERTIFIED:
     'El contrato quedaría por debajo de lo certificado',

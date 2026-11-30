@@ -1,10 +1,11 @@
+import { createHash } from 'node:crypto';
 import {
   ConflictException,
   Injectable,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, asc, desc, eq, ne, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, ne, type SQL } from 'drizzle-orm';
 import {
   bankAccounts,
   checkbooks,
@@ -21,6 +22,7 @@ import {
 import {
   CUENTA_TALONES_TRANSITO,
   CUENTAS_INTERFAZ,
+  ESTADOS_TALON_IMPRIMIBLES,
   ErrorTalon,
   centsToNumeric,
   diferenciasAuditoria,
@@ -28,7 +30,9 @@ import {
   fromCents,
   importeTalon,
   numeroTalon,
+  planTalonVencimientos,
   siguienteTalon,
+  soporteImpresionTalones,
   talonAccionSchema,
   talonCreateSchema,
   talonarioCreateSchema,
@@ -38,9 +42,13 @@ import {
   validarTalonario,
   type EstadoTalon,
   type EstadoTalonario,
+  type SoporteTalonesDto,
+  type SoporteTalonesQuery,
   type TalonAccionInput,
   type TalonCreateInput,
   type TalonDto,
+  type TalonSoporteEntrada,
+  type TalonVencimientoDto,
   type TalonarioCreateInput,
   type TalonarioDto,
   type TalonesQuery,
@@ -261,6 +269,42 @@ export class TalonesService {
 
   /* ───────────────────────────── talones ───────────────────────────── */
 
+  /** Vencimientos que liquida el talón (sus liquidaciones, vigentes o anuladas). */
+  private async vencimientosDe(
+    ex: DbOrTx,
+    checkId: string,
+  ): Promise<TalonVencimientoDto[]> {
+    const filas = await ex
+      .select({
+        liq: paymentSettlements.id,
+        estado: paymentSettlements.status,
+        importe: paymentSettlements.amount,
+        vencimientoId: paymentMilestones.id,
+        vencimiento: paymentMilestones.dueDate,
+        factura: invoices.invoiceNumber,
+      })
+      .from(paymentSettlements)
+      .innerJoin(
+        paymentMilestones,
+        eq(paymentMilestones.id, paymentSettlements.milestoneId),
+      )
+      .innerJoin(invoices, eq(invoices.id, paymentMilestones.invoiceId))
+      .where(eq(paymentSettlements.checkId, checkId))
+      .orderBy(
+        asc(paymentMilestones.dueDate),
+        asc(invoices.invoiceNumber),
+        asc(paymentSettlements.createdAt),
+      );
+    return filas.map((f) => ({
+      vencimientoId: f.vencimientoId,
+      invoiceNumber: f.factura,
+      vencimiento: f.vencimiento,
+      importe: fromCents(toCents(f.importe)),
+      liquidacionId: f.liq,
+      estadoLiquidacion: f.estado as TalonVencimientoDto['estadoLiquidacion'],
+    }));
+  }
+
   private async talonDto(ex: DbOrTx, c: Check): Promise<TalonDto> {
     const [extra] = await ex
       .select({ nombre: contacts.legalName, factura: invoices.invoiceNumber })
@@ -274,6 +318,7 @@ export class TalonesService {
       .where(eq(paymentSettlements.checkId, c.id))
       .orderBy(desc(paymentSettlements.createdAt))
       .limit(1);
+    const vencimientos = await this.vencimientosDe(ex, c.id);
     return {
       id: c.id,
       direccion: c.direction as TalonDto['direccion'],
@@ -295,6 +340,7 @@ export class TalonesService {
       concepto: c.memo,
       liquidacionId: liq?.id ?? null,
       asientoCompensacionId: c.clearingEntryId,
+      vencimientos,
       version: c.version,
     };
   }
@@ -348,24 +394,30 @@ export class TalonesService {
       }),
     );
     const importe = regla(() => importeTalon(d.importe));
+    // Uno o varios vencimientos (Fase 14): el reparto cuadra con el importe.
+    const pedidos = d.vencimientos ?? [
+      { vencimientoId: d.vencimientoId!, importe: d.importe },
+    ];
     const id = await this.dbs.db.transaction(async (tx) => {
-      const [v] = await tx
+      const ids = [...new Set(pedidos.map((p) => p.vencimientoId))].sort();
+      const vs = await tx
         .select({ m: paymentMilestones, contactId: invoices.contactId })
         .from(paymentMilestones)
         .innerJoin(invoices, eq(invoices.id, paymentMilestones.invoiceId))
         .where(
           and(
-            eq(paymentMilestones.id, d.vencimientoId),
+            inArray(paymentMilestones.id, ids),
             eq(paymentMilestones.companyId, companyId),
           ),
-        );
-      if (!v)
+        )
+        .orderBy(asc(paymentMilestones.id));
+      if (vs.length !== ids.length)
         throw new NotFoundException({
           code: 'DUE_NOT_FOUND',
           message: 'Vencimiento no encontrado',
         });
       const esperado = d.direccion === 'emitido' ? 'pago' : 'cobro';
-      if (v.m.direction !== esperado) {
+      if (vs.some((v) => v.m.direction !== esperado)) {
         throw new UnprocessableEntityException({
           code: 'CHECK_DIRECTION_MISMATCH',
           message:
@@ -374,6 +426,22 @@ export class TalonesService {
               : 'Un cheque recibido cobra un vencimiento de cobro',
         });
       }
+      if (vs.some((v) => v.contactId !== vs[0].contactId)) {
+        throw new UnprocessableEntityException({
+          code: 'CHECK_DUE_MIXED_CONTACT',
+          message: 'Un talón solo liquida vencimientos de un mismo tercero',
+        });
+      }
+      // Vencimiento principal del talón: el de fecha más temprana.
+      const v = [...vs].sort((a, b) =>
+        a.m.dueDate === b.m.dueDate
+          ? a.m.id < b.m.id
+            ? -1
+            : 1
+          : a.m.dueDate < b.m.dueDate
+            ? -1
+            : 1,
+      )[0];
       let numero: string;
       let bankAccountId: string;
       let checkbookId: string | null = null;
@@ -459,25 +527,59 @@ export class TalonesService {
         }
         throw e;
       }
-      const liq = await registrarLiquidacion(this.contexto(tx), v.m.id, {
-        cantidad: d.importe,
-        fecha: d.fechaEmision,
-        bankAccountId,
-        paymentInstrument: 'talon',
-        referencia: `Talón ${numero}`,
-        talonId: talon.id,
-      });
-      // Contabilizado al momento: respeta el período cerrado de la emisión.
-      await this.contabilidad.contabilizarLiquidacionEnTx(
-        tx,
-        companyId,
-        liq.id,
-      );
+      // Reparto entre varios vencimientos: cuadre exacto y sin superar el
+      // pendiente de ninguno. Se valida tras el talonario y el número (mismo
+      // orden de errores que el talón de un vencimiento); un rechazo deshace
+      // la transacción entera. Con un solo vencimiento, como siempre:
+      // registrarLiquidacion valida el pendiente con sus propios códigos.
+      const plan = d.vencimientos
+        ? regla(() =>
+            planTalonVencimientos({
+              importe: d.importe,
+              vencimientos: pedidos.map((p) => {
+                const x = vs.find((y) => y.m.id === p.vencimientoId)!;
+                return {
+                  id: p.vencimientoId,
+                  pendiente: centsToNumeric(
+                    toCents(x.m.amount) - toCents(x.m.settledAmount),
+                  ),
+                  importe: p.importe,
+                };
+              }),
+            }),
+          )
+        : { lineas: [{ id: v.m.id, importe: d.importe }] };
+      // Una liquidación por vencimiento (en orden de id: bloqueos estables),
+      // todas contra 5729 y contabilizadas al momento (período cerrado →
+      // FISCAL_PERIOD_CLOSED y no queda nada a medias).
+      const liquidaciones: { vencimientoId: string; liquidacionId: string }[] =
+        [];
+      for (const l of [...plan.lineas].sort((a, b) => (a.id < b.id ? -1 : 1))) {
+        const liq = await registrarLiquidacion(this.contexto(tx), l.id, {
+          cantidad: l.importe,
+          fecha: d.fechaEmision,
+          bankAccountId,
+          paymentInstrument: 'talon',
+          referencia: `Talón ${numero}`,
+          talonId: talon.id,
+        });
+        await this.contabilidad.contabilizarLiquidacionEnTx(
+          tx,
+          companyId,
+          liq.id,
+        );
+        liquidaciones.push({ vencimientoId: l.id, liquidacionId: liq.id });
+      }
       await this.audit.registrar(tx, {
         entityType: 'check',
         entityId: talon.id,
         action: 'create',
-        newData: { ...talon, liquidacionId: liq.id },
+        newData: {
+          ...talon,
+          liquidacionId: liquidaciones[0].liquidacionId,
+          vencimientos: plan.lineas,
+          liquidaciones,
+        },
       });
       return talon.id;
     });
@@ -634,5 +736,84 @@ export class TalonesService {
         meta: { accion: d.accion, fecha: d.fecha, motivo: d.motivo ?? null },
       });
     }
+  }
+
+  /* ──────────────── soporte de impresión / remesa (Fase 14) ──────────────── */
+
+  /**
+   * Soporte estructurado y determinista para imprimir talones emitidos o
+   * remitirlos al banco (remesa interna): talones emitidos vivos (emitido o
+   * entregado) de una misma cuenta, con beneficiario, importe en cifra y en
+   * letra y desglose de vencimientos. Solo lectura: no toca el ciclo
+   * contable (5729 → 5720 sigue al compensar). La huella es el SHA-256 del
+   * CSV: los mismos talones dan el mismo soporte.
+   */
+  async soporte(q: SoporteTalonesQuery): Promise<SoporteTalonesDto> {
+    const companyId = this.dbs.getCompanyId();
+    const ids = [...new Set(q.ids)];
+    const filas = await this.dbs.db
+      .select({ c: checks, nombre: contacts.legalName, nif: contacts.taxId })
+      .from(checks)
+      .innerJoin(contacts, eq(contacts.id, checks.contactId))
+      .where(and(inArray(checks.id, ids), eq(checks.companyId, companyId)));
+    if (filas.length !== ids.length) {
+      throw new NotFoundException({
+        code: 'CHECK_NOT_FOUND',
+        message: 'Algún talón no existe',
+      });
+    }
+    const noImprimible = filas.find(
+      (f) =>
+        f.c.direction !== 'emitido' ||
+        !ESTADOS_TALON_IMPRIMIBLES.includes(f.c.status as EstadoTalon),
+    );
+    if (noImprimible) {
+      throw new UnprocessableEntityException({
+        code: 'CHECK_PRINT_INVALID',
+        message: `El talón ${noImprimible.c.number} no es imprimible: solo talones emitidos vivos (emitido o entregado)`,
+      });
+    }
+    const cuentaId = filas[0].c.bankAccountId;
+    if (filas.some((f) => f.c.bankAccountId !== cuentaId)) {
+      throw new UnprocessableEntityException({
+        code: 'CHECK_PRINT_INVALID',
+        message: 'Un soporte agrupa talones de una misma cuenta bancaria',
+      });
+    }
+    const [cuenta] = await this.dbs.db
+      .select({ nombre: bankAccounts.name, iban: bankAccounts.iban })
+      .from(bankAccounts)
+      .where(eq(bankAccounts.id, cuentaId));
+    const entrada: TalonSoporteEntrada[] = [];
+    for (const f of filas) {
+      const vs = (await this.vencimientosDe(this.dbs.db, f.c.id)).filter(
+        (v) => v.estadoLiquidacion === 'vigente',
+      );
+      entrada.push({
+        numero: f.c.number,
+        fechaEmision: f.c.issueDate,
+        fechaPago: f.c.dueDate,
+        beneficiario: f.nombre,
+        nif: f.nif ?? null,
+        importe: f.c.amount,
+        concepto: f.c.memo,
+        vencimientos: vs.map((v) => ({
+          invoiceNumber: v.invoiceNumber,
+          vencimiento: v.vencimiento,
+          importe: v.importe,
+        })),
+      });
+    }
+    const contenido = regla(() =>
+      soporteImpresionTalones({
+        cuenta: { nombre: cuenta.nombre, iban: cuenta.iban ?? null },
+        talones: entrada,
+      }),
+    );
+    return {
+      ...contenido,
+      bankAccountId: cuentaId,
+      huella: createHash('sha256').update(contenido.csv, 'utf8').digest('hex'),
+    };
   }
 }
