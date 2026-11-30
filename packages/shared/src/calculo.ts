@@ -4647,3 +4647,146 @@ export function varianzaPrevision(
     margen: d(actual.margen, base.margen),
   };
 }
+
+/* ───────────────────────── Financial Close Cockpit ─────────────────────────
+ * Evaluación pura del checklist de cierre (SAP Financial Closing Cockpit,
+ * Oracle Close Manager): un control automático correcto o una firma cumplen
+ * la tarea; un control que falla solo se acepta firmado como excepción si la
+ * tarea lo admite (nunca en las de integridad). Las obligatorias sin cumplir
+ * bloquean el cierre; el resto son avisos. Sin mutar las entradas.
+ */
+
+export type TipoTareaCierre = 'automatica' | 'manual';
+export type EstadoControlCierre = 'ok' | 'aviso' | 'pendiente' | 'error';
+export type EstadoGlobalCierre = 'cerrado' | 'listo' | 'bloqueado';
+
+export interface TareaCierreEntrada {
+  codigo: string;
+  tipo: TipoTareaCierre;
+  obligatoria: boolean;
+  admiteExcepcion: boolean;
+  automatico: { estado: EstadoControlCierre } | null;
+  firma: { estado: 'completada' | 'no_aplica' } | null;
+}
+
+export interface TareaCierreEvaluada {
+  codigo: string;
+  satisfecha: boolean;
+  motivo: string;
+}
+
+export interface EvaluacionCierre {
+  estado: EstadoGlobalCierre;
+  progresoPct: number;
+  bloqueos: string[];
+  avisos: string[];
+  tareas: TareaCierreEvaluada[];
+}
+
+export function evaluarCierre(p: {
+  periodoCerrado: boolean;
+  tareas: readonly TareaCierreEntrada[];
+}): EvaluacionCierre {
+  const tareas = p.tareas.map((t): TareaCierreEvaluada => {
+    const auto = t.automatico?.estado;
+    if (t.tipo === 'automatica' && auto === 'ok') {
+      return { codigo: t.codigo, satisfecha: true, motivo: 'Control correcto' };
+    }
+    if (t.firma) {
+      if (t.tipo === 'manual') {
+        return {
+          codigo: t.codigo,
+          satisfecha: true,
+          motivo:
+            t.firma.estado === 'no_aplica' ? 'Firmada: no aplica' : 'Firmada',
+        };
+      }
+      if (t.admiteExcepcion) {
+        return {
+          codigo: t.codigo,
+          satisfecha: true,
+          motivo: 'Excepción justificada y firmada',
+        };
+      }
+    }
+    return {
+      codigo: t.codigo,
+      satisfecha: false,
+      motivo:
+        t.tipo === 'manual'
+          ? 'Pendiente de firma'
+          : auto === undefined
+            ? 'Sin verificar'
+            : t.admiteExcepcion
+              ? 'Control no superado: corrígelo o firma la excepción'
+              : 'Control de integridad no superado: no admite excepción',
+    };
+  });
+  const bloqueos: string[] = [];
+  const avisos: string[] = [];
+  tareas.forEach((t, i) => {
+    if (t.satisfecha) return;
+    (p.tareas[i].obligatoria ? bloqueos : avisos).push(t.codigo);
+  });
+  const total = BigInt(tareas.length);
+  const hechas = BigInt(tareas.filter((t) => t.satisfecha).length);
+  return {
+    estado: p.periodoCerrado
+      ? 'cerrado'
+      : bloqueos.length > 0
+        ? 'bloqueado'
+        : 'listo',
+    progresoPct: total === 0n ? 100 : Number(mulDivRound(hechas, 100n, total)),
+    bloqueos,
+    avisos,
+    tareas,
+  };
+}
+
+/**
+ * Descuadre de los asientos (integridad): asientos con debe ≠ haber y la
+ * suma absoluta de sus diferencias, en céntimos exactos.
+ */
+export function resumenDescuadreAsientos(
+  asientos: readonly { debe: Importe; haber: Importe }[],
+): { asientos: number; importe: number } {
+  let n = 0;
+  let total = 0n;
+  for (const a of asientos) {
+    const d = toCents(a.debe) - toCents(a.haber);
+    if (d !== 0n) {
+      n += 1;
+      total += d < 0n ? -d : d;
+    }
+  }
+  return { asientos: n, importe: fromCents(total) };
+}
+
+/** Primer y último día (AAAA-MM-DD) de un mes, y el mes anterior. */
+export function limitesPeriodo(
+  ejercicio: number,
+  mes: number,
+): {
+  desde: string;
+  hasta: string;
+  anterior: { ejercicio: number; mes: number };
+} {
+  if (
+    !Number.isInteger(ejercicio) ||
+    !Number.isInteger(mes) ||
+    mes < 1 ||
+    mes > 12
+  ) {
+    throw new RangeError('Periodo no válido');
+  }
+  const mm = String(mes).padStart(2, '0');
+  const ultimo = new Date(Date.UTC(ejercicio, mes, 0)).getUTCDate();
+  return {
+    desde: `${ejercicio}-${mm}-01`,
+    hasta: `${ejercicio}-${mm}-${String(ultimo).padStart(2, '0')}`,
+    anterior:
+      mes === 1
+        ? { ejercicio: ejercicio - 1, mes: 12 }
+        : { ejercicio, mes: mes - 1 },
+  };
+}

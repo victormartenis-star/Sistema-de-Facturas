@@ -3631,6 +3631,10 @@ export const bankTransactions = pgTable(
       t.bankAccountId,
       t.reconciliationKind,
     ),
+    // Close Cockpit y bandeja de conciliación: pendientes por fecha (0074).
+    index('bank_transactions_company_pendientes_idx')
+      .on(t.companyId, t.transactionDate)
+      .where(sql`reconciled_at IS NULL`),
     // Un documento se concilia con un solo movimiento: sin duplicidades.
     uniqueIndex('bank_transactions_settlement_unique')
       .on(t.reconciledSettlementId)
@@ -6307,6 +6311,64 @@ export const closeReconciliations = pgTable(
 );
 
 export type CloseReconciliation = typeof closeReconciliations.$inferSelect;
+
+export const closeTaskStatusEnum = pgEnum('close_task_status', [
+  'completada',
+  'no_aplica',
+]);
+
+/**
+ * Checklist del Close Cockpit: por sociedad, mes y tarea, la firma con su
+ * evidencia (o la excepción justificada) y, en los controles bajo demanda
+ * (cadena de auditoría), el último resultado verificado. Sin firma, `status`
+ * es null; la fila se conserva para la traza.
+ */
+export const closeChecklistItems = pgTable(
+  'close_checklist_items',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    year: smallint('year').notNull(),
+    month: smallint('month').notNull(),
+    taskCode: varchar('task_code', { length: 40 }).notNull(),
+    status: closeTaskStatusEnum('status'),
+    evidence: varchar('evidence', { length: 1000 }),
+    reference: varchar('reference', { length: 240 }),
+    /** Resultado del control automático al firmar o al verificar. */
+    autoResult: jsonb('auto_result'),
+    verifiedAt: timestamp('verified_at', { withTimezone: true }),
+    signedBy: uuid('signed_by').references(() => users.id),
+    signedAt: timestamp('signed_at', { withTimezone: true }),
+    version: integer('version').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('close_checklist_items_unique').on(
+      t.companyId,
+      t.year,
+      t.month,
+      t.taskCode,
+    ),
+    check(
+      'close_checklist_items_periodo',
+      sql`${t.month} BETWEEN 1 AND 12 AND ${t.year} BETWEEN 2000 AND 2100`,
+    ),
+    check(
+      'close_checklist_items_firma',
+      sql`(${t.status} IS NULL) = (${t.signedAt} IS NULL)
+        AND (${t.status} IS NULL OR ${t.evidence} IS NOT NULL)`,
+    ),
+  ],
+);
+
+export type CloseChecklistItem = typeof closeChecklistItems.$inferSelect;
 
 /**
  * Historial de tasas de comisión de un aval: la de cada fecha rige desde ese

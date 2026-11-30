@@ -19,6 +19,6 @@ import { ContabilidadService } from './contabilidad.service';
     AplicacionResultadoService,
     ConciliacionCierreService,
   ],
-  exports: [ContabilidadService],
+  exports: [ContabilidadService, ConciliacionCierreService],
 })
 export class ContabilidadModule {}

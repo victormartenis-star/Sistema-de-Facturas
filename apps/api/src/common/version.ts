@@ -33,7 +33,7 @@ export const CODIGO_VERSION_CONFLICT = 'VERSION_CONFLICT';
 /** Tabla con columna `version` (y `id`). */
 export type TablaVersionada = PgTable & { id: PgColumn; version: PgColumn };
 
-function exigirVersionActivo(): boolean {
+export function exigirVersionActivo(): boolean {
   // Default seguro: se exige salvo que se desactive explícitamente.
   return process.env.EXIGIR_VERSION !== 'false';
 }

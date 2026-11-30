@@ -1,0 +1,230 @@
+/**
+ * Financial Close Cockpit (SAP S/4HANA Financial Closing Cockpit / Advanced
+ * Financial Closing, Oracle Close Manager): checklist de cierre mensual por
+ * sociedad con controles automáticos de integridad, firmas con evidencia,
+ * excepciones justificadas y cierre del periodo solo sin bloqueos. Regla
+ * pura en `calculo.ts` (`evaluarCierre`, `resumenDescuadreAsientos`).
+ */
+
+import { z } from 'zod';
+import type {
+  EstadoControlCierre,
+  EstadoGlobalCierre,
+  TipoTareaCierre,
+} from './calculo';
+
+export type {
+  EstadoControlCierre,
+  EstadoGlobalCierre,
+  TipoTareaCierre,
+} from './calculo';
+
+export interface DefinicionTareaCierre {
+  codigo: string;
+  etiqueta: string;
+  descripcion: string;
+  tipo: TipoTareaCierre;
+  /** Bloquea el cierre si no se cumple (o solo en diciembre: `'anual'`). */
+  obligatoria: boolean | 'anual';
+  /** Admite firmarse como excepción justificada cuando el control falla. */
+  admiteExcepcion: boolean;
+  /** Firma reservada a admin y gerente (segregación de funciones). */
+  soloDireccion?: boolean;
+}
+
+/** Orden = orden del checklist (dependencias primero). */
+export const TAREAS_CIERRE: readonly DefinicionTareaCierre[] = [
+  {
+    codigo: 'periodo_anterior',
+    etiqueta: 'Periodo anterior cerrado',
+    descripcion:
+      'Dependencia: el mes anterior debe estar cerrado si tiene movimientos.',
+    tipo: 'automatica',
+    obligatoria: true,
+    admiteExcepcion: true,
+  },
+  {
+    codigo: 'interfaz_contable',
+    etiqueta: 'Interfaz contable al día',
+    descripcion:
+      'Facturas aprobadas, pagadas o rectificadas hasta fin de mes con su asiento.',
+    tipo: 'automatica',
+    obligatoria: true,
+    admiteExcepcion: false,
+  },
+  {
+    codigo: 'asientos_cuadrados',
+    etiqueta: 'Asientos cuadrados',
+    descripcion: 'Integridad: debe = haber en cada asiento del periodo.',
+    tipo: 'automatica',
+    obligatoria: true,
+    admiteExcepcion: false,
+  },
+  {
+    codigo: 'amortizacion',
+    etiqueta: 'Amortización del mes',
+    descripcion:
+      'Cuotas del cuadro de amortización de los activos en uso hasta el mes contabilizadas.',
+    tipo: 'automatica',
+    obligatoria: true,
+    admiteExcepcion: true,
+  },
+  {
+    codigo: 'conciliacion_auxiliares',
+    etiqueta: 'Auxiliares conciliados con el mayor',
+    descripcion:
+      'Clientes y proveedores (con retenciones), anticipos, avales, amortización, obra en curso, provisión y almacén a fin de mes.',
+    tipo: 'automatica',
+    obligatoria: true,
+    admiteExcepcion: true,
+  },
+  {
+    codigo: 'extractos_bancarios',
+    etiqueta: 'Movimientos bancarios conciliados',
+    descripcion: 'Sin movimientos de extracto pendientes hasta fin de mes.',
+    tipo: 'automatica',
+    obligatoria: true,
+    admiteExcepcion: true,
+  },
+  {
+    codigo: 'remesas',
+    etiqueta: 'Remesas SEPA remitidas',
+    descripcion:
+      'Remesas generadas con ejecución hasta fin de mes sin remitir.',
+    tipo: 'automatica',
+    obligatoria: false,
+    admiteExcepcion: true,
+  },
+  {
+    codigo: 'stock_negativo',
+    etiqueta: 'Existencias sin saldos negativos',
+    descripcion: 'Ningún artículo con stock negativo en un almacén.',
+    tipo: 'automatica',
+    obligatoria: true,
+    admiteExcepcion: true,
+  },
+  {
+    codigo: 'repartos_analiticos',
+    etiqueta: 'Centros de coste repartidos',
+    descripcion:
+      'Saldo pendiente de repartir de los centros de coste en el mes (control analítico).',
+    tipo: 'automatica',
+    obligatoria: false,
+    admiteExcepcion: true,
+  },
+  {
+    codigo: 'cadena_auditoria',
+    etiqueta: 'Cadena de auditoría íntegra',
+    descripcion:
+      'Integridad: verificación de la cadena hash del audit_log (bajo demanda, solo admin).',
+    tipo: 'automatica',
+    obligatoria: true,
+    admiteExcepcion: false,
+  },
+  {
+    codigo: 'obra_en_curso',
+    etiqueta: 'Obra en curso y provisión por pérdidas',
+    descripcion:
+      'Revisión del cierre de obra en curso y de la provisión por pérdidas (obligatoria en diciembre).',
+    tipo: 'manual',
+    obligatoria: 'anual',
+    admiteExcepcion: true,
+  },
+  {
+    codigo: 'revision_gerencia',
+    etiqueta: 'Visto bueno de dirección',
+    descripcion: 'Revisión final del cierre por admin o gerente.',
+    tipo: 'manual',
+    obligatoria: true,
+    admiteExcepcion: true,
+    soloDireccion: true,
+  },
+];
+
+export const CODIGOS_TAREA_CIERRE = TAREAS_CIERRE.map((t) => t.codigo);
+
+export const ESTADOS_FIRMA_CIERRE = [
+  'completada',
+  'no_aplica',
+  'pendiente',
+] as const;
+export type EstadoFirmaCierre = (typeof ESTADOS_FIRMA_CIERRE)[number];
+
+/** Firmar una tarea: `pendiente` retira la firma. */
+export const firmaTareaCierreSchema = z
+  .object({
+    estado: z.enum(ESTADOS_FIRMA_CIERRE),
+    evidencia: z.string().trim().max(1000).nullish(),
+    referencia: z.string().trim().max(240).nullish(),
+  })
+  .refine((f) => f.estado === 'pendiente' || (f.evidencia?.length ?? 0) >= 3, {
+    path: ['evidencia'],
+    message: 'La firma exige evidencia o justificación (mínimo 3 caracteres)',
+  });
+export type FirmaTareaCierreInput = z.input<typeof firmaTareaCierreSchema>;
+
+/* ────────────────────────────── DTOs ────────────────────────────── */
+
+export interface ControlAutomaticoDto {
+  estado: EstadoControlCierre;
+  detalle: string;
+  /** Recuento de incidencias del control (documentos, movimientos…). */
+  incidencias: number;
+  /** Importe afectado, si lo hay (descuadre, saldo pendiente…). */
+  importe: number | null;
+  /** Fecha de la última verificación (controles bajo demanda). */
+  verificadoEn?: string | null;
+}
+
+export interface FirmaCierreDto {
+  estado: 'completada' | 'no_aplica';
+  evidencia: string;
+  referencia: string | null;
+  firmadoPor: string | null;
+  firmadoPorNombre: string | null;
+  firmadoEn: string;
+}
+
+export interface TareaCierreDto {
+  codigo: string;
+  etiqueta: string;
+  descripcion: string;
+  tipo: TipoTareaCierre;
+  obligatoria: boolean;
+  admiteExcepcion: boolean;
+  soloDireccion: boolean;
+  automatico: ControlAutomaticoDto | null;
+  firma: FirmaCierreDto | null;
+  satisfecha: boolean;
+  /** Por qué cuenta (control correcto, firma o excepción justificada). */
+  motivo: string;
+  /** Versión de la fila de firma (0 si nunca se firmó: sin If-Match). */
+  version: number;
+}
+
+export interface CockpitCierreDto {
+  ejercicio: number;
+  mes: number;
+  desde: string;
+  hasta: string;
+  generadoEn: string;
+  periodo: {
+    estado: 'abierto' | 'cerrado';
+    cerradoEn: string | null;
+  };
+  estado: EstadoGlobalCierre;
+  progresoPct: number;
+  bloqueos: string[];
+  avisos: string[];
+  tareas: TareaCierreDto[];
+}
+
+export interface ResumenCierreEjercicioDto {
+  ejercicio: number;
+  meses: {
+    mes: number;
+    estado: 'abierto' | 'cerrado';
+    cerradoEn: string | null;
+    firmas: number;
+  }[];
+}
