@@ -166,6 +166,7 @@ export class TreasuryController {
 
   @Post('cuentas')
   @Roles('admin', 'gerente', 'administracion')
+  @Idempotente()
   createBankAccount(
     @Body(new ZodValidationPipe(bankAccountCreateSchema))
     body: BankAccountCreateInput,

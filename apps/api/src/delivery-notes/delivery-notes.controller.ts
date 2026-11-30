@@ -25,6 +25,7 @@ import {
   type PaginacionQuery,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
+import { Idempotente } from '../common/idempotencia/idempotente.decorator';
 import { VersionEsperada } from '../common/version';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { DeliveryNotesService } from './delivery-notes.service';
@@ -61,6 +62,7 @@ export class DeliveryNotesController {
   }
 
   @Post()
+  @Idempotente()
   create(
     @Body(new ZodValidationPipe(deliveryNoteCreateSchema))
     body: DeliveryNoteCreateInput,

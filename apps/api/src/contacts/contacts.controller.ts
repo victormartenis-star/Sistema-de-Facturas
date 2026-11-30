@@ -18,6 +18,7 @@ import {
   contactCreateSchema,
   contactUpdateSchema,
 } from '@erp/shared';
+import { Idempotente } from '../common/idempotencia/idempotente.decorator';
 import { VersionEsperada } from '../common/version';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { ContactsService } from './contacts.service';
@@ -40,6 +41,7 @@ export class ContactsController {
   }
 
   @Post()
+  @Idempotente()
   create(
     @Body(new ZodValidationPipe(contactCreateSchema))
     body: ContactCreateInput,

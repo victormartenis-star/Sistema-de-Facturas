@@ -33,6 +33,7 @@ import {
   paginacionQuerySchema,
   type PaginacionQuery,
 } from '@erp/shared';
+import { Idempotente } from '../common/idempotencia/idempotente.decorator';
 import { VersionEsperada } from '../common/version';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { BudgetsService } from './budgets.service';
@@ -63,6 +64,7 @@ export class BudgetsController {
 
   /** POST /projects/:projectId/budgets — crear presupuesto manual */
   @Post('projects/:projectId/budgets')
+  @Idempotente()
   createForProject(
     @Param('projectId', ParseUUIDPipe) projectId: string,
     @Body() body: BudgetCreateInput,
@@ -117,6 +119,7 @@ export class BudgetsController {
    * partidas. Es la forma de corregir un presupuesto activo o cerrado.
    */
   @Post('budgets/:id/duplicar')
+  @Idempotente()
   duplicate(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: BudgetDuplicateInput,
@@ -138,6 +141,7 @@ export class BudgetsController {
 
   /** POST /budgets/:budgetId/items — añadir partida manualmente */
   @Post('budgets/:budgetId/items')
+  @Idempotente()
   createItem(
     @Param('budgetId', ParseUUIDPipe) budgetId: string,
     @Body() body: BudgetItemCreateInput,

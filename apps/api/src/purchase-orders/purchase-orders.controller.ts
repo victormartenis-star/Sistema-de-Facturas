@@ -18,6 +18,7 @@ import {
   purchaseOrderCreateSchema,
   purchaseOrderUpdateSchema,
 } from '@erp/shared';
+import { Idempotente } from '../common/idempotencia/idempotente.decorator';
 import { VersionEsperada } from '../common/version';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { PurchaseOrdersService } from './purchase-orders.service';
@@ -63,6 +64,7 @@ export class PurchaseOrdersController {
   }
 
   @Post()
+  @Idempotente()
   create(
     @Body(new ZodValidationPipe(purchaseOrderCreateSchema))
     body: PurchaseOrderCreateInput,
