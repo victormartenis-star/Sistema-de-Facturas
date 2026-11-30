@@ -40,6 +40,7 @@ import {
   type TipoCicloReparto,
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
+import { cambiarEstado } from '../common/cambiar-estado';
 import { verificarVersion } from '../common/version';
 import { DbService } from '../db/db.service';
 import { exigirPeriodoAbierto, saldosCentros } from './analitica';
@@ -678,17 +679,17 @@ export class RepartosService {
         desde: run.periodFrom,
         hasta: run.periodTo,
       });
-      const [nuevo] = await tx
-        .update(allocationRuns)
-        .set({
-          status: 'revertido',
-          reverseReason: motivo,
-          reversedAt: new Date(),
-          reversedBy: userId,
-          version: run.version + 1,
-        })
-        .where(eq(allocationRuns.id, runId))
-        .returning();
+      // Único punto de escritura de estado (máquina de estados + versión).
+      const nuevo = await cambiarEstado(
+        tx,
+        allocationRuns,
+        'allocation_run',
+        runId,
+        'contabilizado',
+        'revertido',
+        { reverseReason: motivo, reversedAt: new Date(), reversedBy: userId },
+        run.version,
+      );
       await this.audit.registrar(tx, {
         entityType: 'allocation_run',
         entityId: runId,

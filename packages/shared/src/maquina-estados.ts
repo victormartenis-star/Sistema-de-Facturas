@@ -48,6 +48,10 @@ import {
   type EstadoTalonario,
 } from './talones';
 import { AVAL_TRANSITIONS } from './avales';
+import {
+  EJECUCION_REPARTO_TRANSITIONS,
+  type EstadoEjecucionReparto,
+} from './control-analitico';
 import { ORDEN_TRABAJO_TRANSITIONS, type EstadoOrdenTrabajo } from './eam';
 import { APPROVAL_STEP_TRANSITIONS, type EstadoPasoAprobacion } from './grc';
 import {
@@ -119,6 +123,8 @@ export interface EstadoPorEntidad {
   result_application: EstadoAplicacionResultado;
   /** Mismo ciclo que la obra en curso: contabilizado → anulado. */
   bank_guarantee_accrual: EstadoWip;
+  /** Ejecución de un ciclo de reparto CO: contabilizado → revertido. */
+  allocation_run: EstadoEjecucionReparto;
   /** Anticipos y compensaciones de la cartera: vigente → anulado. */
   third_party_advance: EstadoDocumentoCartera;
   third_party_netting: EstadoDocumentoCartera;
@@ -206,6 +212,8 @@ function tablaDe(entidad: EntidadConEstado): Record<string, readonly string[]> {
       return APLICACION_RESULTADO_TRANSITIONS;
     case 'bank_guarantee_accrual':
       return WIP_TRANSITIONS;
+    case 'allocation_run':
+      return EJECUCION_REPARTO_TRANSITIONS;
     case 'third_party_advance':
     case 'third_party_netting':
       return DOCUMENTO_CARTERA_TRANSITIONS;

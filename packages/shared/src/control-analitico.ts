@@ -14,6 +14,7 @@ import type {
   TipoCicloReparto,
   TotalesPrevision,
 } from './calculo';
+import type { Transiciones } from './maquina-estados';
 
 export type { TipoCicloReparto } from './calculo';
 
@@ -409,6 +410,19 @@ export interface SimulacionRepartoDto {
   lineas: LineaRepartoDto[];
 }
 
+export const ESTADOS_EJECUCION_REPARTO = [
+  'contabilizado',
+  'revertido',
+] as const;
+export type EstadoEjecucionReparto = (typeof ESTADOS_EJECUCION_REPARTO)[number];
+
+/** Una ejecución de reparto solo se revierte; la reversión es terminal. */
+export const EJECUCION_REPARTO_TRANSITIONS: Transiciones<EstadoEjecucionReparto> =
+  {
+    contabilizado: ['revertido'],
+    revertido: [],
+  };
+
 export interface EjecucionRepartoDto {
   id: string;
   cicloId: string;
@@ -416,7 +430,7 @@ export interface EjecucionRepartoDto {
   seq: number;
   desde: string;
   hasta: string;
-  estado: 'contabilizado' | 'revertido';
+  estado: EstadoEjecucionReparto;
   total: number;
   motivoReversion: string | null;
   revertidoEn: string | null;

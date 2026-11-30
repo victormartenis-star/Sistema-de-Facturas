@@ -22,11 +22,15 @@ import { conflictoVersion } from './version';
  * `status:` dentro de `.set({` en cualquier otro fichero de `src/`.
  */
 
-/** Tabla con las tres columnas que toca el cambio de estado. */
+/**
+ * Tabla con las columnas que toca el cambio de estado. `updated_at` es
+ * opcional: algunas tablas inmutables salvo el estado (p. ej. las
+ * ejecuciones de reparto) solo llevan su sello propio (`reversed_at`).
+ */
 export type TablaConEstado = PgTable & {
   id: PgColumn;
   status: PgColumn;
-  updatedAt: PgColumn;
+  updatedAt?: PgColumn;
 };
 
 /**
@@ -37,6 +41,13 @@ export type TablaConEstado = PgTable & {
 function incrementoVersion(tabla: object): Record<string, unknown> {
   const col = (tabla as { version?: PgColumn }).version;
   return col ? { version: sql`${col} + 1` } : {};
+}
+
+/** `updated_at = now()` si la tabla tiene esa columna. */
+function marcaActualizacion(tabla: object): Record<string, unknown> {
+  return (tabla as { updatedAt?: PgColumn }).updatedAt
+    ? { updatedAt: sql`now()` }
+    : {};
 }
 
 export const MENSAJE_ESTADO_CAMBIADO =
@@ -63,8 +74,8 @@ export async function cambiarEstado<
     .set({
       ...extra,
       ...incrementoVersion(tabla),
+      ...marcaActualizacion(tabla),
       status: a,
-      updatedAt: sql`now()`,
     } as never)
     .where(
       and(
@@ -135,8 +146,8 @@ export async function cambiarEstadoMasivo<
     .set({
       ...extra,
       ...incrementoVersion(tabla),
+      ...marcaActualizacion(tabla),
       status: a,
-      updatedAt: sql`now()`,
     } as never)
     .where(and(donde, eq(tabla.status, de)))
     .returning()) as T['$inferSelect'][];
