@@ -150,6 +150,9 @@ import type {
   PrevisionDto,
   SaldoCentroDto,
   SimulacionRepartoDto,
+  CockpitCierreDto,
+  FirmaTareaCierreInput,
+  ResumenCierreEjercicioDto,
   EstadoAprobacionDto,
   OperacionAprobacion,
   ReglaAprobacionCreateInput,
@@ -3543,4 +3546,36 @@ export const controlAnaliticoApi = {
     clave: string,
   ) =>
     request<FotoPrevisionDto>('/control-analitico/fotos', postCo(input, clave)),
+};
+
+/* ───────────────────────── Close Cockpit (cierre mensual) ───────────────────────── */
+
+export const cierreApi = {
+  resumen: (ejercicio: number) =>
+    request<ResumenCierreEjercicioDto>(`/cierre/${ejercicio}`),
+  cockpit: (ejercicio: number, mes: number) =>
+    request<CockpitCierreDto>(`/cierre/${ejercicio}/${mes}`),
+  /** `version` 0 (tarea nunca firmada): sin If-Match. */
+  firmar: (
+    ejercicio: number,
+    mes: number,
+    codigo: string,
+    input: FirmaTareaCierreInput,
+    version: number,
+  ) =>
+    request<CockpitCierreDto>(`/cierre/${ejercicio}/${mes}/tareas/${codigo}`, {
+      method: 'PUT',
+      body: JSON.stringify(input),
+      headers: siVersion(version),
+    }),
+  verificar: (ejercicio: number, mes: number, clave: string) =>
+    request<CockpitCierreDto>(
+      `/cierre/${ejercicio}/${mes}/verificar`,
+      postCo({}, clave),
+    ),
+  cerrar: (ejercicio: number, mes: number, clave: string) =>
+    request<CockpitCierreDto>(
+      `/cierre/${ejercicio}/${mes}/cerrar`,
+      postCo({}, clave),
+    ),
 };
