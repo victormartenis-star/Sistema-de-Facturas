@@ -4,10 +4,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import {
   DIRECCION_TALON_LABELS,
+  ESTADOS_TALON_IMPRIMIBLES,
   ESTADO_TALON_LABELS,
   TALON_TRANSITIONS,
+  fromCents,
+  toCents,
   type DireccionTalon,
   type EstadoTalon,
+  type SoporteTalonesDto,
   type TalonAccionInput,
   type TalonDto,
 } from '@erp/shared';
@@ -62,7 +66,7 @@ export default function TalonesPage() {
     <div>
       <PageHeader
         title="Talones y cheques"
-        subtitle="Talonarios por cuenta, talones a proveedores y subcontratas y cheques de clientes: liquidan el vencimiento contra 5729 (en tránsito) hasta que el banco los compensa."
+        subtitle="Talonarios por cuenta, talones a proveedores y subcontratas y cheques de clientes: liquidan uno o varios vencimientos del mismo tercero contra 5729 (en tránsito) hasta que el banco los compensa. Los emitidos vivos se exportan en un soporte determinista para impresión o remesa."
       />
       <Talonarios />
       <Talones />
@@ -228,10 +232,35 @@ function Talonarios() {
   );
 }
 
+/** Descarga el CSV del soporte (con BOM para que Excel respete los acentos). */
+function descargarCsv(nombre: string, csv: string) {
+  const url = URL.createObjectURL(
+    new Blob(['﻿', csv], { type: 'text/csv;charset=utf-8' }),
+  );
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nombre;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/** Importe tecleado → céntimos (null si no es un importe válido). */
+function centimos(s: string): bigint | null {
+  const n = num(s);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  try {
+    return toCents(n);
+  } catch {
+    return null;
+  }
+}
+
 function Talones() {
   const [direccion, setDireccion] = useState<DireccionTalon>('emitido');
-  const [vencimiento, setVencimiento] = useState('');
-  const [importe, setImporte] = useState('');
+  /** Vencimientos del talón (uno o varios del mismo tercero) y su importe. */
+  const [lineas, setLineas] = useState<{ id: string; importe: string }[]>([]);
+  const [seleccion, setSeleccion] = useState<string[]>([]);
+  const [soporte, setSoporte] = useState<SoporteTalonesDto | null>(null);
   const [emision, setEmision] = useState(hoy);
   const [pago, setPago] = useState('');
   const [talonario, setTalonario] = useState('');
@@ -265,13 +294,24 @@ function Talones() {
     queryKey: ['talones', 'lista'],
     queryFn: () => talonesApi.talones(),
   });
+  const pendientes = vencimientos.data ?? [];
+  // Orientativo (la API exige el mismo tercero: CHECK_DUE_MIXED_CONTACT).
+  const contactoElegido =
+    pendientes.find((v) => v.id === lineas[0]?.id)?.contactName ?? null;
+  const importesLineas = lineas.map((l) => centimos(l.importe));
+  const totalCents = importesLineas.every((c) => c !== null)
+    ? (importesLineas as bigint[]).reduce((a, b) => a + b, 0n)
+    : null;
   const emitir = useMutation({
     mutationFn: () =>
       talonesApi.emitir(
         {
           direccion,
-          vencimientoId: vencimiento,
-          importe: num(importe),
+          vencimientos: lineas.map((l) => ({
+            vencimientoId: l.id,
+            importe: num(l.importe),
+          })),
+          importe: fromCents(totalCents ?? 0n),
           fechaEmision: emision,
           fechaVencimiento: pago || null,
           ...(direccion === 'emitido'
@@ -282,8 +322,7 @@ function Talones() {
       ),
     onSuccess: (t) => {
       clave.current = nuevoUuid();
-      setVencimiento('');
-      setImporte('');
+      setLineas([]);
       setNumero('');
       toast(`Talón ${t.numero} registrado por ${formatEur(t.importe)}`);
       refrescar();
@@ -309,13 +348,32 @@ function Talones() {
     },
     onError: (e) => avisarError(e, refrescar),
   });
-  const ocupado = emitir.isPending || accion.isPending;
+  const imprimible = (t: TalonDto) =>
+    t.direccion === 'emitido' && ESTADOS_TALON_IMPRIMIBLES.includes(t.estado);
+  // Solo los seleccionados que siguen siendo imprimibles tras refrescar.
+  const seleccionVigente = seleccion.filter((id) =>
+    (lista.data ?? []).some((t) => t.id === id && imprimible(t)),
+  );
+  const generarSoporte = useMutation({
+    mutationFn: () => talonesApi.soporte(seleccionVigente),
+    onSuccess: (s) => {
+      setSoporte(s);
+      descargarCsv(`talones-${s.huella.slice(0, 12)}.csv`, s.csv);
+      toast(
+        `Soporte de ${s.numeroTalones} talón(es) por ${formatEur(s.importeTotal)}`,
+      );
+    },
+    onError: (e) => avisarError(e, refrescar),
+  });
+  const ocupado =
+    emitir.isPending || accion.isPending || generarSoporte.isPending;
   useEffect(() => {
     if (!ocupado) guarda.liberar();
   }, [ocupado, guarda]);
   const valido =
-    vencimiento !== '' &&
-    num(importe) > 0 &&
+    lineas.length > 0 &&
+    totalCents !== null &&
+    totalCents > 0n &&
     (direccion === 'emitido'
       ? talonario !== ''
       : cuenta !== '' && numero.trim() !== '');
@@ -343,7 +401,7 @@ function Talones() {
             value={direccion}
             onChange={(e) => {
               setDireccion(e.target.value as DireccionTalon);
-              setVencimiento('');
+              setLineas([]);
             }}
             aria-label="Dirección"
           >
@@ -355,32 +413,80 @@ function Talones() {
           </select>
           <select
             className={selectCls}
-            value={vencimiento}
+            value=""
             onChange={(e) => {
-              setVencimiento(e.target.value);
-              const v = (vencimientos.data ?? []).find(
-                (x) => x.id === e.target.value,
-              );
-              if (v) setImporte(String(v.pendingAmount));
+              const v = pendientes.find((x) => x.id === e.target.value);
+              if (v)
+                setLineas((ls) => [
+                  ...ls,
+                  { id: v.id, importe: String(v.pendingAmount) },
+                ]);
             }}
-            aria-label="Vencimiento"
+            aria-label="Añadir vencimiento"
           >
-            <option value="">Vencimiento pendiente…</option>
-            {(vencimientos.data ?? []).map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.contactName} · {v.invoiceNumber} · {formatDate(v.dueDate)} ·{' '}
-                {formatEur(v.pendingAmount)}
-              </option>
-            ))}
+            <option value="">
+              {lineas.length === 0
+                ? 'Vencimiento pendiente…'
+                : 'Añadir otro vencimiento del mismo tercero…'}
+            </option>
+            {pendientes
+              .filter(
+                (v) =>
+                  !lineas.some((l) => l.id === v.id) &&
+                  (contactoElegido === null ||
+                    v.contactName === contactoElegido),
+              )
+              .map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.contactName} · {v.invoiceNumber} · {formatDate(v.dueDate)}{' '}
+                  · {formatEur(v.pendingAmount)}
+                </option>
+              ))}
           </select>
-          <input
-            className={`${inputCls} w-28`}
-            placeholder="Importe"
-            inputMode="decimal"
-            value={importe}
-            onChange={(e) => setImporte(e.target.value)}
-            aria-label="Importe"
-          />
+          {lineas.length > 0 && (
+            <ul className="w-full space-y-1 text-xs">
+              {lineas.map((l, i) => {
+                const v = pendientes.find((x) => x.id === l.id);
+                return (
+                  <li key={l.id} className="flex items-center gap-2">
+                    <span className="flex-1">
+                      {v
+                        ? `${v.contactName} · ${v.invoiceNumber} · ${formatDate(v.dueDate)} · pendiente ${formatEur(v.pendingAmount)}`
+                        : l.id}
+                    </span>
+                    <input
+                      className={`${inputCls} w-28`}
+                      inputMode="decimal"
+                      value={l.importe}
+                      onChange={(e) =>
+                        setLineas((ls) =>
+                          ls.map((x, j) =>
+                            j === i ? { ...x, importe: e.target.value } : x,
+                          ),
+                        )
+                      }
+                      aria-label={`Importe aplicado a ${v?.invoiceNumber ?? 'vencimiento'}`}
+                    />
+                    <button
+                      type="button"
+                      className={btnGhostCls}
+                      onClick={() =>
+                        setLineas((ls) => ls.filter((_, j) => j !== i))
+                      }
+                    >
+                      Quitar
+                    </button>
+                  </li>
+                );
+              })}
+              <li className="text-right font-medium">
+                Importe del talón:{' '}
+                {totalCents === null
+                  ? 'importe no válido'
+                  : formatEur(fromCents(totalCents))}
+              </li>
+            </ul>
+          )}
           <input
             type="date"
             className={inputCls}
@@ -471,10 +577,43 @@ function Talones() {
       {lista.isError && (
         <ErrorBanner message={(lista.error as Error).message} />
       )}
+      <Autorizado accion="exportar" recurso="talon">
+        <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+          <button
+            type="button"
+            className={btnGhostCls}
+            disabled={seleccionVigente.length === 0 || ocupado}
+            onClick={() => {
+              if (
+                !can('exportar', 'talon') ||
+                seleccionVigente.length === 0 ||
+                ocupado ||
+                !guarda.intentar()
+              )
+                return;
+              generarSoporte.mutate();
+            }}
+          >
+            Soporte de impresión / remesa ({seleccionVigente.length})
+          </button>
+          {soporte && (
+            <span className="text-gray-600">
+              {soporte.formato} · {soporte.cuenta.nombre}
+              {soporte.cuenta.iban && ` (${soporte.cuenta.iban})`} ·{' '}
+              {soporte.numeroTalones} talón(es) · {soporte.importeTotalTexto} €
+              · huella{' '}
+              <code title={soporte.huella}>{soporte.huella.slice(0, 12)}…</code>
+            </span>
+          )}
+        </div>
+      </Autorizado>
       <div className="overflow-x-auto rounded-xl border bg-white shadow-sm">
         <table className="w-full text-sm">
           <thead className="bg-gray-50 text-left text-xs text-gray-500">
             <tr>
+              <th className="px-3 py-2">
+                <span className="sr-only">Seleccionar para el soporte</span>
+              </th>
               <th className="px-3 py-2">Número</th>
               <th className="px-3 py-2">Tercero</th>
               <th className="px-3 py-2">Factura</th>
@@ -487,6 +626,22 @@ function Talones() {
           <tbody>
             {(lista.data ?? []).map((t) => (
               <tr key={t.id} className="border-t border-gray-100">
+                <td className="px-3 py-1.5">
+                  {imprimible(t) && (
+                    <input
+                      type="checkbox"
+                      checked={seleccionVigente.includes(t.id)}
+                      onChange={(e) =>
+                        setSeleccion((s) =>
+                          e.target.checked
+                            ? [...s, t.id]
+                            : s.filter((x) => x !== t.id),
+                        )
+                      }
+                      aria-label={`Incluir el talón ${t.numero} en el soporte`}
+                    />
+                  )}
+                </td>
                 <td className="px-3 py-1.5 font-medium">
                   {t.numero}
                   <span className="block text-[11px] text-gray-500">
@@ -494,7 +649,15 @@ function Talones() {
                   </span>
                 </td>
                 <td className="px-3 py-1.5">{t.contactName}</td>
-                <td className="px-3 py-1.5">{t.invoiceNumber}</td>
+                <td className="px-3 py-1.5">
+                  {t.vencimientos.length > 1
+                    ? t.vencimientos.map((v) => (
+                        <span key={v.liquidacionId} className="block text-xs">
+                          {v.invoiceNumber} · {formatEur(v.importe)}
+                        </span>
+                      ))
+                    : t.invoiceNumber}
+                </td>
                 <td className="px-3 py-1.5 text-right tabular-nums">
                   {formatEur(t.importe)}
                 </td>

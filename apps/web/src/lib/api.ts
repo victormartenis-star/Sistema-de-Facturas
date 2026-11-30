@@ -125,6 +125,7 @@ import type {
   TalonDto,
   TalonarioCreateInput,
   TalonarioDto,
+  SoporteTalonesDto,
   ConciliacionCierreDto,
   ResultadoCierreProvisionPerdidasDto,
   AjusteConsolidacionCreateInput,
@@ -2554,6 +2555,11 @@ export const talonesApi = {
       body: JSON.stringify(input),
       headers: { ...idempotencyKey(clave), ...siVersion(version) },
     }),
+  /** Soporte determinista de impresión / remesa interna (solo lectura). */
+  soporte: (ids: readonly string[]) =>
+    request<SoporteTalonesDto>(
+      `/tesoreria/soporte-talones${qs({ ids: ids.join(',') })}`,
+    ),
 };
 
 /** EAM de maquinaria: ficha, contadores, asignaciones, planes, órdenes y explotación. */

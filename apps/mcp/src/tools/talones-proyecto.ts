@@ -5,11 +5,13 @@ import {
   liberacionRetencionSchema,
   modificadoSubcontrataSchema,
   talonAccionSchema,
+  talonCreateSchema,
   talonarioCreateSchema,
   talonesQuerySchema,
   type LiberacionRetencionDto,
   type ModificadoSubcontrataDto,
   type RetencionesProyectoDto,
+  type SoporteTalonesDto,
   type TalonDto,
   type TalonarioDto,
 } from '@erp/shared';
@@ -21,8 +23,9 @@ const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const idem = () => ({ 'Idempotency-Key': randomUUID() });
 
 /**
- * Talones y cheques bancarios, y Project System (retenciones de obra,
- * liberación por hito o sustitución por aval, modificados de subcontrata).
+ * Talones y cheques bancarios (también multi-vencimiento y su soporte de
+ * impresión), y Project System (retenciones de obra, liberación total o
+ * parcial por hito o sustitución por aval, modificados de subcontrata).
  */
 export function registrarTalonesProyecto(server: McpServer) {
   server.registerTool(
@@ -74,10 +77,17 @@ export function registrarTalonesProyecto(server: McpServer) {
     {
       title: 'Emitir un talón o registrar un cheque recibido',
       description:
-        'Emitido (pago): del talonario, contra un vencimiento de pago. Recibido (cobro): cuenta de depósito y número, contra un vencimiento de cobro. Liquida el vencimiento contra 5729 y se contabiliza al momento. Errores: CHECK_BOOK_EXHAUSTED, CHECK_NUMBER_DUPLICATE, CHECK_DIRECTION_MISMATCH, FISCAL_PERIOD_CLOSED.',
+        'Emitido (pago): del talonario, contra vencimientos de pago. Recibido (cobro): cuenta de depósito y número, contra vencimientos de cobro. Un vencimiento (`vencimientoId`) o varios del mismo tercero (`vencimientos` con su importe; la suma cuadra exactamente con `importe`), en una operación atómica. Liquida contra 5729 y se contabiliza al momento. Errores: CHECK_BOOK_EXHAUSTED, CHECK_NUMBER_DUPLICATE, CHECK_DIRECTION_MISMATCH, CHECK_ALLOCATION_MISMATCH, CHECK_DUE_EXCEEDS_OUTSTANDING, CHECK_DUE_MIXED_CONTACT, FISCAL_PERIOD_CLOSED.',
       inputSchema: {
         direccion: z.enum(['emitido', 'recibido']),
-        vencimientoId: id,
+        vencimientoId: id.optional(),
+        vencimientos: z
+          .array(
+            z.object({ vencimientoId: id, importe: z.number().positive() }),
+          )
+          .min(1)
+          .max(100)
+          .optional(),
         importe: z.number().positive(),
         fechaEmision: fecha,
         fechaVencimiento: fecha.optional(),
@@ -92,9 +102,26 @@ export function registrarTalonesProyecto(server: McpServer) {
       ejecutar(() =>
         pedir<TalonDto>('/tesoreria/talones', {
           method: 'POST',
-          body: JSON.stringify(body),
+          body: JSON.stringify(talonCreateSchema.parse(body)),
           headers: idem(),
         }),
+      ),
+  );
+
+  server.registerTool(
+    'soporte_talones',
+    {
+      title: 'Soporte de impresión / remesa de talones',
+      description:
+        'Soporte estructurado y determinista (formato DINTEL-TALONES-1) de talones emitidos vivos de una misma cuenta: beneficiario, importe en cifra y en letra, desglose de vencimientos, totales, CSV y huella SHA-256. Solo lectura: no altera el ciclo 5729 → 5720. Error: CHECK_PRINT_INVALID.',
+      inputSchema: { ids: z.array(id).min(1).max(200) },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ ids }) =>
+      ejecutar(() =>
+        pedir<SoporteTalonesDto>(
+          `/tesoreria/soporte-talones${query({ ids: ids.join(',') })}`,
+        ),
       ),
   );
 
@@ -148,7 +175,7 @@ export function registrarTalonesProyecto(server: McpServer) {
     {
       title: 'Liberar retenciones por hito o sustituirlas por aval',
       description:
-        'Adelanta el vencimiento de retenciones del mismo tercero y lado. Con `tipo: aval`, el aval debe ser de retención de garantía, del tercero, vivo, con la dirección adecuada y cubrir lo sustituido. Errores: PS_GUARANTEE_INVALID, PS_GUARANTEE_INSUFFICIENT, PS_RETENTION_ALREADY_RELEASED.',
+        'Adelanta el vencimiento de retenciones del mismo tercero y lado. Con `importes` se libera o sustituye solo una parte del pendiente: el vencimiento se divide (el resto sigue en garantía) sin duplicar la cartera. Con `tipo: aval`, el aval debe ser de retención de garantía, del tercero, vivo, con la dirección adecuada y cubrir lo sustituido. Errores: PS_RELEASE_EXCEEDS_PENDING, PS_GUARANTEE_INVALID, PS_GUARANTEE_INSUFFICIENT, PS_RETENTION_ALREADY_RELEASED, FISCAL_PERIOD_CLOSED.',
       inputSchema: {
         projectId: id,
         ...liberacionRetencionSchema.innerType().shape,
@@ -173,7 +200,7 @@ export function registrarTalonesProyecto(server: McpServer) {
     {
       title: 'Deshacer una liberación de retenciones',
       description:
-        'Devuelve los vencimientos a su fecha si aún no se han cobrado ni pagado (PS_RELEASE_SETTLED).',
+        'Devuelve los vencimientos a su fecha (y, si fue parcial, reúne la parte separada en el vencimiento original) si aún no se han cobrado ni pagado (PS_RELEASE_SETTLED).',
       inputSchema: {
         projectId: id,
         id: id.describe('Id de la liberación'),

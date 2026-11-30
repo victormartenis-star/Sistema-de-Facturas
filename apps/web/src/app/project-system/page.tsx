@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import {
   TIPO_LIBERACION_RETENCION_LABELS,
+  toCents,
   type LadoRetencion,
   type LiberacionRetencionDto,
   type ResumenRetencionLado,
@@ -104,6 +105,8 @@ function Tarjeta({ titulo, r }: { titulo: string; r: ResumenRetencionLado }) {
 
 function Retenciones({ projectId }: { projectId: string }) {
   const [elegidas, setElegidas] = useState<string[]>([]);
+  /** Importe parcial por vencimiento (vacío: se libera todo el pendiente). */
+  const [parciales, setParciales] = useState<Record<string, string>>({});
   const [tipo, setTipo] = useState<TipoLiberacionRetencion>('hito');
   const [avalId, setAvalId] = useState('');
   const [fecha, setFecha] = useState(hoy);
@@ -127,6 +130,22 @@ function Retenciones({ projectId }: { projectId: string }) {
   );
   const lado = seleccion[0]?.lado;
   const tercero = seleccion[0]?.contactId;
+  // Importes parciales válidos (0 < importe ≤ pendiente, céntimos exactos).
+  const importesParciales = seleccion
+    .filter((r) => (parciales[r.vencimientoId] ?? '').trim() !== '')
+    .map((r) => {
+      const n = Number(parciales[r.vencimientoId].trim().replace(',', '.'));
+      let ok = Number.isFinite(n) && n > 0;
+      if (ok) {
+        try {
+          ok = toCents(n) <= toCents(r.pendiente);
+        } catch {
+          ok = false;
+        }
+      }
+      return { vencimientoId: r.vencimientoId, importe: n, ok };
+    });
+  const parcialesValidos = importesParciales.every((p) => p.ok);
   const avales = useQuery({
     queryKey: ['avales', 'sustitucion', projectId, lado, tercero],
     queryFn: () =>
@@ -146,6 +165,14 @@ function Retenciones({ projectId }: { projectId: string }) {
           fecha,
           vencimientoIds: elegidas,
           motivo,
+          ...(importesParciales.length > 0
+            ? {
+                importes: importesParciales.map((p) => ({
+                  vencimientoId: p.vencimientoId,
+                  importe: p.importe,
+                })),
+              }
+            : {}),
           ...(tipo === 'aval' ? { avalId } : {}),
         },
         clave.current,
@@ -153,9 +180,10 @@ function Retenciones({ projectId }: { projectId: string }) {
     onSuccess: (l) => {
       clave.current = nuevoUuid();
       setElegidas([]);
+      setParciales({});
       setMotivo('');
       toast(
-        `Liberados ${formatEur(l.importe)} de retención (${TIPO_LIBERACION_RETENCION_LABELS[l.tipo]})`,
+        `Liberados ${formatEur(l.importe)} de retención${l.parcial ? ' (parcial)' : ''} (${TIPO_LIBERACION_RETENCION_LABELS[l.tipo]})`,
       );
       refrescar();
     },
@@ -164,9 +192,13 @@ function Retenciones({ projectId }: { projectId: string }) {
   const anular = useMutation({
     mutationFn: (l: LiberacionRetencionDto) =>
       projectSystemApi.anularLiberacion(l.id, motivo, l.version),
-    onSuccess: () => {
+    onSuccess: (l) => {
       setMotivo('');
-      toast('Liberación deshecha: la retención vuelve a su vencimiento');
+      toast(
+        l.parcial
+          ? 'Liberación parcial deshecha: el importe vuelve a la retención original'
+          : 'Liberación deshecha: la retención vuelve a su vencimiento',
+      );
       refrescar();
     },
     onError: (e) => avisarError(e, refrescar),
@@ -181,6 +213,7 @@ function Retenciones({ projectId }: { projectId: string }) {
   );
   const valido =
     elegidas.length > 0 &&
+    parcialesValidos &&
     motivo.trim().length >= 3 &&
     (tipo === 'hito' || avalId !== '');
 
@@ -204,6 +237,7 @@ function Retenciones({ projectId }: { projectId: string }) {
               <th className="px-3 py-2">Tercero</th>
               <th className="px-3 py-2">Factura</th>
               <th className="px-3 py-2 text-right">Pendiente</th>
+              <th className="px-3 py-2 text-right">A liberar</th>
               <th className="px-3 py-2">Vence</th>
               <th className="px-3 py-2">Liberación</th>
             </tr>
@@ -231,6 +265,7 @@ function Retenciones({ projectId }: { projectId: string }) {
                             : elegidas.filter((x) => x !== r.vencimientoId),
                         )
                       }
+                      title="Elige la retención; en «A liberar» puedes indicar solo una parte"
                       aria-label={`Elegir retención ${r.invoiceNumber}`}
                     />
                   </td>
@@ -241,6 +276,25 @@ function Retenciones({ projectId }: { projectId: string }) {
                   <td className="px-3 py-1.5">{r.invoiceNumber}</td>
                   <td className="px-3 py-1.5 text-right tabular-nums">
                     {formatEur(r.pendiente)}
+                  </td>
+                  <td className="px-3 py-1.5 text-right">
+                    {elegidas.includes(r.vencimientoId) ? (
+                      <input
+                        className={`${inputCls} w-28 text-right`}
+                        inputMode="decimal"
+                        placeholder="Todo"
+                        value={parciales[r.vencimientoId] ?? ''}
+                        onChange={(e) =>
+                          setParciales((p) => ({
+                            ...p,
+                            [r.vencimientoId]: e.target.value,
+                          }))
+                        }
+                        aria-label={`Importe a liberar de ${r.invoiceNumber} (vacío: todo)`}
+                      />
+                    ) : (
+                      <span className="text-xs text-gray-400">—</span>
+                    )}
                   </td>
                   <td className="px-3 py-1.5 tabular-nums">
                     {formatDate(r.vencimiento)}
@@ -254,6 +308,11 @@ function Retenciones({ projectId }: { projectId: string }) {
                     {r.liberacion
                       ? `${TIPO_LIBERACION_RETENCION_LABELS[r.liberacion.tipo]}${r.liberacion.avalReferencia ? ` · ${r.liberacion.avalReferencia}` : ''}`
                       : '—'}
+                    {r.vencimientoOrigenId && (
+                      <span className="block text-[11px] text-gray-500">
+                        parte liberada de una retención mayor
+                      </span>
+                    )}
                   </td>
                 </tr>
               );
@@ -337,7 +396,8 @@ function Retenciones({ projectId }: { projectId: string }) {
               <span>
                 {formatDate(l.fecha)} ·{' '}
                 {TIPO_LIBERACION_RETENCION_LABELS[l.tipo]} ·{' '}
-                {formatEur(l.importe)} · {l.motivo}
+                {formatEur(l.importe)}
+                {l.parcial && ' (parcial)'} · {l.motivo}
                 <span
                   className={`ml-2 ${l.estado === 'anulado' ? 'text-gray-400 line-through' : 'text-emerald-700'}`}
                 >
