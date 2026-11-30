@@ -10,6 +10,12 @@ import {
 } from '@nestjs/common';
 import {
   adjudicarPeticionSchema,
+  anulacionRecepcionSchema,
+  hojaServicioCreateSchema,
+  hojasServicioQuerySchema,
+  type AnulacionRecepcionInput,
+  type HojaServicioCreateInput,
+  type HojasServicioQuery,
   convertirEnPedidoSchema,
   convertirEnPeticionSchema,
   facturaPedidoCreateSchema,
@@ -34,6 +40,7 @@ import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
 import { VersionEsperada } from '../common/version';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { ComprasAvanzadasService } from './compras-avanzadas.service';
 import { ComprasService } from './compras.service';
 
 const ADMINISTRACION = ['admin', 'gerente', 'administracion'] as const;
@@ -49,7 +56,10 @@ const uuidOpcional = (v?: string) =>
 @Controller('compras')
 @Roles('admin', 'gerente', 'administracion', 'obra', 'lector')
 export class ComprasController {
-  constructor(private readonly service: ComprasService) {}
+  constructor(
+    private readonly service: ComprasService,
+    private readonly avanzadas: ComprasAvanzadasService,
+  ) {}
 
   /* ─────────── solicitudes de compra ─────────── */
 
@@ -214,5 +224,70 @@ export class ComprasController {
   @Get('facturas/:id/cuadre')
   cuadre(@Param('id', ParseUUIDPipe) id: string) {
     return this.service.cuadre(id);
+  }
+
+  /* ─────────── hojas de entrada de servicios (SES) ─────────── */
+
+  @Get('hojas-servicio')
+  hojas(
+    @Query(new ZodValidationPipe(hojasServicioQuerySchema))
+    q: HojasServicioQuery,
+  ) {
+    return this.avanzadas.hojas(q);
+  }
+
+  @Get('hojas-servicio/:id')
+  hoja(@Param('id', ParseUUIDPipe) id: string) {
+    return this.avanzadas.hoja(id);
+  }
+
+  /** El jefe de obra registra lo ejecutado; queda pendiente de conformidad. */
+  @Post('pedidos/:id/hojas-servicio')
+  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Idempotente()
+  crearHoja(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(hojaServicioCreateSchema))
+    body: HojaServicioCreateInput,
+  ) {
+    return this.avanzadas.crearHoja(id, body);
+  }
+
+  @Post('hojas-servicio/:id/aceptar')
+  @Roles(...ADMINISTRACION)
+  @Idempotente()
+  @HttpCode(200)
+  aceptarHoja(
+    @Param('id', ParseUUIDPipe) id: string,
+    @VersionEsperada() version: number | undefined,
+  ) {
+    return this.avanzadas.aceptarHoja(id, version);
+  }
+
+  @Post('hojas-servicio/:id/rechazar')
+  @Roles(...ADMINISTRACION)
+  @Idempotente()
+  @HttpCode(200)
+  rechazarHoja(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(rechazoSchema)) body: RechazoInput,
+    @VersionEsperada() version: number | undefined,
+  ) {
+    return this.avanzadas.rechazarHoja(id, body, version);
+  }
+
+  /* ─────────── anulación de recepciones ─────────── */
+
+  @Post('recepciones/:id/anular')
+  @Roles(...ADMINISTRACION)
+  @Idempotente()
+  @HttpCode(200)
+  anularRecepcion(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(anulacionRecepcionSchema))
+    body: AnulacionRecepcionInput,
+    @VersionEsperada() version: number | undefined,
+  ) {
+    return this.avanzadas.anularRecepcion(id, body, version);
   }
 }

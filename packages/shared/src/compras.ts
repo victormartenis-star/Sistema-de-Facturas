@@ -138,6 +138,9 @@ export interface LineaCompraEntrada {
   descripcion: string;
   cantidad: Num;
   precioUnitario?: Num | null;
+  /** Servicio o subcontrata que se factura contra hojas de servicio aceptadas. */
+  exigeConformidad?: boolean | null;
+  exigeRecepcion?: boolean | null;
 }
 
 /**
@@ -160,6 +163,18 @@ export function validarLineasCompra(
       throw new ErrorCompras(
         'P2P_LINE_INVALID',
         `Línea ${n}: la cantidad debe ser mayor que cero`,
+      );
+    }
+    if (l.exigeConformidad && !TIPOS_LINEA_CONFORMIDAD.includes(l.tipo)) {
+      throw new ErrorCompras(
+        'P2P_LINE_INVALID',
+        `Línea ${n}: solo los servicios y subcontratas exigen hoja de entrada de servicios`,
+      );
+    }
+    if (l.exigeConformidad && l.exigeRecepcion === false) {
+      throw new ErrorCompras(
+        'P2P_LINE_INVALID',
+        `Línea ${n}: una línea con hoja de servicios se factura contra lo conformado (no puede ir sin recepción)`,
       );
     }
     if (l.articuloId && l.tipo !== 'material') {
@@ -291,6 +306,138 @@ export function validarRecepcionLinea(x: {
     );
   }
   return importeLinea(x.cantidad, x.precioUnitario);
+}
+
+/* ─────────── hoja de entrada de servicios (SAP ML81N / Oracle) ─────────── */
+
+/** Solo los servicios y las subcontratas se conforman con hoja de servicios. */
+export const ESTADOS_RECEPCION = ['registrada', 'anulada'] as const;
+export type EstadoRecepcion = (typeof ESTADOS_RECEPCION)[number];
+
+/** La anulación es terminal: se vuelve a recibir con una recepción nueva. */
+export const RECEPCION_TRANSITIONS: Transiciones<EstadoRecepcion> = {
+  registrada: ['anulada'],
+  anulada: [],
+};
+
+export const TIPOS_LINEA_CONFORMIDAD: readonly TipoLineaCompra[] = [
+  'servicio',
+  'subcontrata',
+];
+
+export const ESTADOS_HOJA_SERVICIO = [
+  'pendiente',
+  'aceptada',
+  'rechazada',
+] as const;
+export type EstadoHojaServicio = (typeof ESTADOS_HOJA_SERVICIO)[number];
+
+export const ESTADO_HOJA_SERVICIO_LABELS: Record<EstadoHojaServicio, string> = {
+  pendiente: 'Pendiente de conformidad',
+  aceptada: 'Aceptada',
+  rechazada: 'Rechazada',
+};
+
+/** Aceptada y rechazada son terminales (una corrección es una hoja nueva). */
+export const HOJA_SERVICIO_TRANSITIONS: Transiciones<EstadoHojaServicio> = {
+  pendiente: ['aceptada', 'rechazada'],
+  aceptada: [],
+  rechazada: [],
+};
+
+/**
+ * Valida una línea de una hoja de entrada de servicios contra la línea del
+ * pedido: cantidad > 0 y lo ya aceptado + lo pendiente de conformar + esta
+ * hoja sin superar lo pedido (más la tolerancia). Al aceptar se llama con
+ * `pendientePrevia = 0` (lo pendiente de otras hojas no bloquea aceptar esta).
+ * Devuelve el importe conformado al precio del pedido, en céntimos.
+ */
+export function validarHojaServicioLinea(x: {
+  cantidadPedida: Num;
+  aceptadaPrevia: Num;
+  pendientePrevia: Num;
+  cantidad: Num;
+  precioUnitario: Num;
+  toleranciaPct?: number;
+}): bigint {
+  const q = toScaled(x.cantidad, ESC_CANT);
+  if (q <= 0n) {
+    throw new ErrorCompras(
+      'P2P_SES_INVALID',
+      'La cantidad conformada debe ser mayor que cero',
+    );
+  }
+  const pedida = toScaled(x.cantidadPedida, ESC_CANT);
+  const limite =
+    pedida +
+    mulDivRound(
+      pedida,
+      toScaled(x.toleranciaPct ?? TOLERANCIA_RECEPCION_PCT, 2),
+      10_000n,
+    );
+  const tras =
+    toScaled(x.aceptadaPrevia, ESC_CANT) +
+    toScaled(x.pendientePrevia, ESC_CANT) +
+    q;
+  if (tras > limite) {
+    throw new ErrorCompras(
+      'P2P_SES_EXCEEDS_ORDER',
+      `Se conformarían ${scaledToNumeric(tras, ESC_CANT)} y el pedido es de ${scaledToNumeric(pedida, ESC_CANT)}`,
+    );
+  }
+  return importeLinea(x.cantidad, x.precioUnitario);
+}
+
+/* ─────────────── anulación de recepciones (SAP MBST / 102) ─────────────── */
+
+export interface LineaAnulacionRecepcion {
+  lineaPedidoId: string;
+  /** Recibido total vigente de la línea (incluida esta recepción). */
+  recibidaTotal: Num;
+  /** Cantidad de esta recepción que se anula. */
+  cantidadAnulada: Num;
+  /** Facturado con efecto (aprobado o pagado) contra la línea. */
+  facturada: Num;
+  exigeRecepcion: boolean;
+}
+
+/**
+ * Valida la anulación de una recepción por líneas, sin mutar la entrada:
+ * lo recibido tras anular no puede quedar por debajo de lo ya facturado en
+ * las líneas que exigen recepción (eso exige antes un abono o una
+ * regularización: `P2P_RECEIPT_INVOICED`). Devuelve lo recibido tras anular.
+ */
+export function validarAnulacionRecepcion(
+  lineas: readonly LineaAnulacionRecepcion[],
+): { lineaPedidoId: string; recibidaTras: string }[] {
+  if (lineas.length === 0) {
+    throw new ErrorCompras(
+      'P2P_RECEIPT_INVALID',
+      'La recepción no tiene líneas',
+    );
+  }
+  return lineas.map((l) => {
+    const total = toScaled(l.recibidaTotal, ESC_CANT);
+    const anulada = toScaled(l.cantidadAnulada, ESC_CANT);
+    if (anulada <= 0n || anulada > total) {
+      throw new ErrorCompras(
+        'P2P_RECEIPT_INVALID',
+        'La cantidad anulada no cuadra con lo recibido en la línea',
+      );
+    }
+    const tras = total - anulada;
+    const facturada = toScaled(l.facturada, ESC_CANT);
+    if (l.exigeRecepcion && tras < facturada) {
+      throw new ErrorCompras(
+        'P2P_RECEIPT_INVOICED',
+        `La línea ya tiene facturadas ${scaledToNumeric(facturada, ESC_CANT)} y solo quedarían recibidas ${scaledToNumeric(tras, ESC_CANT)}: registra antes un abono o una regularización`,
+      );
+    }
+    return {
+      lineaPedidoId: l.lineaPedidoId,
+      recibidaTras: scaledToNumeric(tras, ESC_CANT),
+    };
+  });
 }
 
 export const MOTIVOS_BLOQUEO_CUADRE = [
@@ -641,6 +788,11 @@ export const convertirEnPedidoSchema = z.object({
     .array(z.object({ lineaId: z.string().uuid(), precioUnitario: precio }))
     .max(200)
     .optional(),
+  /**
+   * Líneas de servicio o subcontrata de la solicitud que se conformarán con
+   * hoja de entrada de servicios (se facturan solo contra lo aceptado).
+   */
+  conformidad: z.array(z.string().uuid()).max(200).optional(),
 });
 export type ConvertirEnPedidoInput = z.input<typeof convertirEnPedidoSchema>;
 
@@ -699,12 +851,50 @@ export const pedidoLineasCreateSchema = z.object({
         precioUnitario: precio,
         /** Servicio o gasto sin recepción: se factura directamente contra el pedido. */
         exigeRecepcion: z.boolean().optional(),
+        /**
+         * Servicio o subcontrata con conformidad previa: se factura solo lo
+         * aceptado en hojas de entrada de servicios (no admite recepción).
+         */
+        exigeConformidad: z.boolean().optional(),
       }),
     )
     .min(1)
     .max(200),
 });
 export type PedidoLineasCreateInput = z.input<typeof pedidoLineasCreateSchema>;
+
+/** Hoja de entrada de servicios (certificación parcial o total de servicio). */
+export const hojaServicioCreateSchema = z
+  .object({
+    fecha,
+    periodoDesde: fecha.nullish(),
+    periodoHasta: fecha.nullish(),
+    descripcion: z.string().trim().max(500).nullish(),
+    lineas: z
+      .array(z.object({ lineaId: z.string().uuid(), cantidad }))
+      .min(1)
+      .max(200),
+  })
+  .refine(
+    (h) =>
+      !h.periodoDesde || !h.periodoHasta || h.periodoDesde <= h.periodoHasta,
+    { message: 'El período de servicio termina antes de empezar' },
+  );
+export type HojaServicioCreateInput = z.input<typeof hojaServicioCreateSchema>;
+
+export const hojasServicioQuerySchema = z.object({
+  projectId: z.string().uuid().optional(),
+  pedidoId: z.string().uuid().optional(),
+  estado: z.enum(ESTADOS_HOJA_SERVICIO).optional(),
+});
+export type HojasServicioQuery = z.infer<typeof hojasServicioQuerySchema>;
+
+/** Anulación de una recepción no facturada (con motivo; fecha = hoy si falta). */
+export const anulacionRecepcionSchema = z.object({
+  motivo,
+  fecha: fecha.nullish(),
+});
+export type AnulacionRecepcionInput = z.input<typeof anulacionRecepcionSchema>;
 
 export const recepcionCreateSchema = z.object({
   fecha,
@@ -822,6 +1012,40 @@ export interface LineaPedidoDto extends EstadoLineaPedido {
   precioUnitario: number;
   phaseId: string | null;
   exigeRecepcion: boolean;
+  /** Se factura contra hojas de entrada de servicios aceptadas. */
+  exigeConformidad: boolean;
+  /** Cantidad en hojas de servicio pendientes de conformidad. */
+  conformidadPendiente: string;
+}
+
+export interface HojaServicioDto {
+  id: string;
+  numero: string;
+  pedidoId: string;
+  pedidoNumero: string;
+  projectId: string;
+  contactId: string;
+  contactName: string;
+  fecha: string;
+  periodoDesde: string | null;
+  periodoHasta: string | null;
+  descripcion: string | null;
+  estado: EstadoHojaServicio;
+  importe: number;
+  registradaPor: string | null;
+  aceptadaPor: string | null;
+  aceptadaEn: string | null;
+  motivoRechazo: string | null;
+  lineas: {
+    lineaId: string;
+    descripcion: string;
+    unidad: string;
+    cantidad: string;
+    precioUnitario: number;
+    importe: number;
+  }[];
+  version: number;
+  creadaEn: string;
 }
 
 export interface PedidoCompraDetalleDto {
@@ -848,6 +1072,13 @@ export interface PedidoCompraDetalleDto {
     albaranNumero: string;
     almacenId: string | null;
     importe: number;
+    estado: EstadoRecepcion;
+    anuladaEn: string | null;
+    fechaAnulacion: string | null;
+    motivoAnulacion: string | null;
+    /** El albarán ya está vinculado a una factura (no se anula sin abono). */
+    facturada: boolean;
+    version: number;
     lineas: {
       lineaId: string;
       cantidad: number;
@@ -855,6 +1086,7 @@ export interface PedidoCompraDetalleDto {
       movimientoStockId: string | null;
     }[];
   }[];
+  hojasServicio: HojaServicioDto[];
   facturas: {
     invoiceId: string;
     invoiceNumber: string;

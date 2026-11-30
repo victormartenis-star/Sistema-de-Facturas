@@ -32,9 +32,13 @@ import {
   type EstadoDocumentoCartera,
 } from './cartera';
 import {
+  HOJA_SERVICIO_TRANSITIONS,
   PETICION_OFERTA_TRANSITIONS,
+  RECEPCION_TRANSITIONS,
   SOLICITUD_COMPRA_TRANSITIONS,
+  type EstadoHojaServicio,
   type EstadoPeticionOferta,
+  type EstadoRecepcion,
   type EstadoSolicitudCompra,
 } from './compras';
 import {
@@ -121,6 +125,9 @@ export interface EstadoPorEntidad {
   /** Solicitud de compra (PR) y petición de ofertas (RFQ). */
   purchase_requisition: EstadoSolicitudCompra;
   purchase_rfq: EstadoPeticionOferta;
+  /** Hoja de entrada de servicios y recepción (anulable) de un pedido. */
+  service_entry_sheet: EstadoHojaServicio;
+  goods_receipt: EstadoRecepcion;
   /** Talón o cheque bancario y su talonario. */
   check: EstadoTalon;
   checkbook: EstadoTalonario;
@@ -206,6 +213,10 @@ function tablaDe(entidad: EntidadConEstado): Record<string, readonly string[]> {
       return SOLICITUD_COMPRA_TRANSITIONS;
     case 'purchase_rfq':
       return PETICION_OFERTA_TRANSITIONS;
+    case 'service_entry_sheet':
+      return HOJA_SERVICIO_TRANSITIONS;
+    case 'goods_receipt':
+      return RECEPCION_TRANSITIONS;
     case 'check':
       return TALON_TRANSITIONS;
     case 'checkbook':

@@ -811,7 +811,8 @@ export type CodigoErrorStock =
   | 'INSUFFICIENT_STOCK'
   | 'STOCK_COST_REQUIRED'
   | 'STOCK_QUANTITY_INVALID'
-  | 'MATERIAL_REQUEST_OVER_SERVED';
+  | 'MATERIAL_REQUEST_OVER_SERVED'
+  | 'STOCK_RECEIPT_CONSUMED';
 
 /** Rechazo de una regla de stock; la API lo traduce a RFC 7807 con `codigo`. */
 export class ErrorStock extends Error {
@@ -955,6 +956,44 @@ export function traspasoStock(
     origen: sal.saldo,
     destino: entradaStock(destino, { cantidad, valor: sal.valor }),
   };
+}
+
+/**
+ * Anulación de una entrada de compra (SAP movimiento 102): resta del saldo la
+ * cantidad y el valor EXACTOS con que entró, para que el contra-asiento de la
+ * entrada y el valor del almacén sigan cuadrando. Rechaza (`STOCK_RECEIPT_
+ * CONSUMED`) si el disponible (cantidad − reservada) no cubre la cantidad o
+ * si el saldo resultante quedaría incoherente (valor negativo, o valor sin
+ * cantidad porque el PMP se movió con salidas posteriores): en ese caso el
+ * material ya se ha movido y la corrección es una devolución o regularización.
+ */
+export function anulacionEntradaStock(
+  actual: SaldoEntrada,
+  entrada: SaldoEntrada,
+  reservada: string | number = 0,
+): SaldoValorado {
+  const s = leerSaldo(actual);
+  const q = cantidadPositiva(entrada.cantidad);
+  const v = toCents(entrada.valor);
+  if (v < 0n) throw new RangeError('El valor de la entrada es negativo');
+  const disponible = s.cantidad - toScaled(reservada, ESCALA_CANTIDAD_STOCK);
+  if (q > disponible) {
+    const disp = cantidadTexto(disponible < 0n ? 0n : disponible);
+    throw new ErrorStock(
+      'STOCK_RECEIPT_CONSUMED',
+      `No se puede revertir la entrada: disponible ${disp}, entrada ${cantidadTexto(q)}`,
+      disp,
+    );
+  }
+  const cantidad = s.cantidad - q;
+  const valor = s.valor - v;
+  if (valor < 0n || (cantidad === 0n && valor !== 0n)) {
+    throw new ErrorStock(
+      'STOCK_RECEIPT_CONSUMED',
+      'No se puede revertir la entrada: el valor del almacén ha cambiado con movimientos posteriores',
+    );
+  }
+  return construirSaldo(cantidad, valor);
 }
 
 /**

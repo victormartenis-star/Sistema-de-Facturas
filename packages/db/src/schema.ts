@@ -6683,6 +6683,13 @@ export const purchaseOrderLines = pgTable(
     phaseId: uuid('phase_id').references(() => projectPhases.id),
     /** Sin recepción (servicio, gasto): se factura directamente contra el pedido. */
     requiresReceipt: boolean('requires_receipt').notNull().default(true),
+    /**
+     * Servicio o subcontrata con conformidad previa (0076): lo facturable es
+     * lo aceptado en hojas de entrada de servicios, no una recepción.
+     */
+    requiresServiceEntry: boolean('requires_service_entry')
+      .notNull()
+      .default(false),
     requisitionLineId: uuid('requisition_line_id').references(
       () => purchaseRequisitionLines.id,
     ),
@@ -6700,6 +6707,10 @@ export const purchaseOrderLines = pgTable(
     check(
       'purchase_order_lines_valores',
       sql`${LINEA_COMPRA_CHECK(t)} AND ${t.unitPrice} >= 0 AND ${t.amount} >= 0`,
+    ),
+    check(
+      'purchase_order_lines_conformidad',
+      sql`NOT ${t.requiresServiceEntry} OR (${t.kind} IN ('servicio', 'subcontrata') AND ${t.requiresReceipt})`,
     ),
   ],
 );
@@ -6728,8 +6739,17 @@ export const goodsReceipts = pgTable(
     receiptDate: date('receipt_date').notNull(),
     amount: numeric('amount', { precision: 14, scale: 2 }).notNull(),
     createdBy: uuid('created_by').references(() => users.id),
+    /** registrada | anulada (0076: anulación trazable, sin borrar la recepción). */
+    status: varchar('status', { length: 12 }).notNull().default('registrada'),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    cancelledBy: uuid('cancelled_by').references(() => users.id),
+    cancellationDate: date('cancellation_date'),
+    cancellationReason: varchar('cancellation_reason', { length: 240 }),
     version: integer('version').notNull().default(1),
     createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
   },
@@ -6737,6 +6757,10 @@ export const goodsReceipts = pgTable(
     index('goods_receipts_company_order_idx').on(t.companyId, t.orderId),
     uniqueIndex('goods_receipts_delivery_note_unique').on(t.deliveryNoteId),
     check('goods_receipts_importe', sql`${t.amount} >= 0`),
+    check(
+      'goods_receipts_anulacion',
+      sql`${t.status} IN ('registrada', 'anulada') AND (${t.status} = 'anulada') = (${t.cancelledAt} IS NOT NULL) AND (${t.status} <> 'anulada' OR (${t.cancellationReason} IS NOT NULL AND ${t.cancellationDate} IS NOT NULL))`,
+    ),
   ],
 );
 
@@ -6764,6 +6788,97 @@ export const goodsReceiptLines = pgTable(
     index('goods_receipt_lines_receipt_idx').on(t.receiptId),
     check(
       'goods_receipt_lines_valores',
+      sql`${t.quantity} > 0 AND ${t.amount} >= 0`,
+    ),
+  ],
+);
+
+/**
+ * Hoja de entrada de servicios (SAP ML81N, Oracle service receipt) (0076):
+ * certificación parcial o total de las líneas de servicio o subcontrata con
+ * conformidad previa. Solo lo aceptado cuenta como recibido para el cuadre
+ * a tres bandas; registrar y aceptar se segregan (quien registra no acepta).
+ */
+export const serviceEntrySheets = pgTable(
+  'service_entry_sheets',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    orderId: uuid('order_id')
+      .notNull()
+      .references(() => purchaseOrders.id),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id),
+    seq: integer('seq').notNull(),
+    number: varchar('number', { length: 60 }).notNull(),
+    entryDate: date('entry_date').notNull(),
+    periodFrom: date('period_from'),
+    periodTo: date('period_to'),
+    description: varchar('description', { length: 500 }),
+    status: varchar('status', { length: 12 }).notNull().default('pendiente'),
+    amount: numeric('amount', { precision: 14, scale: 2 }).notNull(),
+    createdBy: uuid('created_by').references(() => users.id),
+    acceptedBy: uuid('accepted_by').references(() => users.id),
+    acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+    rejectionReason: varchar('rejection_reason', { length: 240 }),
+    version: integer('version').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('service_entry_sheets_order_seq_unique').on(t.orderId, t.seq),
+    index('service_entry_sheets_company_order_idx').on(t.companyId, t.orderId),
+    index('service_entry_sheets_company_project_status_idx').on(
+      t.companyId,
+      t.projectId,
+      t.status,
+    ),
+    check(
+      'service_entry_sheets_valores',
+      sql`${t.status} IN ('pendiente', 'aceptada', 'rechazada') AND ${t.amount} >= 0
+        AND (${t.periodFrom} IS NULL OR ${t.periodTo} IS NULL OR ${t.periodFrom} <= ${t.periodTo})
+        AND (${t.status} <> 'aceptada' OR ${t.acceptedAt} IS NOT NULL)
+        AND (${t.status} <> 'rechazada' OR ${t.rejectionReason} IS NOT NULL)`,
+    ),
+  ],
+);
+
+export type ServiceEntrySheet = typeof serviceEntrySheets.$inferSelect;
+
+export const serviceEntrySheetLines = pgTable(
+  'service_entry_sheet_lines',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    sheetId: uuid('sheet_id')
+      .notNull()
+      .references(() => serviceEntrySheets.id),
+    orderLineId: uuid('order_line_id')
+      .notNull()
+      .references(() => purchaseOrderLines.id),
+    quantity: numeric('quantity', { precision: 14, scale: 3 }).notNull(),
+    amount: numeric('amount', { precision: 14, scale: 2 }).notNull(),
+  },
+  (t) => [
+    uniqueIndex('service_entry_sheet_lines_sheet_line_unique').on(
+      t.sheetId,
+      t.orderLineId,
+    ),
+    index('service_entry_sheet_lines_company_order_line_idx').on(
+      t.companyId,
+      t.orderLineId,
+    ),
+    check(
+      'service_entry_sheet_lines_valores',
       sql`${t.quantity} > 0 AND ${t.amount} >= 0`,
     ),
   ],

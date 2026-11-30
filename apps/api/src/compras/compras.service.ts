@@ -31,6 +31,7 @@ import {
   purchaseRfqQuotes,
   purchaseRfqSuppliers,
   purchaseRfqs,
+  serviceEntrySheets,
   stockArticles,
   type DbOrTx,
   type PurchaseOrder,
@@ -65,6 +66,7 @@ import {
   type ConvertirEnPeticionInput,
   type CuadreFacturaDto,
   type EstadoPeticionOferta,
+  type EstadoRecepcion,
   type EstadoSolicitudCompra,
   type FacturaPedidoCreateInput,
   type InvoiceDto,
@@ -88,6 +90,7 @@ import { DbService } from '../db/db.service';
 import { InvoicesService } from '../invoices/invoices.service';
 import { PurchaseOrdersService } from '../purchase-orders/purchase-orders.service';
 import { cantidadesPorLinea, cuadreDeFactura } from './cuadre';
+import { hojasServicioDto } from './hojas-servicio';
 
 /** Traduce el rechazo de una regla pura de compras a RFC 7807 (422). */
 function regla<T>(fn: () => T): T {
@@ -135,7 +138,7 @@ export class ComprasService {
 
   /* ───────────────────────────── acceso ───────────────────────────── */
 
-  private async obra(ex: DbOrTx, projectId: string) {
+  async obra(ex: DbOrTx, projectId: string) {
     const accesibles = await this.dbs.getObrasAccesibles();
     if (accesibles !== null && !accesibles.includes(projectId)) {
       throw noEncontrada('PROJECT_NOT_FOUND', 'Obra no encontrada');
@@ -154,7 +157,7 @@ export class ComprasService {
     return p;
   }
 
-  private async filtroObras(
+  async filtroObras(
     col: Parameters<typeof inArray>[0],
   ): Promise<SQL | null | undefined> {
     const accesibles = await this.dbs.getObrasAccesibles();
@@ -502,6 +505,13 @@ export class ComprasService {
         }
         return { l, precio };
       });
+      const conformidad = new Set(d.conformidad ?? []);
+      if ([...conformidad].some((x) => !lineas.some((l) => l.id === x))) {
+        throw new UnprocessableEntityException({
+          code: 'P2P_LINE_NOT_FOUND',
+          message: 'Alguna línea con conformidad no es de la solicitud',
+        });
+      }
       const po = await this.crearPedidoEnTx(tx, {
         projectId: r.projectId,
         contactId: d.contactId,
@@ -518,6 +528,8 @@ export class ComprasService {
           precioUnitario: precio,
           phaseId: l.phaseId,
           requisitionLineId: l.id,
+          // La regla pura rechaza la conformidad en material o gasto.
+          ...(conformidad.has(l.id) ? { exigeConformidad: true } : {}),
         })),
       });
       await this.cerrarSolicitud(tx, r, { pedidoId: po.id });
@@ -1019,6 +1031,7 @@ export class ComprasService {
         precioUnitario: string | number;
         phaseId?: string | null;
         exigeRecepcion?: boolean;
+        exigeConformidad?: boolean;
         requisitionLineId?: string | null;
         rfqQuoteId?: string | null;
       }[];
@@ -1058,7 +1071,12 @@ export class ComprasService {
         unitPrice: Number(l.precioUnitario).toFixed(4),
         amount: centsToNumeric(importes[i]),
         phaseId: l.phaseId ?? d.phaseId ?? null,
-        requiresReceipt: l.exigeRecepcion ?? exigeRecepcionPorDefecto(l.tipo),
+        // Con conformidad previa, lo facturable es lo aceptado en hojas de
+        // servicio (cuentan como recibido): exige "recepción" por SES.
+        requiresReceipt: l.exigeConformidad
+          ? true
+          : (l.exigeRecepcion ?? exigeRecepcionPorDefecto(l.tipo)),
+        requiresServiceEntry: l.exigeConformidad ?? false,
         requisitionLineId: l.requisitionLineId ?? null,
         rfqQuoteId: l.rfqQuoteId ?? null,
       })),
@@ -1099,7 +1117,7 @@ export class ComprasService {
     return this.pedido(id);
   }
 
-  private async cargarPedido(ex: DbOrTx, id: string): Promise<PurchaseOrder> {
+  async cargarPedido(ex: DbOrTx, id: string): Promise<PurchaseOrder> {
     const [po] = await ex
       .select()
       .from(purchaseOrders)
@@ -1136,7 +1154,11 @@ export class ComprasService {
       lineas.map((l) => l.id),
     );
     const recepciones = await ex
-      .select({ gr: goodsReceipts, albaran: deliveryNotes.noteNumber })
+      .select({
+        gr: goodsReceipts,
+        albaran: deliveryNotes.noteNumber,
+        albaranFacturado: sql<boolean>`(${deliveryNotes.invoiceId} is not null or ${deliveryNotes.status} = 'facturado')`,
+      })
       .from(goodsReceipts)
       .innerJoin(
         deliveryNotes,
@@ -1205,6 +1227,8 @@ export class ComprasService {
           precioUnitario: Number(l.unitPrice),
           phaseId: l.phaseId,
           exigeRecepcion: l.requiresReceipt,
+          exigeConformidad: l.requiresServiceEntry,
+          conformidadPendiente: q.conformidadPendiente,
           ...estadoLineaPedido({
             cantidad: l.quantity,
             precioUnitario: l.unitPrice,
@@ -1215,13 +1239,19 @@ export class ComprasService {
           }),
         };
       }),
-      recepciones: recepciones.map(({ gr, albaran }) => ({
+      recepciones: recepciones.map(({ gr, albaran, albaranFacturado }) => ({
         id: gr.id,
         fecha: gr.receiptDate,
         albaranId: gr.deliveryNoteId,
         albaranNumero: albaran,
         almacenId: gr.warehouseId,
         importe: fromCents(toCents(gr.amount)),
+        estado: gr.status as EstadoRecepcion,
+        anuladaEn: gr.cancelledAt?.toISOString() ?? null,
+        fechaAnulacion: gr.cancellationDate,
+        motivoAnulacion: gr.cancellationReason,
+        facturada: Boolean(albaranFacturado),
+        version: gr.version,
         lineas: lineasGr
           .filter((x) => x.receiptId === gr.id)
           .map((x) => ({
@@ -1237,6 +1267,10 @@ export class ComprasService {
         estado: f.estado,
         importe: fromCents(toCents(f.importe)),
       })),
+      hojasServicio: await hojasServicioDto(
+        ex,
+        eq(serviceEntrySheets.orderId, po.id),
+      ),
       version: po.version,
     };
   }
@@ -1319,6 +1353,12 @@ export class ComprasService {
           });
         }
         vistas.add(r.lineaId);
+        if (l.requiresServiceEntry) {
+          throw new UnprocessableEntityException({
+            code: 'P2P_LINE_REQUIRES_SERVICE_ENTRY',
+            message: `La línea ${l.lineNo} (${l.description}) se conforma con una hoja de entrada de servicios, no con una recepción`,
+          });
+        }
         if (r.lotes?.length && !(l.articleId && d.almacenId)) {
           throw new UnprocessableEntityException({
             code: 'P2P_RECEIPT_INVALID',

@@ -22,42 +22,76 @@ import {
 /** Facturas que cuentan como facturado contra el pedido. */
 export const FACTURAS_CON_EFECTO = ['aprobada', 'pagada'] as const;
 
-/** Recibido (Σ recepciones) y facturado (Σ facturas con efecto) por línea de pedido. */
+export interface CantidadesLinea {
+  /** Recepciones vigentes (no anuladas) + hojas de servicio aceptadas. */
+  recibida: string;
+  facturada: string;
+  importeFacturado: string;
+  /** Hojas de servicio aceptadas (incluido en `recibida`). */
+  conformada: string;
+  /** Hojas de servicio pendientes de conformidad (no facturable aún). */
+  conformidadPendiente: string;
+}
+
+/**
+ * Recibido (Σ recepciones vigentes + Σ hojas de servicio aceptadas) y
+ * facturado (Σ facturas con efecto) por línea de pedido. Una recepción
+ * anulada deja de contar; una hoja de servicios solo cuenta al aceptarse.
+ */
 export async function cantidadesPorLinea(
   ex: DbOrTx,
   lineaIds: string[],
   excluirFacturaId?: string,
-): Promise<
-  Map<string, { recibida: string; facturada: string; importeFacturado: string }>
-> {
-  const out = new Map<
-    string,
-    { recibida: string; facturada: string; importeFacturado: string }
-  >();
+): Promise<Map<string, CantidadesLinea>> {
+  const out = new Map<string, CantidadesLinea>();
   if (lineaIds.length === 0) return out;
   for (const id of lineaIds) {
-    out.set(id, { recibida: '0', facturada: '0', importeFacturado: '0' });
+    out.set(id, {
+      recibida: '0',
+      facturada: '0',
+      importeFacturado: '0',
+      conformada: '0',
+      conformidadPendiente: '0',
+    });
   }
+  const ids = sql.join(
+    lineaIds.map((i) => sql`${i}`),
+    sql`, `,
+  );
   const recibido = await ex.execute(sql`
-    select order_line_id as id, sum(quantity)::text as q
-    from goods_receipt_lines
-    where order_line_id in (${sql.join(
-      lineaIds.map((i) => sql`${i}`),
-      sql`, `,
-    )})
-    group by order_line_id`);
-  for (const r of recibido.rows as { id: string; q: string }[]) {
-    out.get(r.id)!.recibida = r.q;
+    select x.id, sum(x.q)::text as q, sum(x.ses)::text as ses
+    from (
+      select grl.order_line_id as id, grl.quantity as q, 0::numeric as ses
+      from goods_receipt_lines grl
+      join goods_receipts gr on gr.id = grl.receipt_id
+      where grl.order_line_id in (${ids}) and gr.status = 'registrada'
+      union all
+      select sl.order_line_id, sl.quantity, sl.quantity
+      from service_entry_sheet_lines sl
+      join service_entry_sheets s on s.id = sl.sheet_id
+      where sl.order_line_id in (${ids}) and s.status = 'aceptada'
+    ) x
+    group by x.id`);
+  for (const r of recibido.rows as { id: string; q: string; ses: string }[]) {
+    const f = out.get(r.id)!;
+    f.recibida = r.q;
+    f.conformada = r.ses;
+  }
+  const pendiente = await ex.execute(sql`
+    select sl.order_line_id as id, sum(sl.quantity)::text as q
+    from service_entry_sheet_lines sl
+    join service_entry_sheets s on s.id = sl.sheet_id
+    where sl.order_line_id in (${ids}) and s.status = 'pendiente'
+    group by sl.order_line_id`);
+  for (const r of pendiente.rows as { id: string; q: string }[]) {
+    out.get(r.id)!.conformidadPendiente = r.q;
   }
   const facturado = await ex.execute(sql`
     select il.purchase_order_line_id as id, sum(il.quantity)::text as q,
       sum(il.base_amount)::text as importe
     from invoice_lines il
     join invoices i on i.id = il.invoice_id
-    where il.purchase_order_line_id in (${sql.join(
-      lineaIds.map((i) => sql`${i}`),
-      sql`, `,
-    )})
+    where il.purchase_order_line_id in (${ids})
       and i.status in ('aprobada', 'pagada') and i.deleted_at is null
       ${excluirFacturaId ? sql`and i.id <> ${excluirFacturaId}` : sql``}
     group by il.purchase_order_line_id`);

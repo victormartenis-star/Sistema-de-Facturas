@@ -331,6 +331,31 @@ export class LotesService {
     }
   }
 
+  /**
+   * Lotes o series (positivos) con que entró un movimiento, como lotes
+   * indicados: la anulación de la entrada saca exactamente esos.
+   */
+  async lotesDeMovimiento(
+    tx: Tx,
+    movimientoId: string,
+  ): Promise<LoteIndicado[]> {
+    const filas = await tx
+      .select({ codigo: stockLots.code, cantidad: stockMovementLots.quantity })
+      .from(stockMovementLots)
+      .innerJoin(stockLots, eq(stockLots.id, stockMovementLots.lotId))
+      .where(
+        and(
+          eq(stockMovementLots.movementId, movimientoId),
+          sql`${stockMovementLots.quantity} > 0`,
+        ),
+      )
+      .orderBy(asc(stockLots.code));
+    return filas.map((f) => ({
+      codigo: f.codigo,
+      cantidad: Number(f.cantidad),
+    }));
+  }
+
   /** Reparto por lote de los movimientos indicados (para sus DTO). */
   async porMovimientos(
     ids: string[],

@@ -271,6 +271,22 @@ export const TITULO_POR_CODIGO: Readonly<Record<string, string>> = {
   P2P_MATCH_MIXED: 'La factura mezcla albaranes y líneas de pedido',
   P2P_MATCH_OTHER_SUPPLIER: 'La línea de pedido es de otro proveedor',
   P2P_LINE_AMOUNT_MISMATCH: 'La base de la línea no es cantidad × precio',
+  P2P_LINE_REQUIRES_SERVICE_ENTRY:
+    'La línea exige hoja de entrada de servicios, no recepción',
+  P2P_LINE_NOT_SERVICE_ENTRY:
+    'La línea no se conforma con hoja de entrada de servicios',
+  P2P_SES_NOT_FOUND: 'Hoja de entrada de servicios no encontrada',
+  P2P_SES_INVALID: 'Hoja de entrada de servicios no válida',
+  P2P_SES_EXCEEDS_ORDER: 'La hoja de servicios supera lo pedido',
+  P2P_SES_NOT_PENDING: 'La hoja de servicios no está pendiente',
+  P2P_SES_SOD_SELF_ACCEPTANCE:
+    'Quien registra la hoja de servicios no puede aceptarla',
+  P2P_RECEIPT_NOT_FOUND: 'Recepción no encontrada',
+  P2P_RECEIPT_ALREADY_CANCELLED: 'La recepción ya está anulada',
+  P2P_RECEIPT_INVOICED:
+    'La recepción ya está facturada: exige abono o regularización',
+  P2P_RECEIPT_STOCK_CONSUMED:
+    'El material recibido ya se ha movido: no se puede revertir la entrada',
   BATCH_SERIAL_REQUIRED: 'El artículo exige lote o número de serie',
   BATCH_SERIAL_NOT_TRACKED: 'El artículo no se gestiona por lote ni serie',
   BATCH_SERIAL_QUANTITY_MISMATCH:

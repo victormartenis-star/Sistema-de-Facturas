@@ -37,6 +37,7 @@ import {
   ErrorStock,
   almacenCreateSchema,
   almacenUpdateSchema,
+  anulacionEntradaStock,
   articuloCreateSchema,
   articuloUpdateSchema,
   calcularOffset,
@@ -127,6 +128,12 @@ function traducirErrorStock(e: unknown): never {
         message: e.message,
         disponible:
           e.disponible === undefined ? undefined : Number(e.disponible),
+      });
+    }
+    if (e.codigo === 'STOCK_RECEIPT_CONSUMED') {
+      throw new ConflictException({
+        code: 'P2P_RECEIPT_STOCK_CONSUMED',
+        message: e.message,
       });
     }
     throw new UnprocessableEntityException({
@@ -1140,6 +1147,88 @@ export class AlmacenService {
       }
       return creados;
     }
+  }
+
+  /**
+   * Anulación de una entrada de compra (SAP 102) dentro de la transacción
+   * del llamador (anulación de una recepción): saca del almacén la cantidad y
+   * el valor exactos con que entró, por los mismos lotes o series, y anula su
+   * asiento con contra-asiento a `fecha` (respeta el período cerrado). El
+   * movimiento inverso es una regularización con motivo (el de entrada no se
+   * borra: la traza queda completa). 409 si el material ya se movió.
+   */
+  async anularEntradaEnTx(
+    tx: Tx,
+    companyId: string,
+    p: { movimientoId: string; fecha: string; motivo: string },
+  ): Promise<string> {
+    const [m] = await tx
+      .select()
+      .from(stockMovements)
+      .where(
+        and(
+          eq(stockMovements.id, p.movimientoId),
+          eq(stockMovements.companyId, companyId),
+        ),
+      );
+    if (!m || m.type !== 'entrada_compra') {
+      throw noEncontrado(
+        'STOCK_MOVEMENT_NOT_FOUND',
+        'Movimiento de entrada no encontrado',
+      );
+    }
+    const w = await this.cargarAlmacen(tx, companyId, m.warehouseId);
+    const art = await this.cargarArticulo(tx, companyId, m.articleId);
+    const item = await this.bloquearSaldo(tx, companyId, w.id, art.id);
+    const saldo = regla(() =>
+      anulacionEntradaStock(
+        { cantidad: item.quantity, valor: item.stockValue },
+        { cantidad: m.quantity, valor: m.totalValue },
+        item.reservedQuantity,
+      ),
+    );
+    const movId = randomUUID();
+    const motivo = `Anulación de recepción: ${p.motivo}`.slice(0, 240);
+    const asientoId = await this.contabilidad.anularDeOrigenEnTx(
+      tx,
+      companyId,
+      ['entrada_almacen'],
+      m.id,
+      motivo,
+      p.fecha,
+    );
+    await this.registrarMovimiento(tx, {
+      id: movId,
+      companyId,
+      tipo: 'regularizacion',
+      fecha: p.fecha,
+      almacenId: w.id,
+      articuloId: art.id,
+      projectId: w.projectId,
+      // Entrada siempre positiva (CHECK stock_movements_signo): se invierte.
+      cantidad: `-${m.quantity}`,
+      valor:
+        toCents(m.totalValue) === 0n
+          ? '0.00'
+          : centsToNumeric(-toCents(m.totalValue)),
+      saldo,
+      ultimoPmp: item.averageCost,
+      motivo,
+      asientoId,
+    });
+    const lotesEntrada = await this.lotes.lotesDeMovimiento(tx, m.id);
+    if (lotesEntrada.length > 0) {
+      await this.lotes.salir(tx, {
+        companyId,
+        movimientoId: movId,
+        articulo: art,
+        cantidad: m.quantity,
+        almacenId: w.id,
+        lotes: lotesEntrada,
+      });
+    }
+    await this.guardarSaldo(tx, item, saldo);
+    return movId;
   }
 
   /**

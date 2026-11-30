@@ -1168,6 +1168,47 @@ export class ContabilidadService {
     return { id: fila.id, estadoAnterior };
   }
 
+  /**
+   * Exige que la fecha caiga en un ejercicio y un período abiertos, con los
+   * mismos bloqueos que `contabilizar` (operaciones logísticas que pueden no
+   * generar asiento, como anular una recepción sin entrada en almacén).
+   */
+  async exigirPeriodoAbiertoEnTx(
+    tx: Tx,
+    companyId: string,
+    fecha: string,
+  ): Promise<void> {
+    const { ejercicio, mes } = periodoDeFecha(fecha);
+    await tx.execute(
+      sql`select pg_advisory_xact_lock_shared(hashtext(${claveBloqueoEjercicio(companyId, ejercicio)}))`,
+    );
+    const [cerrado] = await tx
+      .select({ id: fiscalYearClosings.id })
+      .from(fiscalYearClosings)
+      .where(
+        and(
+          eq(fiscalYearClosings.companyId, companyId),
+          eq(fiscalYearClosings.year, ejercicio),
+          eq(fiscalYearClosings.status, 'cerrado'),
+        ),
+      )
+      .limit(1);
+    if (cerrado) throw ejercicioCerrado(ejercicio);
+    await this.bloquearPeriodoEnTx(tx, companyId, ejercicio, mes);
+    const [periodo] = await tx
+      .select({ status: fiscalPeriods.status })
+      .from(fiscalPeriods)
+      .where(
+        and(
+          eq(fiscalPeriods.companyId, companyId),
+          eq(fiscalPeriods.year, ejercicio),
+          eq(fiscalPeriods.month, mes),
+        ),
+      )
+      .limit(1);
+    if (periodo?.status === 'cerrado') throw periodoCerrado(ejercicio, mes);
+  }
+
   /** Bloqueo del mes: el mismo que toma `contabilizar` antes de numerar. */
   async bloquearPeriodoEnTx(
     tx: Tx,

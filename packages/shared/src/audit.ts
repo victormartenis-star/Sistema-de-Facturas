@@ -95,6 +95,7 @@ export const AUDIT_ENTITY_TYPES = [
   'purchase_requisition',
   'purchase_rfq',
   'goods_receipt',
+  'service_entry_sheet',
   'checkbook',
   'check',
   'retention_release',
