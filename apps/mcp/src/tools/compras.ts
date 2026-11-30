@@ -3,6 +3,10 @@ import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import {
   adjudicarPeticionSchema,
+  anulacionRecepcionSchema,
+  hojaServicioCreateSchema,
+  hojasServicioQuerySchema,
+  type HojaServicioDto,
   convertirEnPedidoSchema,
   convertirEnPeticionSchema,
   facturaPedidoCreateSchema,
@@ -293,6 +297,130 @@ export function registrarCompras(server: McpServer) {
           (await pedir<CuadreFacturaDto | null>(
             `/compras/facturas/${invoiceId}/cuadre`,
           )) ?? { sinCuadre: true },
+      ),
+  );
+
+  /* ─────────── Fase 13: hojas de entrada de servicios ─────────── */
+
+  server.registerTool(
+    'hojas_servicio',
+    {
+      title: 'Hojas de entrada de servicios',
+      description:
+        'Hojas (SES) con estado (pendiente, aceptada, rechazada), período, importe conformado y líneas. Con `id`, una concreta; si no, filtra por obra, pedido o estado.',
+      inputSchema: {
+        id: id.optional().describe('Una hoja concreta'),
+        ...hojasServicioQuerySchema.shape,
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ id: hid, ...q }) =>
+      ejecutar<HojaServicioDto | HojaServicioDto[]>(() =>
+        hid
+          ? pedir<HojaServicioDto>(`/compras/hojas-servicio/${hid}`)
+          : pedir<HojaServicioDto[]>(`/compras/hojas-servicio${query(q)}`),
+      ),
+  );
+
+  server.registerTool(
+    'registrar_hoja_servicio',
+    {
+      title: 'Registrar una hoja de entrada de servicios',
+      description:
+        'Certificación parcial o total de las líneas de servicio o subcontrata con `exigeConformidad` de un pedido; queda pendiente de conformidad. Errores: P2P_LINE_NOT_SERVICE_ENTRY, P2P_SES_EXCEEDS_ORDER.',
+      inputSchema: {
+        id: id.describe('Id del pedido'),
+        fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        periodoDesde: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .nullish(),
+        periodoHasta: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .nullish(),
+        descripcion: z.string().trim().max(500).nullish(),
+        lineas: z
+          .array(z.object({ lineaId: id, cantidad: z.number().positive() }))
+          .min(1)
+          .max(200),
+      },
+      annotations: { readOnlyHint: false, idempotentHint: false },
+    },
+    async ({ id: oid, ...body }) =>
+      ejecutar(() =>
+        pedir<HojaServicioDto>(`/compras/pedidos/${oid}/hojas-servicio`, {
+          method: 'POST',
+          body: JSON.stringify(hojaServicioCreateSchema.parse(body)),
+          headers: idem(),
+        }),
+      ),
+  );
+
+  server.registerTool(
+    'decidir_hoja_servicio',
+    {
+      title: 'Aceptar o rechazar una hoja de servicios',
+      description:
+        'Aceptar la hace facturable (cuenta como recibido en el cuadre). Segregación: quien la registra no la acepta (P2P_SES_SOD_SELF_ACCEPTANCE). Rechazar exige motivo. Lee la versión y envía If-Match.',
+      inputSchema: {
+        id: id.describe('Id de la hoja'),
+        accion: z.enum(['aceptar', 'rechazar']),
+        motivo: z.string().trim().min(3).max(240).optional(),
+      },
+      annotations: { readOnlyHint: false },
+    },
+    async ({ id: hid, accion, motivo }) =>
+      ejecutar(() =>
+        pedirVersionado<HojaServicioDto>(
+          `/compras/hojas-servicio/${hid}/${accion}`,
+          {
+            method: 'POST',
+            body: JSON.stringify(accion === 'rechazar' ? { motivo } : {}),
+            headers: idem(),
+          },
+          async () =>
+            (await pedir<HojaServicioDto>(`/compras/hojas-servicio/${hid}`))
+              .version,
+          'hoja de servicios',
+        ),
+      ),
+  );
+
+  server.registerTool(
+    'anular_recepcion',
+    {
+      title: 'Anular una recepción no facturada',
+      description:
+        'Revierte la recepción (almacén con sus lotes o series y contra-asiento), la deja anulada con motivo y recalcula el estado del pedido; el comprometido no cambia. Errores: P2P_RECEIPT_INVOICED (exige abono), P2P_RECEIPT_STOCK_CONSUMED, P2P_RECEIPT_ALREADY_CANCELLED, FISCAL_PERIOD_CLOSED. Lee la versión de la recepción y envía If-Match.',
+      inputSchema: {
+        pedidoId: id.describe('Id del pedido de la recepción'),
+        recepcionId: id.describe('Id de la recepción'),
+        ...anulacionRecepcionSchema.shape,
+      },
+      annotations: { readOnlyHint: false, destructiveHint: true },
+    },
+    async ({ pedidoId, recepcionId, ...body }) =>
+      ejecutar(() =>
+        pedirVersionado<PedidoCompraDetalleDto>(
+          `/compras/recepciones/${recepcionId}/anular`,
+          {
+            method: 'POST',
+            body: JSON.stringify(anulacionRecepcionSchema.parse(body)),
+            headers: idem(),
+          },
+          async () => {
+            const po = await pedir<PedidoCompraDetalleDto>(
+              `/compras/pedidos/${pedidoId}`,
+            );
+            const r = po.recepciones.find((x) => x.id === recepcionId);
+            if (!r) {
+              throw new Error('La recepción no pertenece a ese pedido');
+            }
+            return r.version;
+          },
+          'recepción',
+        ),
       ),
   );
 }

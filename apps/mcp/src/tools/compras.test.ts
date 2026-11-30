@@ -119,4 +119,101 @@ describe('herramientas MCP de compras (P2P)', () => {
     const c = await h.get('cuadre_factura')!({ invoiceId: LN });
     expect(c.structuredContent).toEqual({ sinCuadre: true });
   });
+
+  it('hoja de servicios: alta con Idempotency-Key y aceptación con If-Match; SoD con código', async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        json({ id: SC, estado: 'pendiente', importe: 400, version: 1 }, 201),
+      )
+      .mockResolvedValueOnce(json({ id: SC, version: 1 }))
+      .mockResolvedValueOnce(
+        json(
+          {
+            status: 403,
+            errorCode: 'P2P_SES_SOD_SELF_ACCEPTANCE',
+            detail: 'Quien registra la hoja de servicios no puede aceptarla',
+          },
+          403,
+        ),
+      );
+    const h = herramientas();
+    const alta = await h.get('registrar_hoja_servicio')!({
+      id: PO,
+      fecha: '2026-11-10',
+      lineas: [{ lineaId: LN, cantidad: 4 }],
+    });
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(
+      /\/compras\/pedidos\/.+\/hojas-servicio$/,
+    );
+    const iAlta = fetchMock.mock.calls[0][1] as RequestInit;
+    expect(
+      (iAlta.headers as Record<string, string>)['Idempotency-Key'],
+    ).toMatch(/^[0-9a-f-]{36}$/);
+    expect(alta.structuredContent).toMatchObject({
+      estado: 'pendiente',
+      importe: 400,
+    });
+    const r = await h.get('decidir_hoja_servicio')!({
+      id: SC,
+      accion: 'aceptar',
+    });
+    const init = fetchMock.mock.calls[2][1] as RequestInit;
+    expect(String(fetchMock.mock.calls[2][0])).toMatch(
+      /\/compras\/hojas-servicio\/.+\/aceptar$/,
+    );
+    expect((init.headers as Record<string, string>)['If-Match']).toBe('"1"');
+    expect(r.isError).toBe(true);
+    expect(r.structuredContent).toMatchObject({
+      status: 403,
+      errorCode: 'P2P_SES_SOD_SELF_ACCEPTANCE',
+    });
+  });
+
+  it('anular recepción: versión de la recepción en If-Match y error P2P_RECEIPT_INVOICED', async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        json({ id: PO, recepciones: [{ id: LN, version: 3 }] }),
+      )
+      .mockResolvedValueOnce(
+        json({ id: PO, estado: 'servido_parcial', recepciones: [] }),
+      )
+      .mockResolvedValueOnce(
+        json({ id: PO, recepciones: [{ id: LN, version: 1 }] }),
+      )
+      .mockResolvedValueOnce(
+        json(
+          {
+            status: 409,
+            errorCode: 'P2P_RECEIPT_INVOICED',
+            detail: 'La recepción ya está facturada',
+          },
+          409,
+        ),
+      );
+    const h = herramientas();
+    const ok = await h.get('anular_recepcion')!({
+      pedidoId: PO,
+      recepcionId: LN,
+      motivo: 'Albarán duplicado',
+    });
+    const init = fetchMock.mock.calls[1][1] as RequestInit;
+    expect(String(fetchMock.mock.calls[1][0])).toMatch(
+      /\/compras\/recepciones\/.+\/anular$/,
+    );
+    expect((init.headers as Record<string, string>)['If-Match']).toBe('"3"');
+    expect(JSON.parse(String(init.body))).toEqual({
+      motivo: 'Albarán duplicado',
+    });
+    expect(ok.structuredContent).toMatchObject({ estado: 'servido_parcial' });
+    const ko = await h.get('anular_recepcion')!({
+      pedidoId: PO,
+      recepcionId: LN,
+      motivo: 'Albarán duplicado',
+    });
+    expect(ko.isError).toBe(true);
+    expect(ko.structuredContent).toMatchObject({
+      status: 409,
+      errorCode: 'P2P_RECEIPT_INVOICED',
+    });
+  });
 });

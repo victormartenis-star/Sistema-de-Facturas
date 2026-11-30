@@ -103,6 +103,9 @@ import type {
   TrazaLoteDto,
   AdjudicarPeticionInput,
   ConvertirEnPedidoInput,
+  AnulacionRecepcionInput,
+  HojaServicioCreateInput,
+  HojaServicioDto,
   ConvertirEnPeticionInput,
   CuadreFacturaDto,
   FacturaPedidoCreateInput,
@@ -2479,6 +2482,43 @@ export const comprasApi = {
     ),
   cuadre: (invoiceId: string) =>
     request<CuadreFacturaDto | null>(`/compras/facturas/${invoiceId}/cuadre`),
+  /** Hojas de entrada de servicios (SES) de un pedido u obra. */
+  hojasServicio: (q: { pedidoId?: string; projectId?: string } = {}) =>
+    request<HojaServicioDto[]>(`/compras/hojas-servicio${qs(q)}`),
+  crearHojaServicio: (
+    pedidoId: string,
+    input: HojaServicioCreateInput,
+    clave: string,
+  ) =>
+    request<HojaServicioDto>(`/compras/pedidos/${pedidoId}/hojas-servicio`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+      headers: idempotencyKey(clave),
+    }),
+  decidirHojaServicio: (
+    id: string,
+    accion: 'aceptar' | 'rechazar',
+    version: number,
+    clave: string,
+    motivo?: string,
+  ) =>
+    request<HojaServicioDto>(`/compras/hojas-servicio/${id}/${accion}`, {
+      method: 'POST',
+      body: JSON.stringify(accion === 'rechazar' ? { motivo } : {}),
+      headers: { ...idempotencyKey(clave), ...siVersion(version) },
+    }),
+  /** Anula una recepción no facturada (If-Match de la recepción). */
+  anularRecepcion: (
+    id: string,
+    input: AnulacionRecepcionInput,
+    version: number,
+    clave: string,
+  ) =>
+    request<PedidoCompraDetalleDto>(`/compras/recepciones/${id}/anular`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+      headers: { ...idempotencyKey(clave), ...siVersion(version) },
+    }),
 };
 
 /** Talonarios y talones / cheques bancarios. */

@@ -3,11 +3,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import {
+  ESTADO_HOJA_SERVICIO_LABELS,
   ESTADO_PETICION_OFERTA_LABELS,
   ESTADO_SOLICITUD_COMPRA_LABELS,
   TIPOS_LINEA_COMPRA,
+  TIPOS_LINEA_CONFORMIDAD,
   TIPO_LINEA_COMPRA_LABELS,
   type CuadreFacturaDto,
+  type HojaServicioDto,
   type PedidoCompraDetalleDto,
   type PeticionOfertaDto,
   type SolicitudCompraDto,
@@ -23,6 +26,7 @@ import {
   projectsApi,
 } from '@/lib/api';
 import { nuevoUuid } from '@/lib/api-error';
+import { useAuth } from '@/lib/auth';
 import { crearGuardaEnvio } from '@/lib/envio-unico';
 import { parseLotes } from '@/lib/lotes';
 import { usePermisos } from '@/lib/permisos';
@@ -121,6 +125,7 @@ function Solicitudes() {
   const [motivo, setMotivo] = useState('');
   const [proveedor, setProveedor] = useState('');
   const [invitados, setInvitados] = useState<string[]>([]);
+  const [conSes, setConSes] = useState(false);
   const clave = useRef(nuevoUuid());
   const { can } = usePermisos();
   const toast = useToast();
@@ -172,7 +177,17 @@ function Solicitudes() {
         ? comprasApi
             .aPedido(
               s.id,
-              { contactId: proveedor, fecha: hoy() },
+              {
+                contactId: proveedor,
+                fecha: hoy(),
+                ...(conSes
+                  ? {
+                      conformidad: s.lineas
+                        .filter((l) => TIPOS_LINEA_CONFORMIDAD.includes(l.tipo))
+                        .map((l) => l.id),
+                    }
+                  : {}),
+              },
               s.version,
               nuevoUuid(),
             )
@@ -354,6 +369,14 @@ function Solicitudes() {
               </option>
             ))}
           </select>
+          <label className="flex items-center gap-1">
+            <input
+              type="checkbox"
+              checked={conSes}
+              onChange={(e) => setConSes(e.target.checked)}
+            />
+            Servicios y subcontratas con hoja de entrada de servicios
+          </label>
         </div>
       </Autorizado>
       <div className="overflow-x-auto rounded-xl border bg-white shadow-sm">
@@ -911,6 +934,8 @@ function DetallePedido({ p }: { p: PedidoCompraDetalleDto }) {
                   {TIPO_LINEA_COMPRA_LABELS[l.tipo]}
                   {!l.exigeRecepcion &&
                     ' · sin recepción (factura contra pedido)'}
+                  {l.exigeConformidad &&
+                    ` · con hoja de servicios${Number(l.conformidadPendiente) > 0 ? ` (${Number(l.conformidadPendiente)} pendiente de conformidad)` : ''}`}
                 </span>
               </td>
               <td className="py-1 text-right tabular-nums">
@@ -927,6 +952,7 @@ function DetallePedido({ p }: { p: PedidoCompraDetalleDto }) {
               </td>
               <td className="py-1">
                 {l.exigeRecepcion &&
+                  !l.exigeConformidad &&
                   Number(l.pendienteRecibir) > 0 &&
                   recibible && (
                     <span className="flex gap-1">
@@ -1130,17 +1156,8 @@ function DetallePedido({ p }: { p: PedidoCompraDetalleDto }) {
           )}
         </div>
       )}
-      {p.recepciones.length > 0 && (
-        <p className="mt-3 text-xs text-gray-600">
-          Recepciones:{' '}
-          {p.recepciones
-            .map(
-              (r) =>
-                `${formatDate(r.fecha)} ${r.albaranNumero} ${formatEur(r.importe)}`,
-            )
-            .join(' · ')}
-        </p>
-      )}
+      <Recepciones p={p} />
+      {p.lineas.some((l) => l.exigeConformidad) && <HojasServicio p={p} />}
       {p.facturas.length > 0 && (
         <p className="text-xs text-gray-600">
           Facturas:{' '}
@@ -1150,6 +1167,304 @@ function DetallePedido({ p }: { p: PedidoCompraDetalleDto }) {
             )
             .join(' · ')}
         </p>
+      )}
+    </div>
+  );
+}
+
+const ESTADOS_PEDIDO_VIVO = ['emitido', 'servido_parcial', 'servido'];
+
+/* ───────────────────── recepciones (con anulación) ───────────────────── */
+
+function Recepciones({ p }: { p: PedidoCompraDetalleDto }) {
+  const [motivo, setMotivo] = useState('');
+  const { can } = usePermisos();
+  const toast = useToast();
+  const avisarError = useAvisarError();
+  const refrescar = useRefrescar();
+  const anular = useMutation({
+    mutationFn: (r: PedidoCompraDetalleDto['recepciones'][number]) =>
+      comprasApi.anularRecepcion(
+        r.id,
+        { motivo: motivo.trim() },
+        r.version,
+        nuevoUuid(),
+      ),
+    onSuccess: (r) => {
+      setMotivo('');
+      toast(`Recepción anulada: pedido ${r.estado}`);
+      refrescar();
+    },
+    onError: (e) => avisarError(e, refrescar),
+  });
+  const guarda = useGuarda(anular.isPending);
+  const puedeAnular = can('cambiarEstado', 'compra');
+  const vivo = ESTADOS_PEDIDO_VIVO.includes(p.estado);
+  if (p.recepciones.length === 0) return null;
+
+  return (
+    <div className="mt-3 text-xs">
+      <p className="mb-1 font-semibold text-gray-700">Recepciones</p>
+      {anular.isError && (
+        <ErrorBanner message={(anular.error as Error).message} />
+      )}
+      {puedeAnular && vivo && (
+        <input
+          className={`${inputCls} mb-1`}
+          placeholder="Motivo de la anulación"
+          value={motivo}
+          onChange={(e) => setMotivo(e.target.value)}
+          aria-label="Motivo de la anulación de la recepción"
+        />
+      )}
+      <ul className="space-y-1">
+        {p.recepciones.map((r) => (
+          <li key={r.id} className="flex flex-wrap items-center gap-2">
+            <span className={r.estado === 'anulada' ? 'line-through' : ''}>
+              {formatDate(r.fecha)} {r.albaranNumero} {formatEur(r.importe)}
+            </span>
+            {r.estado === 'anulada' && (
+              <span className="text-red-700">
+                anulada
+                {r.fechaAnulacion && ` el ${formatDate(r.fechaAnulacion)}`}
+                {r.motivoAnulacion && `: ${r.motivoAnulacion}`}
+              </span>
+            )}
+            {r.estado === 'registrada' && r.facturada && (
+              <span className="text-gray-500">
+                facturada (exige abono para anular)
+              </span>
+            )}
+            {r.estado === 'registrada' &&
+              !r.facturada &&
+              vivo &&
+              puedeAnular && (
+                <button
+                  type="button"
+                  className={btnGhostCls}
+                  disabled={anular.isPending || motivo.trim().length < 3}
+                  onClick={() => {
+                    if (
+                      !can('cambiarEstado', 'compra') ||
+                      motivo.trim().length < 3 ||
+                      anular.isPending ||
+                      !guarda.intentar()
+                    )
+                      return;
+                    anular.mutate(r);
+                  }}
+                >
+                  Anular recepción
+                </button>
+              )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/* ─────────────────── hojas de entrada de servicios ─────────────────── */
+
+function HojasServicio({ p }: { p: PedidoCompraDetalleDto }) {
+  const [cantidades, setCantidades] = useState<Record<string, string>>({});
+  const [descripcion, setDescripcion] = useState('');
+  const [motivo, setMotivo] = useState('');
+  const clave = useRef(nuevoUuid());
+  const { can } = usePermisos();
+  const { user } = useAuth();
+  const toast = useToast();
+  const avisarError = useAvisarError();
+  const refrescar = useRefrescar();
+  const crear = useMutation({
+    mutationFn: () =>
+      comprasApi.crearHojaServicio(
+        p.id,
+        {
+          fecha: hoy(),
+          descripcion: descripcion.trim() || null,
+          lineas: Object.entries(cantidades)
+            .filter(([, v]) => num(v) > 0)
+            .map(([lineaId, v]) => ({ lineaId, cantidad: num(v) })),
+        },
+        clave.current,
+      ),
+    onSuccess: (h) => {
+      clave.current = nuevoUuid();
+      setCantidades({});
+      setDescripcion('');
+      toast(`Hoja ${h.numero} registrada: pendiente de conformidad`);
+      refrescar();
+    },
+    onError: (e) => avisarError(e, refrescar),
+  });
+  const decidir = useMutation({
+    mutationFn: ({
+      h,
+      que,
+    }: {
+      h: HojaServicioDto;
+      que: 'aceptar' | 'rechazar';
+    }) =>
+      comprasApi.decidirHojaServicio(
+        h.id,
+        que,
+        h.version,
+        nuevoUuid(),
+        que === 'rechazar' ? motivo.trim() : undefined,
+      ),
+    onSuccess: (h) => {
+      setMotivo('');
+      toast(`Hoja ${h.numero} ${h.estado}`);
+      refrescar();
+    },
+    onError: (e) => avisarError(e, refrescar),
+  });
+  const ocupado = crear.isPending || decidir.isPending;
+  const guarda = useGuarda(ocupado);
+  const conConformidad = p.lineas.filter((l) => l.exigeConformidad);
+  const vivo = ESTADOS_PEDIDO_VIVO.includes(p.estado);
+  const valida = Object.values(cantidades).some((v) => num(v) > 0);
+  const lanzar = (h: HojaServicioDto, que: 'aceptar' | 'rechazar') => {
+    if (
+      !can('cambiarEstado', 'compra') ||
+      (que === 'aceptar' && h.registradaPor === user?.id) ||
+      (que === 'rechazar' && motivo.trim().length < 3) ||
+      ocupado ||
+      !guarda.intentar()
+    )
+      return;
+    decidir.mutate({ h, que });
+  };
+
+  return (
+    <div className="mt-3 rounded-lg border border-gray-200 p-2 text-xs">
+      <p className="mb-1 font-semibold text-gray-700">
+        Hojas de entrada de servicios
+      </p>
+      {(crear.isError || decidir.isError) && (
+        <ErrorBanner
+          message={((crear.error ?? decidir.error) as Error).message}
+        />
+      )}
+      {vivo && (
+        <Autorizado accion="crear" recurso="recepcion">
+          <form
+            className="mb-2 flex flex-wrap items-end gap-2 rounded bg-gray-50 p-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (
+                !can('crear', 'recepcion') ||
+                !valida ||
+                ocupado ||
+                !guarda.intentar()
+              )
+                return;
+              crear.mutate();
+            }}
+          >
+            {conConformidad.map((l) => (
+              <label key={l.id} className="flex flex-col">
+                <span className="text-gray-500">
+                  {l.descripcion} (pedido {Number(l.pedida)} {l.unidad},
+                  aceptado {Number(l.recibida)})
+                </span>
+                <input
+                  className={`${inputCls} w-24`}
+                  inputMode="decimal"
+                  placeholder="Ejecutado"
+                  value={cantidades[l.id] ?? ''}
+                  onChange={(e) =>
+                    setCantidades({ ...cantidades, [l.id]: e.target.value })
+                  }
+                  aria-label={`Cantidad ejecutada ${l.descripcion}`}
+                />
+              </label>
+            ))}
+            <input
+              className={`${inputCls} flex-1`}
+              placeholder="Descripción / período"
+              value={descripcion}
+              onChange={(e) => setDescripcion(e.target.value)}
+              aria-label="Descripción de la hoja"
+            />
+            <button
+              type="submit"
+              className={btnPrimaryCls}
+              disabled={!valida || ocupado}
+            >
+              {crear.isPending ? 'Registrando…' : 'Registrar hoja'}
+            </button>
+          </form>
+        </Autorizado>
+      )}
+      {p.hojasServicio.length === 0 ? (
+        <p className="text-gray-500">Sin hojas de servicio.</p>
+      ) : (
+        <>
+          {can('cambiarEstado', 'compra') &&
+            p.hojasServicio.some((h) => h.estado === 'pendiente') && (
+              <input
+                className={`${inputCls} mb-1`}
+                placeholder="Motivo del rechazo"
+                value={motivo}
+                onChange={(e) => setMotivo(e.target.value)}
+                aria-label="Motivo del rechazo de la hoja"
+              />
+            )}
+          <ul className="space-y-1">
+            {p.hojasServicio.map((h) => {
+              const propia =
+                h.registradaPor !== null && h.registradaPor === user?.id;
+              return (
+                <li key={h.id} className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">{h.numero}</span>
+                  <span>
+                    {formatDate(h.fecha)} · {formatEur(h.importe)} ·{' '}
+                    {ESTADO_HOJA_SERVICIO_LABELS[h.estado]}
+                  </span>
+                  <span className="text-gray-500">
+                    {h.lineas
+                      .map(
+                        (l) =>
+                          `${Number(l.cantidad)} ${l.unidad} ${l.descripcion}`,
+                      )
+                      .join(' · ')}
+                  </span>
+                  {h.motivoRechazo && (
+                    <span className="text-red-700">{h.motivoRechazo}</span>
+                  )}
+                  {h.estado === 'pendiente' &&
+                    can('cambiarEstado', 'compra') && (
+                      <>
+                        <button
+                          type="button"
+                          className={btnGhostCls}
+                          disabled={ocupado || propia}
+                          title={
+                            propia
+                              ? 'Quien registra la hoja no puede aceptarla'
+                              : undefined
+                          }
+                          onClick={() => lanzar(h, 'aceptar')}
+                        >
+                          Aceptar
+                        </button>
+                        <button
+                          type="button"
+                          className={btnGhostCls}
+                          disabled={ocupado || motivo.trim().length < 3}
+                          onClick={() => lanzar(h, 'rechazar')}
+                        >
+                          Rechazar
+                        </button>
+                      </>
+                    )}
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
     </div>
   );
