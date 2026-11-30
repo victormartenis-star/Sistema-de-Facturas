@@ -120,4 +120,78 @@ describe('herramientas MCP del Close Cockpit', () => {
     expect(r.structuredContent).toMatchObject({ errorCode: 'CLOSE_BLOCKED' });
     expect(cabeceras(0)['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/);
   });
+
+  it('cambiar política: sin If-Match en versión 0; con If-Match si existe', async () => {
+    fetchMock
+      .mockResolvedValueOnce(json({ modo: 'compatible', version: 0 }))
+      .mockResolvedValueOnce(json({ modo: 'estricto', version: 1 }));
+    const r = await herramientas().get('cambiar_politica_cierre')!({
+      modo: 'estricto',
+    });
+    expect(r.structuredContent).toMatchObject({ modo: 'estricto', version: 1 });
+    expect(cabeceras(1)['If-Match']).toBeUndefined();
+    fetchMock.mockReset();
+    fetchMock
+      .mockResolvedValueOnce(json({ modo: 'estricto', version: 3 }))
+      .mockResolvedValueOnce(json({ modo: 'compatible', version: 4 }));
+    await herramientas().get('cambiar_politica_cierre')!({
+      modo: 'compatible',
+    });
+    expect(cabeceras(1)['If-Match']).toBe('"3"');
+  });
+
+  it('cierre técnico en estricto: CLOSE_TECHNICAL_FORBIDDEN estructurado; bypass con motivo en el cuerpo', async () => {
+    fetchMock.mockResolvedValueOnce(
+      json(
+        {
+          status: 409,
+          errorCode: 'CLOSE_TECHNICAL_FORBIDDEN',
+          detail: 'Usa el cockpit',
+        },
+        409,
+      ),
+    );
+    const r = await herramientas().get('cerrar_periodo_tecnico')!({
+      ejercicio: 2026,
+      mes: 5,
+    });
+    expect(r.isError).toBe(true);
+    expect(r.structuredContent).toMatchObject({
+      errorCode: 'CLOSE_TECHNICAL_FORBIDDEN',
+    });
+    fetchMock.mockResolvedValueOnce(json({ mes: 5, estado: 'cerrado' }));
+    await herramientas().get('cerrar_periodo_tecnico')!({
+      ejercicio: 2026,
+      mes: 5,
+      forzar: true,
+      motivo: 'Migración de saldos iniciales',
+    });
+    const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(url).toContain('/contabilidad/periodos/2026/5/cerrar');
+    expect(JSON.parse(String(init.body))).toEqual({
+      forzar: true,
+      motivo: 'Migración de saldos iniciales',
+    });
+  });
+
+  it('CLOSE_BLOCKED_CONCURRENT llega con sus nuevos bloqueos', async () => {
+    fetchMock.mockResolvedValueOnce(
+      json(
+        {
+          status: 409,
+          errorCode: 'CLOSE_BLOCKED_CONCURRENT',
+          detail: 'Cambio concurrente',
+          nuevosBloqueos: ['interfaz_contable'],
+        },
+        409,
+      ),
+    );
+    const r = await herramientas().get('cerrar_periodo_cockpit')!({
+      ejercicio: 2026,
+      mes: 3,
+    });
+    expect(r.structuredContent).toMatchObject({
+      errorCode: 'CLOSE_BLOCKED_CONCURRENT',
+    });
+  });
 });

@@ -152,6 +152,8 @@ import type {
   SimulacionRepartoDto,
   CockpitCierreDto,
   FirmaTareaCierreInput,
+  ModoCierreTecnico,
+  PoliticaCierreDto,
   ResumenCierreEjercicioDto,
   EstadoAprobacionDto,
   OperacionAprobacion,
@@ -2255,14 +2257,19 @@ export const contabilidadApi = {
     ),
   periodos: (ejercicio: number) =>
     request<PeriodoContableDto[]>(`/contabilidad/periodos/${ejercicio}`),
+  /** `bypass` solo para forzar el cierre técnico en modo estricto (admin). */
   cambiarPeriodo: (
     ejercicio: number,
     mes: number,
     accion: 'cerrar' | 'reabrir',
+    bypass?: { forzar: true; motivo: string },
   ) =>
     request<PeriodoContableDto>(
       `/contabilidad/periodos/${ejercicio}/${mes}/${accion}`,
-      { method: 'POST' },
+      {
+        method: 'POST',
+        ...(bypass && { body: JSON.stringify(bypass) }),
+      },
     ),
 };
 
@@ -3551,6 +3558,14 @@ export const controlAnaliticoApi = {
 /* ───────────────────────── Close Cockpit (cierre mensual) ───────────────────────── */
 
 export const cierreApi = {
+  politica: () => request<PoliticaCierreDto>('/cierre/politica'),
+  /** `version` 0 (nunca cambiada): sin If-Match. */
+  fijarPolitica: (modo: ModoCierreTecnico, version: number) =>
+    request<PoliticaCierreDto>('/cierre/politica', {
+      method: 'PUT',
+      body: JSON.stringify({ modo }),
+      headers: siVersion(version),
+    }),
   resumen: (ejercicio: number) =>
     request<ResumenCierreEjercicioDto>(`/cierre/${ejercicio}`),
   cockpit: (ejercicio: number, mes: number) =>

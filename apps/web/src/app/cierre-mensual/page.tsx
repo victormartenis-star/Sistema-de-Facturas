@@ -2,7 +2,13 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
-import type { EstadoFirmaCierre, TareaCierreDto } from '@erp/shared';
+import {
+  CONTROLES_VOLATILES_CIERRE,
+  MODO_CIERRE_TECNICO_LABELS,
+  type EstadoFirmaCierre,
+  type ModoCierreTecnico,
+  type TareaCierreDto,
+} from '@erp/shared';
 import { cierreApi, formatDate, formatEur } from '@/lib/api';
 import { nuevoUuid } from '@/lib/api-error';
 import { useAuth } from '@/lib/auth';
@@ -105,6 +111,19 @@ export default function CierreMensualPage() {
       ),
     onSuccess: () => {
       toast('Firma retirada');
+      refrescar();
+    },
+    onError: (e) => avisarError(e, refrescar),
+  });
+  const politica = useQuery({
+    queryKey: ['cierre', 'politica'],
+    queryFn: cierreApi.politica,
+  });
+  const cambiarPolitica = useMutation({
+    mutationFn: (modo: ModoCierreTecnico) =>
+      cierreApi.fijarPolitica(modo, politica.data?.version ?? 0),
+    onSuccess: (p) => {
+      toast(`Política de cierre: ${p.modo}`);
       refrescar();
     },
     onError: (e) => avisarError(e, refrescar),
@@ -235,6 +254,47 @@ export default function CierreMensualPage() {
               className={`h-2 ${c.bloqueos.length ? 'bg-amber-500' : 'bg-emerald-600'}`}
               style={{ width: `${c.progresoPct}%` }}
             />
+          </div>
+          <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border bg-white px-3 py-2 text-xs text-gray-600">
+            <span>
+              Cierre atómico: al cerrar se vuelven a comprobar{' '}
+              {CONTROLES_VOLATILES_CIERRE.length} controles bajo el bloqueo del
+              periodo; si un cambio concurrente los rompe, el mes sigue abierto
+              (CLOSE_BLOCKED_CONCURRENT).
+            </span>
+            {politica.data && (
+              <span className="ml-auto flex items-center gap-2">
+                <span
+                  className={`rounded px-1.5 py-0.5 font-semibold ${
+                    politica.data.modo === 'estricto'
+                      ? 'bg-gray-900 text-white'
+                      : 'bg-gray-100 text-gray-700'
+                  }`}
+                  title={MODO_CIERRE_TECNICO_LABELS[politica.data.modo]}
+                >
+                  Política {politica.data.modo}
+                </span>
+                {esAdmin && (
+                  <button
+                    type="button"
+                    className="underline"
+                    disabled={cambiarPolitica.isPending}
+                    onClick={() => {
+                      if (esAdmin && !cambiarPolitica.isPending)
+                        cambiarPolitica.mutate(
+                          politica.data!.modo === 'estricto'
+                            ? 'compatible'
+                            : 'estricto',
+                        );
+                    }}
+                  >
+                    {politica.data.modo === 'estricto'
+                      ? 'Pasar a compatible'
+                      : 'Exigir el cockpit (estricto)'}
+                  </button>
+                )}
+              </span>
+            )}
           </div>
 
           <ul className="divide-y rounded-xl border bg-white text-sm shadow-sm">

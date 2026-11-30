@@ -9,8 +9,11 @@ import {
   totalesAsiento,
   type AsientoDto,
 } from '@erp/shared';
-import { contabilidadApi, formatDate, formatEur } from '@/lib/api';
+import Link from 'next/link';
+import { cierreApi, contabilidadApi, formatDate, formatEur } from '@/lib/api';
 import { nuevoUuid } from '@/lib/api-error';
+import { useAuth } from '@/lib/auth';
+import { usePermisos } from '@/lib/permisos';
 import { useAvisarError, useToast } from '@/components/toast';
 import { Autorizado } from '@/components/autorizado';
 import { IconCalculator } from '@/components/icons';
@@ -552,24 +555,103 @@ function LibroMayor({ desde, hasta }: { desde: string; hasta: string }) {
 
 function Periodos() {
   const [ejercicio, setEjercicio] = useState(new Date().getFullYear());
+  const [forzando, setForzando] = useState<number | null>(null);
+  const [motivo, setMotivo] = useState('');
   const qc = useQueryClient();
   const toast = useToast();
   const avisarError = useAvisarError();
+  const { user } = useAuth();
+  const { can } = usePermisos();
+  const esAdmin = user?.role === 'admin' && can('editar', 'cierre_ejercicio');
   const q = useQuery({
     queryKey: ['contabilidad', 'periodos', ejercicio],
     queryFn: () => contabilidadApi.periodos(ejercicio),
   });
+  const politica = useQuery({
+    queryKey: ['cierre', 'politica'],
+    queryFn: cierreApi.politica,
+  });
+  const estricto = politica.data?.modo === 'estricto';
   const m = useMutation({
-    mutationFn: (v: { mes: number; accion: 'cerrar' | 'reabrir' }) =>
-      contabilidadApi.cambiarPeriodo(ejercicio, v.mes, v.accion),
+    mutationFn: (v: {
+      mes: number;
+      accion: 'cerrar' | 'reabrir';
+      bypass?: { forzar: true; motivo: string };
+    }) => contabilidadApi.cambiarPeriodo(ejercicio, v.mes, v.accion, v.bypass),
     onSuccess: (p) => {
       toast(`Período ${MESES_ES[p.mes - 1]} ${p.ejercicio} ${p.estado}`);
+      setForzando(null);
+      setMotivo('');
       void qc.invalidateQueries({ queryKey: ['contabilidad'] });
+      void qc.invalidateQueries({ queryKey: ['cierre'] });
     },
     onError: (e) => avisarError(e),
   });
   return (
     <section>
+      {estricto && (
+        <p className="mb-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">
+          Política de cierre estricta: los meses se cierran desde el{' '}
+          <Link href="/cierre-mensual" className="font-semibold underline">
+            Close Cockpit
+          </Link>
+          . Forzar el cierre técnico es una excepción de admin con motivo y
+          queda auditada.
+        </p>
+      )}
+      <Modal
+        open={forzando !== null}
+        title={
+          forzando
+            ? `Forzar el cierre técnico de ${MESES_ES[forzando - 1]} ${ejercicio}`
+            : ''
+        }
+        onClose={() => setForzando(null)}
+      >
+        <form
+          className="grid gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (forzando && esAdmin && !m.isPending)
+              m.mutate({
+                mes: forzando,
+                accion: 'cerrar',
+                bypass: { forzar: true, motivo: motivo.trim() },
+              });
+          }}
+        >
+          <div>
+            <label className={labelCls} htmlFor="fz-motivo">
+              Motivo de la excepción (mínimo 10 caracteres)
+            </label>
+            <input
+              id="fz-motivo"
+              className={fieldCls}
+              value={motivo}
+              minLength={10}
+              maxLength={240}
+              required
+              onChange={(e) => setMotivo(e.target.value)}
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              className={btnGhostCls}
+              onClick={() => setForzando(null)}
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              className={btnPrimaryCls}
+              disabled={m.isPending}
+            >
+              Forzar cierre
+            </button>
+          </div>
+        </form>
+      </Modal>
       <div className="mb-3 flex items-center gap-2">
         <button
           type="button"
@@ -606,19 +688,39 @@ function Periodos() {
               {p.estado === 'cerrado' ? 'Cerrado' : 'Abierto'}
             </p>
             <Autorizado accion="cambiarEstado" recurso="contabilidad">
-              <button
-                type="button"
-                className={`${btnGhostCls} mt-2 text-xs`}
-                disabled={m.isPending}
-                onClick={() =>
-                  m.mutate({
-                    mes: p.mes,
-                    accion: p.estado === 'cerrado' ? 'reabrir' : 'cerrar',
-                  })
-                }
-              >
-                {p.estado === 'cerrado' ? 'Reabrir' : 'Cerrar'}
-              </button>
+              {estricto && p.estado !== 'cerrado' ? (
+                <div className="mt-2 flex flex-col gap-1 text-xs">
+                  <Link
+                    href="/cierre-mensual"
+                    className="text-gray-700 underline"
+                  >
+                    Cerrar en el cockpit
+                  </Link>
+                  {esAdmin && (
+                    <button
+                      type="button"
+                      className="text-left text-red-700 hover:underline"
+                      onClick={() => setForzando(p.mes)}
+                    >
+                      Forzar (excepción)
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className={`${btnGhostCls} mt-2 text-xs`}
+                  disabled={m.isPending}
+                  onClick={() =>
+                    m.mutate({
+                      mes: p.mes,
+                      accion: p.estado === 'cerrado' ? 'reabrir' : 'cerrar',
+                    })
+                  }
+                >
+                  {p.estado === 'cerrado' ? 'Reabrir' : 'Cerrar'}
+                </button>
+              )}
             </Autorizado>
           </div>
         ))}

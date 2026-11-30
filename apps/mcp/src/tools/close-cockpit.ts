@@ -4,8 +4,13 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import {
   CODIGOS_TAREA_CIERRE,
   ESTADOS_FIRMA_CIERRE,
+  MODOS_CIERRE_TECNICO,
+  cierreTecnicoSchema,
   firmaTareaCierreSchema,
+  politicaCierreSchema,
   type CockpitCierreDto,
+  type PeriodoContableDto,
+  type PoliticaCierreDto,
   type ResumenCierreEjercicioDto,
 } from '@erp/shared';
 import { pedir } from '../api';
@@ -107,9 +112,11 @@ export function registrarCloseCockpit(server: McpServer) {
     {
       title: 'Cerrar el periodo desde el cockpit',
       description:
-        'Admin o gerente. Cierra el mes solo si no quedan tareas obligatorias ' +
-        'pendientes: si las hay, CLOSE_BLOCKED con la lista `bloqueos`. ' +
-        'CLOSE_PERIOD_CLOSED si ya estaba cerrado.',
+        'Admin o gerente. Cierre atómico: evalúa el checklist y, en la misma ' +
+        'transacción que cierra, vuelve a comprobar los controles volátiles bajo el ' +
+        'bloqueo del periodo. CLOSE_BLOCKED (con `bloqueos`) si hay pendientes; ' +
+        'CLOSE_BLOCKED_CONCURRENT (con `nuevosBloqueos` y `detalle`) si un cambio ' +
+        'concurrente rompe un control; CLOSE_PERIOD_CLOSED si ya estaba cerrado.',
       inputSchema: { ejercicio, mes },
       annotations: { readOnlyHint: false, idempotentHint: false },
     },
@@ -119,6 +126,66 @@ export function registrarCloseCockpit(server: McpServer) {
           method: 'POST',
           body: '{}',
           headers: idem(),
+        }),
+      ),
+  );
+
+  server.registerTool(
+    'politica_cierre',
+    {
+      title: 'Política del cierre técnico',
+      description:
+        'Modo de la empresa: compatible (el cierre técnico directo se permite y se ' +
+        'audita) o estricto (solo cierra el cockpit; el directo es excepción de admin ' +
+        'con motivo). Versión 0 = nunca cambiada.',
+      inputSchema: {},
+      annotations: { readOnlyHint: true },
+    },
+    async () => ejecutar(() => pedir<PoliticaCierreDto>('/cierre/politica')),
+  );
+
+  server.registerTool(
+    'cambiar_politica_cierre',
+    {
+      title: 'Cambiar la política del cierre técnico',
+      description:
+        'Solo admin. Lee la versión y envía If-Match solo si ya existe (> 0).',
+      inputSchema: { modo: z.enum(MODOS_CIERRE_TECNICO) },
+      annotations: { readOnlyHint: false, idempotentHint: true },
+    },
+    async ({ modo }) =>
+      ejecutar(async () => {
+        const actual = await pedir<PoliticaCierreDto>('/cierre/politica');
+        return pedir<PoliticaCierreDto>('/cierre/politica', {
+          method: 'PUT',
+          body: JSON.stringify(politicaCierreSchema.parse({ modo })),
+          headers: siVersion(actual.version),
+        });
+      }),
+  );
+
+  server.registerTool(
+    'cerrar_periodo_tecnico',
+    {
+      title: 'Cierre técnico directo de un mes',
+      description:
+        'Admin o gerente. Sin checklist; queda auditado con su vía. En modo estricto ' +
+        'responde CLOSE_TECHNICAL_FORBIDDEN salvo admin con forzar=true y motivo ' +
+        '(≥ 10 caracteres): CLOSE_BYPASS_FORBIDDEN / CLOSE_BYPASS_REASON_REQUIRED. ' +
+        'Usa preferentemente cerrar_periodo_cockpit.',
+      inputSchema: {
+        ejercicio,
+        mes,
+        forzar: z.boolean().optional(),
+        motivo: z.string().max(240).optional(),
+      },
+      annotations: { readOnlyHint: false, idempotentHint: true },
+    },
+    async ({ ejercicio: e, mes: m, ...cuerpo }) =>
+      ejecutar(() =>
+        pedir<PeriodoContableDto>(`/contabilidad/periodos/${e}/${m}/cerrar`, {
+          method: 'POST',
+          body: JSON.stringify(cierreTecnicoSchema.parse(cuerpo)),
         }),
       ),
   );
