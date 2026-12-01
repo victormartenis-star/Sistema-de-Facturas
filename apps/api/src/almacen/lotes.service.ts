@@ -533,10 +533,16 @@ export class LotesService {
               : inArray(stockMovementLots.warehouseId, visibles),
         ),
       )
+      // Desempate determinista: las dos patas de un traspaso son un mismo
+      // movimiento grabado en una transacción (mismo `created_at`); primero
+      // la salida del origen (cantidad negativa) y después la entrada.
       .orderBy(
         asc(stockMovements.movementDate),
         asc(stockMovements.createdAt),
+        asc(stockMovementLots.movementId),
         asc(stockMovementLots.createdAt),
+        asc(stockMovementLots.quantity),
+        asc(stockMovementLots.id),
       );
     const obras = new Map<string, number>();
     for (const m of movs) {
