@@ -3,6 +3,7 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import {
   and,
@@ -26,6 +27,7 @@ import {
   certificacionesSubcontrata,
   certifications,
   contacts,
+  costCenters,
   deliveryNotes,
   invoiceLines,
   invoices,
@@ -33,8 +35,14 @@ import {
   projectPhases,
   projects,
   Tx,
+  type DbOrTx,
 } from '@erp/db';
 import {
+  errorImputacionFactura,
+  planReimputacionCentros,
+  reimputarCentrosFacturaSchema,
+  type ReimputacionFacturaDto,
+  type ReimputarCentrosFacturaInput,
   InvoiceCancelInput,
   InvoiceCreateInput,
   InvoiceDto,
@@ -74,6 +82,7 @@ import { ComplianceService } from '../compliance/compliance.service';
 import { ProveedoresService } from '../modules/proveedores/proveedores.service';
 import { AprobacionesService } from '../aprobaciones/aprobaciones.service';
 import { AuditService } from '../audit/audit.service';
+import { ContabilidadService } from '../contabilidad/contabilidad.service';
 import {
   cambiarEstado,
   cambiarEstadoMasivo,
@@ -130,6 +139,7 @@ export class InvoicesService {
     private readonly proveedores: ProveedoresService,
     private readonly audit: AuditService,
     private readonly aprobaciones: AprobacionesService,
+    private readonly contabilidad: ContabilidadService,
   ) {}
 
   async list(
@@ -344,6 +354,15 @@ export class InvoicesService {
       deliveryNoteIds: data.kind === 'compra' ? data.deliveryNoteIds : [],
       lineas: data.lines,
     });
+    // Centro de coste (Fase 19): compras sin obra, centro de la empresa y
+    // activo (la rectificativa admite el centro ya dado de baja).
+    await this.validarCentrosCoste(
+      tx,
+      companyId,
+      data.kind,
+      data.lines,
+      Boolean(rectificacion),
+    );
     await tx.insert(invoiceLines).values(
       data.lines.map((l, i) => ({
         invoiceId: row.id,
@@ -353,6 +372,7 @@ export class InvoicesService {
         projectId: l.projectId ?? null,
         phaseId: l.phaseId ?? null,
         categoryId: l.categoryId ?? null,
+        costCenterId: l.costCenterId ?? null,
         sortOrder: i,
         ...lineaPedido(l),
       })),
@@ -498,6 +518,13 @@ export class InvoicesService {
             invoice.kind === 'compra' ? (data.deliveryNoteIds ?? []) : [],
           lineas: data.lines,
         });
+        await this.validarCentrosCoste(
+          tx,
+          invoice.companyId,
+          invoice.kind,
+          data.lines,
+          Boolean(invoice.rectifiesInvoiceId),
+        );
         await tx.delete(invoiceLines).where(eq(invoiceLines.invoiceId, id));
         await tx.insert(invoiceLines).values(
           data.lines.map((l, i) => ({
@@ -508,6 +535,7 @@ export class InvoicesService {
             projectId: l.projectId ?? null,
             phaseId: l.phaseId ?? null,
             categoryId: l.categoryId ?? null,
+            costCenterId: l.costCenterId ?? null,
             sortOrder: i,
             ...lineaPedido(l),
           })),
@@ -1054,6 +1082,8 @@ export class InvoicesService {
               projectId: l.projectId,
               phaseId: l.phaseId,
               categoryId: l.categoryId,
+              // La rectificativa total devuelve el gasto al mismo centro.
+              costCenterId: l.costCenterId,
             })),
           )
         : (p.lines ?? []);
@@ -1471,6 +1501,181 @@ export class InvoicesService {
     }
   }
 
+  /**
+   * Centro de coste de las líneas (Fase 19): solo en compras sin obra
+   * (422 `COST_CENTER_INVOICE_KIND_INVALID` / `COST_CENTER_PROJECT_CONFLICT`),
+   * de la empresa (404 `COST_CENTER_NOT_FOUND`) y activo salvo en una
+   * rectificativa (422 `COST_CENTER_INACTIVE`).
+   */
+  private async validarCentrosCoste(
+    ex: DbOrTx,
+    companyId: string,
+    kind: string,
+    lines: ReadonlyArray<{
+      projectId?: string | null;
+      costCenterId?: string | null;
+    }>,
+    admiteInactivos = false,
+  ): Promise<void> {
+    const error = errorImputacionFactura(
+      kind === 'venta' ? 'venta' : 'compra',
+      lines,
+    );
+    if (error) {
+      throw new UnprocessableEntityException({
+        code: error.codigo,
+        message: error.mensaje,
+      });
+    }
+    const ids = [
+      ...new Set(
+        lines.map((l) => l.costCenterId).filter((c): c is string => !!c),
+      ),
+    ];
+    if (ids.length === 0) return;
+    const encontrados = await ex
+      .select({ id: costCenters.id, activo: costCenters.isActive })
+      .from(costCenters)
+      .where(
+        and(eq(costCenters.companyId, companyId), inArray(costCenters.id, ids)),
+      );
+    if (encontrados.length !== ids.length) {
+      throw new NotFoundException({
+        code: 'COST_CENTER_NOT_FOUND',
+        message: 'Centro de coste no encontrado',
+      });
+    }
+    if (!admiteInactivos && encontrados.some((c) => !c.activo)) {
+      throw new UnprocessableEntityException({
+        code: 'COST_CENTER_INACTIVE',
+        message: 'No se imputa a un centro de coste inactivo',
+      });
+    }
+  }
+
+  /**
+   * Reimputa el centro de coste de líneas sin obra de una factura de compra
+   * (SAP KB11N / reposting de gastos). Con `If-Match` sobre la factura. Si la
+   * factura ya está contabilizada, el asiento vivo se anula y se vuelve a
+   * contabilizar con los centros nuevos en su fecha (storno + nuevo): el FI
+   * no cambia y el coste se traslada sin duplicarse. Respeta el periodo
+   * cerrado (409 `FISCAL_PERIOD_CLOSED`) y queda auditado con antes/después.
+   */
+  async reimputarCentros(
+    id: string,
+    input: ReimputarCentrosFacturaInput,
+    versionEsperada?: number,
+  ): Promise<ReimputacionFacturaDto> {
+    const d = reimputarCentrosFacturaSchema.parse(input);
+    const { invoice } = await this.findWithContact(id);
+    verificarVersion(invoice.version, versionEsperada);
+    if (invoice.kind !== 'compra') {
+      throw new UnprocessableEntityException({
+        code: 'COST_CENTER_INVOICE_KIND_INVALID',
+        message:
+          'El centro de coste solo se imputa en facturas de compra o gasto',
+      });
+    }
+    if (invoice.status === 'anulada' || invoice.deletedAt) {
+      throw new ConflictException({
+        code: 'INVOICE_NOT_EDITABLE',
+        message: 'Una factura anulada no se reimputa',
+      });
+    }
+    const companyId = invoice.companyId;
+    return this.dbs.db.transaction(async (tx) => {
+      const [bloqueada] = await tx
+        .select({ version: invoices.version })
+        .from(invoices)
+        .where(eq(invoices.id, id))
+        .for('update');
+      verificarVersion(bloqueada.version, versionEsperada);
+      const actuales = await tx
+        .select()
+        .from(invoiceLines)
+        .where(eq(invoiceLines.invoiceId, id));
+      let plan: ReturnType<typeof planReimputacionCentros>;
+      try {
+        plan = planReimputacionCentros(actuales, d.lineas);
+      } catch (e) {
+        const codigo = (e as { codigo?: string }).codigo;
+        if (codigo === 'INVOICE_LINE_NOT_FOUND') {
+          throw new NotFoundException({
+            code: codigo,
+            message: 'Línea de factura no encontrada',
+          });
+        }
+        throw new UnprocessableEntityException({
+          code: codigo ?? 'VALIDATION_ERROR',
+          message: (e as Error).message,
+        });
+      }
+      await this.validarCentrosCoste(
+        tx,
+        companyId,
+        'compra',
+        d.lineas.map((l) => ({ costCenterId: l.costCenterId })),
+      );
+      if (plan.cambios.length === 0) {
+        return {
+          invoiceId: id,
+          version: bloqueada.version,
+          cambios: [],
+          traslados: [],
+          asientoId: null,
+          asientoAnuladoId: null,
+        };
+      }
+      for (const c of plan.cambios) {
+        await tx
+          .update(invoiceLines)
+          .set({ costCenterId: c.despues })
+          .where(eq(invoiceLines.id, c.lineaId));
+      }
+      const [nueva] = await tx
+        .update(invoices)
+        .set({ version: incrementarVersion(invoices), updatedAt: new Date() })
+        .where(eq(invoices.id, id))
+        .returning({ version: invoices.version });
+      const asiento = await this.contabilidad.recontabilizarFacturaEnTx(
+        tx,
+        companyId,
+        id,
+        `Reimputación de centros de coste: ${d.motivo}`,
+      );
+      await this.audit.registrar(tx, {
+        entityType: 'invoice',
+        entityId: id,
+        action: 'update',
+        oldData: {
+          version: bloqueada.version,
+          lineas: plan.cambios.map((c) => ({
+            lineaId: c.lineaId,
+            costCenterId: c.antes,
+          })),
+        },
+        newData: {
+          version: nueva.version,
+          motivo: d.motivo,
+          lineas: plan.cambios.map((c) => ({
+            lineaId: c.lineaId,
+            costCenterId: c.despues,
+          })),
+          traslados: plan.traslados,
+          asientoId: asiento?.nuevoId ?? null,
+        },
+      });
+      return {
+        invoiceId: id,
+        version: nueva.version,
+        cambios: plan.cambios,
+        traslados: plan.traslados,
+        asientoId: asiento?.nuevoId ?? null,
+        asientoAnuladoId: asiento?.anuladoId ?? null,
+      };
+    });
+  }
+
   private async linkDeliveryNotes(
     tx: Tx,
     invoiceId: string,
@@ -1527,13 +1732,20 @@ export class InvoicesService {
         line: invoiceLines,
         projectCode: projects.code,
         phaseCode: projectPhases.code,
+        costCenterCode: costCenters.code,
       })
       .from(invoiceLines)
       .leftJoin(projects, eq(invoiceLines.projectId, projects.id))
       .leftJoin(projectPhases, eq(invoiceLines.phaseId, projectPhases.id))
+      .leftJoin(costCenters, eq(invoiceLines.costCenterId, costCenters.id))
       .where(inArray(invoiceLines.invoiceId, invoiceIds))
       .orderBy(asc(invoiceLines.sortOrder));
-    return rows.map(({ line, projectCode, phaseCode }) => ({
+    return rows.map(({ line, projectCode, phaseCode, costCenterCode }) => ({
+      // Solo si la línea lleva centro (el DTO de siempre no cambia).
+      ...(line.costCenterId && {
+        costCenterId: line.costCenterId,
+        costCenterCode,
+      }),
       invoiceId: line.invoiceId,
       id: line.id,
       description: line.description,

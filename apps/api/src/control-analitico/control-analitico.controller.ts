@@ -19,8 +19,16 @@ import {
   escenarioUpdateSchema,
   fotoPrevisionCreateSchema,
   periodoRepartoSchema,
+  presupuestoCentroCreateSchema,
+  presupuestoCentroUpdateSchema,
+  presupuestoCentrosQuerySchema,
   previsionQuerySchema,
   revertirRepartoSchema,
+  segmentosCicloSchema,
+  type PresupuestoCentroCreateInput,
+  type PresupuestoCentroUpdateInput,
+  type PresupuestoCentrosQuery,
+  type SegmentosCicloInput,
   type CentroCosteCreateInput,
   type CentroCosteUpdateInput,
   type CicloRepartoCreateInput,
@@ -38,6 +46,7 @@ import { VersionEsperada } from '../common/version';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { CentrosCosteService } from './centros-coste.service';
 import { ForecastService } from './forecast.service';
+import { PresupuestosCentroService } from './presupuestos-centro.service';
 import { RepartosService } from './repartos.service';
 
 const fechaQuery = z.object({
@@ -46,6 +55,9 @@ const fechaQuery = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato esperado: AAAA-MM-DD'),
 });
 const cicloQuery = z.object({ cicloId: z.string().uuid().optional() });
+const ejercicioQuery = z.object({
+  ejercicio: z.coerce.number().int().min(2000).max(2100),
+});
 const escenarioQuery = z.object({ escenarioId: z.string().uuid().optional() });
 
 /**
@@ -62,6 +74,7 @@ export class ControlAnaliticoController {
     private readonly centros: CentrosCosteService,
     private readonly repartos: RepartosService,
     private readonly forecast: ForecastService,
+    private readonly presupuestosCentro: PresupuestosCentroService,
   ) {}
 
   /* ─────────────────────────── centros de coste ─────────────────────────── */
@@ -136,6 +149,62 @@ export class ControlAnaliticoController {
     @VersionEsperada({ exigible: true }) version: number | undefined,
   ) {
     return this.repartos.actualizar(id, body, version);
+  }
+
+  /**
+   * Segmentos adicionales del ciclo (Fase 19): sustituye la lista; vacía =
+   * ciclo simple. `If-Match` con la versión del ciclo.
+   */
+  @Post('ciclos/:id/segmentos')
+  @Roles('admin', 'gerente')
+  @Idempotente()
+  @HttpCode(200)
+  definirSegmentos(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(segmentosCicloSchema))
+    body: SegmentosCicloInput,
+    @VersionEsperada({ exigible: true }) version: number | undefined,
+  ) {
+    return this.repartos.definirSegmentos(id, body, version);
+  }
+
+  /* ─────────────────── presupuesto por centro de coste ─────────────────── */
+
+  @Get('presupuestos')
+  presupuestos(
+    @Query(new ZodValidationPipe(ejercicioQuery)) q: { ejercicio: number },
+  ) {
+    return this.presupuestosCentro.listar(q.ejercicio);
+  }
+
+  /** Real frente a presupuesto por centro, con desviación y serie mensual. */
+  @Get('presupuestos/control')
+  controlPresupuesto(
+    @Query(new ZodValidationPipe(presupuestoCentrosQuerySchema))
+    q: PresupuestoCentrosQuery,
+  ) {
+    return this.presupuestosCentro.control(q);
+  }
+
+  @Post('presupuestos')
+  @Roles('admin', 'gerente')
+  @Idempotente()
+  crearPresupuesto(
+    @Body(new ZodValidationPipe(presupuestoCentroCreateSchema))
+    body: PresupuestoCentroCreateInput,
+  ) {
+    return this.presupuestosCentro.crear(body);
+  }
+
+  @Patch('presupuestos/:id')
+  @Roles('admin', 'gerente')
+  actualizarPresupuesto(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(presupuestoCentroUpdateSchema))
+    body: PresupuestoCentroUpdateInput,
+    @VersionEsperada({ exigible: true }) version: number | undefined,
+  ) {
+    return this.presupuestosCentro.actualizar(id, body, version);
   }
 
   /** Previsualización del reparto (no escribe nada). */

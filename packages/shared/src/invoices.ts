@@ -252,6 +252,11 @@ export const invoiceLineSchema = z.object({
   phaseId: z.string().uuid('Partida no válida').nullish(),
   categoryId: z.string().uuid('Categoría no válida').nullish(),
   /**
+   * Centro de coste (CO-OM) de una línea de compra/gasto sin obra (Fase 19).
+   * Excluyente con `projectId`; en ventas no se admite.
+   */
+  costCenterId: z.string().uuid('Centro de coste no válido').nullish(),
+  /**
    * Compras con cuadre a tres bandas: línea de pedido facturada, con su
    * cantidad y precio (la base debe ser cantidad × precio).
    */
@@ -374,6 +379,9 @@ export interface InvoiceLineDto {
   phaseId: string | null;
   phaseCode: string | null;
   categoryId: string | null;
+  /** Centro de coste de la línea sin obra (Fase 19). */
+  costCenterId?: string | null;
+  costCenterCode?: string | null;
   purchaseOrderLineId?: string | null;
   quantity?: number | null;
   unitPrice?: number | null;

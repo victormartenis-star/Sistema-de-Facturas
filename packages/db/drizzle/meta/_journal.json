@@ -575,6 +575,13 @@
       "when": 1796131650294,
       "tag": "0081_fase18_group_reporting_avanzado",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1796139855494,
+      "tag": "0082_fase19_controlling_avanzado",
+      "breakpoints": true
     }
   ]
 }

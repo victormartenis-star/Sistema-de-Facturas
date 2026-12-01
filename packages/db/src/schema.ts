@@ -509,9 +509,23 @@ export const invoiceLines = pgTable(
     ),
     quantity: numeric('quantity', { precision: 14, scale: 3 }),
     unitPrice: numeric('unit_price', { precision: 14, scale: 4 }),
+    /**
+     * Centro de coste (CO-OM) de una línea de compra/gasto sin obra (Fase
+     * 19): pasa al apunte de gasto del asiento. Excluyente con la obra.
+     */
+    costCenterId: uuid('cost_center_id').references(
+      (): AnyPgColumn => costCenters.id,
+    ),
   },
   (t) => [
     index('invoice_lines_invoice_id_idx').on(t.invoiceId),
+    index('invoice_lines_cost_center_idx')
+      .on(t.costCenterId)
+      .where(sql`cost_center_id IS NOT NULL`),
+    check(
+      'invoice_lines_obra_o_centro',
+      sql`${t.projectId} IS NULL OR ${t.costCenterId} IS NULL`,
+    ),
     index('invoice_lines_project_phase_idx').on(t.projectId, t.phaseId),
     index('invoice_lines_po_line_idx')
       .on(t.purchaseOrderLineId)
@@ -4210,6 +4224,8 @@ export const allocationRunLines = pgTable(
     amount: numeric('amount', { precision: 14, scale: 2 }).notNull(),
     /** Céntimos de resto mayor asignados a esta línea (0 o ±1). */
     residueCents: smallint('residue_cents').notNull().default(0),
+    /** Segmento del ciclo que generó la línea (1 = el propio ciclo, Fase 19). */
+    segmentSeq: smallint('segment_seq').notNull().default(1),
   },
   (t) => [
     index('allocation_run_lines_run_idx').on(t.runId),
@@ -4227,10 +4243,107 @@ export const allocationRunLines = pgTable(
       'allocation_run_lines_destino',
       sql`(${t.receiverProjectId} IS NULL) <> (${t.receiverCostCenterId} IS NULL) AND ${t.weight} >= 0`,
     ),
+    check('allocation_run_lines_segmento', sql`${t.segmentSeq} >= 1`),
   ],
 );
 
 export type AllocationRunLine = typeof allocationRunLines.$inferSelect;
+
+/**
+ * Segmentos adicionales de un ciclo de reparto (Fase 19, SAP KSU1/KSV1): el
+ * segmento 1 es el propio ciclo; los siguientes (2…n) se ejecutan en orden,
+ * cada uno con sus emisores, receptores y criterio. Emisores y receptores en
+ * `jsonb`, validados por el servicio contra centros y obras de la empresa.
+ */
+export const allocationCycleSegments = pgTable(
+  'allocation_cycle_segments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    cycleId: uuid('cycle_id')
+      .notNull()
+      .references(() => allocationCycles.id, { onDelete: 'cascade' }),
+    seq: smallint('seq').notNull(),
+    name: varchar('name', { length: 160 }).notNull(),
+    basis: allocationBasisEnum('basis').notNull(),
+    /** Ids de los centros emisores. */
+    senders: jsonb('senders').notNull(),
+    /** `[{ projectId | costCenterId, pesoPct }]`. */
+    receivers: jsonb('receivers').notNull(),
+    version: integer('version').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('allocation_cycle_segments_cycle_seq_unique').on(
+      t.cycleId,
+      t.seq,
+    ),
+    index('allocation_cycle_segments_company_cycle_idx').on(
+      t.companyId,
+      t.cycleId,
+    ),
+    check(
+      'allocation_cycle_segments_valores',
+      sql`${t.seq} BETWEEN 2 AND 21
+        AND jsonb_typeof(${t.senders}) = 'array' AND jsonb_typeof(${t.receivers}) = 'array'
+        AND ${t.version} >= 1`,
+    ),
+  ],
+);
+
+export type AllocationCycleSegment =
+  typeof allocationCycleSegments.$inferSelect;
+
+/**
+ * Presupuesto de coste por centro (Fase 19, SAP KP06): mes 0 = importe
+ * anual (se reparte entre los meses sin importe propio), 1–12 = del mes.
+ */
+export const costCenterBudgets = pgTable(
+  'cost_center_budgets',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    costCenterId: uuid('cost_center_id')
+      .notNull()
+      .references(() => costCenters.id, { onDelete: 'restrict' }),
+    year: smallint('year').notNull(),
+    month: smallint('month').notNull(),
+    amount: numeric('amount', { precision: 14, scale: 2 }).notNull(),
+    notes: varchar('notes', { length: 240 }),
+    createdBy: uuid('created_by').references(() => users.id),
+    version: integer('version').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('cost_center_budgets_unique').on(
+      t.companyId,
+      t.costCenterId,
+      t.year,
+      t.month,
+    ),
+    index('cost_center_budgets_company_year_idx').on(t.companyId, t.year),
+    check(
+      'cost_center_budgets_valores',
+      sql`${t.month} BETWEEN 0 AND 12 AND ${t.year} BETWEEN 2000 AND 2100 AND ${t.version} >= 1`,
+    ),
+  ],
+);
+
+export type CostCenterBudget = typeof costCenterBudgets.$inferSelect;
 
 export const forecastScenarioKindEnum = pgEnum('forecast_scenario_kind', [
   'base',

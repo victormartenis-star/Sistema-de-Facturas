@@ -463,6 +463,7 @@ function apunte(
   cents: bigint,
   concepto: string,
   projectId: string | null = null,
+  costCenterId: string | null = null,
 ): void {
   if (cents === 0n) return;
   const efectivo = cents > 0n ? lado : lado === 'debe' ? 'haber' : 'debe';
@@ -473,6 +474,7 @@ function apunte(
     haber: efectivo === 'haber' ? abs : '0.00',
     projectId,
     concepto,
+    ...(costCenterId ? { costCenterId } : {}),
   });
 }
 
@@ -486,7 +488,12 @@ export interface FacturaContable {
   retentionAmount: string;
   /** Factura de compra que nace de una certificación de subcontrata. */
   esSubcontrata: boolean;
-  lineas: { baseAmount: string; projectId: string | null }[];
+  lineas: {
+    baseAmount: string;
+    projectId: string | null;
+    /** Centro de coste de la línea sin obra (solo compras, Fase 19). */
+    costCenterId?: string | null;
+  }[];
 }
 
 /**
@@ -506,24 +513,36 @@ export function asientoDesdeFactura(f: FacturaContable): LineaPropuesta[] {
   const base = toCents(f.baseAmount);
   const concepto = `${f.kind === 'venta' ? 'Fra. emitida' : 'Fra. recibida'} ${f.invoiceNumber} · ${f.contactName}`;
 
-  // Base por obra, en orden estable de primera aparición.
-  const porObra = new Map<string | null, bigint>();
+  // Base por destino analítico (obra o, en compras sin obra, centro de
+  // coste), en orden estable de primera aparición. Cada céntimo va a un solo
+  // destino: el centro explícito nunca se suma al de la cuenta asignada.
+  const porDestino = new Map<
+    string,
+    { projectId: string | null; costCenterId: string | null; cents: bigint }
+  >();
+  const sumar = (
+    projectId: string | null,
+    costCenterId: string | null,
+    cents: bigint,
+  ) => {
+    const clave = `${projectId ?? ''}|${costCenterId ?? ''}`;
+    const d = porDestino.get(clave);
+    if (d) d.cents += cents;
+    else porDestino.set(clave, { projectId, costCenterId, cents });
+  };
   for (const l of f.lineas) {
-    porObra.set(
-      l.projectId,
-      (porObra.get(l.projectId) ?? 0n) + toCents(l.baseAmount),
-    );
+    const centro =
+      f.kind === 'compra' && !l.projectId ? (l.costCenterId ?? null) : null;
+    sumar(l.projectId, centro, toCents(l.baseAmount));
   }
-  const sumaLineas = sumCents([...porObra.values()]);
-  if (sumaLineas !== base) {
-    porObra.set(null, (porObra.get(null) ?? 0n) + (base - sumaLineas));
-  }
+  const sumaLineas = sumCents([...porDestino.values()].map((d) => d.cents));
+  if (sumaLineas !== base) sumar(null, null, base - sumaLineas);
 
   const out: LineaPropuesta[] = [];
   if (f.kind === 'venta') {
     apunte(out, 'debe', C.clientes, total - ret, concepto);
     apunte(out, 'debe', C.clientesRetencion, ret, `${concepto} (retención)`);
-    for (const [projectId, cents] of porObra) {
+    for (const { projectId, cents } of porDestino.values()) {
       apunte(out, 'haber', C.ventasObra, cents, concepto, projectId);
     }
     apunte(out, 'haber', C.ivaRepercutido, iva, `${concepto} (IVA)`);
@@ -531,8 +550,8 @@ export function asientoDesdeFactura(f: FacturaContable): LineaPropuesta[] {
     const gasto = f.esSubcontrata
       ? C.trabajosSubcontratas
       : C.comprasMateriales;
-    for (const [projectId, cents] of porObra) {
-      apunte(out, 'debe', gasto, cents, concepto, projectId);
+    for (const { projectId, costCenterId, cents } of porDestino.values()) {
+      apunte(out, 'debe', gasto, cents, concepto, projectId, costCenterId);
     }
     apunte(out, 'debe', C.ivaSoportado, iva, `${concepto} (IVA)`);
     apunte(out, 'haber', C.proveedores, total - ret, concepto);

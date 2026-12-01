@@ -15,6 +15,7 @@ import type {
   TotalesPrevision,
 } from './calculo';
 import type { Transiciones } from './maquina-estados';
+import type { SegmentoRepartoDto } from './controlling-avanzado';
 
 export type { TipoCicloReparto } from './calculo';
 
@@ -385,10 +386,17 @@ export interface CicloRepartoDto {
   activo: boolean;
   emisores: { centroId: string; codigo: string; nombre: string }[];
   receptores: ReceptorCicloDto[];
+  /**
+   * Segmentos adicionales (Fase 19): el 1 es el propio ciclo; se ejecutan en
+   * orden y cada uno reparte lo que le llega de los anteriores.
+   */
+  segmentos?: SegmentoRepartoDto[];
   version: number;
 }
 
 export interface LineaRepartoDto extends LineaRepartoCalculo {
+  /** Segmento del ciclo que generó la línea (1 = el propio ciclo). */
+  segmento?: number;
   emisorCodigo: string;
   receptorTipo: 'obra' | 'centro';
   receptorId: string;
@@ -408,6 +416,9 @@ export interface SimulacionRepartoDto {
   porEmisor: { centroId: string; importe: number }[];
   porReceptor: { clave: string; importe: number }[];
   lineas: LineaRepartoDto[];
+  /** Ciclos con segmentos: total por segmento y lo que acaba en obras. */
+  porSegmento?: { seq: number; total: number; sinSaldo: boolean }[];
+  imputadoObras?: number;
 }
 
 export const ESTADOS_EJECUCION_REPARTO = [

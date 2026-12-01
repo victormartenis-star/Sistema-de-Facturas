@@ -587,6 +587,56 @@ export class ContabilidadService {
     return contra.id;
   }
 
+  /**
+   * Recontabiliza una factura ya contabilizada tras cambiar su imputación
+   * analítica (Fase 19): anula el asiento vivo en su fecha y lo vuelve a
+   * generar desde las líneas actuales, en la misma transacción. Sin asiento
+   * vivo no hace nada (la interfaz la contabilizará con los centros nuevos).
+   */
+  async recontabilizarFacturaEnTx(
+    tx: Tx,
+    companyId: string,
+    invoiceId: string,
+    motivo: string,
+  ): Promise<{ anuladoId: string; nuevoId: string } | null> {
+    const [vivo] = await tx
+      .select({ id: journalEntries.id, fecha: journalEntries.entryDate })
+      .from(journalEntries)
+      .where(
+        and(
+          eq(journalEntries.companyId, companyId),
+          inArray(journalEntries.source, ['factura_venta', 'factura_compra']),
+          eq(journalEntries.sourceId, invoiceId),
+          eq(journalEntries.status, 'contabilizado'),
+          isNull(journalEntries.reversesId),
+        ),
+      )
+      .limit(1);
+    if (!vivo) return null;
+    const contra = await this.anularEnTx(
+      tx,
+      companyId,
+      vivo.id,
+      motivo.slice(0, 240),
+      vivo.fecha,
+    );
+    await this.asegurarPlan(tx, companyId);
+    await this.contabilizarFactura(tx, companyId, invoiceId);
+    const [nuevo] = await tx
+      .select({ id: journalEntries.id })
+      .from(journalEntries)
+      .where(
+        and(
+          eq(journalEntries.companyId, companyId),
+          eq(journalEntries.sourceId, invoiceId),
+          eq(journalEntries.status, 'contabilizado'),
+          isNull(journalEntries.reversesId),
+        ),
+      )
+      .limit(1);
+    return { anuladoId: contra.id, nuevoId: nuevo.id };
+  }
+
   async crearAsientoManual(input: AsientoCreateInput): Promise<AsientoDto> {
     const companyId = this.dbs.getCompanyId();
     const data = asientoCreateSchema.parse(input);
@@ -1710,6 +1760,7 @@ export class ContabilidadService {
       .select({
         baseAmount: invoiceLines.baseAmount,
         projectId: invoiceLines.projectId,
+        costCenterId: invoiceLines.costCenterId,
       })
       .from(invoiceLines)
       .where(eq(invoiceLines.invoiceId, id))

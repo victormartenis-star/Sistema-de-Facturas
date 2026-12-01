@@ -88,6 +88,12 @@ export const TITULO_POR_CODIGO: Readonly<Record<string, string>> = {
   ALLOCATION_NOT_LATEST: 'Solo se revierte la última ejecución vigente',
   ALLOCATION_RUN_NOT_FOUND: 'Ejecución de reparto no encontrada',
   ALLOCATION_RUN_REVERSED: 'La ejecución ya está revertida',
+  ALLOCATION_SEGMENT_INVALID: 'Segmentos del ciclo de reparto no válidos',
+  COST_CENTER_INVOICE_KIND_INVALID:
+    'El centro de coste solo se imputa en compras o gastos',
+  INVOICE_LINE_NOT_FOUND: 'Línea de factura no encontrada',
+  COST_CENTER_BUDGET_DUPLICATE: 'Ya hay presupuesto para ese centro y mes',
+  COST_CENTER_BUDGET_NOT_FOUND: 'Presupuesto del centro no encontrado',
   FORECAST_SCENARIO_NOT_FOUND: 'Escenario no encontrado',
   FORECAST_CODE_DUPLICATE: 'Código de escenario duplicado',
   FORECAST_SCENARIO_INACTIVE: 'Escenario inactivo',

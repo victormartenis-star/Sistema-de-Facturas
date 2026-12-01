@@ -7,6 +7,7 @@ import {
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
   allocationCycleReceivers,
+  allocationCycleSegments,
   allocationCycleSenders,
   allocationCycles,
   allocationRunLines,
@@ -14,6 +15,7 @@ import {
   costCenters,
   projects,
   type AllocationCycle,
+  type AllocationCycleSegment,
   type AllocationRun,
   type DbOrTx,
   type Tx,
@@ -23,10 +25,15 @@ import {
   cicloRepartoCompletoSchema,
   cicloRepartoCreateSchema,
   cicloRepartoUpdateSchema,
+  erroresSegmentosReparto,
   periodoRepartoSchema,
   repartoCiclo,
+  repartoMultiSegmento,
   revertirRepartoSchema,
+  segmentosCicloSchema,
   toCents,
+  type SegmentoRepartoDto,
+  type SegmentosCicloInput,
   type CicloRepartoCreateInput,
   type CicloRepartoDto,
   type CicloRepartoUpdateInput,
@@ -62,7 +69,17 @@ interface CicloCargado {
   c: AllocationCycle;
   emisores: { centroId: string; codigo: string; nombre: string }[];
   receptores: ReceptorCicloDto[];
+  /** Segmentos adicionales (2…n), Fase 19. */
+  segmentos: SegmentoRepartoDto[];
 }
+
+/** Orden estable de receptores (desempate determinista del resto). */
+const ordenReceptores = (a: ReceptorCicloDto, b: ReceptorCicloDto) =>
+  a.tipo === b.tipo
+    ? a.codigo.localeCompare(b.codigo)
+    : a.tipo === 'obra'
+      ? -1
+      : 1;
 
 /**
  * Ciclos de reparto (SAP KSV1/KSU1 y su ejecución KSV5/KSU5). Una ejecución
@@ -105,7 +122,7 @@ export class RepartosService {
   ): Promise<CicloCargado[]> {
     if (cs.length === 0) return [];
     const ids = cs.map((c) => c.id);
-    const [emisores, receptores] = await Promise.all([
+    const [emisores, receptores, segmentos] = await Promise.all([
       ex
         .select({
           cycleId: allocationCycleSenders.cycleId,
@@ -136,8 +153,75 @@ export class RepartosService {
         )
         .where(inArray(allocationCycleReceivers.cycleId, ids))
         .orderBy(asc(allocationCycleReceivers.id)),
+      ex
+        .select()
+        .from(allocationCycleSegments)
+        .where(inArray(allocationCycleSegments.cycleId, ids))
+        .orderBy(asc(allocationCycleSegments.seq)),
     ]);
+    // Nombres de centros y obras de los segmentos (jsonb).
+    const centrosIds = new Set<string>();
+    const obrasIds = new Set<string>();
+    for (const s of segmentos) {
+      for (const e of s.senders as string[]) centrosIds.add(e);
+      for (const r of s.receivers as ReceptorEntrada[]) {
+        if (r.costCenterId) centrosIds.add(r.costCenterId);
+        if (r.projectId) obrasIds.add(r.projectId);
+      }
+    }
+    const [centrosSeg, obrasSeg] = await Promise.all([
+      centrosIds.size
+        ? ex
+            .select({
+              id: costCenters.id,
+              codigo: costCenters.code,
+              nombre: costCenters.name,
+            })
+            .from(costCenters)
+            .where(inArray(costCenters.id, [...centrosIds]))
+        : [],
+      obrasIds.size
+        ? ex
+            .select({
+              id: projects.id,
+              codigo: projects.code,
+              nombre: projects.name,
+            })
+            .from(projects)
+            .where(inArray(projects.id, [...obrasIds]))
+        : [],
+    ]);
+    const centroDe = new Map(centrosSeg.map((c) => [c.id, c]));
+    const obraDe = new Map(obrasSeg.map((o) => [o.id, o]));
+    const segmentoDto = (s: AllocationCycleSegment): SegmentoRepartoDto => ({
+      seq: s.seq,
+      nombre: s.name,
+      criterio: s.basis as CriterioReparto,
+      emisores: (s.senders as string[]).map((centroId) => ({
+        centroId,
+        codigo: centroDe.get(centroId)?.codigo ?? '',
+        nombre: centroDe.get(centroId)?.nombre ?? '',
+      })),
+      receptores: (s.receivers as ReceptorEntrada[])
+        .map((r) => {
+          const obra = r.projectId ? obraDe.get(r.projectId) : undefined;
+          const centro = r.costCenterId
+            ? centroDe.get(r.costCenterId)
+            : undefined;
+          return {
+            tipo: r.projectId ? ('obra' as const) : ('centro' as const),
+            id: (r.projectId ?? r.costCenterId)!,
+            codigo: obra?.codigo ?? centro?.codigo ?? '',
+            nombre: obra?.nombre ?? centro?.nombre ?? '',
+            pesoPct: r.pesoPct ?? null,
+          };
+        })
+        .sort(ordenReceptores),
+    });
     return cs.map((c) => ({
+      segmentos: segmentos
+        .filter((s) => s.cycleId === c.id)
+        .map((s) => segmentoDto(s)),
       c,
       emisores: emisores
         .filter((e) => e.cycleId === c.id)
@@ -151,14 +235,7 @@ export class RepartosService {
           nombre: (x.obraNombre ?? x.centroNombre)!,
           pesoPct: x.r.weightPct === null ? null : Number(x.r.weightPct),
         }))
-        // Orden estable de receptores (desempate determinista del resto).
-        .sort((a, b) =>
-          a.tipo === b.tipo
-            ? a.codigo.localeCompare(b.codigo)
-            : a.tipo === 'obra'
-              ? -1
-              : 1,
-        ),
+        .sort(ordenReceptores),
     }));
   }
 
@@ -173,6 +250,7 @@ export class RepartosService {
       activo: x.c.isActive,
       emisores: x.emisores,
       receptores: x.receptores,
+      ...(x.segmentos.length > 0 && { segmentos: x.segmentos }),
       version: x.c.version,
     };
   }
@@ -384,6 +462,88 @@ export class RepartosService {
     return this.obtener(id);
   }
 
+  /**
+   * Define los segmentos adicionales del ciclo (sustituye los existentes;
+   * lista vacía = ciclo simple). `If-Match` con la versión del ciclo. Las
+   * reglas se validan con el ciclo como segmento 1 (emisor único, sin
+   * retorno, pesos) → 422 `ALLOCATION_SEGMENT_INVALID`.
+   */
+  async definirSegmentos(
+    id: string,
+    input: SegmentosCicloInput,
+    version?: number,
+  ): Promise<CicloRepartoDto> {
+    const d = segmentosCicloSchema.parse(input);
+    const companyId = this.ctx().companyId;
+    await this.dbs.db.transaction(async (tx) => {
+      const [bloqueado] = await tx
+        .select()
+        .from(allocationCycles)
+        .where(
+          and(
+            eq(allocationCycles.id, id),
+            eq(allocationCycles.companyId, companyId),
+          ),
+        )
+        .for('update');
+      if (!bloqueado) throw cicloNoEncontrado();
+      verificarVersion(bloqueado.version, version);
+      const actual = (await this.componer(tx, [bloqueado]))[0];
+      const principal = {
+        criterio: bloqueado.basis as CriterioReparto,
+        emisores: actual.emisores.map((e) => e.centroId),
+        receptores: actual.receptores.map((r) => ({
+          projectId: r.tipo === 'obra' ? r.id : null,
+          costCenterId: r.tipo === 'centro' ? r.id : null,
+          pesoPct: r.pesoPct,
+        })),
+      };
+      const errores = erroresSegmentosReparto([principal, ...d.segmentos]);
+      if (errores.length > 0) {
+        throw new UnprocessableEntityException({
+          code: 'ALLOCATION_SEGMENT_INVALID',
+          message: errores.join('; '),
+        });
+      }
+      for (const s of d.segmentos) {
+        await this.validarMiembros(tx, s.emisores, s.receptores);
+      }
+      await tx
+        .delete(allocationCycleSegments)
+        .where(eq(allocationCycleSegments.cycleId, id));
+      if (d.segmentos.length > 0) {
+        await tx.insert(allocationCycleSegments).values(
+          d.segmentos.map((s, i) => ({
+            companyId,
+            cycleId: id,
+            seq: i + 2,
+            name: s.nombre,
+            basis: s.criterio,
+            senders: [...new Set(s.emisores)],
+            receivers: s.receptores.map((r) => ({
+              projectId: r.projectId ?? null,
+              costCenterId: r.costCenterId ?? null,
+              pesoPct: r.pesoPct ?? null,
+            })),
+          })),
+        );
+      }
+      const [nuevo] = await tx
+        .update(allocationCycles)
+        .set({ version: bloqueado.version + 1, updatedAt: new Date() })
+        .where(eq(allocationCycles.id, id))
+        .returning();
+      await this.audit.registrar(tx, {
+        entityType: 'allocation_cycle',
+        entityId: id,
+        action: 'update',
+        oldData: { version: bloqueado.version, segmentos: actual.segmentos },
+        newData: { version: nuevo.version, segmentos: d.segmentos },
+      });
+    });
+    return this.obtener(id);
+  }
+
   /* ──────────────────────── cálculo del reparto ──────────────────────── */
 
   /** Peso de cada obra receptora según el criterio del ciclo. */
@@ -432,6 +592,7 @@ export class RepartosService {
     x: CicloCargado,
     p: PeriodoReparto,
   ): Promise<SimulacionRepartoDto> {
+    if (x.segmentos.length > 0) return this.calcularSegmentos(ex, x, p);
     const companyId = this.ctx().companyId;
     const criterio = x.c.basis as CriterioReparto;
     const obras = x.receptores
@@ -499,6 +660,126 @@ export class RepartosService {
       porEmisor: r.porEmisor,
       porReceptor: r.porReceptor,
       lineas,
+    };
+  }
+
+  /**
+   * Ciclo multi-segmento: el propio ciclo es el segmento 1 y los adicionales
+   * se ejecutan después en orden; cada uno reparte el saldo de sus emisores
+   * más lo recibido de los anteriores (`repartoMultiSegmento`, BigInt).
+   */
+  private async calcularSegmentos(
+    ex: DbOrTx,
+    x: CicloCargado,
+    p: PeriodoReparto,
+  ): Promise<SimulacionRepartoDto> {
+    const companyId = this.ctx().companyId;
+    const todos: SegmentoRepartoDto[] = [
+      {
+        seq: 1,
+        nombre: x.c.name,
+        criterio: x.c.basis as CriterioReparto,
+        emisores: x.emisores,
+        receptores: x.receptores,
+      },
+      ...x.segmentos,
+    ];
+    const emisores = [
+      ...new Set(todos.flatMap((s) => s.emisores.map((e) => e.centroId))),
+    ];
+    const saldos = await saldosCentros(ex, companyId, p, emisores);
+    const entradas = [];
+    const bases: SimulacionRepartoDto['bases'] = [];
+    for (const s of todos) {
+      const obras = s.receptores
+        .filter((r) => r.tipo === 'obra')
+        .map((r) => r.id);
+      const pesos = await this.pesos(ex, s.criterio, obras, p);
+      const receptores = s.receptores.map((r) => ({
+        clave: `${r.tipo}:${r.id}`,
+        peso:
+          s.criterio === 'porcentaje'
+            ? (r.pesoPct ?? 0)
+            : (pesos.get(r.id) ?? '0'),
+      }));
+      entradas.push({
+        seq: s.seq,
+        emisores: s.emisores.map((e) => e.centroId),
+        receptores,
+      });
+      for (const r of receptores) {
+        bases.push({ clave: r.clave, peso: Number(r.peso), pct: 0 });
+      }
+    }
+    let r: ReturnType<typeof repartoMultiSegmento>;
+    try {
+      r = repartoMultiSegmento({
+        tipo: x.c.type as TipoCicloReparto,
+        cuentaImputacion: x.c.assessmentAccount,
+        saldos: saldos.map((s) => ({
+          centroId: s.centroId,
+          partidas: s.porCuenta
+            .filter((c) => c.saldo !== 0)
+            .map((c) => ({ cuenta: c.cuenta, importe: c.saldo })),
+        })),
+        segmentos: entradas,
+      });
+    } catch (e) {
+      if ((e as { codigo?: string }).codigo === 'ALLOCATION_NO_BASE') {
+        throw new UnprocessableEntityException({
+          code: 'ALLOCATION_NO_BASE',
+          message: (e as Error).message,
+        });
+      }
+      throw e;
+    }
+    const receptorDe = new Map(
+      todos.flatMap((s) =>
+        s.receptores.map((rc) => [`${rc.tipo}:${rc.id}`, rc]),
+      ),
+    );
+    const codigoEmisor = new Map(
+      todos.flatMap((s) => s.emisores.map((e) => [e.centroId, e.codigo])),
+    );
+    const cuotas = new Map(
+      r.porSegmento.flatMap((s) =>
+        s.cuotas.map((c) => [`${s.seq}|${c.clave}`, c.pct]),
+      ),
+    );
+    let i = 0;
+    for (const s of entradas) {
+      for (const rc of s.receptores) {
+        bases[i].pct = cuotas.get(`${s.seq}|${rc.clave}`) ?? 0;
+        i++;
+      }
+    }
+    return {
+      cicloId: x.c.id,
+      codigo: x.c.code,
+      desde: p.desde,
+      hasta: p.hasta,
+      criterio: x.c.basis as CriterioReparto,
+      totalRepartido: r.totalRepartido,
+      bases,
+      porEmisor: r.porEmisor,
+      porReceptor: r.porReceptor,
+      lineas: r.lineas.map((l) => {
+        const rc = receptorDe.get(l.receptor)!;
+        return {
+          ...l,
+          emisorCodigo: codigoEmisor.get(l.emisor) ?? '',
+          receptorTipo: rc.tipo,
+          receptorId: rc.id,
+          receptorCodigo: rc.codigo,
+          receptorNombre: rc.nombre,
+        };
+      }),
+      porSegmento: r.porSegmento.map(({ seq, total, sinSaldo }) => ({
+        seq,
+        total,
+        sinSaldo,
+      })),
+      imputadoObras: r.imputadoObras,
     };
   }
 
@@ -611,6 +892,7 @@ export class RepartosService {
           weight: l.peso.toFixed(4),
           amount: centsToNumeric(toCents(l.importe)),
           residueCents: l.residuo,
+          segmentSeq: l.segmento ?? 1,
         })),
       );
       await this.audit.registrar(tx, {
@@ -802,6 +1084,7 @@ export class RepartosService {
             peso: Number(l.weight),
             importe: Number(l.amount),
             residuo: l.residueCents,
+            segmento: l.segmentSeq,
           };
         }),
     );

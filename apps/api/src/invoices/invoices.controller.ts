@@ -28,7 +28,9 @@ import {
   esModoPaginado,
   normalizarPaginacion,
   paginacionQuerySchema,
+  reimputarCentrosFacturaSchema,
   type PaginacionQuery,
+  type ReimputarCentrosFacturaInput,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
@@ -125,6 +127,23 @@ export class InvoicesController {
     @VersionEsperada({ exigible: true }) version?: number,
   ) {
     return this.service.update(id, body, version);
+  }
+
+  /**
+   * Reimputa el centro de coste de líneas sin obra de una compra (Fase 19).
+   * Si ya está contabilizada, storno y nuevo asiento con los centros nuevos.
+   */
+  @Post(':id/imputacion-centros')
+  @Roles('admin', 'gerente', 'administracion')
+  @Idempotente()
+  @HttpCode(200)
+  reimputarCentros(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(reimputarCentrosFacturaSchema))
+    body: ReimputarCentrosFacturaInput,
+    @VersionEsperada({ exigible: true }) version?: number,
+  ) {
+    return this.service.reimputarCentros(id, body, version);
   }
 
   /** Aprueba la factura (con matching de albaranes si es de compra). */
