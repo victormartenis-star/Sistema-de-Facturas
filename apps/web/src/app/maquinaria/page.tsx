@@ -3,16 +3,24 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import {
+  ESTADOS_ORDEN_CONSUMO,
   ESTADO_ORDEN_TRABAJO_LABELS,
   TIPO_ORDEN_TRABAJO_LABELS,
   type AccionOrden,
   type EquipoEamDto,
   type EstadoVencimiento,
+  type IngestaTelemetriaDto,
   type OrdenTrabajoDto,
   type TipoContador,
   type TipoOrdenTrabajo,
 } from '@erp/shared';
-import { eamApi, formatDate, formatEur, projectsApi } from '@/lib/api';
+import {
+  almacenApi,
+  eamApi,
+  formatDate,
+  formatEur,
+  projectsApi,
+} from '@/lib/api';
 import { nuevoUuid } from '@/lib/api-error';
 import { crearGuardaEnvio } from '@/lib/envio-unico';
 import { usePermisos } from '@/lib/permisos';
@@ -417,6 +425,9 @@ function Detalle({ e, todos }: { e: EquipoEamDto; todos: EquipoEamDto[] }) {
         </ul>
       </section>
 
+      <Telemetria e={e} />
+      <TarifaInterna e={e} />
+
       <section className="rounded-xl border bg-white p-3 shadow-sm">
         <h3 className="mb-2 font-semibold">Asignación a obra</h3>
         <Autorizado accion="editar" recurso="mantenimiento">
@@ -708,6 +719,7 @@ function Orden({ o }: { o: OrdenTrabajoDto }) {
           ` · parada ${o.horasParada} h · mano de obra ${formatEur(o.costeManoObra)} · repuestos ${formatEur(o.costeRepuestos)} · externo ${formatEur(o.costeExterno)} · total ${formatEur(o.costeTotal)}`}
         {o.motivoCancelacion && ` · cancelada: ${o.motivoCancelacion}`}
       </p>
+      <RepuestosOrden o={o} />
       {SIGUIENTES[o.estado] && (
         <Autorizado accion="cambiarEstado" recurso="mantenimiento">
           <form
@@ -781,11 +793,12 @@ function Orden({ o }: { o: OrdenTrabajoDto }) {
                   aria-label="Tarifa de mano de obra"
                 />
                 <input
-                  className={`${inputCls} w-24`}
-                  placeholder="Repuestos €"
+                  className={`${inputCls} w-28`}
+                  placeholder="Otros repuestos €"
+                  title={`Los del almacén (${formatEur(o.costeRepuestosAlmacen)}) se suman solos`}
                   value={f.repuestos}
                   onChange={set('repuestos')}
-                  aria-label="Repuestos"
+                  aria-label="Otros repuestos (fuera de almacén)"
                 />
                 <input
                   className={`${inputCls} w-24`}
@@ -821,6 +834,390 @@ function Orden({ o }: { o: OrdenTrabajoDto }) {
         </Autorizado>
       )}
     </div>
+  );
+}
+
+/**
+ * Repuestos del almacén consumidos en la orden (Fase 16): FEFO o el lote que
+ * se indique; el coste va a reparaciones (6220) y no a la obra.
+ */
+function RepuestosOrden({ o }: { o: OrdenTrabajoDto }) {
+  const { can } = usePermisos();
+  const [almacenId, setAlmacenId] = useState('');
+  const [articuloId, setArticuloId] = useState('');
+  const [cantidad, setCantidad] = useState('');
+  const [lote, setLote] = useState('');
+  const [fecha, setFecha] = useState(hoy);
+  const viva = ESTADOS_ORDEN_CONSUMO.includes(o.estado);
+  const puede = can('crear', 'mantenimiento');
+  const almacenes = useQuery({
+    queryKey: ['almacen', 'almacenes', 'repuestos'],
+    queryFn: () => almacenApi.almacenes(),
+    enabled: viva && puede,
+  });
+  const articulos = useQuery({
+    queryKey: ['almacen', 'articulos', 'repuestos'],
+    queryFn: () => almacenApi.articulos(),
+    enabled: viva && puede,
+  });
+  const consumir = useAccion(
+    (clave) =>
+      eamApi.consumirRepuestos(
+        o.id,
+        {
+          almacenId,
+          fecha,
+          lineas: [
+            {
+              articuloId,
+              cantidad: num(cantidad),
+              ...(lote.trim()
+                ? { lotes: [{ codigo: lote.trim(), cantidad: num(cantidad) }] }
+                : {}),
+            },
+          ],
+        },
+        o.version,
+        clave,
+      ),
+    'Repuesto consumido del almacén',
+  );
+  const valido =
+    almacenId !== '' &&
+    articuloId !== '' &&
+    Number.isFinite(num(cantidad)) &&
+    num(cantidad) > 0;
+  if (o.repuestos.length === 0 && !viva) return null;
+  return (
+    <div className="mt-1 rounded bg-gray-50 p-1">
+      {o.repuestos.length > 0 && (
+        <ul className="text-gray-700">
+          {o.repuestos.map((r) => (
+            <li key={r.movimientoId}>
+              {formatDate(r.fecha)} · {r.articuloCodigo} {r.articuloNombre} ·{' '}
+              {r.cantidad} de {r.almacenCodigo}
+              {r.lotes.length > 0 &&
+                ` (${r.lotes.map((l) => `${l.codigo}: ${l.cantidad}`).join(', ')})`}{' '}
+              · {formatEur(r.valor)}
+            </li>
+          ))}
+          <li className="font-medium">
+            Repuestos de almacén: {formatEur(o.costeRepuestosAlmacen)} (a
+            reparaciones, sin cargo a obra)
+          </li>
+        </ul>
+      )}
+      {viva && (
+        <Autorizado accion="crear" recurso="mantenimiento">
+          <form
+            className="mt-1 flex flex-wrap items-end gap-1"
+            onSubmit={(ev) => {
+              ev.preventDefault();
+              if (!valido) return;
+              consumir.lanzar(puede, undefined);
+            }}
+          >
+            <select
+              className={selectCls}
+              value={almacenId}
+              onChange={(ev) => setAlmacenId(ev.target.value)}
+              aria-label="Almacén del repuesto"
+            >
+              <option value="">Almacén…</option>
+              {(almacenes.data ?? []).map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.codigo} · {a.nombre}
+                </option>
+              ))}
+            </select>
+            <select
+              className={selectCls}
+              value={articuloId}
+              onChange={(ev) => setArticuloId(ev.target.value)}
+              aria-label="Repuesto"
+            >
+              <option value="">Repuesto…</option>
+              {(articulos.data ?? []).map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.codigo} · {a.nombre}
+                </option>
+              ))}
+            </select>
+            <input
+              className={`${inputCls} w-20`}
+              placeholder="Cantidad"
+              inputMode="decimal"
+              value={cantidad}
+              onChange={(ev) => setCantidad(ev.target.value)}
+              aria-label="Cantidad"
+            />
+            <input
+              className={`${inputCls} w-24`}
+              placeholder="Lote (FEFO)"
+              value={lote}
+              onChange={(ev) => setLote(ev.target.value)}
+              aria-label="Lote o serie (vacío: FEFO)"
+            />
+            <input
+              type="date"
+              className={inputCls}
+              value={fecha}
+              max={hoy()}
+              onChange={(ev) => setFecha(ev.target.value)}
+              aria-label="Fecha del consumo"
+            />
+            <button
+              type="submit"
+              className={btnGhostCls}
+              disabled={!valido || consumir.pendiente}
+            >
+              Consumir
+            </button>
+          </form>
+        </Autorizado>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Lecturas de telemetría (Fase 16): un lote pegado como «fecha;tipo;valor;
+ * referencia» por línea. El resultado de cada una (aceptada, rechazada con su
+ * código o duplicada) se muestra tal cual lo devuelve la API.
+ */
+function Telemetria({ e }: { e: EquipoEamDto }) {
+  const { can } = usePermisos();
+  const [fuente, setFuente] = useState('');
+  const [texto, setTexto] = useState('');
+  const [ultimo, setUltimo] = useState<IngestaTelemetriaDto | null>(null);
+  const puede = can('crear', 'aviso_averia');
+  const registro = useQuery({
+    queryKey: ['eam', 'telemetria', e.id],
+    queryFn: () => eamApi.registroTelemetria(e.id),
+  });
+  const lecturas = texto
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((l) => {
+      const [fecha = '', tipo = '', valor = '', referencia = ''] = l
+        .split(/[;,\t]/)
+        .map((x) => x.trim());
+      return {
+        fecha,
+        tipo: (tipo === 'km' ? 'km' : 'horas') as TipoContador,
+        valor: num(valor),
+        referencia: referencia || null,
+        ok:
+          /^\d{4}-\d{2}-\d{2}$/.test(fecha) &&
+          (tipo === 'horas' || tipo === 'km') &&
+          Number.isFinite(num(valor)) &&
+          num(valor) >= 0,
+      };
+    });
+  const valido =
+    fuente.trim().length >= 2 &&
+    lecturas.length > 0 &&
+    lecturas.length <= 500 &&
+    lecturas.every((l) => l.ok);
+  const ingerir = useAccion(async (clave) => {
+    const r = await eamApi.ingestaTelemetria(
+      e.id,
+      {
+        fuente: fuente.trim(),
+        lecturas: lecturas.map(({ ok: _ok, ...l }) => l),
+      },
+      e.version,
+      clave,
+    );
+    setUltimo(r);
+    setTexto('');
+    return r;
+  }, 'Telemetría procesada');
+  return (
+    <section className="rounded-xl border bg-white p-3 shadow-sm">
+      <h3 className="mb-1 font-semibold">Telemetría de contadores</h3>
+      <p className="mb-2 text-xs text-gray-600">
+        Plausibilidad: como mucho 24 h × (días + 1) de horas, o 24 × 120 km/h ×
+        (días + 1) de kilómetros, desde la última lectura. Las implausibles,
+        regresivas o duplicadas quedan registradas sin mover el contador.
+      </p>
+      <Autorizado accion="crear" recurso="aviso_averia">
+        <form
+          className="mb-2 space-y-1"
+          onSubmit={(ev) => {
+            ev.preventDefault();
+            if (!valido) return;
+            ingerir.lanzar(puede, undefined);
+          }}
+        >
+          <input
+            className={`${inputCls} w-full`}
+            placeholder="Fuente (dispositivo o plataforma)"
+            value={fuente}
+            onChange={(ev) => setFuente(ev.target.value)}
+            aria-label="Fuente de la telemetría"
+          />
+          <textarea
+            className={`${inputCls} h-24 w-full font-mono`}
+            placeholder={'2026-10-02;horas;1048;m-1\n2026-10-02;km;350'}
+            value={texto}
+            onChange={(ev) => setTexto(ev.target.value)}
+            aria-label="Lecturas: fecha;tipo;valor;referencia por línea"
+          />
+          <button
+            type="submit"
+            className={btnPrimaryCls}
+            disabled={!valido || ingerir.pendiente}
+          >
+            Procesar {lecturas.length > 0 ? `(${lecturas.length})` : ''}
+          </button>
+          {lecturas.some((l) => !l.ok) && (
+            <span className="ml-2 text-xs text-red-700">
+              Revisa el formato: fecha AAAA-MM-DD; horas o km; valor ≥ 0
+            </span>
+          )}
+        </form>
+      </Autorizado>
+      {ultimo && (
+        <p className="mb-1 text-xs">
+          {ultimo.aceptadas} aceptadas · {ultimo.rechazadas} rechazadas ·{' '}
+          {ultimo.duplicadas} duplicadas · contador {ultimo.contadorHoras} h /{' '}
+          {ultimo.contadorKm} km
+        </p>
+      )}
+      <ul className="max-h-40 overflow-y-auto text-xs">
+        {(registro.data ?? []).slice(0, 30).map((r) => (
+          <li
+            key={r.id}
+            className={
+              r.resultado === 'rechazada'
+                ? 'text-red-700'
+                : r.resultado === 'duplicada'
+                  ? 'text-gray-400'
+                  : 'text-gray-700'
+            }
+          >
+            {formatDate(r.fecha)} · {r.tipo} {r.valor} · {r.resultado}
+            {r.codigo && ` (${r.codigo})`}
+            {r.motivo && ` · ${r.motivo}`} · {r.fuente}
+            {r.referencia && ` · ${r.referencia}`}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * Tarifa interna sugerida desde el TCO de los últimos 12 meses frente a la
+ * vigente (Fase 16). Aplicarla es una acción explícita de admin o gerente.
+ */
+function TarifaInterna({ e }: { e: EquipoEamDto }) {
+  const { can, soloLectura } = usePermisos();
+  const [margen, setMargen] = useState('0');
+  const [motivo, setMotivo] = useState('');
+  const hasta = hoy();
+  const desde = new Date(Date.parse(`${hasta}T00:00:00Z`) - 365 * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+  // Coste de la máquina: tesorería/administración y lectores, no el jefe de obra.
+  const veCostes = soloLectura || can('editar', 'mantenimiento');
+  const margenPct = Number.isFinite(num(margen))
+    ? Math.min(Math.max(num(margen), 0), 100)
+    : 0;
+  const t = useQuery({
+    queryKey: ['eam', 'tarifa', e.id, desde, hasta, margenPct],
+    queryFn: () => eamApi.tarifaSugerida(e.id, { desde, hasta, margenPct }),
+    enabled: veCostes,
+  });
+  const puedeAplicar = can('editar', 'tarifa_interna');
+  const aplicar = useAccion(
+    (clave) =>
+      eamApi.aplicarTarifa(
+        e.id,
+        {
+          tarifaHora: t.data?.tarifaSugerida ?? 0,
+          desde: hoy(),
+          motivo: motivo.trim(),
+        },
+        e.version,
+        clave,
+      ),
+    'Tarifa interna aplicada',
+  );
+  if (!veCostes) return null;
+  const d = t.data;
+  return (
+    <section className="rounded-xl border bg-white p-3 shadow-sm">
+      <h3 className="mb-1 font-semibold">Tarifa interna (TCO, 12 meses)</h3>
+      {t.isError && <ErrorBanner message={(t.error as Error).message} />}
+      <label className="text-xs text-gray-600">
+        Margen %
+        <input
+          className={`${inputCls} ml-1 w-16`}
+          inputMode="decimal"
+          value={margen}
+          onChange={(ev) => setMargen(ev.target.value)}
+        />
+      </label>
+      {d && (
+        <div className="mt-2 grid gap-1 text-xs sm:grid-cols-2">
+          <span>
+            TCO: {formatEur(d.costeTotal)} (amortización{' '}
+            {formatEur(d.amortizacion)} + mantenimiento{' '}
+            {formatEur(d.mantenimiento)})
+          </span>
+          <span>Horas de partes: {d.horasTrabajadas}</span>
+          <span className="font-semibold">
+            Sugerida:{' '}
+            {d.tarifaSugerida === null
+              ? 'sin horas en el periodo'
+              : `${formatEur(d.tarifaSugerida)}/h`}
+          </span>
+          <span>
+            Vigente:{' '}
+            {d.tarifaVigente === null
+              ? 'sin fijar'
+              : `${formatEur(d.tarifaVigente)}/h desde ${d.tarifaVigenteDesde ? formatDate(d.tarifaVigenteDesde) : '—'}`}
+            {d.coberturaPct !== null && ` (cubre ${d.coberturaPct} %)`}
+          </span>
+          <span>
+            Media de los partes:{' '}
+            {d.tarifaMediaPartes === null
+              ? '—'
+              : `${formatEur(d.tarifaMediaPartes)}/h`}
+          </span>
+        </div>
+      )}
+      {d?.tarifaSugerida !== null && d?.tarifaSugerida !== undefined && (
+        <Autorizado accion="editar" recurso="tarifa_interna">
+          <form
+            className="mt-2 flex flex-wrap items-end gap-2"
+            onSubmit={(ev) => {
+              ev.preventDefault();
+              if (motivo.trim().length < 3) return;
+              aplicar.lanzar(puedeAplicar, undefined);
+            }}
+          >
+            <input
+              className={`${inputCls} flex-1`}
+              placeholder="Motivo para fijar la sugerida como vigente"
+              value={motivo}
+              onChange={(ev) => setMotivo(ev.target.value)}
+              aria-label="Motivo"
+            />
+            <button
+              type="submit"
+              className={btnGhostCls}
+              disabled={aplicar.pendiente || motivo.trim().length < 3}
+            >
+              Aplicar {formatEur(d.tarifaSugerida)}/h
+            </button>
+          </form>
+        </Autorizado>
+      )}
+    </section>
   );
 }
 

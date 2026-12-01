@@ -45,6 +45,7 @@ import { registrarTalonesProyecto } from './tools/talones-proyecto';
 import { registrarBanca } from './tools/banca';
 import { registrarBancaElectronica } from './tools/banca-electronica';
 import { registrarEam } from './tools/eam';
+import { registrarEamAvanzado } from './tools/eam-avanzado';
 import { registrarGrc } from './tools/grc';
 
 async function main() {
@@ -86,6 +87,7 @@ async function main() {
   registrarBanca(server);
   registrarBancaElectronica(server);
   registrarEam(server);
+  registrarEamAvanzado(server);
   registrarGrc(server);
 
   await server.connect(new StdioServerTransport());

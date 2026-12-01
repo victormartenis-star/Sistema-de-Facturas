@@ -16,6 +16,12 @@ import type {
   LecturaContadorDto,
   LecturaContadorInput,
   OrdenAccionInput,
+  ConsumoRepuestosInput,
+  IngestaTelemetriaInput,
+  IngestaTelemetriaDto,
+  RegistroTelemetriaDto,
+  TarifaSugeridaDto,
+  AplicarTarifaInput,
   OrdenCreateInput,
   OrdenTrabajoDto,
   PlanCreateInput,
@@ -2656,6 +2662,46 @@ export const eamApi = {
     projectId?: string;
     jornadaHoras?: number;
   }) => request<ExplotacionDto>(`/eam/explotacion${qs(f)}`),
+  /* ── Fase 16: repuestos de almacén, telemetría y tarifa interna ── */
+  consumirRepuestos: (
+    id: string,
+    input: ConsumoRepuestosInput,
+    version: number,
+    clave: string,
+  ) =>
+    request<OrdenTrabajoDto>(`/eam/ordenes/${id}/repuestos`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+      headers: { ...idempotencyKey(clave), ...siVersion(version) },
+    }),
+  ingestaTelemetria: (
+    id: string,
+    input: IngestaTelemetriaInput,
+    version: number,
+    clave: string,
+  ) =>
+    request<IngestaTelemetriaDto>(`/eam/equipos/${id}/telemetria`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+      headers: { ...idempotencyKey(clave), ...siVersion(version) },
+    }),
+  registroTelemetria: (id: string) =>
+    request<RegistroTelemetriaDto[]>(`/eam/equipos/${id}/telemetria`),
+  tarifaSugerida: (
+    id: string,
+    f: { desde: string; hasta: string; margenPct?: number },
+  ) => request<TarifaSugeridaDto>(`/eam/equipos/${id}/tarifa-sugerida${qs(f)}`),
+  aplicarTarifa: (
+    id: string,
+    input: AplicarTarifaInput,
+    version: number,
+    clave: string,
+  ) =>
+    request<EquipoEamDto>(`/eam/equipos/${id}/tarifa`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+      headers: { ...idempotencyKey(clave), ...siVersion(version) },
+    }),
 };
 
 /** Bank Accounting: remesas SEPA, conciliación asistida y previsión de liquidez. */
