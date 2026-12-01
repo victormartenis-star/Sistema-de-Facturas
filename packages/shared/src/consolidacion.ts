@@ -24,6 +24,10 @@ import type {
   MetodoConsolidacion,
   TipoCambioConsolidacion,
 } from './calculo';
+import type {
+  FondoComercioCalculo,
+  SaldoConsolidadoCuenta,
+} from './group-reporting-avanzado';
 
 export type { MetodoConsolidacion, TipoCambioConsolidacion } from './calculo';
 
@@ -138,6 +142,16 @@ const inversionCampos = {
    * funcional. Si se omite, se toma de su mayor a esa fecha.
    */
   patrimonioAdquisicion: importe2(-999_999_999_999.99).nullish(),
+  /**
+   * Plusvalías (o minusvalías) netas asignadas a los activos de la
+   * dependiente en la toma de control: fondos propios a valor razonable.
+   */
+  ajusteValorRazonable: importe2(-999_999_999_999.99).nullish(),
+  /**
+   * Vida útil del fondo de comercio en meses (NOFCAC: 120 salvo prueba en
+   * contrario). Null: no se amortiza.
+   */
+  vidaUtilFondoComercioMeses: z.number().int().min(1).max(600).nullish(),
 };
 
 export const miembroCreateSchema = z.object({
@@ -386,6 +400,8 @@ export interface MiembroGrupoDto {
   costeInversion: number | null;
   cuentaInversion: string | null;
   patrimonioAdquisicion: number | null;
+  ajusteValorRazonable: number | null;
+  vidaUtilFondoComercioMeses: number | null;
   version: number;
 }
 
@@ -444,6 +460,19 @@ export interface EstadosConsolidadosDto extends EstadosConsolidadosCalculo {
   inversionPatrimonio?: InversionPatrimonioDto[];
   fondoComercio?: number;
   diferenciaNegativa?: number;
+  /*
+   * Fase 18. Opcionales: los snapshots de cierres anteriores no los llevan.
+   */
+  /** Saldos consolidados por cuenta (base de los estados NOFCAC). */
+  porCuenta?: SaldoConsolidadoCuenta[];
+  /** Amortización y deterioro del fondo de comercio por sociedad. */
+  fondoComercioDetalle?: Omit<FondoComercioCalculo, 'ajustes'>[];
+  amortizacionFondoComercio?: number;
+  deterioroFondoComercio?: number;
+  /** Pares/tipos eliminados con lo aplicado (persistido) y no con lo vivo. */
+  eliminacionesAplicadas?: number;
+  /** PN de socios externos de dependientes sin eliminación inversión–PN. */
+  sociosExternosSinEliminacion?: number;
 }
 
 export interface TesoreriaGrupoDto {

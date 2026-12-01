@@ -78,5 +78,6 @@ export * from './eam';
 export * from './grc';
 export * from './grc-operaciones';
 export * from './consolidacion';
+export * from './group-reporting-avanzado';
 export * from './control-analitico';
 export * from './cierre';

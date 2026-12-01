@@ -12,6 +12,8 @@ import {
   consolidationClosings,
   corporateGroupMembers,
   corporateGroups,
+  goodwillImpairments,
+  intercompanyEliminations,
   journalEntryLines,
   ledgerAccounts,
   userCompanyGrants,
@@ -23,7 +25,16 @@ import {
   type Tx,
 } from '@erp/db';
 import {
+  CUENTA_AJUSTE_VALOR_RAZONABLE,
   CUENTA_INVERSION_GRUPO,
+  CUENTA_PATRIMONIO_ELIMINADO,
+  amortizacionFondoComercio,
+  applyPct,
+  claveEliminacionIntragrupo,
+  saldosConsolidadosPorCuenta,
+  type DocumentoIntragrupo,
+  type FondoComercioCalculo,
+  type TipoEliminacionIntragrupo,
   ajusteConsolidacionCreateSchema,
   anularAjusteSchema,
   consolidarEstados,
@@ -104,7 +115,7 @@ const grupoNoEncontrado = () =>
     message: 'Grupo no encontrado',
   });
 
-interface MiembroCargado {
+export interface MiembroCargado {
   m: CorporateGroupMember;
   nombre: string;
   nif: string;
@@ -118,6 +129,16 @@ interface InversionInput {
   costeInversion?: number | null;
   cuentaInversion?: string | null;
   patrimonioAdquisicion?: number | null;
+  ajusteValorRazonable?: number | null;
+}
+
+/** Propuesta viva de eliminación intragrupo de un par y tipo. */
+export interface EliminacionPropuesta {
+  vendedor: string;
+  comprador: string;
+  tipo: TipoEliminacionIntragrupo;
+  clave: string;
+  ajuste: AjusteConsolidacion;
 }
 
 const num2 = (v: number | null | undefined) =>
@@ -146,12 +167,13 @@ function validarInversion(metodo: MetodoConsolidacion, d: InversionInput) {
   if (
     coste === null &&
     ((d.cuentaInversion ?? null) !== null ||
-      (d.patrimonioAdquisicion ?? null) !== null)
+      (d.patrimonioAdquisicion ?? null) !== null ||
+      (d.ajusteValorRazonable ?? null) !== null)
   ) {
     throw new UnprocessableEntityException({
       code: 'CONSOLIDATION_INVESTMENT_INVALID',
       message:
-        'La cuenta de inversión y el patrimonio de adquisición requieren el coste de la inversión',
+        'La cuenta de inversión, el patrimonio de adquisición y el ajuste a valor razonable requieren el coste de la inversión',
     });
   }
 }
@@ -569,7 +591,7 @@ export class HoldingService {
 
   /* ──────────────────────────── grupos ──────────────────────────── */
 
-  private async cargarGrupo(id: string): Promise<CorporateGroup> {
+  async cargarGrupo(id: string): Promise<CorporateGroup> {
     const [g] = await this.dbs.db
       .select()
       .from(corporateGroups)
@@ -652,6 +674,8 @@ export class HoldingService {
         costeInversion: numODto(m.investmentCost),
         cuentaInversion: m.investmentAccount,
         patrimonioAdquisicion: numODto(m.equityAtAcquisition),
+        ajusteValorRazonable: numODto(m.fairValueAdjustment),
+        vidaUtilFondoComercioMeses: m.goodwillUsefulLifeMonths,
         version: m.version,
       })),
     };
@@ -759,6 +783,7 @@ export class HoldingService {
       participacionPct: number;
       metodo: MetodoConsolidacion;
       fechaAlta: string;
+      vidaUtilFondoComercioMeses?: number | null;
     } & InversionInput,
   ): Promise<CorporateGroupMember> {
     validarInversion(d.metodo, d);
@@ -776,6 +801,8 @@ export class HoldingService {
         investmentAccount:
           coste === null ? null : (d.cuentaInversion ?? CUENTA_INVERSION_GRUPO),
         equityAtAcquisition: num2(d.patrimonioAdquisicion),
+        fairValueAdjustment: num2(d.ajusteValorRazonable),
+        goodwillUsefulLifeMonths: d.vidaUtilFondoComercioMeses ?? null,
       })
       .onConflictDoNothing()
       .returning();
@@ -859,6 +886,10 @@ export class HoldingService {
                 d.patrimonioAdquisicion !== undefined
                   ? (d.patrimonioAdquisicion ?? null)
                   : numODto(m.equityAtAcquisition),
+              ajusteValorRazonable:
+                d.ajusteValorRazonable !== undefined
+                  ? (d.ajusteValorRazonable ?? null)
+                  : numODto(m.fairValueAdjustment),
             };
       validarInversion(
         d.metodo ?? (m.method as MetodoConsolidacion),
@@ -878,6 +909,10 @@ export class HoldingService {
           investmentCost: num2(inversion.costeInversion),
           investmentAccount: inversion.cuentaInversion ?? null,
           equityAtAcquisition: num2(inversion.patrimonioAdquisicion),
+          fairValueAdjustment: num2(inversion.ajusteValorRazonable),
+          ...(d.vidaUtilFondoComercioMeses !== undefined && {
+            goodwillUsefulLifeMonths: d.vidaUtilFondoComercioMeses ?? null,
+          }),
           version: m.version + 1,
           updatedAt: new Date(),
         })
@@ -897,7 +932,7 @@ export class HoldingService {
   /* ───────────────────────── consolidación ───────────────────────── */
 
   /** Miembros vigentes en el periodo, con acceso exigido a todos. */
-  private async perimetro(
+  async perimetro(
     g: CorporateGroup,
     p: PeriodoConsolidacion,
   ): Promise<MiembroCargado[]> {
@@ -1165,6 +1200,7 @@ export class HoldingService {
    * en moneda extranjera se convierte al tipo histórico.
    */
   private async inversiones(
+    groupId: string,
     ms: MiembroCargado[],
     p: PeriodoConsolidacion,
     saldos: Map<string, SaldoCuenta[]>,
@@ -1172,6 +1208,7 @@ export class HoldingService {
   ): Promise<{
     dto: InversionPatrimonioDto[];
     ajustes: AjusteConsolidacion[];
+    fondoComercio: Omit<FondoComercioCalculo, 'ajustes'>[];
   }> {
     const conInversion = ms.filter(
       ({ m }) =>
@@ -1197,17 +1234,41 @@ export class HoldingService {
     }
     const dto: InversionPatrimonioDto[] = [];
     const ajustes: AjusteConsolidacion[] = [];
+    const fondoComercio: Omit<FondoComercioCalculo, 'ajustes'>[] = [];
+    const deterioros =
+      conInversion.length === 0
+        ? []
+        : await this.dbs.db
+            .select({
+              companyId: goodwillImpairments.memberCompanyId,
+              fecha: goodwillImpairments.impairmentDate,
+              importe: goodwillImpairments.amount,
+            })
+            .from(goodwillImpairments)
+            .where(
+              and(
+                eq(goodwillImpairments.groupId, groupId),
+                eq(goodwillImpairments.status, 'vigente'),
+                sql`${goodwillImpairments.impairmentDate} <= ${p.hasta}`,
+              ),
+            );
     for (const { m, nombre } of conInversion) {
       const id = m.memberCompanyId;
+      const metodo = m.method as MetodoConsolidacion;
       const fechaAdquisicion = m.acquisitionDate ?? m.startDate;
       const cuentaInversion = m.investmentAccount ?? CUENTA_INVERSION_GRUPO;
-      const pnFuncional = m.equityAtAcquisition ?? pnMayor.get(id) ?? 0;
+      // Fondos propios a valor razonable: PN contable + plusvalías asignadas.
+      const vrFuncional = m.fairValueAdjustment ?? '0';
+      const pnFuncional = fromCents(
+        toCents(m.equityAtAcquisition ?? pnMayor.get(id) ?? 0) +
+          toCents(vrFuncional),
+      );
       const t = tipos.get(id);
       const cierre = patrimonioNetoDeSaldos(saldos.get(id) ?? []);
       const r = eliminacionInversionPatrimonio({
         companyId: id,
         nombre,
-        metodo: m.method as MetodoConsolidacion,
+        metodo,
         participacionPct: m.ownershipPct,
         costeInversion: m.investmentCost!,
         cuentaInversion,
@@ -1220,6 +1281,48 @@ export class HoldingService {
           fechaAdquisicion >= p.desde && fechaAdquisicion <= p.hasta,
       });
       ajustes.push(...r.ajustes);
+      // La plusvalía asignada aflora en el activo (la integrada la recoge
+      // solo en su parte): sin esto, su PN eliminado no casaría con el mayor.
+      if (toCents(vrFuncional) !== 0n && metodo !== 'puesta_equivalencia') {
+        const vrPres = toCents(
+          t ? convertirImporte(vrFuncional, t.historico) : vrFuncional,
+        );
+        const vr =
+          metodo === 'proporcional' ? applyPct(vrPres, m.ownershipPct) : vrPres;
+        const lado = (cuenta: string, v: bigint) =>
+          v >= 0n
+            ? { cuenta, debe: fromCents(v), haber: 0 }
+            : { cuenta, debe: 0, haber: fromCents(-v) };
+        ajustes.push({
+          concepto: `Asignación a valor razonable en la toma de control de ${nombre}`,
+          origen: 'automatico',
+          lineas: [
+            lado(CUENTA_AJUSTE_VALOR_RAZONABLE, vr),
+            lado(CUENTA_PATRIMONIO_ELIMINADO, -vr),
+          ],
+        });
+      }
+      // Amortización (vida útil) y deterioro del fondo de comercio.
+      const propios = deterioros.filter((d) => d.companyId === id);
+      if (
+        metodo !== 'puesta_equivalencia' &&
+        toCents(r.fondoComercio) > 0n &&
+        (m.goodwillUsefulLifeMonths !== null || propios.length > 0)
+      ) {
+        const fc = amortizacionFondoComercio({
+          companyId: id,
+          nombre,
+          fondoComercio: r.fondoComercio,
+          fechaAdquisicion,
+          vidaUtilMeses: m.goodwillUsefulLifeMonths,
+          desde: p.desde,
+          hasta: p.hasta,
+          deterioros: propios,
+        });
+        ajustes.push(...fc.ajustes);
+        const { ajustes: _a, ...resto } = fc;
+        fondoComercio.push(resto);
+      }
       dto.push({
         ...r,
         nombre,
@@ -1236,7 +1339,7 @@ export class HoldingService {
         })),
       });
     }
-    return { dto, ajustes };
+    return { dto, ajustes, fondoComercio };
   }
 
   private async calcularEstados(
@@ -1290,34 +1393,45 @@ export class HoldingService {
     }
 
     // 2. Intragrupo entre sociedades integradas, convertido: operaciones al
-    //    tipo medio y saldos al de cierre de la moneda de cada lado.
-    const datos = new Map(ms.map(({ m }) => [m.memberCompanyId, m]));
-    const integrada = (id: string) =>
-      datos.get(id)!.method !== 'puesta_equivalencia';
-    const conv = (id: string, tipo: 'cierre' | 'medio', v: number | string) => {
-      const t = tipos.get(id);
-      return t ? convertirImporte(v, t[tipo]) : v;
-    };
-    const pares = ops.pares
-      .filter((o) => integrada(o.vendedor) && integrada(o.comprador))
-      .map((o) => ({
-        ...o,
-        ventas: conv(o.vendedor, 'medio', o.ventas),
-        compras: conv(o.comprador, 'medio', o.compras),
-        cobrar: conv(o.vendedor, 'cierre', o.cobrar),
-        pagar: conv(o.comprador, 'cierre', o.pagar),
-      }));
-    const pctDe = (id: string) =>
-      datos.get(id)!.method === 'proporcional'
-        ? toCents(datos.get(id)!.ownershipPct)
-        : 10_000n;
-    const { conciliacion, ajustes } = eliminacionesIntragrupo(pares, (v, c) => {
-      const min = pctDe(v) < pctDe(c) ? pctDe(v) : pctDe(c);
-      return fromCents(min);
-    });
+    //    tipo medio y saldos al de cierre de la moneda de cada lado. Lo ya
+    //    aplicado (persistido) para el periodo sustituye a lo vivo.
+    const { conciliacion, propuestas } = this.intragrupoVivo(
+      ms,
+      ops.pares,
+      tipos,
+    );
+    const aplicadas = await this.dbs.db
+      .select()
+      .from(intercompanyEliminations)
+      .where(
+        and(
+          eq(intercompanyEliminations.groupId, g.id),
+          eq(intercompanyEliminations.periodFrom, p.desde),
+          eq(intercompanyEliminations.periodTo, p.hasta),
+          eq(intercompanyEliminations.status, 'aplicada'),
+        ),
+      );
+    const porClave = new Map(
+      aplicadas.map((a) => [
+        claveEliminacionIntragrupo(
+          a.sellerCompanyId,
+          a.buyerCompanyId,
+          a.kind as TipoEliminacionIntragrupo,
+        ),
+        a,
+      ]),
+    );
+    const ajustes: AjusteConsolidacion[] = [
+      ...propuestas.filter((x) => !porClave.has(x.clave)).map((x) => x.ajuste),
+      ...aplicadas.map((a) => ({
+        concepto: `Eliminación intragrupo aplicada (${a.kind}) ${a.sellerCompanyId} → ${a.buyerCompanyId}`,
+        origen: 'automatico' as const,
+        lineas: a.lines as AjusteConsolidacion['lineas'],
+      })),
+    ];
 
     // 3. Inversión–patrimonio neto, socios externos y fondo de comercio.
-    const inversiones = await this.inversiones(ms, p, saldos, tipos);
+    const inversiones = await this.inversiones(g.id, ms, p, saldos, tipos);
     const ajustesManuales: AjusteConsolidacion[] = manuales.map((a) => ({
       concepto: a.description,
       origen: 'manual',
@@ -1326,18 +1440,23 @@ export class HoldingService {
         { cuenta: a.creditAccount, debe: '0', haber: a.amount },
       ],
     }));
-    const calculo = consolidarEstados({
-      sociedades: ms.map(({ m, nombre }) => ({
-        companyId: m.memberCompanyId,
-        nombre,
-        metodo: m.method as MetodoConsolidacion,
-        participacionPct: m.ownershipPct,
-        saldos: saldos.get(m.memberCompanyId) ?? [],
-      })),
-      ajustes: [...ajustes, ...inversiones.ajustes, ...ajustesManuales],
-    });
+    const sociedades = ms.map(({ m, nombre }) => ({
+      companyId: m.memberCompanyId,
+      nombre,
+      metodo: m.method as MetodoConsolidacion,
+      participacionPct: m.ownershipPct,
+      saldos: saldos.get(m.memberCompanyId) ?? [],
+    }));
+    const todos = [...ajustes, ...inversiones.ajustes, ...ajustesManuales];
+    const calculo = consolidarEstados({ sociedades, ajustes: todos });
     const total = (vs: number[]) =>
       fromCents(sumCents(vs.map((v) => toCents(v))));
+    // Socios externos cuyo PN sigue en reservas (sin eliminación inversión–PN).
+    const conEliminacion = new Set(
+      inversiones.dto
+        .filter((i) => i.metodo === 'global')
+        .map((i) => i.companyId),
+    );
     return {
       grupoId: g.id,
       desde: p.desde,
@@ -1368,7 +1487,162 @@ export class HoldingService {
       ),
       ajustesManuales: manuales.map((a) => this.ajusteDto(a)),
       cerrado: false,
+      porCuenta: saldosConsolidadosPorCuenta({
+        sociedades,
+        ajustes: todos,
+        dominanteId: g.companyId,
+      }),
+      fondoComercioDetalle: inversiones.fondoComercio,
+      amortizacionFondoComercio: total(
+        inversiones.fondoComercio.map((f) => f.amortizacionPeriodo),
+      ),
+      deterioroFondoComercio: total(
+        inversiones.fondoComercio.map((f) => f.deterioroPeriodo),
+      ),
+      eliminacionesAplicadas: aplicadas.length,
+      sociosExternosSinEliminacion: total(
+        calculo.sociosExternos.porSociedad
+          .filter((s) => !conEliminacion.has(s.companyId))
+          .map((s) => s.patrimonio),
+      ),
     };
+  }
+
+  /**
+   * Eliminaciones intragrupo vivas por par y tipo, convertidas a la moneda
+   * de presentación (operaciones al tipo medio, saldos al de cierre) y
+   * escaladas al menor % si alguna es proporcional.
+   */
+  private intragrupoVivo(
+    ms: MiembroCargado[],
+    paresBrutos: OperacionesIntragrupo[],
+    tipos: Map<string, TiposCambioSociedad>,
+  ) {
+    const datos = new Map(ms.map(({ m }) => [m.memberCompanyId, m]));
+    const integrada = (id: string) =>
+      datos.get(id)!.method !== 'puesta_equivalencia';
+    const conv = (id: string, tipo: 'cierre' | 'medio', v: number | string) => {
+      const t = tipos.get(id);
+      return t ? convertirImporte(v, t[tipo]) : v;
+    };
+    const pares = paresBrutos
+      .filter((o) => integrada(o.vendedor) && integrada(o.comprador))
+      .map((o) => ({
+        ...o,
+        ventas: conv(o.vendedor, 'medio', o.ventas),
+        compras: conv(o.comprador, 'medio', o.compras),
+        cobrar: conv(o.vendedor, 'cierre', o.cobrar),
+        pagar: conv(o.comprador, 'cierre', o.pagar),
+      }));
+    const pctDe = (id: string) =>
+      datos.get(id)!.method === 'proporcional'
+        ? toCents(datos.get(id)!.ownershipPct)
+        : 10_000n;
+    const factor = (v: string, c: string) =>
+      fromCents(pctDe(v) < pctDe(c) ? pctDe(v) : pctDe(c));
+    const { conciliacion } = eliminacionesIntragrupo(pares, factor);
+    const propuestas: EliminacionPropuesta[] = [];
+    for (const par of pares) {
+      for (const ajuste of eliminacionesIntragrupo([par], factor).ajustes) {
+        const tipo: TipoEliminacionIntragrupo = ajuste.concepto.startsWith(
+          'Eliminación de operaciones',
+        )
+          ? 'operaciones'
+          : 'saldos';
+        propuestas.push({
+          vendedor: par.vendedor,
+          comprador: par.comprador,
+          tipo,
+          clave: claveEliminacionIntragrupo(par.vendedor, par.comprador, tipo),
+          ajuste,
+        });
+      }
+    }
+    return { conciliacion, propuestas };
+  }
+
+  /** Estados recalculados (nunca el snapshot): base de las mutaciones. */
+  async calcularEstadosGrupo(
+    groupId: string,
+    input: PeriodoConsolidacion,
+  ): Promise<EstadosConsolidadosDto> {
+    const p = periodoConsolidacionSchema.parse(input);
+    return this.calcularEstados(await this.cargarGrupo(groupId), p);
+  }
+
+  /** Eliminaciones intragrupo vivas del periodo (para aplicarlas). */
+  async propuestasEliminacion(
+    g: CorporateGroup,
+    p: PeriodoConsolidacion,
+  ): Promise<EliminacionPropuesta[]> {
+    const ms = await this.perimetro(g, p);
+    const [ops, tipos] = await Promise.all([
+      this.operaciones(ms, p),
+      this.tiposPerimetro(g, ms, p, ['cierre', 'medio']),
+    ]);
+    return this.intragrupoVivo(ms, ops.pares, tipos).propuestas;
+  }
+
+  /**
+   * Facturas intragrupo (por NIF del contacto) entre sociedades del
+   * perímetro, con un año de margen a cada lado del periodo para detectar
+   * los cortes. Ventas del vendedor y compras del comprador por par.
+   */
+  async documentosIntragrupo(
+    ms: MiembroCargado[],
+    p: PeriodoConsolidacion,
+  ): Promise<
+    Map<
+      string,
+      { ventas: DocumentoIntragrupo[]; compras: DocumentoIntragrupo[] }
+    >
+  > {
+    const ids = ms.map(({ m }) => m.memberCompanyId);
+    const nifDe = new Map(
+      ms.map(({ m, nif }) => [normalizarNif(nif), m.memberCompanyId]),
+    );
+    const nifs = [...nifDe.keys()].filter(Boolean);
+    const out = new Map<
+      string,
+      { ventas: DocumentoIntragrupo[]; compras: DocumentoIntragrupo[] }
+    >();
+    if (ids.length < 2 || nifs.length === 0) return out;
+    const r = await this.dbs.db.execute(sql`
+      select i.id, i.company_id as company, i.kind as kind, i.invoice_number as numero,
+        i.issue_date::text as fecha, i.base_amount::text as base,
+        ${nifNorm(sql`c.tax_id`)} as nif
+      from invoices i join contacts c on c.id = i.contact_id
+      where i.company_id in (${lista(ids)}) and i.deleted_at is null
+        and i.status in ${ESTADOS_FACTURA}
+        and i.issue_date between (${p.desde}::date - 366) and (${p.hasta}::date + 366)
+        and ${nifNorm(sql`c.tax_id`)} in (${lista(nifs)})
+      order by i.issue_date, i.id`);
+    for (const row of r.rows as {
+      id: string;
+      company: string;
+      kind: string;
+      numero: string;
+      fecha: string;
+      base: string;
+      nif: string;
+    }[]) {
+      const otra = nifDe.get(row.nif);
+      if (!otra || otra === row.company) continue;
+      const venta = row.kind === 'venta';
+      const k = venta ? `${row.company}|${otra}` : `${otra}|${row.company}`;
+      let par = out.get(k);
+      if (!par) {
+        par = { ventas: [], compras: [] };
+        out.set(k, par);
+      }
+      (venta ? par.ventas : par.compras).push({
+        id: row.id,
+        numero: row.numero,
+        fecha: row.fecha,
+        base: row.base,
+      });
+    }
+    return out;
   }
 
   /** Estados consolidados; un periodo cerrado devuelve su snapshot. */
@@ -1496,7 +1770,7 @@ export class HoldingService {
 
   /* ─────────────────────── ajustes y cierres ─────────────────────── */
 
-  private async exigirPeriodoAbierto(groupId: string, fecha: string) {
+  async exigirPeriodoAbierto(groupId: string, fecha: string) {
     const [c] = await this.dbs.db
       .select({
         desde: consolidationClosings.periodFrom,

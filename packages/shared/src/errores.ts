@@ -54,6 +54,20 @@ export const TITULO_POR_CODIGO: Readonly<Record<string, string>> = {
   GROUP_COMPANY_NOT_FOUND: 'Sociedad no encontrada',
   GROUP_COMPANY_CURRENCY_LOCKED:
     'La moneda funcional no se cambia con asientos registrados',
+  INTERCOMPANY_ELIMINATION_NOT_FOUND: 'Eliminación intragrupo no encontrada',
+  INTERCOMPANY_ELIMINATION_CANCELLED:
+    'La eliminación intragrupo ya está anulada',
+  GOODWILL_NOT_APPLICABLE:
+    'La sociedad no tiene fondo de comercio de consolidación',
+  GOODWILL_IMPAIRMENT_EXCEEDS:
+    'El deterioro supera el valor neto del fondo de comercio',
+  GOODWILL_IMPAIRMENT_DATE_INVALID:
+    'El deterioro no puede ser anterior a la toma de control',
+  GOODWILL_IMPAIRMENT_NOT_FOUND:
+    'Deterioro del fondo de comercio no encontrado',
+  GOODWILL_IMPAIRMENT_CANCELLED: 'El deterioro ya está anulado',
+  NOFCAC_SNAPSHOT_SIN_DETALLE:
+    'El cierre de consolidación no guarda saldos por cuenta: no admite formato NOFCAC',
   FX_RATE_MISSING: 'Falta un tipo de cambio de consolidación',
   FX_RATE_DUPLICATE: 'Tipo de cambio duplicado',
   FX_RATE_NOT_FOUND: 'Tipo de cambio no encontrado',

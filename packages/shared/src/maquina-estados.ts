@@ -24,6 +24,12 @@ import { APPROVAL_REQUEST_TRANSITIONS } from './aprobaciones';
 import type { EstadoPropuestaLiberacion } from './grc-operaciones';
 import { PROPUESTA_LIBERACION_TRANSITIONS } from './grc-operaciones';
 import type { EstadoAjusteConsolidacion } from './consolidacion';
+import {
+  DETERIORO_FONDO_COMERCIO_TRANSITIONS,
+  ELIMINACION_INTRAGRUPO_TRANSITIONS,
+  type EstadoDeterioroFondoComercio,
+  type EstadoEliminacionIntragrupo,
+} from './group-reporting-avanzado';
 import type { EstadoSolicitudMaterial } from './calculo';
 import { SOLICITUD_MATERIAL_TRANSITIONS } from './solicitudes-material';
 import type { EstadoWip } from './calculo';
@@ -150,6 +156,10 @@ export interface EstadoPorEntidad {
   approval_step: EstadoPasoAprobacion;
   /** Propuesta de liberación de retenciones (Fase 17): pendiente → ejecutada | anulada. */
   retention_release_proposal: EstadoPropuestaLiberacion;
+  /** Eliminación intragrupo aplicada (Fase 18): aplicada → anulada. */
+  intercompany_elimination: EstadoEliminacionIntragrupo;
+  /** Deterioro del fondo de comercio de consolidación (Fase 18). */
+  goodwill_impairment: EstadoDeterioroFondoComercio;
 }
 
 export type EntidadConEstado = keyof EstadoPorEntidad;
@@ -245,6 +255,10 @@ function tablaDe(entidad: EntidadConEstado): Record<string, readonly string[]> {
       return APPROVAL_STEP_TRANSITIONS;
     case 'retention_release_proposal':
       return PROPUESTA_LIBERACION_TRANSITIONS;
+    case 'intercompany_elimination':
+      return ELIMINACION_INTRAGRUPO_TRANSITIONS;
+    case 'goodwill_impairment':
+      return DETERIORO_FONDO_COMERCIO_TRANSITIONS;
   }
 }
 

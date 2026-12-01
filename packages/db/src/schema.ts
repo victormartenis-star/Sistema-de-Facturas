@@ -5273,6 +5273,16 @@ export const corporateGroupMembers = pgTable(
       precision: 14,
       scale: 2,
     }),
+    /**
+     * Plusvalías (minusvalías) netas asignadas en la toma de control: PN a
+     * valor razonable = PN contable + este ajuste (Fase 18).
+     */
+    fairValueAdjustment: numeric('fair_value_adjustment', {
+      precision: 14,
+      scale: 2,
+    }),
+    /** Vida útil del fondo de comercio en meses; null = no se amortiza. */
+    goodwillUsefulLifeMonths: integer('goodwill_useful_life_months'),
     version: integer('version').notNull().default(1),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
@@ -5300,6 +5310,11 @@ export const corporateGroupMembers = pgTable(
     check(
       'corporate_group_members_fechas',
       sql`${t.endDate} IS NULL OR ${t.endDate} >= ${t.startDate}`,
+    ),
+    check(
+      'corporate_group_members_fondo_comercio',
+      sql`(${t.goodwillUsefulLifeMonths} IS NULL OR ${t.goodwillUsefulLifeMonths} BETWEEN 1 AND 600)
+        AND (${t.fairValueAdjustment} IS NULL OR ${t.investmentCost} IS NOT NULL)`,
     ),
   ],
 );
@@ -5396,6 +5411,126 @@ export const consolidationClosings = pgTable(
 );
 
 export type ConsolidationClosing = typeof consolidationClosings.$inferSelect;
+
+/**
+ * Eliminación intragrupo aplicada (Fase 18): congela las líneas de la
+ * eliminación de un par vendedor → comprador y tipo en un periodo. Una sola
+ * aplicada por clave y periodo (re-ejecutar no duplica: se sustituye).
+ */
+export const intercompanyEliminations = pgTable(
+  'intercompany_eliminations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** Matriz (dueña del grupo). */
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    groupId: uuid('group_id')
+      .notNull()
+      .references(() => corporateGroups.id, { onDelete: 'restrict' }),
+    periodFrom: date('period_from').notNull(),
+    periodTo: date('period_to').notNull(),
+    sellerCompanyId: uuid('seller_company_id')
+      .notNull()
+      .references(() => companies.id),
+    buyerCompanyId: uuid('buyer_company_id')
+      .notNull()
+      .references(() => companies.id),
+    kind: varchar('kind', { length: 12 }).notNull(),
+    /** Suma del debe de las líneas. */
+    amount: numeric('amount', { precision: 14, scale: 2 }).notNull(),
+    /** Diferencia llevada a la cuenta puente 5550 (con signo). */
+    difference: numeric('difference', { precision: 14, scale: 2 }).notNull(),
+    lines: jsonb('lines').notNull(),
+    fingerprint: text('fingerprint').notNull(),
+    status: varchar('status', { length: 10 }).notNull().default('aplicada'),
+    cancelReason: varchar('cancel_reason', { length: 240 }),
+    createdBy: uuid('created_by').references(() => users.id),
+    version: integer('version').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index('intercompany_eliminations_company_group_idx').on(
+      t.companyId,
+      t.groupId,
+      t.periodFrom,
+      t.periodTo,
+    ),
+    uniqueIndex('intercompany_eliminations_aplicada_unique')
+      .on(
+        t.groupId,
+        t.periodFrom,
+        t.periodTo,
+        t.sellerCompanyId,
+        t.buyerCompanyId,
+        t.kind,
+      )
+      .where(sql`status = 'aplicada'`),
+    check(
+      'intercompany_eliminations_valores',
+      sql`${t.kind} IN ('operaciones', 'saldos')
+        AND ${t.status} IN ('aplicada', 'anulada')
+        AND (${t.status} = 'anulada') = (${t.cancelReason} IS NOT NULL)
+        AND ${t.amount} >= 0 AND ${t.periodTo} >= ${t.periodFrom}
+        AND ${t.sellerCompanyId} <> ${t.buyerCompanyId} AND ${t.version} >= 1`,
+    ),
+  ],
+);
+
+export type IntercompanyElimination =
+  typeof intercompanyEliminations.$inferSelect;
+
+/** Deterioro del fondo de comercio de consolidación de una dependiente (Fase 18). */
+export const goodwillImpairments = pgTable(
+  'goodwill_impairments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** Matriz (dueña del grupo). */
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    groupId: uuid('group_id')
+      .notNull()
+      .references(() => corporateGroups.id, { onDelete: 'restrict' }),
+    memberCompanyId: uuid('member_company_id')
+      .notNull()
+      .references(() => companies.id),
+    impairmentDate: date('impairment_date').notNull(),
+    amount: numeric('amount', { precision: 14, scale: 2 }).notNull(),
+    reason: varchar('reason', { length: 240 }).notNull(),
+    status: varchar('status', { length: 10 }).notNull().default('vigente'),
+    cancelReason: varchar('cancel_reason', { length: 240 }),
+    createdBy: uuid('created_by').references(() => users.id),
+    version: integer('version').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index('goodwill_impairments_company_group_idx').on(
+      t.companyId,
+      t.groupId,
+      t.memberCompanyId,
+      t.impairmentDate,
+    ),
+    check(
+      'goodwill_impairments_valores',
+      sql`${t.amount} > 0 AND ${t.status} IN ('vigente', 'anulado')
+        AND (${t.status} = 'anulado') = (${t.cancelReason} IS NOT NULL)
+        AND ${t.version} >= 1`,
+    ),
+  ],
+);
+
+export type GoodwillImpairment = typeof goodwillImpairments.$inferSelect;
 
 export const consolidationFxRateTypeEnum = pgEnum(
   'consolidation_fx_rate_type',
