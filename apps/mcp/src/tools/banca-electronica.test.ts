@@ -1,0 +1,149 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { registrarBancaElectronica } from './banca-electronica';
+
+type Resultado = {
+  content: Array<{ type: 'text'; text: string }>;
+  isError?: boolean;
+  structuredContent?: Record<string, unknown>;
+};
+type Manejador = (args: Record<string, unknown>) => Promise<Resultado>;
+
+function herramientas(): Map<string, Manejador> {
+  const mapa = new Map<string, Manejador>();
+  const server = {
+    registerTool: (nombre: string, _cfg: unknown, fn: Manejador) =>
+      mapa.set(nombre, fn),
+  } as unknown as McpServer;
+  registrarBancaElectronica(server);
+  return mapa;
+}
+
+const json = (b: unknown, status = 200) =>
+  new Response(JSON.stringify(b), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+const R = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const C = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const XML = '<Document><BkToCstmrStmt/></Document>';
+const cabeceras = (n: number, fetchMock: ReturnType<typeof vi.fn>) =>
+  (fetchMock.mock.calls[n][1] as RequestInit).headers as Record<string, string>;
+
+describe('herramientas MCP de banca electrónica (Fase 15)', () => {
+  const fetchMock = vi.fn();
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('camt.053: envía el XML con Idempotency-Key y devuelve el resumen; errores con código', async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        json({ statementId: R, duplicado: false, imported: 2, omitidos: 1 }),
+      )
+      .mockResolvedValueOnce(
+        json(
+          {
+            status: 422,
+            errorCode: 'BANK_STATEMENT_ACCOUNT_MISMATCH',
+            detail: 'Otra cuenta',
+          },
+          422,
+        ),
+      );
+    const h = herramientas();
+    const ok = await h.get('importar_camt053')!({ bankAccountId: C, xml: XML });
+    expect(String(fetchMock.mock.calls[0][0])).toContain(
+      '/bank-reconciliation/importar-camt053',
+    );
+    expect(cabeceras(0, fetchMock)['Idempotency-Key']).toMatch(
+      /^[0-9a-f-]{36}$/,
+    );
+    expect(ok.structuredContent).toMatchObject({ imported: 2, omitidos: 1 });
+    const mal = await h.get('importar_camt053')!({
+      bankAccountId: C,
+      xml: XML,
+    });
+    expect(mal.isError).toBe(true);
+    expect(mal.structuredContent).toMatchObject({
+      errorCode: 'BANK_STATEMENT_ACCOUNT_MISMATCH',
+    });
+  });
+
+  it('pain.002: lee la versión de la remesa y envía If-Match', async () => {
+    fetchMock
+      .mockResolvedValueOnce(json({ id: R, version: 4 }))
+      .mockResolvedValueOnce(
+        json({ duplicado: false, informe: { id: C, devueltas: 1 } }),
+      );
+    const r = await herramientas().get('estado_remesa_pain002')!({
+      id: R,
+      xml: XML,
+    });
+    expect(String(fetchMock.mock.calls[1][0])).toContain(
+      `/tesoreria/remesas/${R}/estado-banco`,
+    );
+    expect(cabeceras(1, fetchMock)['If-Match']).toBe('"4"');
+    expect(r.structuredContent).toMatchObject({
+      informe: { devueltas: 1 },
+    });
+  });
+
+  it('configuración de liquidez: sin versión guardada no envía If-Match; con versión, sí', async () => {
+    const cfg = {
+      horizontes: '7,30,120',
+      plazoCobroDias: 90,
+      plazoPagoDias: 45,
+      pesimistaCobrosPct: 70,
+      pesimistaRetrasoDias: 30,
+      optimistaComprasPct: 90,
+    };
+    fetchMock
+      .mockResolvedValueOnce(json({ ...cfg, version: 0 }))
+      .mockResolvedValueOnce(json({ ...cfg, version: 1 }))
+      .mockResolvedValueOnce(json({ ...cfg, version: 1 }))
+      .mockResolvedValueOnce(json({ ...cfg, version: 2 }));
+    const h = herramientas();
+    const r1 = await h.get('guardar_configuracion_liquidez')!(cfg);
+    expect(
+      ((fetchMock.mock.calls[1][1] as RequestInit).headers ?? {}) as Record<
+        string,
+        string
+      >,
+    ).not.toHaveProperty('If-Match');
+    expect(r1.structuredContent).toMatchObject({ version: 1 });
+    await h.get('guardar_configuracion_liquidez')!(cfg);
+    expect(cabeceras(3, fetchMock)['If-Match']).toBe('"1"');
+  });
+
+  it('pólizas: lista envuelta en structuredContent y actualización versionada', async () => {
+    fetchMock
+      .mockResolvedValueOnce(json([{ id: C, version: 3, disponible: 30000 }]))
+      .mockResolvedValueOnce(json([{ id: C, version: 3 }]))
+      .mockResolvedValueOnce(
+        json(
+          {
+            status: 409,
+            errorCode: 'CREDIT_LINE_DRAWN',
+            detail: 'Tiene dispuesto',
+          },
+          409,
+        ),
+      );
+    const h = herramientas();
+    const l = await h.get('polizas_credito')!({});
+    expect(l.structuredContent).toMatchObject({
+      polizas: [{ disponible: 30000 }],
+    });
+    const c = await h.get('actualizar_poliza_credito')!({
+      id: C,
+      cancelar: { fecha: '2026-12-01', motivo: 'Fin' },
+    });
+    expect(cabeceras(2, fetchMock)['If-Match']).toBe('"3"');
+    expect(c.structuredContent).toMatchObject({
+      errorCode: 'CREDIT_LINE_DRAWN',
+    });
+  });
+});

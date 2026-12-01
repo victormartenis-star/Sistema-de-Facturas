@@ -43,6 +43,7 @@ import { registrarCartera } from './tools/cartera';
 import { registrarCompras } from './tools/compras';
 import { registrarTalonesProyecto } from './tools/talones-proyecto';
 import { registrarBanca } from './tools/banca';
+import { registrarBancaElectronica } from './tools/banca-electronica';
 import { registrarEam } from './tools/eam';
 import { registrarGrc } from './tools/grc';
 
@@ -83,6 +84,7 @@ async function main() {
   registrarCompras(server);
   registrarTalonesProyecto(server);
   registrarBanca(server);
+  registrarBancaElectronica(server);
   registrarEam(server);
   registrarGrc(server);
 

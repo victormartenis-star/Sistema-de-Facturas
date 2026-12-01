@@ -126,6 +126,16 @@ import type {
   TalonarioCreateInput,
   TalonarioDto,
   SoporteTalonesDto,
+  ImportarCamtInput,
+  ImportacionCamtDto,
+  EstadoRemesaInput,
+  ResultadoEstadoRemesaDto,
+  InformeEstadoRemesaDto,
+  LineaCreditoDto,
+  LineaCreditoCreateInput,
+  LineaCreditoUpdateInput,
+  ConfiguracionLiquidezDto,
+  ConfiguracionLiquidezInput,
   ConciliacionCierreDto,
   ResultadoCierreProvisionPerdidasDto,
   AjusteConsolidacionCreateInput,
@@ -2730,6 +2740,55 @@ export const bancaApi = {
     plazoCobroDias?: number;
     plazoPagoDias?: number;
   }) => request<LiquidezDto>(`/tesoreria/liquidez${qs(f)}`),
+  /* ── Fase 15: camt.053, pain.002, pólizas y supuestos de liquidez ── */
+  importarCamt053: (input: ImportarCamtInput, clave: string) =>
+    request<ImportacionCamtDto>('/bank-reconciliation/importar-camt053', {
+      method: 'POST',
+      body: JSON.stringify(input),
+      headers: idempotencyKey(clave),
+    }),
+  estadoBanco: (
+    id: string,
+    input: EstadoRemesaInput,
+    version: number,
+    clave: string,
+  ) =>
+    request<ResultadoEstadoRemesaDto>(`/tesoreria/remesas/${id}/estado-banco`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+      headers: { ...idempotencyKey(clave), ...siVersion(version) },
+    }),
+  informesRemesa: (id: string) =>
+    request<InformeEstadoRemesaDto[]>(`/tesoreria/remesas/${id}/informes`),
+  polizas: () => request<LineaCreditoDto[]>('/tesoreria/polizas'),
+  crearPoliza: (input: LineaCreditoCreateInput, clave: string) =>
+    request<LineaCreditoDto>('/tesoreria/polizas', {
+      method: 'POST',
+      body: JSON.stringify(input),
+      headers: idempotencyKey(clave),
+    }),
+  actualizarPoliza: (
+    id: string,
+    input: LineaCreditoUpdateInput,
+    version: number,
+  ) =>
+    request<LineaCreditoDto>(`/tesoreria/polizas/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+      headers: siVersion(version),
+    }),
+  configuracionLiquidez: () =>
+    request<ConfiguracionLiquidezDto>('/tesoreria/liquidez/configuracion'),
+  /** Sin versión guardada (0) no se envía If-Match: es el alta. */
+  guardarConfiguracionLiquidez: (
+    input: ConfiguracionLiquidezInput,
+    version: number,
+  ) =>
+    request<ConfiguracionLiquidezDto>('/tesoreria/liquidez/configuracion', {
+      method: 'PUT',
+      body: JSON.stringify(input),
+      headers: siVersion(version),
+    }),
 };
 
 /** Descarga el fichero SEPA XML guardado de una remesa. */

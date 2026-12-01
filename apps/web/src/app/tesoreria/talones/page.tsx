@@ -235,7 +235,9 @@ function Talonarios() {
 /** Descarga el CSV del soporte (con BOM para que Excel respete los acentos). */
 function descargarCsv(nombre: string, csv: string) {
   const url = URL.createObjectURL(
-    new Blob(['﻿', csv], { type: 'text/csv;charset=utf-8' }),
+    new Blob([String.fromCharCode(0xfeff), csv], {
+      type: 'text/csv;charset=utf-8',
+    }),
   );
   const a = document.createElement('a');
   a.href = url;

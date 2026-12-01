@@ -1,8 +1,15 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
-import { CATEGORIAS_LIQUIDEZ, CATEGORIA_LIQUIDEZ_LABELS } from '@erp/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import {
+  CATEGORIAS_LIQUIDEZ,
+  CATEGORIA_LIQUIDEZ_LABELS,
+  ESCENARIO_LIQUIDEZ_LABELS,
+  type ConfiguracionLiquidezDto,
+  type LineaCreditoDto,
+  type LiquidezDto,
+} from '@erp/shared';
 import {
   bancaApi,
   formatDate,
@@ -10,18 +17,44 @@ import {
   projectsApi,
   treasuryApi,
 } from '@/lib/api';
-import { ErrorBanner, PageHeader, inputCls, selectCls } from '@/components/ui';
+import { nuevoUuid } from '@/lib/api-error';
+import { crearGuardaEnvio } from '@/lib/envio-unico';
+import { usePermisos } from '@/lib/permisos';
+import { Autorizado } from '@/components/autorizado';
+import { useAvisarError, useToast } from '@/components/toast';
+import {
+  ErrorBanner,
+  PageHeader,
+  btnGhostCls,
+  btnPrimaryCls,
+  inputCls,
+  selectCls,
+} from '@/components/ui';
 
 const hoy = () => new Date().toISOString().slice(0, 10);
+const num = (s: string) => Number(s.trim().replace(',', '.'));
 
-/** Previsión de liquidez por horizontes, categorías y semanas. */
+function useRefrescar() {
+  const qc = useQueryClient();
+  return () => {
+    void qc.invalidateQueries({ queryKey: ['treasury', 'liquidez'] });
+    void qc.invalidateQueries({ queryKey: ['tesoreria', 'polizas'] });
+    void qc.invalidateQueries({ queryKey: ['tesoreria', 'config-liquidez'] });
+  };
+}
+
+/** Previsión de liquidez por horizontes, categorías, semanas y escenarios. */
 export default function LiquidezPage() {
   const [desde, setDesde] = useState(hoy);
-  const [horizontes, setHorizontes] = useState('7,30,60,90');
+  // Vacío = los supuestos guardados (Fase 15): sin plazos fijos de 60 días.
+  const [horizontes, setHorizontes] = useState('');
   const [cuentaId, setCuentaId] = useState('');
   const [projectId, setProjectId] = useState('');
-  const [plazoCobro, setPlazoCobro] = useState('60');
-  const [plazoPago, setPlazoPago] = useState('60');
+  const [plazoCobro, setPlazoCobro] = useState('');
+  const [plazoPago, setPlazoPago] = useState('');
+  // Pólizas y supuestos: lectores y tesorería (no el jefe de obra, que solo ve sus obras).
+  const { can, soloLectura } = usePermisos();
+  const veTesoreria = soloLectura || can('crear', 'banca');
   const cuentas = useQuery({
     queryKey: ['treasury', 'cuentas', 'activas'],
     queryFn: () => treasuryApi.listBankAccounts(true),
@@ -30,13 +63,15 @@ export default function LiquidezPage() {
     queryKey: ['projects', 'liquidez'],
     queryFn: () => projectsApi.list('', ''),
   });
+  const entero = (s: string) =>
+    s.trim() !== '' && Number.isInteger(Number(s)) ? Number(s) : undefined;
   const filtros = {
     desde,
-    horizontes,
+    horizontes: horizontes.trim() || undefined,
     bankAccountId: cuentaId || undefined,
     projectId: projectId || undefined,
-    plazoCobroDias: Number(plazoCobro) || 0,
-    plazoPagoDias: Number(plazoPago) || 0,
+    plazoCobroDias: entero(plazoCobro),
+    plazoPagoDias: entero(plazoPago),
   };
   const p = useQuery({
     queryKey: ['treasury', 'liquidez', filtros],
@@ -62,9 +97,10 @@ export default function LiquidezPage() {
         <input
           className={`${inputCls} w-36`}
           value={horizontes}
+          placeholder={d?.supuestos.horizontes.join(',') ?? 'Guardados'}
           onChange={(e) => setHorizontes(e.target.value)}
           aria-label="Horizontes en días"
-          title="Días separados por comas"
+          title="Días separados por comas; vacío: los guardados"
         />
         <select
           className={selectCls}
@@ -98,6 +134,7 @@ export default function LiquidezPage() {
             className={`${inputCls} ml-1 w-16`}
             inputMode="numeric"
             value={plazoCobro}
+            placeholder={String(d?.supuestos.plazoCobroDias ?? '')}
             onChange={(e) => setPlazoCobro(e.target.value)}
           />
         </label>
@@ -107,6 +144,7 @@ export default function LiquidezPage() {
             className={`${inputCls} ml-1 w-16`}
             inputMode="numeric"
             value={plazoPago}
+            placeholder={String(d?.supuestos.plazoPagoDias ?? '')}
             onChange={(e) => setPlazoPago(e.target.value)}
           />
         </label>
@@ -240,13 +278,493 @@ export default function LiquidezPage() {
             </table>
           </div>
           <p className="mt-2 text-xs text-gray-500">
-            Supuestos: certificaciones cobradas a {d.supuestos.plazoCobroDias}{' '}
-            días y pedidos pagados a {d.supuestos.plazoPagoDias} días de su
-            fecha. Con una cuenta elegida solo cuentan las remesas, talones y
-            avales de esa cuenta.
+            Supuestos (
+            {d.supuestos.origen === 'consulta'
+              ? 'de esta consulta'
+              : d.supuestos.origen === 'configuracion'
+                ? 'guardados'
+                : 'por defecto'}
+            ): certificaciones cobradas a {d.supuestos.plazoCobroDias} días y
+            pedidos pagados a {d.supuestos.plazoPagoDias} días de su fecha. Con
+            una cuenta elegida solo cuentan las remesas, talones, avales y
+            pólizas de esa cuenta.
           </p>
+          <Escenarios d={d} />
+        </>
+      )}
+      {veTesoreria && (
+        <>
+          <Polizas cuentas={cuentas.data ?? []} />
+          <Supuestos />
         </>
       )}
     </div>
+  );
+}
+
+/** Optimista, base y pesimista con el disponible de las pólizas. */
+function Escenarios({ d }: { d: LiquidezDto }) {
+  return (
+    <section className="mt-6">
+      <h2 className="mb-2 text-sm font-semibold">
+        Escenarios con pólizas de crédito
+      </h2>
+      <p className="mb-2 text-xs text-gray-600">
+        Disponible hoy en pólizas: {formatEur(d.credito.disponibleHoy)} (límite{' '}
+        {formatEur(d.credito.limiteTotal)}, dispuesto{' '}
+        {formatEur(d.credito.dispuestoTotal)}).
+      </p>
+      <div className="overflow-x-auto rounded-xl border bg-white shadow-sm">
+        <table className="w-full text-sm">
+          <thead className="bg-gray-50 text-left text-xs text-gray-500">
+            <tr>
+              <th className="px-3 py-2">Escenario</th>
+              {d.horizontes.map((h) => (
+                <th key={h.dias} className="px-3 py-2 text-right">
+                  {h.dias} días
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {d.escenarios.map((e) => (
+              <tr key={e.escenario} className="border-t border-gray-100">
+                <td className="px-3 py-1.5">
+                  {ESCENARIO_LIQUIDEZ_LABELS[e.escenario]}
+                  <span className="block text-[11px] text-gray-500">
+                    cobros {e.parametros.cobrosPct} %
+                    {e.parametros.retrasoCobrosDias > 0 &&
+                      ` +${e.parametros.retrasoCobrosDias} d`}{' '}
+                    · compras {e.parametros.comprasPct} %
+                  </span>
+                </td>
+                {e.horizontes.map((h) => (
+                  <td
+                    key={h.dias}
+                    className={`px-3 py-1.5 text-right tabular-nums ${
+                      h.tensionConCredito
+                        ? 'font-semibold text-red-700'
+                        : h.cubiertaConCredito
+                          ? 'text-amber-700'
+                          : ''
+                    }`}
+                    title={`Saldo mínimo ${formatEur(h.saldoMinimo)} el ${formatDate(h.fechaMinimo)}`}
+                  >
+                    {formatEur(h.liquidezMinima)}
+                    <span className="block text-[11px] font-normal text-gray-500">
+                      {h.tensionConCredito
+                        ? 'falta liquidez'
+                        : h.cubiertaConCredito
+                          ? 'cubierta con póliza'
+                          : 'sin tensión'}
+                    </span>
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-1 text-xs text-gray-500">
+        Liquidez mínima = mínimo diario de saldo + disponible de pólizas
+        vigentes; al vencer, la póliza deja de contar y su dispuesto se
+        devuelve.
+      </p>
+    </section>
+  );
+}
+
+/** Pólizas (líneas) de crédito: alta, dispuesto y cancelación. */
+function Polizas({ cuentas }: { cuentas: { id: string; name: string }[] }) {
+  const [entidad, setEntidad] = useState('');
+  const [referencia, setReferencia] = useState('');
+  const [cuenta, setCuenta] = useState('');
+  const [limite, setLimite] = useState('');
+  const [dispuesto, setDispuesto] = useState('');
+  const [inicio, setInicio] = useState(hoy);
+  const [vencimiento, setVencimiento] = useState('');
+  const [nuevoDispuesto, setNuevoDispuesto] = useState<Record<string, string>>(
+    {},
+  );
+  const [motivo, setMotivo] = useState('');
+  const clave = useRef(nuevoUuid());
+  const [guarda] = useState(crearGuardaEnvio);
+  const { can } = usePermisos();
+  const toast = useToast();
+  const avisarError = useAvisarError();
+  const refrescar = useRefrescar();
+  const lista = useQuery({
+    queryKey: ['tesoreria', 'polizas'],
+    queryFn: () => bancaApi.polizas(),
+  });
+  const crear = useMutation({
+    mutationFn: () =>
+      bancaApi.crearPoliza(
+        {
+          entidad,
+          referencia,
+          bankAccountId: cuenta || null,
+          limite: num(limite),
+          dispuesto: dispuesto.trim() ? num(dispuesto) : 0,
+          inicio,
+          vencimiento,
+        },
+        clave.current,
+      ),
+    onSuccess: (p) => {
+      clave.current = nuevoUuid();
+      setReferencia('');
+      setLimite('');
+      setDispuesto('');
+      toast(`Póliza ${p.referencia}: disponible ${formatEur(p.disponible)}`);
+      refrescar();
+    },
+    onError: (e) => avisarError(e, refrescar),
+  });
+  const actualizar = useMutation({
+    mutationFn: ({
+      p,
+      cambio,
+    }: {
+      p: LineaCreditoDto;
+      cambio: Parameters<typeof bancaApi.actualizarPoliza>[1];
+    }) => bancaApi.actualizarPoliza(p.id, cambio, p.version),
+    onSuccess: (p) => {
+      setNuevoDispuesto((m) => ({ ...m, [p.id]: '' }));
+      setMotivo('');
+      toast(
+        p.activa
+          ? `Póliza ${p.referencia}: dispuesto ${formatEur(p.dispuesto)}`
+          : `Póliza ${p.referencia} cancelada`,
+      );
+      refrescar();
+    },
+    onError: (e) => avisarError(e, refrescar),
+  });
+  const ocupado = crear.isPending || actualizar.isPending;
+  useEffect(() => {
+    if (!ocupado) guarda.liberar();
+  }, [ocupado, guarda]);
+  const valido =
+    entidad.trim().length >= 2 &&
+    referencia.trim() !== '' &&
+    num(limite) > 0 &&
+    (!dispuesto.trim() ||
+      (num(dispuesto) >= 0 && num(dispuesto) <= num(limite))) &&
+    /^\d{4}-\d{2}-\d{2}$/.test(vencimiento) &&
+    vencimiento > inicio;
+
+  return (
+    <section className="mt-8">
+      <h2 className="mb-2 text-sm font-semibold">Pólizas de crédito</h2>
+      {lista.isError && (
+        <ErrorBanner message={(lista.error as Error).message} />
+      )}
+      <Autorizado accion="crear" recurso="banca">
+        <form
+          className="mb-3 flex flex-wrap items-end gap-2 rounded-lg bg-gray-50 p-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (
+              !can('crear', 'banca') ||
+              !valido ||
+              ocupado ||
+              !guarda.intentar()
+            )
+              return;
+            crear.mutate();
+          }}
+        >
+          <input
+            className={`${inputCls} w-40`}
+            placeholder="Entidad"
+            value={entidad}
+            onChange={(e) => setEntidad(e.target.value)}
+            aria-label="Entidad"
+          />
+          <input
+            className={`${inputCls} w-32`}
+            placeholder="Referencia"
+            value={referencia}
+            onChange={(e) => setReferencia(e.target.value)}
+            aria-label="Referencia de la póliza"
+          />
+          <select
+            className={selectCls}
+            value={cuenta}
+            onChange={(e) => setCuenta(e.target.value)}
+            aria-label="Cuenta de disposición"
+          >
+            <option value="">Sin cuenta</option>
+            {cuentas.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <input
+            className={`${inputCls} w-28`}
+            placeholder="Límite"
+            inputMode="decimal"
+            value={limite}
+            onChange={(e) => setLimite(e.target.value)}
+            aria-label="Límite"
+          />
+          <input
+            className={`${inputCls} w-28`}
+            placeholder="Dispuesto"
+            inputMode="decimal"
+            value={dispuesto}
+            onChange={(e) => setDispuesto(e.target.value)}
+            aria-label="Dispuesto"
+          />
+          <input
+            type="date"
+            className={inputCls}
+            value={inicio}
+            onChange={(e) => setInicio(e.target.value)}
+            aria-label="Inicio"
+          />
+          <input
+            type="date"
+            className={inputCls}
+            value={vencimiento}
+            min={inicio}
+            onChange={(e) => setVencimiento(e.target.value)}
+            aria-label="Vencimiento"
+          />
+          <button
+            type="submit"
+            className={btnPrimaryCls}
+            disabled={!valido || ocupado}
+          >
+            Alta de póliza
+          </button>
+        </form>
+      </Autorizado>
+      <Autorizado accion="anular" recurso="banca">
+        <input
+          className={`${inputCls} mb-2 w-full`}
+          placeholder="Motivo de cancelación (solo pólizas sin dispuesto)"
+          value={motivo}
+          onChange={(e) => setMotivo(e.target.value)}
+          aria-label="Motivo de cancelación"
+        />
+      </Autorizado>
+      <div className="overflow-x-auto rounded-xl border bg-white shadow-sm">
+        <table className="w-full text-sm">
+          <thead className="bg-gray-50 text-left text-xs text-gray-500">
+            <tr>
+              <th className="px-3 py-2">Póliza</th>
+              <th className="px-3 py-2 text-right">Límite</th>
+              <th className="px-3 py-2 text-right">Dispuesto</th>
+              <th className="px-3 py-2 text-right">Disponible</th>
+              <th className="px-3 py-2">Vigencia</th>
+              <th className="px-3 py-2" />
+            </tr>
+          </thead>
+          <tbody>
+            {(lista.data ?? []).map((p) => {
+              const nd = nuevoDispuesto[p.id] ?? '';
+              const ndValido =
+                nd.trim() !== '' && num(nd) >= 0 && num(nd) <= p.limite;
+              return (
+                <tr key={p.id} className="border-t border-gray-100">
+                  <td className="px-3 py-1.5">
+                    {p.entidad} · {p.referencia}
+                    {!p.activa && (
+                      <span className="block text-xs text-gray-500">
+                        cancelada {p.canceladaEl && formatDate(p.canceladaEl)}
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-3 py-1.5 text-right tabular-nums">
+                    {formatEur(p.limite)}
+                  </td>
+                  <td className="px-3 py-1.5 text-right tabular-nums">
+                    {formatEur(p.dispuesto)}
+                  </td>
+                  <td className="px-3 py-1.5 text-right tabular-nums">
+                    {formatEur(p.disponible)}
+                  </td>
+                  <td className="px-3 py-1.5 text-xs">
+                    {formatDate(p.inicio)} – {formatDate(p.vencimiento)}
+                  </td>
+                  <td className="px-3 py-1.5 text-right">
+                    {p.activa && (
+                      <span className="flex flex-wrap justify-end gap-1">
+                        <Autorizado accion="editar" recurso="banca">
+                          <input
+                            className={`${inputCls} w-24`}
+                            placeholder="Dispuesto"
+                            inputMode="decimal"
+                            value={nd}
+                            onChange={(e) =>
+                              setNuevoDispuesto((m) => ({
+                                ...m,
+                                [p.id]: e.target.value,
+                              }))
+                            }
+                            aria-label={`Nuevo dispuesto de ${p.referencia}`}
+                          />
+                          <button
+                            type="button"
+                            className={btnGhostCls}
+                            disabled={!ndValido || ocupado}
+                            onClick={() => {
+                              if (
+                                !can('editar', 'banca') ||
+                                !ndValido ||
+                                ocupado ||
+                                !guarda.intentar()
+                              )
+                                return;
+                              actualizar.mutate({
+                                p,
+                                cambio: { dispuesto: num(nd) },
+                              });
+                            }}
+                          >
+                            Actualizar
+                          </button>
+                        </Autorizado>
+                        <Autorizado accion="anular" recurso="banca">
+                          <button
+                            type="button"
+                            className={btnGhostCls}
+                            disabled={ocupado || motivo.trim().length < 3}
+                            title="Escribe el motivo arriba"
+                            onClick={() => {
+                              if (
+                                !can('anular', 'banca') ||
+                                ocupado ||
+                                motivo.trim().length < 3 ||
+                                !guarda.intentar()
+                              )
+                                return;
+                              actualizar.mutate({
+                                p,
+                                cambio: {
+                                  cancelar: {
+                                    fecha: hoy(),
+                                    motivo: motivo.trim(),
+                                  },
+                                },
+                              });
+                            }}
+                          >
+                            Cancelar
+                          </button>
+                        </Autorizado>
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+/** Supuestos guardados de la previsión (horizontes, plazos y escenarios). */
+function Supuestos() {
+  const [form, setForm] = useState<Omit<
+    ConfiguracionLiquidezDto,
+    'version'
+  > | null>(null);
+  const [guarda] = useState(crearGuardaEnvio);
+  const { can } = usePermisos();
+  const toast = useToast();
+  const avisarError = useAvisarError();
+  const refrescar = useRefrescar();
+  const cfg = useQuery({
+    queryKey: ['tesoreria', 'config-liquidez'],
+    queryFn: () => bancaApi.configuracionLiquidez(),
+  });
+  useEffect(() => {
+    if (cfg.data && form === null) {
+      const { version: _v, ...resto } = cfg.data;
+      setForm(resto);
+    }
+  }, [cfg.data, form]);
+  const guardar = useMutation({
+    mutationFn: () =>
+      bancaApi.guardarConfiguracionLiquidez(form!, cfg.data?.version ?? 0),
+    onSuccess: (c) => {
+      const { version: _v, ...resto } = c;
+      setForm(resto);
+      toast(`Supuestos guardados (horizontes ${c.horizontes})`);
+      refrescar();
+    },
+    onError: (e) => avisarError(e, refrescar),
+  });
+  useEffect(() => {
+    if (!guardar.isPending) guarda.liberar();
+  }, [guardar.isPending, guarda]);
+  if (!form) return null;
+  const campo = (
+    k: Exclude<keyof typeof form, 'horizontes'>,
+    texto: string,
+  ) => (
+    <label className="text-xs text-gray-600">
+      {texto}
+      <input
+        className={`${inputCls} ml-1 w-16`}
+        inputMode="numeric"
+        value={String(form[k])}
+        onChange={(e) => setForm({ ...form, [k]: num(e.target.value) || 0 })}
+      />
+    </label>
+  );
+
+  return (
+    <section className="mt-8">
+      <h2 className="mb-2 text-sm font-semibold">Supuestos de la previsión</h2>
+      <Autorizado accion="editar" recurso="banca">
+        <form
+          className="flex flex-wrap items-end gap-3 rounded-lg bg-gray-50 p-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (
+              !can('editar', 'banca') ||
+              guardar.isPending ||
+              !guarda.intentar()
+            )
+              return;
+            guardar.mutate();
+          }}
+        >
+          <label className="text-xs text-gray-600">
+            Horizontes
+            <input
+              className={`${inputCls} ml-1 w-36`}
+              value={form.horizontes}
+              onChange={(e) => setForm({ ...form, horizontes: e.target.value })}
+              title="Hasta 8 plazos de 1 a 365 días, separados por comas"
+            />
+          </label>
+          {campo('plazoCobroDias', 'Cobro certificaciones (días)')}
+          {campo('plazoPagoDias', 'Pago pedidos (días)')}
+          {campo('pesimistaCobrosPct', 'Pesimista: % cobrado')}
+          {campo('pesimistaRetrasoDias', 'Pesimista: retraso (días)')}
+          {campo('optimistaComprasPct', 'Optimista: % compras')}
+          <button
+            type="submit"
+            className={btnPrimaryCls}
+            disabled={guardar.isPending}
+          >
+            Guardar supuestos
+          </button>
+          <span className="text-xs text-gray-500">
+            {cfg.data?.version
+              ? `versión ${cfg.data.version}`
+              : 'aún por defecto'}
+          </span>
+        </form>
+      </Autorizado>
+    </section>
   );
 }

@@ -3,15 +3,20 @@
 /**
  * Página /tesoreria/conciliacion
  *
- * Conciliación bancaria asistida (Fase 14): sube un extracto (CSV o
- * Norma 43), la API sugiere qué `payment_milestones` cuadra cada
+ * Conciliación bancaria asistida (Fase 14): sube un extracto (CSV,
+ * Norma 43 o camt.053 ISO 20022 desde la Fase 15: deduplicado por fichero y
+ * por referencia del banco), la API sugiere qué `payment_milestones` cuadra cada
  * movimiento por importe + sentido + fecha cercana — nunca conciliada
  * automáticamente, aquí solo se confirma o se elige a mano.
  */
 
 import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { BankAccountDto, BankTransactionDto } from '@erp/shared';
+import type {
+  BankAccountDto,
+  BankStatementFormat,
+  BankTransactionDto,
+} from '@erp/shared';
 import {
   bankReconciliationApi,
   formatDate,
@@ -48,7 +53,7 @@ function ImportPanel({
   const qc = useQueryClient();
   const toast = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
-  const [format, setFormat] = useState<'csv' | 'norma43'>('csv');
+  const [format, setFormat] = useState<BankStatementFormat>('csv');
   const [file, setFile] = useState<File | null>(null);
 
   const mutation = useMutation({
@@ -76,12 +81,13 @@ function ImportPanel({
         </label>
         <select
           value={format}
-          onChange={(e) => setFormat(e.target.value as 'csv' | 'norma43')}
+          onChange={(e) => setFormat(e.target.value as BankStatementFormat)}
           className={selectCls}
           disabled={disabled}
         >
           <option value="csv">CSV</option>
           <option value="norma43">Norma 43 (AEB43)</option>
+          <option value="camt053">camt.053 (ISO 20022 XML)</option>
         </select>
       </div>
       <div>
@@ -91,7 +97,13 @@ function ImportPanel({
         <input
           ref={fileRef}
           type="file"
-          accept={format === 'csv' ? '.csv,text/csv' : '.txt,.43'}
+          accept={
+            format === 'csv'
+              ? '.csv,text/csv'
+              : format === 'camt053'
+                ? '.xml,application/xml,text/xml'
+                : '.txt,.43'
+          }
           onChange={(e) => setFile(e.target.files?.[0] ?? null)}
           disabled={disabled}
           className="block text-sm text-gray-600 file:mr-3 file:rounded-lg file:border-0 file:bg-gray-100 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-gray-700 hover:file:bg-gray-200"

@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import {
+  ESTADO_BANCO_LABELS,
   ESTADO_REMESA_LABELS,
   TIPO_REMESA_LABELS,
   type RemesaDto,
@@ -286,11 +287,34 @@ function Remesa({ r }: { r: RemesaDto }) {
     mutationFn: () => descargarRemesaXml(r.id),
     onError: fallo,
   });
+  /** Informe de estado pain.002 del banco (Fase 15). */
+  const [pain002, setPain002] = useState<File | null>(null);
+  const ficheroRef = useRef<HTMLInputElement>(null);
+  const estadoBanco = useMutation({
+    mutationFn: async () =>
+      bancaApi.estadoBanco(
+        r.id,
+        { xml: await pain002!.text() },
+        r.version,
+        clave.current,
+      ),
+    onSuccess: (res) => {
+      setPain002(null);
+      if (ficheroRef.current) ficheroRef.current.value = '';
+      hecho(
+        res.duplicado
+          ? 'Ese informe pain.002 ya estaba procesado: sin cambios'
+          : `pain.002: ${res.informe.aceptadas} aceptadas, ${res.informe.rechazadas} rechazadas (${res.informe.devueltas} devueltas), ${res.informe.pendientes} pendientes`,
+      )();
+    },
+    onError: fallo,
+  });
   const ocupado =
     generar.isPending ||
     remitir.isPending ||
     anular.isPending ||
-    devolver.isPending;
+    devolver.isPending ||
+    estadoBanco.isPending;
   useEffect(() => {
     if (!ocupado) guarda.liberar();
   }, [ocupado, guarda]);
@@ -407,6 +431,14 @@ function Remesa({ r }: { r: RemesaDto }) {
                   <td className="py-1">
                     {p.estado}
                     {p.motivoDevolucion && ` · ${p.motivoDevolucion}`}
+                    {p.estadoBanco && (
+                      <span
+                        className={`block ${p.estadoBanco === 'RJCT' ? 'text-red-700' : 'text-gray-500'}`}
+                      >
+                        Banco: {ESTADO_BANCO_LABELS[p.estadoBanco]}
+                        {p.estadoBancoEl && ` (${formatDate(p.estadoBancoEl)})`}
+                      </span>
+                    )}
                   </td>
                   <td className="py-1 text-right">
                     {r.estado === 'remitida' && p.estado === 'incluida' && (
@@ -429,6 +461,33 @@ function Remesa({ r }: { r: RemesaDto }) {
               ))}
             </tbody>
           </table>
+          {r.estado === 'remitida' && (
+            <Autorizado accion="cambiarEstado" recurso="banca">
+              <div className="mt-2 flex flex-wrap items-end gap-2 rounded-lg bg-gray-50 p-2">
+                <label className="text-xs text-gray-600">
+                  Informe de estado del banco (pain.002)
+                  <input
+                    ref={ficheroRef}
+                    type="file"
+                    accept=".xml,application/xml,text/xml"
+                    className="ml-2 text-xs"
+                    onChange={(e) => setPain002(e.target.files?.[0] ?? null)}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className={btnPrimaryCls}
+                  disabled={ocupado || !pain002}
+                  title="Las partidas rechazadas se devuelven y el vencimiento vuelve a estar pendiente"
+                  onClick={() =>
+                    lanzar(() => estadoBanco.mutate(), 'cambiarEstado')
+                  }
+                >
+                  Procesar pain.002
+                </button>
+              </div>
+            </Autorizado>
+          )}
           {(r.estado === 'remitida' ||
             r.estado === 'borrador' ||
             r.estado === 'generada') && (
