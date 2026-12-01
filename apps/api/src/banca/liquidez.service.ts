@@ -27,9 +27,13 @@ import {
   addDays,
   centsToNumeric,
   comisionesAvalPrevistas,
+  disponibleCreditoEn,
+  escenariosLiquidez,
+  flujosVencimientoCredito,
   fromCents,
   liquidezQuerySchema,
   normalizarHorizontes,
+  parametrosEscenarios,
   proyectarLiquidez,
   todayIso,
   toCents,
@@ -40,6 +44,7 @@ import {
 import { ContabilidadService } from '../contabilidad/contabilidad.service';
 import { DbService } from '../db/db.service';
 import { reglaBanca } from './comun';
+import { CreditoService } from './credito.service';
 
 const PEDIDOS_ABIERTOS = ['emitido', 'servido_parcial', 'servido'] as const;
 const COL_PEDIDO_ID = sql.raw('"purchase_orders"."id"');
@@ -53,6 +58,11 @@ const COL_PEDIDO_ID = sql.raw('"purchase_orders"."id"');
  *    tránsito a su fecha de pago, certificaciones pendientes de facturar y
  *    pedidos de compra comprometidos (con su plazo de cobro o pago) y
  *    comisiones previstas de los avales emitidos vivos.
+ * Fase 15: los horizontes y plazos por defecto salen de la configuración
+ * guardada (`liquidity_settings`), no de un supuesto fijo de 60 días; las
+ * pólizas de crédito suman su disponible (por día, hasta su vencimiento) y
+ * devuelven lo dispuesto al vencer; y se calculan tres escenarios
+ * (optimista, base y pesimista) con su liquidez mínima con crédito.
  * Con `bankAccountId` solo cuentan los flujos asignados a esa cuenta
  * (remesas preparadas, talones y avales de la cuenta). Por obra, solo los de
  * la obra; el rol `obra` solo ve sus obras.
@@ -62,6 +72,7 @@ export class LiquidezService {
   constructor(
     private readonly dbs: DbService,
     private readonly contabilidad: ContabilidadService,
+    private readonly credito: CreditoService,
   ) {}
 
   async prevision(input: LiquidezQuery): Promise<LiquidezDto> {
@@ -69,10 +80,24 @@ export class LiquidezService {
     const companyId = this.dbs.getCompanyId();
     const db = this.dbs.db;
     const desde = q.desde ?? todayIso();
-    const horizontes = reglaBanca(() => normalizarHorizontes(q.horizontes));
+    // Supuestos: los de la consulta; si no, los guardados; si no, por defecto.
+    const ajustes = this.credito.configuracionDto(
+      await this.credito.filaConfiguracion(db),
+    );
+    const horizontes = reglaBanca(() =>
+      normalizarHorizontes(q.horizontes ?? ajustes.horizontes),
+    );
     const hasta = addDays(desde, horizontes[horizontes.length - 1]);
-    const plazoCobroDias = q.plazoCobroDias ?? 60;
-    const plazoPagoDias = q.plazoPagoDias ?? 60;
+    const plazoCobroDias = q.plazoCobroDias ?? ajustes.plazoCobroDias;
+    const plazoPagoDias = q.plazoPagoDias ?? ajustes.plazoPagoDias;
+    const origen: LiquidezDto['supuestos']['origen'] =
+      q.horizontes !== undefined ||
+      q.plazoCobroDias !== undefined ||
+      q.plazoPagoDias !== undefined
+        ? 'consulta'
+        : ajustes.version > 0
+          ? 'configuracion'
+          : 'defecto';
 
     const accesibles = await this.dbs.getObrasAccesibles();
     if (
@@ -300,12 +325,40 @@ export class LiquidezService {
       }
     }
 
+    // 6. Pólizas de crédito (empresa o cuenta; por obra no aplican): su
+    // disponible cuenta en los escenarios y lo dispuesto se devuelve al vencer.
+    const polizas = obra
+      ? []
+      : (await this.credito.lineas(db)).filter(
+          (l) => !cuenta || l.bankAccountId === cuenta,
+        );
+    const lineasCredito = polizas.map((l) => ({
+      id: l.id,
+      limite: l.limitAmount,
+      dispuesto: l.drawnAmount,
+      inicio: l.startDate,
+      vencimiento: l.maturityDate,
+      activa: l.isActive,
+    }));
+    flujos.push(...flujosVencimientoCredito(lineasCredito, desde, hasta));
+
     const proyeccion = proyectarLiquidez({
       desde,
       horizontes,
       saldoInicial: centsToNumeric(saldoInicial),
       flujos,
     });
+    const escenarios = escenariosLiquidez({
+      desde,
+      horizontes,
+      saldoInicial: centsToNumeric(saldoInicial),
+      flujos,
+      lineasCredito,
+      parametros: parametrosEscenarios(ajustes),
+    });
+    const vivas = polizas.filter((l) => l.isActive);
+    const suma = (f: (l: (typeof vivas)[number]) => string) =>
+      vivas.reduce((s, l) => s + toCents(f(l)), 0n);
     return {
       ...proyeccion,
       fuenteSaldo,
@@ -315,7 +368,14 @@ export class LiquidezService {
         nombre: c.name,
         saldo: Number(c.saldo),
       })),
-      supuestos: { plazoCobroDias, plazoPagoDias },
+      supuestos: { plazoCobroDias, plazoPagoDias, horizontes, origen },
+      credito: {
+        lineas: polizas.map((l) => this.credito.dto(l)),
+        limiteTotal: fromCents(suma((l) => l.limitAmount)),
+        dispuestoTotal: fromCents(suma((l) => l.drawnAmount)),
+        disponibleHoy: fromCents(disponibleCreditoEn(lineasCredito, desde)),
+      },
+      escenarios,
     };
   }
 }

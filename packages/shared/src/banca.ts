@@ -20,6 +20,11 @@ import { z } from 'zod';
 import { addDays, addMonths, comisionAval, daysBetween } from './calculo';
 import { centsToNumeric, fromCents, sumCents, toCents } from './dinero';
 import type { Transiciones } from './maquina-estados';
+import type {
+  CreditoLiquidezDto,
+  EscenarioLiquidezDto,
+  EstadoBancoPartida,
+} from './banca-electronica';
 
 type Importe = string | number;
 
@@ -644,6 +649,7 @@ export const CATEGORIAS_LIQUIDEZ = [
   'certificaciones',
   'compras',
   'avales',
+  'polizas',
 ] as const;
 export type CategoriaLiquidez = (typeof CATEGORIAS_LIQUIDEZ)[number];
 
@@ -654,6 +660,7 @@ export const CATEGORIA_LIQUIDEZ_LABELS: Record<CategoriaLiquidez, string> = {
   certificaciones: 'Certificaciones pendientes de facturar',
   compras: 'Pedidos de compra comprometidos',
   avales: 'Comisiones de avales',
+  polizas: 'Devolución de pólizas de crédito al vencer',
 };
 
 export const HORIZONTES_LIQUIDEZ_DEFECTO = [7, 30, 60, 90] as const;
@@ -954,6 +961,10 @@ export interface PartidaRemesaDto {
   liquidacionId: string | null;
   devueltaEl: string | null;
   motivoDevolucion: string | null;
+  /** Último estado del banco por pain.002 (Fase 15). */
+  estadoBanco: EstadoBancoPartida | null;
+  motivoEstadoBanco: string | null;
+  estadoBancoEl: string | null;
 }
 
 export interface RemesaDto {
@@ -995,5 +1006,15 @@ export interface LiquidezDto extends ProyeccionLiquidez {
   fuenteSaldo: 'contable' | 'cuenta' | 'ninguno';
   saldoTransito5729: number;
   cuentas: LiquidezCuentaDto[];
-  supuestos: { plazoCobroDias: number; plazoPagoDias: number };
+  /** Plazos y horizontes usados (de la consulta o de la configuración guardada, Fase 15). */
+  supuestos: {
+    plazoCobroDias: number;
+    plazoPagoDias: number;
+    horizontes: number[];
+    origen: 'consulta' | 'configuracion' | 'defecto';
+  };
+  /** Pólizas de crédito (Fase 15); vacío por obra. */
+  credito: CreditoLiquidezDto;
+  /** Optimista, base y pesimista con el crédito disponible (Fase 15). */
+  escenarios: EscenarioLiquidezDto[];
 }

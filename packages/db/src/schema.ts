@@ -7225,6 +7225,16 @@ export const sepaRemittanceItems = pgTable(
     ),
     returnedOn: date('returned_on'),
     returnReason: varchar('return_reason', { length: 240 }),
+    /**
+     * Último estado comunicado por el banco en un pain.002 (0078): ACCP,
+     * ACSC, ACSP, ACTC, ACWC, PDNG o RJCT; null si no ha llegado informe.
+     */
+    bankStatus: varchar('bank_status', { length: 4 }),
+    bankStatusReason: varchar('bank_status_reason', { length: 240 }),
+    bankStatusOn: date('bank_status_on'),
+    bankStatusReportId: uuid('bank_status_report_id').references(
+      (): AnyPgColumn => sepaStatusReports.id,
+    ),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -7233,6 +7243,10 @@ export const sepaRemittanceItems = pgTable(
       .defaultNow(),
   },
   (t) => [
+    check(
+      'sepa_remittance_items_bank_status',
+      sql`${t.bankStatus} IS NULL OR ${t.bankStatus} IN ('ACCP', 'ACSC', 'ACSP', 'ACTC', 'ACWC', 'PDNG', 'RJCT')`,
+    ),
     uniqueIndex('sepa_remittance_items_position_unique').on(
       t.remittanceId,
       t.position,
@@ -7295,6 +7309,156 @@ export const bankStatements = pgTable(
 export type SepaRemittance = typeof sepaRemittances.$inferSelect;
 export type SepaRemittanceItem = typeof sepaRemittanceItems.$inferSelect;
 export type BankStatement = typeof bankStatements.$inferSelect;
+
+/* ───────────── Fase 15: banca electrónica y liquidez (0078) ───────────── */
+
+/**
+ * Informe de estado pain.002 procesado contra una remesa: huella del fichero
+ * (reprocesar el mismo no hace nada) y recuento de partidas por resultado.
+ */
+export const sepaStatusReports = pgTable(
+  'sepa_status_reports',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    remittanceId: uuid('remittance_id')
+      .notNull()
+      .references(() => sepaRemittances.id),
+    messageId: varchar('message_id', { length: 35 }).notNull(),
+    originalMessageId: varchar('original_message_id', { length: 35 }).notNull(),
+    groupStatus: varchar('group_status', { length: 4 }),
+    fileHash: varchar('file_hash', { length: 64 }).notNull(),
+    reportDate: date('report_date').notNull(),
+    acceptedCount: integer('accepted_count').notNull().default(0),
+    rejectedCount: integer('rejected_count').notNull().default(0),
+    pendingCount: integer('pending_count').notNull().default(0),
+    returnedCount: integer('returned_count').notNull().default(0),
+    createdBy: uuid('created_by').references(() => users.id),
+    version: integer('version').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('sepa_status_reports_company_hash_unique').on(
+      t.companyId,
+      t.fileHash,
+    ),
+    index('sepa_status_reports_company_remittance_idx').on(
+      t.companyId,
+      t.remittanceId,
+      t.createdAt,
+    ),
+    check(
+      'sepa_status_reports_valores',
+      sql`${t.acceptedCount} >= 0 AND ${t.rejectedCount} >= 0 AND ${t.pendingCount} >= 0 AND ${t.returnedCount} >= 0 AND ${t.returnedCount} <= ${t.rejectedCount}
+        AND (${t.groupStatus} IS NULL OR ${t.groupStatus} IN ('ACCP', 'ACSC', 'ACSP', 'ACTC', 'ACWC', 'PDNG', 'RJCT', 'PART', 'RCVD'))`,
+    ),
+  ],
+);
+
+export type SepaStatusReport = typeof sepaStatusReports.$inferSelect;
+
+/**
+ * Póliza (línea) de crédito: límite, dispuesto (informado), vigencia y
+ * cuenta en que se dispone. La previsión de liquidez suma su disponible y
+ * devuelve lo dispuesto al vencer.
+ */
+export const creditLines = pgTable(
+  'credit_lines',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    bankAccountId: uuid('bank_account_id').references(() => bankAccounts.id),
+    entity: varchar('entity', { length: 120 }).notNull(),
+    reference: varchar('reference', { length: 40 }).notNull(),
+    limitAmount: numeric('limit_amount', { precision: 14, scale: 2 }).notNull(),
+    drawnAmount: numeric('drawn_amount', { precision: 14, scale: 2 })
+      .notNull()
+      .default('0'),
+    startDate: date('start_date').notNull(),
+    maturityDate: date('maturity_date').notNull(),
+    interestRatePct: numeric('interest_rate_pct', { precision: 6, scale: 3 }),
+    isActive: boolean('is_active').notNull().default(true),
+    cancelledOn: date('cancelled_on'),
+    cancelReason: varchar('cancel_reason', { length: 240 }),
+    createdBy: uuid('created_by').references(() => users.id),
+    version: integer('version').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('credit_lines_company_reference_unique').on(
+      t.companyId,
+      t.reference,
+    ),
+    index('credit_lines_company_active_idx').on(
+      t.companyId,
+      t.isActive,
+      t.maturityDate,
+    ),
+    check(
+      'credit_lines_valores',
+      sql`${t.limitAmount} > 0 AND ${t.drawnAmount} >= 0 AND ${t.drawnAmount} <= ${t.limitAmount}
+        AND ${t.maturityDate} > ${t.startDate}
+        AND (${t.interestRatePct} IS NULL OR ${t.interestRatePct} BETWEEN 0 AND 100)
+        AND (${t.isActive} OR (${t.cancelledOn} IS NOT NULL AND ${t.cancelReason} IS NOT NULL AND ${t.drawnAmount} = 0))`,
+    ),
+  ],
+);
+
+export type CreditLine = typeof creditLines.$inferSelect;
+
+/** Supuestos de la previsión de liquidez por empresa (horizontes, plazos y escenarios). */
+export const liquiditySettings = pgTable(
+  'liquidity_settings',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    horizons: varchar('horizons', { length: 60 }).notNull(),
+    collectionDays: integer('collection_days').notNull(),
+    paymentDays: integer('payment_days').notNull(),
+    pessimisticCollectionPct: numeric('pessimistic_collection_pct', {
+      precision: 5,
+      scale: 2,
+    }).notNull(),
+    pessimisticDelayDays: integer('pessimistic_delay_days').notNull(),
+    optimisticPurchasesPct: numeric('optimistic_purchases_pct', {
+      precision: 5,
+      scale: 2,
+    }).notNull(),
+    updatedBy: uuid('updated_by').references(() => users.id),
+    version: integer('version').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('liquidity_settings_company_unique').on(t.companyId),
+    check(
+      'liquidity_settings_valores',
+      sql`${t.collectionDays} BETWEEN 0 AND 365 AND ${t.paymentDays} BETWEEN 0 AND 365
+        AND ${t.pessimisticDelayDays} BETWEEN 0 AND 365
+        AND ${t.pessimisticCollectionPct} BETWEEN 0 AND 100
+        AND ${t.optimisticPurchasesPct} BETWEEN 0 AND 100`,
+    ),
+  ],
+);
+
+export type LiquiditySettings = typeof liquiditySettings.$inferSelect;
 
 /* ───────────── Fase 6: Enterprise Asset Management de maquinaria (0070) ───────────── */
 

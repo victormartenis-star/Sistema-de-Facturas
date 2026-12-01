@@ -5,12 +5,22 @@ import {
   HttpCode,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
+  Put,
   Query,
   Res,
 } from '@nestjs/common';
 import type { Response } from 'express';
 import {
+  configuracionLiquidezSchema,
+  estadoRemesaSchema,
+  lineaCreditoCreateSchema,
+  lineaCreditoUpdateSchema,
+  type ConfiguracionLiquidezInput,
+  type EstadoRemesaInput,
+  type LineaCreditoCreateInput,
+  type LineaCreditoUpdateInput,
   liquidezQuerySchema,
   remesaAnularSchema,
   remesaCreateSchema,
@@ -25,6 +35,7 @@ import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
 import { VersionEsperada } from '../common/version';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { CreditoService } from './credito.service';
 import { LiquidezService } from './liquidez.service';
 import { RemesasService } from './remesas.service';
 
@@ -40,6 +51,7 @@ export class BancaController {
   constructor(
     private readonly remesas: RemesasService,
     private readonly liquidez: LiquidezService,
+    private readonly credito: CreditoService,
   ) {}
 
   @Get('remesas')
@@ -129,6 +141,28 @@ export class BancaController {
     );
   }
 
+  /**
+   * Informe de estado pain.002 del banco (Fase 15): rechazadas → devueltas
+   * (liquidación y asiento anulados a la fecha); aceptadas → solo su estado.
+   * Mismo fichero dos veces: el informe ya registrado, sin cambios.
+   */
+  @Post('remesas/:id/estado-banco')
+  @Roles('admin', 'gerente', 'administracion')
+  @Idempotente()
+  @HttpCode(200)
+  estadoBanco(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(estadoRemesaSchema)) body: EstadoRemesaInput,
+    @VersionEsperada() version: number | undefined,
+  ) {
+    return this.remesas.procesarEstado(id, body, version);
+  }
+
+  @Get('remesas/:id/informes')
+  informes(@Param('id', ParseUUIDPipe) id: string) {
+    return this.remesas.informes(id);
+  }
+
   /** Previsión de liquidez por horizontes (`?horizontes=7,30,60,90`). */
   @Get('liquidez')
   @Roles('admin', 'gerente', 'administracion', 'lector', 'obra')
@@ -136,5 +170,48 @@ export class BancaController {
     @Query(new ZodValidationPipe(liquidezQuerySchema)) q: LiquidezQuery,
   ) {
     return this.liquidez.prevision(q);
+  }
+
+  /** Supuestos guardados de la previsión (horizontes, plazos y escenarios). */
+  @Get('liquidez/configuracion')
+  configuracion() {
+    return this.credito.configuracion();
+  }
+
+  @Put('liquidez/configuracion')
+  @Roles('admin', 'gerente', 'administracion')
+  guardarConfiguracion(
+    @Body(new ZodValidationPipe(configuracionLiquidezSchema))
+    body: ConfiguracionLiquidezInput,
+    @VersionEsperada() version: number | undefined,
+  ) {
+    return this.credito.guardarConfiguracion(body, version);
+  }
+
+  /** Pólizas (líneas) de crédito. */
+  @Get('polizas')
+  polizas() {
+    return this.credito.listar();
+  }
+
+  @Post('polizas')
+  @Roles('admin', 'gerente', 'administracion')
+  @Idempotente()
+  crearPoliza(
+    @Body(new ZodValidationPipe(lineaCreditoCreateSchema))
+    body: LineaCreditoCreateInput,
+  ) {
+    return this.credito.crear(body);
+  }
+
+  @Patch('polizas/:id')
+  @Roles('admin', 'gerente', 'administracion')
+  actualizarPoliza(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(lineaCreditoUpdateSchema))
+    body: LineaCreditoUpdateInput,
+    @VersionEsperada({ exigible: true }) version: number | undefined,
+  ) {
+    return this.credito.actualizar(id, body, version);
   }
 }

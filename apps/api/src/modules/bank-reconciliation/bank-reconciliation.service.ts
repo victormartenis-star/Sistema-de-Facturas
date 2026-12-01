@@ -45,7 +45,10 @@ import {
   diferenciasAuditoria,
   fromCents,
   matchCandidates,
+  normalizarIban,
   parseBankStatement,
+  parseCamt053,
+  type ImportacionCamtDto,
   planConciliacion,
   resumenLiquidacion,
   sugerirConciliacion,
@@ -163,6 +166,15 @@ export class BankReconciliationService {
     format: BankStatementFormat,
     fileText: string,
   ): Promise<BankImportSummaryDto> {
+    if (format === 'camt053') {
+      const r = await this.importarCamt053(bankAccountId, fileText);
+      return {
+        total: r.total,
+        imported: r.imported,
+        duplicates: r.duplicates,
+        statementId: r.statementId,
+      };
+    }
     await this.findBankAccount(bankAccountId);
     const companyId = this.dbs.getCompanyId();
 
@@ -266,6 +278,165 @@ export class BankReconciliationService {
         });
       }
       return { total: parsed.length, imported, duplicates, statementId };
+    });
+  }
+
+  /**
+   * Extracto ISO 20022 camt.053 (Fase 15): solo apuntes contabilizados en
+   * euros, de la cuenta indicada (si ambas tienen IBAN, deben coincidir) y
+   * con apertura + movimientos = cierre. Deduplicación en dos niveles: el
+   * mismo fichero (huella SHA-256) no se vuelve a registrar, y un apunte ya
+   * importado (misma referencia del banco en la cuenta, o misma fecha,
+   * importe y concepto) se salta aunque venga en otro fichero. Importar no
+   * contabiliza nada: la conciliación posterior respeta el período cerrado.
+   */
+  async importarCamt053(
+    bankAccountId: string,
+    xml: string,
+  ): Promise<ImportacionCamtDto> {
+    const cuenta = await this.findBankAccount(bankAccountId);
+    const companyId = this.dbs.getCompanyId();
+    const camt = reglaBanca(() => parseCamt053(xml));
+    const iban = normalizarIban(cuenta.iban);
+    const ajeno = camt.extractos.find((e) => e.iban && iban && e.iban !== iban);
+    if (ajeno) {
+      throw errorBanca(
+        'BANK_STATEMENT_ACCOUNT_MISMATCH',
+        `El extracto ${ajeno.id} es de la cuenta ${ajeno.iban}, no de ${iban}`,
+      );
+    }
+    const fileHash = createHash('sha256').update(xml, 'utf8').digest('hex');
+    const movimientos = camt.extractos.flatMap((e) => e.movimientos);
+    const omitidos = camt.extractos.reduce((s, e) => s + e.omitidos, 0);
+    const ultimo = camt.extractos[camt.extractos.length - 1];
+    return this.dbs.db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtext(${`extracto:${bankAccountId}`}))`,
+      );
+      const [previo] = await tx
+        .select({
+          id: bankStatements.id,
+          importados: bankStatements.importedCount,
+        })
+        .from(bankStatements)
+        .where(
+          and(
+            eq(bankStatements.companyId, companyId),
+            eq(bankStatements.bankAccountId, bankAccountId),
+            eq(bankStatements.fileHash, fileHash),
+          ),
+        );
+      const resumen = {
+        mensajeId: camt.mensajeId,
+        extractos: camt.extractos.length,
+        total: movimientos.length,
+        omitidos,
+        saldoCierre: ultimo?.saldoCierre ?? null,
+      };
+      if (previo) {
+        return {
+          ...resumen,
+          statementId: previo.id,
+          duplicado: true,
+          imported: 0,
+          duplicates: movimientos.length,
+        };
+      }
+      const fechas = movimientos.map((m) => m.transactionDate).sort();
+      const [st] = await tx
+        .insert(bankStatements)
+        .values({
+          companyId,
+          bankAccountId,
+          format: 'camt053',
+          fileHash,
+          fromDate: fechas[0] ?? null,
+          toDate: ultimo?.fechaCierre ?? fechas[fechas.length - 1] ?? null,
+          lineCount: movimientos.length,
+          importedCount: 0,
+          closingBalance:
+            ultimo?.saldoCierre === null || ultimo?.saldoCierre === undefined
+              ? null
+              : centsToNumeric(toCents(ultimo.saldoCierre)),
+          createdBy: getRequestContext()?.userId ?? null,
+        })
+        .returning({ id: bankStatements.id });
+      let imported = 0;
+      let duplicates = 0;
+      for (const m of movimientos) {
+        const importe = centsToNumeric(toCents(m.amount));
+        const [existente] = await tx
+          .select({ id: bankTransactions.id })
+          .from(bankTransactions)
+          .where(
+            and(
+              eq(bankTransactions.companyId, companyId),
+              eq(bankTransactions.bankAccountId, bankAccountId),
+              m.bankReference
+                ? or(
+                    eq(bankTransactions.bankReference, m.bankReference),
+                    and(
+                      eq(bankTransactions.transactionDate, m.transactionDate),
+                      eq(bankTransactions.amount, importe),
+                      eq(bankTransactions.concept, m.concept),
+                    ),
+                  )
+                : and(
+                    eq(bankTransactions.transactionDate, m.transactionDate),
+                    eq(bankTransactions.amount, importe),
+                    eq(bankTransactions.concept, m.concept),
+                  ),
+            ),
+          )
+          .limit(1);
+        if (existente) {
+          duplicates++;
+          continue;
+        }
+        await tx.insert(bankTransactions).values({
+          companyId,
+          bankAccountId,
+          statementId: st.id,
+          transactionDate: m.transactionDate,
+          amount: importe,
+          concept: m.concept,
+          balanceAfter: null,
+          bankReference: m.bankReference,
+        });
+        imported++;
+      }
+      await tx
+        .update(bankStatements)
+        .set({ importedCount: imported })
+        .where(eq(bankStatements.id, st.id));
+      await this.audit.registrar(tx, {
+        entityType: 'bank_statement',
+        entityId: st.id,
+        action: 'create',
+        newData: {
+          bankAccountId,
+          format: 'camt053',
+          fileHash,
+          mensajeId: camt.mensajeId,
+          extractos: camt.extractos.map((e) => ({
+            id: e.id,
+            saldoApertura: e.saldoApertura,
+            saldoCierre: e.saldoCierre,
+            movimientos: e.movimientos.length,
+            omitidos: e.omitidos,
+          })),
+          lineas: movimientos.length,
+          importados: imported,
+          duplicados: duplicates,
+        },
+      });
+      return {
+        ...resumen,
+        statementId: st.id,
+        duplicado: false,
+        imported,
+        duplicates,
+      };
     });
   }
 

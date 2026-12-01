@@ -18,9 +18,11 @@ import {
   ReconcileTransactionInput,
   conciliacionSchema,
   desconciliacionSchema,
+  importarCamtSchema,
   reconcileTransactionSchema,
   type ConciliacionInput,
   type DesconciliacionInput,
+  type ImportarCamtInput,
 } from '@erp/shared';
 import { Roles } from '../../auth/roles';
 import { Idempotente } from '../../common/idempotencia/idempotente.decorator';
@@ -32,7 +34,7 @@ import { BankReconciliationService } from './bank-reconciliation.service';
 export class BankReconciliationController {
   constructor(private readonly service: BankReconciliationService) {}
 
-  /** Multipart: `file` (el extracto), `bankAccountId`, `format` (`csv`|`norma43`). */
+  /** Multipart: `file` (el extracto), `bankAccountId`, `format` (`csv`|`norma43`|`camt053`). */
   @Post('importar')
   @UseInterceptors(FileInterceptor('file'))
   @Roles('admin', 'gerente', 'administracion')
@@ -57,6 +59,19 @@ export class BankReconciliationController {
       format as BankStatementFormat,
       file.buffer.toString('utf-8'),
     );
+  }
+
+  /**
+   * Extracto ISO 20022 camt.053 como texto (JSON, Fase 15): para el MCP y la
+   * web. El fichero grande puede ir también por `importar` con `format=camt053`.
+   */
+  @Post('importar-camt053')
+  @Roles('admin', 'gerente', 'administracion')
+  @Idempotente()
+  importarCamt(
+    @Body(new ZodValidationPipe(importarCamtSchema)) body: ImportarCamtInput,
+  ) {
+    return this.service.importarCamt053(body.bankAccountId, body.xml);
   }
 
   @Get('transacciones')

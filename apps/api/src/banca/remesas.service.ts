@@ -20,26 +20,36 @@ import {
   paymentMilestones,
   sepaRemittanceItems,
   sepaRemittances,
+  sepaStatusReports,
   type DbOrTx,
   type SepaRemittance,
+  type SepaStatusReport,
   type Tx,
 } from '@erp/db';
 import {
   DIRECCION_REMESA,
   centsToNumeric,
   diferenciasAuditoria,
+  estadoRemesaSchema,
   fromCents,
   generarSepaXml,
   identificadorAcreedorSepa,
   normalizarIban,
+  parsePain002,
+  planEstadoRemesa,
   referenciaPartida,
   remesaCreateSchema,
   secuenciaAdeudo,
   todayIso,
   toCents,
+  type EstadoBancoPartida,
   type EstadoPartidaRemesa,
   type EstadoRemesa,
+  type EstadoRemesaInput,
+  type InformeEstadoRemesaDto,
+  type LineaPlanEstado,
   type PartidaRemesaDto,
+  type ResultadoEstadoRemesaDto,
   type RemesaCreateInput,
   type RemesaDto,
   type RemesasQuery,
@@ -161,6 +171,9 @@ export class RemesasService {
         liquidacionId: p.settlementId,
         devueltaEl: p.returnedOn,
         motivoDevolucion: p.returnReason,
+        estadoBanco: (p.bankStatus as EstadoBancoPartida | null) ?? null,
+        motivoEstadoBanco: p.bankStatusReason,
+        estadoBancoEl: p.bankStatusOn,
       })),
     };
   }
@@ -712,57 +725,298 @@ export class RemesasService {
           'La devolución no puede ser futura ni anterior al envío',
         );
       }
-      const texto = `Devolución ${p.endToEndId}: ${motivo}`.slice(0, 240);
-      await anularLiquidacion(
-        this.contexto(tx),
-        p.settlementId,
-        texto,
-        undefined,
-        true,
+      await this.devolverPartidaEnTx(tx, companyId, p, fecha, motivo);
+      await this.cerrarTrasDevoluciones(tx, r);
+    });
+    return this.detalle(id);
+  }
+
+  /**
+   * Devuelve una partida incluida y liquidada: anula su liquidación (el
+   * vencimiento vuelve a estar vivo) y su asiento a `fecha` (período cerrado
+   * → FISCAL_PERIOD_CLOSED) y la marca devuelta, con auditoría.
+   */
+  private async devolverPartidaEnTx(
+    tx: Tx,
+    companyId: string,
+    p: typeof sepaRemittanceItems.$inferSelect,
+    fecha: string,
+    motivo: string,
+    extra: Record<string, unknown> = {},
+  ): Promise<void> {
+    const texto = `Devolución ${p.endToEndId}: ${motivo}`.slice(0, 240);
+    await anularLiquidacion(
+      this.contexto(tx),
+      p.settlementId!,
+      texto,
+      undefined,
+      true,
+    );
+    await this.contabilidad.anularDeOrigenEnTx(
+      tx,
+      companyId,
+      ['cobro', 'pago'],
+      p.settlementId!,
+      texto,
+      fecha,
+    );
+    await cambiarEstado(
+      tx,
+      sepaRemittanceItems,
+      'sepa_remittance_item',
+      p.id,
+      'incluida',
+      'devuelta',
+      {
+        returnedOn: fecha,
+        returnReason: motivo.slice(0, 240),
+        ...extra,
+      },
+    );
+    await this.audit.registrar(tx, {
+      entityType: 'sepa_remittance_item',
+      entityId: p.id,
+      action: 'update',
+      oldData: { status: p.status },
+      newData: diferenciasAuditoria(
+        {
+          status: p.status,
+          returnedOn: p.returnedOn,
+          returnReason: p.returnReason,
+          ...Object.fromEntries(Object.keys(extra).map((k) => [k, null])),
+        },
+        {
+          status: 'devuelta',
+          returnedOn: fecha,
+          returnReason: motivo.slice(0, 240),
+          ...extra,
+        },
+      ),
+    });
+  }
+
+  /**
+   * Tras devolver partidas: con todas devueltas la remesa pasa a devuelta;
+   * si no, solo sube su versión (la remesa ha cambiado).
+   */
+  private async cerrarTrasDevoluciones(
+    tx: Tx,
+    r: SepaRemittance,
+  ): Promise<void> {
+    const [quedan] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(sepaRemittanceItems)
+      .where(
+        and(
+          eq(sepaRemittanceItems.remittanceId, r.id),
+          eq(sepaRemittanceItems.status, 'incluida'),
+        ),
       );
-      await this.contabilidad.anularDeOrigenEnTx(
-        tx,
-        companyId,
-        ['cobro', 'pago'],
-        p.settlementId,
-        texto,
-        fecha,
-      );
+    if ((quedan?.n ?? 0) === 0) {
       await cambiarEstado(
         tx,
-        sepaRemittanceItems,
-        'sepa_remittance_item',
-        p.id,
-        'incluida',
+        sepaRemittances,
+        'sepa_remittance',
+        r.id,
+        'remitida',
         'devuelta',
-        {
-          returnedOn: fecha,
-          returnReason: motivo,
-        },
+        {},
+        r.version,
       );
-      const [quedan] = await tx
-        .select({ n: sql<number>`count(*)::int` })
-        .from(sepaRemittanceItems)
+      await this.audit.registrar(tx, {
+        entityType: 'sepa_remittance',
+        entityId: r.id,
+        action: 'update',
+        oldData: { status: r.status },
+        newData: { status: 'devuelta' },
+      });
+    } else {
+      await tx
+        .update(sepaRemittances)
+        .set({
+          version: sql`${sepaRemittances.version} + 1`,
+          updatedAt: new Date(),
+        })
+        .where(eq(sepaRemittances.id, r.id));
+    }
+  }
+
+  /* ────────────────── informes de estado pain.002 (Fase 15) ────────────────── */
+
+  private informeDto(
+    i: SepaStatusReport,
+    lineas?: LineaPlanEstado[],
+  ): InformeEstadoRemesaDto {
+    return {
+      id: i.id,
+      remesaId: i.remittanceId,
+      mensajeId: i.messageId,
+      mensajeOriginalId: i.originalMessageId,
+      estadoGrupo: i.groupStatus,
+      fecha: i.reportDate,
+      aceptadas: i.acceptedCount,
+      rechazadas: i.rejectedCount,
+      pendientes: i.pendingCount,
+      devueltas: i.returnedCount,
+      huella: i.fileHash,
+      creadoEl: i.createdAt.toISOString(),
+      ...(lineas ? { lineas } : {}),
+    };
+  }
+
+  async informes(id: string): Promise<InformeEstadoRemesaDto[]> {
+    await this.detalle(id);
+    const filas = await this.dbs.db
+      .select()
+      .from(sepaStatusReports)
+      .where(
+        and(
+          eq(sepaStatusReports.companyId, this.dbs.getCompanyId()),
+          eq(sepaStatusReports.remittanceId, id),
+        ),
+      )
+      .orderBy(desc(sepaStatusReports.createdAt));
+    return filas.map((i) => this.informeDto(i));
+  }
+
+  /**
+   * Procesa un informe de estado pain.002 del banco sobre una remesa
+   * remitida, todo o nada: las partidas rechazadas (RJCT) se devuelven
+   * (anulando su liquidación y su asiento a la fecha del informe), las
+   * aceptadas o pendientes anotan su estado. Mismo fichero dos veces → el
+   * informe ya registrado, sin cambios (huella SHA-256).
+   */
+  async procesarEstado(
+    id: string,
+    input: EstadoRemesaInput,
+    version: number | undefined,
+  ): Promise<ResultadoEstadoRemesaDto> {
+    const d = estadoRemesaSchema.parse(input);
+    const companyId = this.dbs.getCompanyId();
+    const informe = reglaBanca(() => parsePain002(d.xml));
+    const huella = createHash('sha256').update(d.xml, 'utf8').digest('hex');
+    const hoy = todayIso();
+    return this.dbs.db.transaction(async (tx) => {
+      const r = await this.bloquear(tx, id);
+      const [previo] = await tx
+        .select()
+        .from(sepaStatusReports)
         .where(
           and(
-            eq(sepaRemittanceItems.remittanceId, r.id),
-            eq(sepaRemittanceItems.status, 'incluida'),
+            eq(sepaStatusReports.companyId, companyId),
+            eq(sepaStatusReports.fileHash, huella),
           ),
         );
-      const devuelta = (quedan?.n ?? 0) === 0;
-      if (devuelta) {
-        await cambiarEstado(
-          tx,
-          sepaRemittances,
-          'sepa_remittance',
-          r.id,
-          'remitida',
-          'devuelta',
-          {},
-          r.version,
+      if (previo) {
+        if (previo.remittanceId !== r.id) {
+          throw errorBanca(
+            'SEPA_STATUS_REPORT_MISMATCH',
+            'Ese informe ya se procesó contra otra remesa',
+          );
+        }
+        return { duplicado: true, informe: this.informeDto(previo) };
+      }
+      verificarVersion(r.version, version);
+      if (r.status !== 'remitida' && r.status !== 'devuelta') {
+        throw errorBanca(
+          'SEPA_STATUS_REPORT_NOT_APPLICABLE',
+          `La remesa está ${r.status}: el estado del banco se procesa tras remitirla`,
         );
+      }
+      const fecha = d.fecha ?? informe.fecha ?? hoy;
+      if (fecha > hoy || (r.sentOn && fecha < r.sentOn)) {
+        throw errorBanca(
+          'SEPA_DATE_INVALID',
+          'La fecha del informe no puede ser futura ni anterior al envío',
+        );
+      }
+      const partidas = await tx
+        .select()
+        .from(sepaRemittanceItems)
+        .where(eq(sepaRemittanceItems.remittanceId, r.id))
+        .orderBy(asc(sepaRemittanceItems.position))
+        .for('update');
+      const plan = reglaBanca(() =>
+        planEstadoRemesa({
+          numeroRemesa: r.number,
+          informe,
+          partidas: partidas.map((p) => ({
+            id: p.id,
+            endToEndId: p.endToEndId,
+            estado: p.status,
+          })),
+        }),
+      );
+      const cuenta = (e: (l: LineaPlanEstado) => boolean) =>
+        plan.lineas.filter(e).length;
+      const [rep] = await tx
+        .insert(sepaStatusReports)
+        .values({
+          companyId,
+          remittanceId: r.id,
+          messageId: (informe.mensajeId || huella.slice(0, 35)).slice(0, 35),
+          originalMessageId: informe.mensajeOriginalId.slice(0, 35),
+          groupStatus: informe.estadoGrupo,
+          fileHash: huella,
+          reportDate: fecha,
+          acceptedCount: cuenta((l) => l.accion === 'aceptar'),
+          rejectedCount: cuenta((l) => l.estado === 'RJCT'),
+          pendingCount: cuenta((l) => l.accion === 'pendiente'),
+          returnedCount: cuenta((l) => l.accion === 'rechazar'),
+          createdBy: getRequestContext()?.userId ?? null,
+        })
+        .returning();
+      let devueltas = 0;
+      for (const l of plan.lineas) {
+        const p = partidas.find((x) => x.id === l.partidaId)!;
+        const estadoBanco = {
+          bankStatus: l.estado,
+          bankStatusReason: l.motivo,
+          bankStatusOn: fecha,
+          bankStatusReportId: rep.id,
+        };
+        if (l.accion === 'rechazar') {
+          if (!p.settlementId) {
+            throw errorBanca(
+              'SEPA_ITEM_NOT_RETURNABLE',
+              `La partida ${p.endToEndId} no tiene liquidación que devolver`,
+            );
+          }
+          await this.devolverPartidaEnTx(
+            tx,
+            companyId,
+            p,
+            fecha,
+            `pain.002 ${l.motivo ?? 'RJCT'}`,
+            estadoBanco,
+          );
+          devueltas++;
+          continue;
+        }
+        // Aceptada, pendiente o sin cambios: solo se anota el estado del banco.
+        await tx
+          .update(sepaRemittanceItems)
+          .set({ ...estadoBanco, updatedAt: new Date() })
+          .where(eq(sepaRemittanceItems.id, p.id));
+        await this.audit.registrar(tx, {
+          entityType: 'sepa_remittance_item',
+          entityId: p.id,
+          action: 'update',
+          oldData: {
+            bankStatus: p.bankStatus,
+            bankStatusReason: p.bankStatusReason,
+          },
+          newData: {
+            bankStatus: l.estado,
+            bankStatusReason: l.motivo,
+            informe: rep.id,
+            ...(l.aviso ? { aviso: l.aviso } : {}),
+          },
+        });
+      }
+      if (devueltas > 0 && r.status === 'remitida') {
+        await this.cerrarTrasDevoluciones(tx, r);
       } else {
-        // La remesa cambia (partida devuelta): su versión también.
         await tx
           .update(sepaRemittances)
           .set({
@@ -771,34 +1025,21 @@ export class RemesasService {
           })
           .where(eq(sepaRemittances.id, r.id));
       }
-      await this.audit.registrar(tx, [
-        {
-          entityType: 'sepa_remittance_item',
-          entityId: p.id,
-          action: 'update',
-          oldData: { status: p.status },
-          newData: diferenciasAuditoria(
-            {
-              status: p.status,
-              returnedOn: p.returnedOn,
-              returnReason: p.returnReason,
-            },
-            { status: 'devuelta', returnedOn: fecha, returnReason: motivo },
-          ),
+      await this.audit.registrar(tx, {
+        entityType: 'sepa_status_report',
+        entityId: rep.id,
+        action: 'create',
+        newData: {
+          ...rep,
+          lineas: plan.lineas.map((l) => ({
+            endToEndId: l.endToEndId,
+            estado: l.estado,
+            accion: l.accion,
+            motivo: l.motivo,
+          })),
         },
-        ...(devuelta
-          ? [
-              {
-                entityType: 'sepa_remittance' as const,
-                entityId: r.id,
-                action: 'update' as const,
-                oldData: { status: r.status },
-                newData: { status: 'devuelta' },
-              },
-            ]
-          : []),
-      ]);
+      });
+      return { duplicado: false, informe: this.informeDto(rep, plan.lineas) };
     });
-    return this.detalle(id);
   }
 }

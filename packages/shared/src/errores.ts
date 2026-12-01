@@ -204,6 +204,24 @@ export const TITULO_POR_CODIGO: Readonly<Record<string, string>> = {
   BANK_FEE_INVALID: 'Comisión bancaria no válida',
   BANK_MOVEMENT_NOT_RECONCILED: 'El movimiento no está conciliado',
   LIQ_HORIZON_INVALID: 'Horizontes de previsión no válidos',
+  BANK_XML_INVALID: 'Fichero XML no válido',
+  BANK_STATEMENT_INVALID: 'Extracto camt.053 no válido',
+  BANK_STATEMENT_CURRENCY_UNSUPPORTED: 'Solo se importan extractos en euros',
+  BANK_STATEMENT_BALANCE_MISMATCH:
+    'El extracto no cuadra: apertura + movimientos ≠ cierre',
+  BANK_STATEMENT_ACCOUNT_MISMATCH:
+    'El extracto es de otra cuenta (IBAN distinto)',
+  SEPA_STATUS_REPORT_INVALID: 'Informe de estado pain.002 no válido',
+  SEPA_STATUS_REPORT_MISMATCH: 'El informe pain.002 es de otra remesa',
+  SEPA_STATUS_REPORT_UNKNOWN_ITEM:
+    'El informe pain.002 trae partidas que no son de la remesa',
+  SEPA_STATUS_REPORT_NOT_APPLICABLE:
+    'Solo se procesa el estado de una remesa remitida',
+  CREDIT_LINE_NOT_FOUND: 'Póliza de crédito no encontrada',
+  CREDIT_LINE_DUPLICATE: 'Ya hay una póliza con esa referencia',
+  CREDIT_LINE_INVALID: 'Datos de la póliza de crédito no válidos',
+  CREDIT_LINE_DRAWN: 'La póliza tiene saldo dispuesto: no se cancela',
+  CREDIT_LINE_CANCELLED: 'La póliza está cancelada',
   EAM_EQUIPMENT_NOT_FOUND: 'Equipo no encontrado',
   EAM_EQUIPMENT_RETIRED: 'El equipo está dado de baja',
   EAM_CODE_DUPLICATE: 'El código de equipo ya existe',

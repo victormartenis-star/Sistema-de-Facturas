@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { daysBetween } from './calculo';
 import type { TipoConciliacion } from './banca';
+import { parseCamt053 } from './banca-electronica';
 
 /**
  * Conciliación bancaria (Fase 14): importar un extracto (CSV genérico o
@@ -8,7 +9,8 @@ import type { TipoConciliacion } from './banca';
  * cuadra cada movimiento — el Roadmap lo pide "asistida", no automática.
  */
 
-export const BANK_STATEMENT_FORMATS = ['csv', 'norma43'] as const;
+/** `camt053`: ISO 20022 BkToCstmrStmt (Fase 15, ver `banca-electronica.ts`). */
+export const BANK_STATEMENT_FORMATS = ['csv', 'norma43', 'camt053'] as const;
 export type BankStatementFormat = (typeof BANK_STATEMENT_FORMATS)[number];
 
 export interface ParsedBankTransaction {
@@ -191,6 +193,17 @@ export function parseBankStatement(
   format: BankStatementFormat,
   text: string,
 ): ParsedBankTransaction[] {
+  if (format === 'camt053') {
+    return parseCamt053(text).extractos.flatMap((e) =>
+      e.movimientos.map((m) => ({
+        transactionDate: m.transactionDate,
+        amount: m.amount,
+        concept: m.concept,
+        balanceAfter: null,
+        bankReference: m.bankReference,
+      })),
+    );
+  }
   return format === 'csv' ? parseBankCsv(text) : parseNorma43(text);
 }
 
