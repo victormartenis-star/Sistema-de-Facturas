@@ -21,6 +21,8 @@ import type { PurchaseOrderStatus } from './purchase-orders';
 import { PURCHASE_ORDER_TRANSITIONS } from './purchase-orders';
 import type { EstadoSolicitudAprobacion } from './calculo';
 import { APPROVAL_REQUEST_TRANSITIONS } from './aprobaciones';
+import type { EstadoPropuestaLiberacion } from './grc-operaciones';
+import { PROPUESTA_LIBERACION_TRANSITIONS } from './grc-operaciones';
 import type { EstadoAjusteConsolidacion } from './consolidacion';
 import type { EstadoSolicitudMaterial } from './calculo';
 import { SOLICITUD_MATERIAL_TRANSITIONS } from './solicitudes-material';
@@ -146,6 +148,8 @@ export interface EstadoPorEntidad {
   orden_trabajo: EstadoOrdenTrabajo;
   /** Paso (nivel) de una solicitud de aprobación multinivel. */
   approval_step: EstadoPasoAprobacion;
+  /** Propuesta de liberación de retenciones (Fase 17): pendiente → ejecutada | anulada. */
+  retention_release_proposal: EstadoPropuestaLiberacion;
 }
 
 export type EntidadConEstado = keyof EstadoPorEntidad;
@@ -239,6 +243,8 @@ function tablaDe(entidad: EntidadConEstado): Record<string, readonly string[]> {
       return ORDEN_TRABAJO_TRANSITIONS;
     case 'approval_step':
       return APPROVAL_STEP_TRANSITIONS;
+    case 'retention_release_proposal':
+      return PROPUESTA_LIBERACION_TRANSITIONS;
   }
 }
 

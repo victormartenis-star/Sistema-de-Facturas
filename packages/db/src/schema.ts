@@ -5042,6 +5042,9 @@ export const approvalOperationEnum = pgEnum('approval_operation', [
   'pedido_compra',
   'factura_compra',
   'certificacion_subcontrata',
+  // Fase 17 (0080): remesas SEPA de transferencias y propuestas de liberación.
+  'remesa_sepa',
+  'liberacion_retencion',
 ]);
 
 export const approvalRoleEnum = pgEnum('approval_role', [
@@ -7119,6 +7122,70 @@ export const retentionReleaseLines = pgTable(
     ),
   ],
 );
+
+/**
+ * Propuesta de liberación o sustitución de retenciones (Fase 17, 0080): la
+ * liberación que alcanza un umbral de aprobación se propone (sin tocar los
+ * vencimientos), pasa por el circuito multinivel (`liberacion_retencion`) y
+ * se ejecuta después; al ejecutarse enlaza la liberación creada.
+ */
+export const retentionReleaseProposals = pgTable(
+  'retention_release_proposals',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id),
+    contactId: uuid('contact_id')
+      .notNull()
+      .references(() => contacts.id),
+    kind: varchar('kind', { length: 10 }).notNull(),
+    side: milestoneDirectionEnum('side').notNull(),
+    guaranteeId: uuid('guarantee_id').references(() => bankGuarantees.id),
+    releaseDate: date('release_date').notNull(),
+    /** Importe planificado al proponer: el que se aprueba. */
+    amount: numeric('amount', { precision: 14, scale: 2 }).notNull(),
+    reason: varchar('reason', { length: 240 }).notNull(),
+    /** Vencimientos e importes parciales propuestos (se replanifican al ejecutar). */
+    plan: jsonb('plan').notNull(),
+    status: varchar('status', { length: 10 }).notNull().default('pendiente'),
+    releaseId: uuid('release_id').references(() => retentionReleases.id),
+    cancelReason: varchar('cancel_reason', { length: 240 }),
+    createdBy: uuid('created_by').references(() => users.id),
+    version: integer('version').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index('retention_release_proposals_company_project_idx').on(
+      t.companyId,
+      t.projectId,
+      t.status,
+    ),
+    uniqueIndex('retention_release_proposals_release_unique')
+      .on(t.releaseId)
+      .where(sql`release_id IS NOT NULL`),
+    check(
+      'retention_release_proposals_valores',
+      sql`${t.amount} > 0 AND ${t.kind} IN ('aval', 'hito')
+        AND (${t.kind} = 'aval') = (${t.guaranteeId} IS NOT NULL)
+        AND ${t.status} IN ('pendiente', 'ejecutada', 'anulada')
+        AND (${t.status} = 'ejecutada') = (${t.releaseId} IS NOT NULL)
+        AND (${t.status} = 'anulada') = (${t.cancelReason} IS NOT NULL)
+        AND ${t.version} >= 1`,
+    ),
+  ],
+);
+
+export type RetentionReleaseProposal =
+  typeof retentionReleaseProposals.$inferSelect;
 
 export const subcontractChanges = pgTable(
   'subcontract_changes',

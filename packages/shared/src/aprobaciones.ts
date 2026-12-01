@@ -37,6 +37,8 @@ export const OPERACIONES_APROBACION = [
   'pedido_compra',
   'factura_compra',
   'certificacion_subcontrata',
+  'remesa_sepa',
+  'liberacion_retencion',
 ] as const satisfies readonly OperacionAprobacion[];
 
 export const OPERACION_APROBACION_LABELS: Record<OperacionAprobacion, string> =
@@ -44,6 +46,8 @@ export const OPERACION_APROBACION_LABELS: Record<OperacionAprobacion, string> =
     pedido_compra: 'Pedido de compra',
     factura_compra: 'Factura de compra',
     certificacion_subcontrata: 'Certificación de subcontrata',
+    remesa_sepa: 'Remesa SEPA de transferencias',
+    liberacion_retencion: 'Liberación o sustitución de retenciones',
   };
 
 /** Qué paso queda retenido sin aprobación, por operación. */
@@ -51,6 +55,8 @@ export const PUERTA_APROBACION_LABELS: Record<OperacionAprobacion, string> = {
   pedido_compra: 'validar albaranes contra el pedido (liberación)',
   factura_compra: 'aprobar la factura (pasa a pagadera)',
   certificacion_subcontrata: 'aprobar la certificación',
+  remesa_sepa: 'remitir la remesa al banco',
+  liberacion_retencion: 'ejecutar la liberación (adelanta los vencimientos)',
 };
 
 export const ROLES_APROBADOR = [

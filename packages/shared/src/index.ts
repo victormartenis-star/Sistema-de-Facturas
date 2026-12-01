@@ -76,6 +76,7 @@ export * from './banca';
 export * from './banca-electronica';
 export * from './eam';
 export * from './grc';
+export * from './grc-operaciones';
 export * from './consolidacion';
 export * from './control-analitico';
 export * from './cierre';

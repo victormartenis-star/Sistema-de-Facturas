@@ -99,6 +99,7 @@ export const AUDIT_ENTITY_TYPES = [
   'checkbook',
   'check',
   'retention_release',
+  'retention_release_proposal',
   'sepa_remittance',
   'sepa_remittance_item',
   'bank_statement',

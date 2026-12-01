@@ -35,6 +35,7 @@ import {
   centsToNumeric,
   daysBetween,
   deriveOrderStatus,
+  diferenciasAuditoria,
   pendingToDeliver,
   purchaseOrderCreateSchema,
   purchaseOrderUpdateSchema,
@@ -43,6 +44,7 @@ import {
   todayIso,
   traceabilityReading,
 } from '@erp/shared';
+import { AuditService } from '../audit/audit.service';
 import { cambiarEstado } from '../common/cambiar-estado';
 import { AprobacionesService } from '../aprobaciones/aprobaciones.service';
 import { ControlPresupuestarioService } from '../cost-control/control-presupuestario.service';
@@ -72,6 +74,7 @@ export class PurchaseOrdersService {
     private readonly proveedores: ProveedoresService,
     private readonly control: ControlPresupuestarioService,
     private readonly aprobaciones: AprobacionesService,
+    private readonly audit: AuditService,
   ) {}
 
   async list(options: {
@@ -204,6 +207,14 @@ export class PurchaseOrdersService {
           notes: data.notes ?? null,
         })
         .returning();
+      // Fase 17: el alta deja el creador en la cadena de auditoría; la
+      // segregación creador–aprobador (`creador_aprueba`) lo lee de aquí.
+      await this.audit.registrar(tx, {
+        entityType: 'purchase_order',
+        entityId: row.id,
+        action: 'create',
+        newData: row,
+      });
       return row.id;
     });
     return this.get(id);
@@ -347,7 +358,7 @@ export class PurchaseOrdersService {
             condicionVersion(purchaseOrders, versionEsperada),
           ),
         )
-        .returning({ id: purchaseOrders.id });
+        .returning();
       if (editados.length === 0) {
         await falloActualizacion(
           tx,
@@ -376,6 +387,22 @@ export class PurchaseOrdersService {
         });
       }
       await this.refreshStatus(id, tx);
+      const campos = Object.keys(data).filter((k) => k in order);
+      await this.audit.registrar(tx, {
+        entityType: 'purchase_order',
+        entityId: id,
+        action: 'update',
+        oldData: Object.fromEntries(
+          campos.map((k) => [k, order[k as keyof PurchaseOrder]]),
+        ),
+        newData: {
+          cambios: diferenciasAuditoria(
+            order as unknown as Record<string, unknown>,
+            editados[0] as unknown as Record<string, unknown>,
+            campos,
+          ),
+        },
+      });
     });
     return this.get(id);
   }
@@ -430,6 +457,13 @@ export class PurchaseOrdersService {
         { closedAt: new Date() },
         versionEsperada,
       );
+      await this.audit.registrar(tx, {
+        entityType: 'purchase_order',
+        entityId: id,
+        action: 'update',
+        oldData: { status: order.status },
+        newData: { status: 'cerrado' },
+      });
     });
     return this.get(id);
   }
@@ -477,6 +511,13 @@ export class PurchaseOrdersService {
         {},
         versionEsperada,
       );
+      await this.audit.registrar(tx, {
+        entityType: 'purchase_order',
+        entityId: id,
+        action: 'update',
+        oldData: { status: order.status },
+        newData: { status: 'anulado' },
+      });
     });
     return this.get(id);
   }
@@ -508,6 +549,12 @@ export class PurchaseOrdersService {
             condicionVersion(purchaseOrders, versionEsperada),
           ),
         );
+      await this.audit.registrar(tx, {
+        entityType: 'purchase_order',
+        entityId: id,
+        action: 'delete',
+        oldData: previa,
+      });
     });
   }
 

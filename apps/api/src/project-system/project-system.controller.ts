@@ -10,9 +10,13 @@ import {
 } from '@nestjs/common';
 import {
   anularLiberacionSchema,
+  anularPropuestaLiberacionSchema,
   liberacionRetencionSchema,
   modificadoSubcontrataSchema,
+  propuestaLiberacionSchema,
   type AnularLiberacionInput,
+  type AnularPropuestaLiberacionInput,
+  type PropuestaLiberacionInput,
   type LiberacionRetencionInput,
   type ModificadoSubcontrataInput,
 } from '@erp/shared';
@@ -72,6 +76,48 @@ export class ProjectSystemController {
     @VersionEsperada() version: number | undefined,
   ) {
     return this.service.anularLiberacion(id, body, version);
+  }
+
+  /* ── Fase 17: propuestas de liberación con aprobación multinivel ── */
+
+  @Get('obras/:projectId/liberaciones/propuestas')
+  propuestas(@Param('projectId', ParseUUIDPipe) projectId: string) {
+    return this.service.propuestas(projectId);
+  }
+
+  @Post('obras/:projectId/liberaciones/propuestas')
+  @Roles(...ADMINISTRACION)
+  @Idempotente()
+  proponer(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Body(new ZodValidationPipe(propuestaLiberacionSchema))
+    body: PropuestaLiberacionInput,
+  ) {
+    return this.service.proponer(projectId, body);
+  }
+
+  @Post('liberaciones/propuestas/:id/ejecutar')
+  @Roles(...ADMINISTRACION)
+  @HttpCode(200)
+  @Idempotente()
+  ejecutarPropuesta(
+    @Param('id', ParseUUIDPipe) id: string,
+    @VersionEsperada() version: number | undefined,
+  ) {
+    return this.service.ejecutarPropuesta(id, version);
+  }
+
+  @Post('liberaciones/propuestas/:id/anular')
+  @Roles(...ADMINISTRACION)
+  @HttpCode(200)
+  @Idempotente()
+  anularPropuesta(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(anularPropuestaLiberacionSchema))
+    body: AnularPropuestaLiberacionInput,
+    @VersionEsperada() version: number | undefined,
+  ) {
+    return this.service.anularPropuesta(id, body, version);
   }
 
   @Get('subcontratas/:contratoId/modificados')

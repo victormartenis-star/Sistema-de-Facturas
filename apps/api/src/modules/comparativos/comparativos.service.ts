@@ -509,17 +509,28 @@ export class ComparativosService {
         })
         .where(eq(comparativos.id, comparativo.id))
         .returning();
-      await this.audit.registrar(tx, {
-        entityType: 'comparativo',
-        entityId: comparativo.id,
-        action: 'update',
-        newData: {
-          status: 'adjudicado',
-          ofertaId: oferta.id,
-          purchaseOrderId: order.id,
-          amount: offerTotal,
+      await this.audit.registrar(tx, [
+        {
+          // Fase 17: el pedido nacido de la adjudicación también deja su
+          // alta (y su creador, para la SoD creador–aprobador).
+          entityType: 'purchase_order',
+          entityId: order.id,
+          action: 'create',
+          newData: { ...order, comparativoId: comparativo.id },
         },
-      });
+        {
+          entityType: 'comparativo',
+          entityId: comparativo.id,
+          action: 'update',
+          oldData: { status: comparativo.status },
+          newData: {
+            status: 'adjudicado',
+            ofertaId: oferta.id,
+            purchaseOrderId: order.id,
+            amount: offerTotal,
+          },
+        },
+      ]);
       return { row, order };
     });
     const count = (await this.ofertaCounts([id])).get(id) ?? 0;

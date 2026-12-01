@@ -38,6 +38,7 @@ import {
   parsePain002,
   planEstadoRemesa,
   referenciaPartida,
+  remesaSujetaAprobacion,
   remesaCreateSchema,
   secuenciaAdeudo,
   todayIso,
@@ -63,6 +64,7 @@ import { verificarVersion } from '../common/version';
 import { ContabilidadService } from '../contabilidad/contabilidad.service';
 import { DbService } from '../db/db.service';
 import { GrcService } from '../grc/grc.service';
+import { AprobacionesService } from '../aprobaciones/aprobaciones.service';
 import {
   anularLiquidacion,
   registrarLiquidacion,
@@ -91,6 +93,7 @@ export class RemesasService {
     private readonly audit: AuditService,
     private readonly contabilidad: ContabilidadService,
     private readonly grc: GrcService,
+    private readonly aprobaciones: AprobacionesService,
   ) {}
 
   private contexto(tx: Tx): Contexto {
@@ -525,6 +528,16 @@ export class RemesasService {
         oldData: { status: r.status },
         newData: { status: 'generada', xmlHash },
       });
+      // Fase 17: una remesa de pagos que alcanza un umbral abre su solicitud
+      // multinivel al quedar el fichero cerrado (avisos solo a quien decide).
+      if (remesaSujetaAprobacion(r.type as TipoRemesa)) {
+        await this.aprobaciones.solicitarSiProcede(
+          tx,
+          'remesa_sepa',
+          r.id,
+          `Remesa ${r.number} generada`,
+        );
+      }
     });
     return this.detalle(id);
   }
@@ -558,6 +571,11 @@ export class RemesasService {
           'SEPA_DATE_INVALID',
           'La fecha de envío no puede ser futura ni anterior a la generación',
         );
+      }
+      // Fase 17: puerta de aprobación multinivel (409 APPROVAL_REQUIRED /
+      // PENDING / REJECTED) antes de liquidar ni escribir en la auditoría.
+      if (remesaSujetaAprobacion(r.type as TipoRemesa)) {
+        await this.aprobaciones.exigir(tx, 'remesa_sepa', r.id);
       }
       const items = await tx
         .select()
@@ -667,6 +685,16 @@ export class RemesasService {
         { reason: motivo },
         r.version,
       );
+      // Su aprobación viva (pendiente o aprobada) deja de tener objeto.
+      if (remesaSujetaAprobacion(r.type as TipoRemesa)) {
+        await this.aprobaciones.invalidarSiProcede(tx, {
+          operacion: 'remesa_sepa',
+          entidadId: r.id,
+          importeNuevo: r.totalAmount,
+          motivo: `Remesa anulada: ${motivo}`,
+          forzar: true,
+        });
+      }
       await this.audit.registrar(tx, {
         entityType: 'sepa_remittance',
         entityId: r.id,

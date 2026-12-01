@@ -25,11 +25,14 @@ import {
   approvalSteps,
   auditLog,
   certificacionesSubcontrata,
+  contacts,
   contratosSubcontrata,
   invoiceLines,
   invoices,
   projects,
   purchaseOrders,
+  retentionReleaseProposals,
+  sepaRemittances,
   userProjectAccess,
   users,
   type ApprovalRequest,
@@ -50,7 +53,9 @@ import {
   destinatariosPaso,
   escalarRol,
   evaluarAprobacion,
+  excluidosAvisoAprobacion,
   exigeReaprobacion,
+  remesaSujetaAprobacion,
   nivelesAprobacion,
   reasignarPasoSchema,
   reglaAplicable,
@@ -270,6 +275,72 @@ export class AprobacionesService {
           importe: f.totalAmount,
           // Una factura de una sola obra se rige también por sus reglas.
           projectId: obras.length === 1 ? obras[0].projectId : null,
+        };
+      }
+    } else if (operacion === 'remesa_sepa') {
+      const [r] = await ex
+        .select({
+          numero: sepaRemittances.number,
+          importe: sepaRemittances.totalAmount,
+          tipo: sepaRemittances.type,
+        })
+        .from(sepaRemittances)
+        .where(
+          and(
+            eq(sepaRemittances.id, id),
+            eq(sepaRemittances.companyId, companyId),
+          ),
+        )
+        .limit(1);
+      if (r) {
+        if (!remesaSujetaAprobacion(r.tipo as 'transferencia' | 'adeudo')) {
+          throw new UnprocessableEntityException({
+            code: 'APPROVAL_NOT_APPLICABLE',
+            message:
+              'Solo las remesas de transferencias (pagos) pasan por aprobación',
+          });
+        }
+        // Las remesas son de empresa (sin obra): solo las ve quien ve todas.
+        doc = {
+          operacion,
+          id,
+          referencia: r.numero,
+          importe: r.importe,
+          projectId: null,
+        };
+      }
+    } else if (operacion === 'liberacion_retencion') {
+      const [p] = await ex
+        .select({
+          importe: retentionReleaseProposals.amount,
+          projectId: retentionReleaseProposals.projectId,
+          kind: retentionReleaseProposals.kind,
+          codigo: projects.code,
+          tercero: contacts.legalName,
+        })
+        .from(retentionReleaseProposals)
+        .innerJoin(
+          projects,
+          eq(projects.id, retentionReleaseProposals.projectId),
+        )
+        .innerJoin(
+          contacts,
+          eq(contacts.id, retentionReleaseProposals.contactId),
+        )
+        .where(
+          and(
+            eq(retentionReleaseProposals.id, id),
+            eq(retentionReleaseProposals.companyId, companyId),
+          ),
+        )
+        .limit(1);
+      if (p) {
+        doc = {
+          operacion,
+          id,
+          referencia: `${p.codigo} · ${p.kind === 'aval' ? 'sustitución por aval' : 'liberación'} · ${p.tercero}`,
+          importe: p.importe,
+          projectId: p.projectId,
         };
       }
     } else {
@@ -579,21 +650,31 @@ export class AprobacionesService {
     };
   }
 
-  /** Quienes pueden decidir el paso (o su delegado), sin el solicitante ni quien ya firmó. */
+  /**
+   * Quienes pueden decidir el paso (o su delegado), sin el solicitante, sin
+   * quien ya firmó y —si la política bloquea `creador_aprueba`— sin el
+   * creador del documento (Fase 17): no se avisa a quien no podrá decidir.
+   */
   private async destinatarios(
     ex: DbOrTx,
     s: ApprovalRequest,
     paso: ApprovalStep,
     pasos: ApprovalStep[],
   ): Promise<string[]> {
-    const excluir = [
-      ...(s.requestedBy ? [s.requestedBy] : []),
-      ...pasos
+    const [politica, creadorId] = await Promise.all([
+      this.grc.politica(ex),
+      this.grc.creadorDe(ex, s.entityId),
+    ]);
+    const excluir = excluidosAvisoAprobacion({
+      solicitanteId: s.requestedBy,
+      creadorId,
+      aprobadoresPrevios: pasos
         .filter((p) => p.status === 'aprobado')
         .flatMap((p) =>
           [p.decidedBy, p.onBehalfOf].filter((x): x is string => Boolean(x)),
         ),
-    ];
+      politica,
+    });
     return destinatariosPaso({
       paso: {
         rolRequerido: paso.requiredRole as RolAprobador,
@@ -922,99 +1003,150 @@ export class AprobacionesService {
 
   async solicitar(input: SolicitudAprobacionCreateInput) {
     const d = solicitudAprobacionCreateSchema.parse(input);
-    const companyId = this.dbs.getCompanyId();
     const id = await this.dbs.db.transaction(async (tx) => {
-      await tx.execute(
-        sql`select pg_advisory_xact_lock(hashtext(${`aprobacion:${d.operacion}:${d.entidadId}`}))`,
-      );
-      const doc = await this.documento(tx, d.operacion, d.entidadId);
-      const regla = this.reglaDe(
-        await this.reglasActivas(tx, d.operacion),
-        doc,
-      );
-      if (!regla) {
-        throw new UnprocessableEntityException({
-          code: 'APPROVAL_NOT_REQUIRED',
-          message: `${doc.referencia} no alcanza ningún umbral de aprobación`,
-        });
-      }
-      const niveles = nivelesAprobacion({
-        rolRegla: regla.requiredRole as RolAprobador,
-        niveles: await this.nivelesDe(tx, regla.id),
-        importe: doc.importe,
-      });
-      const exigido = rolMaximo(niveles.map((n) => n.rolRequerido));
-      const previa = await this.ultimaSolicitud(tx, d.operacion, d.entidadId);
-      if (
-        previa &&
-        (previa.status === 'pendiente' || previa.status === 'aprobada')
-      ) {
-        const ev = this.evaluar(regla, exigido, previa, doc);
-        if (previa.status === 'pendiente' || ev.errorCode === null) {
-          throw new ConflictException({
-            code: 'APPROVAL_ALREADY_REQUESTED',
-            message: `${doc.referencia} ya tiene una aprobación ${previa.status}`,
-            solicitudId: previa.id,
-          });
-        }
-        // Aprobada pero ya no cubre (importe o nivel): se invalida y se pide otra.
-        await this.transicionar(tx, previa, 'invalidada', {
-          motivo:
-            'Sustituida por una nueva solicitud: la aprobada ya no cubre el documento',
-        });
-      }
-      const [s] = await tx
-        .insert(approvalRequests)
-        .values({
-          companyId,
-          operation: d.operacion,
-          entityId: d.entidadId,
-          reference: doc.referencia.slice(0, 80),
-          projectId: doc.projectId,
-          ruleId: regla.id,
-          amount: centsToNumeric(toCents(doc.importe)),
-          requiredRole: exigido,
-          comment: d.comentario ?? null,
-          requestedBy: getRequestContext()?.userId ?? null,
-          currentLevel: 1,
-          totalLevels: niveles.length,
-        })
-        .returning();
-      const ahora = new Date();
-      const pasos = await tx
-        .insert(approvalSteps)
-        .values(
-          niveles.map((n) => ({
-            companyId,
-            requestId: s.id,
-            level: n.nivel,
-            requiredRole: n.rolRequerido,
-            approverUserId: n.aprobadorId,
-            status: (n.nivel === 1
-              ? 'activo'
-              : 'en_espera') as EstadoPasoAprobacion,
-            activatedAt: n.nivel === 1 ? ahora : null,
-            dueAt: n.nivel === 1 ? sumarHoras(ahora, n.plazoHoras) : null,
-          })),
-        )
-        .returning();
-      await this.audit.registrar(tx, {
-        entityType: 'approval_request',
-        entityId: s.id,
-        action: 'create',
-        newData: { ...s, niveles },
-      });
-      // Bandeja in-app dirigida: solo quien puede decidir el primer nivel.
-      await this.avisarPaso(
-        tx,
-        s,
-        pasos[0],
-        pasos,
-        `aprobacion:solicitud:${s.id}`,
-      );
-      return s.id;
+      const s = await this.solicitarEnTx(tx, d, false);
+      return s!;
     });
     return this.solicitudPorId(id);
+  }
+
+  /**
+   * Solicitud automática dentro de la transacción del llamador (Fase 17:
+   * remesa generada, propuesta de liberación creada): si el documento
+   * alcanza un umbral y no tiene ya una solicitud viva que lo cubra, la abre
+   * y avisa solo a quien puede decidir el primer nivel. Devuelve su id o null.
+   */
+  async solicitarSiProcede(
+    tx: Tx,
+    operacion: OperacionAprobacion,
+    entidadId: string,
+    comentario?: string | null,
+  ): Promise<string | null> {
+    return this.solicitarEnTx(
+      tx,
+      { operacion, entidadId, comentario: comentario ?? null },
+      true,
+    );
+  }
+
+  /** ¿Exigiría aprobación un documento aún no creado con este importe y obra? */
+  async umbralAlcanzado(
+    ex: DbOrTx,
+    operacion: OperacionAprobacion,
+    importe: string,
+    projectId: string | null,
+  ): Promise<boolean> {
+    const reglas = await this.reglasActivas(ex, operacion);
+    if (reglas.length === 0) return false;
+    return Boolean(
+      this.reglaDe(reglas, {
+        operacion,
+        id: '',
+        referencia: '',
+        importe,
+        projectId,
+      }),
+    );
+  }
+
+  private async solicitarEnTx(
+    tx: Tx,
+    d: {
+      operacion: OperacionAprobacion;
+      entidadId: string;
+      comentario?: string | null;
+    },
+    siProcede: boolean,
+  ): Promise<string | null> {
+    const companyId = this.dbs.getCompanyId();
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext(${`aprobacion:${d.operacion}:${d.entidadId}`}))`,
+    );
+    const doc = await this.documento(tx, d.operacion, d.entidadId);
+    const regla = this.reglaDe(await this.reglasActivas(tx, d.operacion), doc);
+    if (!regla) {
+      if (siProcede) return null;
+      throw new UnprocessableEntityException({
+        code: 'APPROVAL_NOT_REQUIRED',
+        message: `${doc.referencia} no alcanza ningún umbral de aprobación`,
+      });
+    }
+    const niveles = nivelesAprobacion({
+      rolRegla: regla.requiredRole as RolAprobador,
+      niveles: await this.nivelesDe(tx, regla.id),
+      importe: doc.importe,
+    });
+    const exigido = rolMaximo(niveles.map((n) => n.rolRequerido));
+    const previa = await this.ultimaSolicitud(tx, d.operacion, d.entidadId);
+    if (
+      previa &&
+      (previa.status === 'pendiente' || previa.status === 'aprobada')
+    ) {
+      const ev = this.evaluar(regla, exigido, previa, doc);
+      if (previa.status === 'pendiente' || ev.errorCode === null) {
+        if (siProcede) return null;
+        throw new ConflictException({
+          code: 'APPROVAL_ALREADY_REQUESTED',
+          message: `${doc.referencia} ya tiene una aprobación ${previa.status}`,
+          solicitudId: previa.id,
+        });
+      }
+      // Aprobada pero ya no cubre (importe o nivel): se invalida y se pide otra.
+      await this.transicionar(tx, previa, 'invalidada', {
+        motivo:
+          'Sustituida por una nueva solicitud: la aprobada ya no cubre el documento',
+      });
+    }
+    const [s] = await tx
+      .insert(approvalRequests)
+      .values({
+        companyId,
+        operation: d.operacion,
+        entityId: d.entidadId,
+        reference: doc.referencia.slice(0, 80),
+        projectId: doc.projectId,
+        ruleId: regla.id,
+        amount: centsToNumeric(toCents(doc.importe)),
+        requiredRole: exigido,
+        comment: d.comentario ?? null,
+        requestedBy: getRequestContext()?.userId ?? null,
+        currentLevel: 1,
+        totalLevels: niveles.length,
+      })
+      .returning();
+    const ahora = new Date();
+    const pasos = await tx
+      .insert(approvalSteps)
+      .values(
+        niveles.map((n) => ({
+          companyId,
+          requestId: s.id,
+          level: n.nivel,
+          requiredRole: n.rolRequerido,
+          approverUserId: n.aprobadorId,
+          status: (n.nivel === 1
+            ? 'activo'
+            : 'en_espera') as EstadoPasoAprobacion,
+          activatedAt: n.nivel === 1 ? ahora : null,
+          dueAt: n.nivel === 1 ? sumarHoras(ahora, n.plazoHoras) : null,
+        })),
+      )
+      .returning();
+    await this.audit.registrar(tx, {
+      entityType: 'approval_request',
+      entityId: s.id,
+      action: 'create',
+      newData: { ...s, niveles },
+    });
+    // Bandeja in-app dirigida: solo quien puede decidir el primer nivel.
+    await this.avisarPaso(
+      tx,
+      s,
+      pasos[0],
+      pasos,
+      `aprobacion:solicitud:${s.id}`,
+    );
+    return s.id;
   }
 
   /** Avisa de la decisión a quien solicitó, a quien firmó y a los jefes de la obra. */

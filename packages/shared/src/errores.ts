@@ -276,6 +276,12 @@ export const TITULO_POR_CODIGO: Readonly<Record<string, string>> = {
   PS_RELEASE_NOT_FOUND: 'Liberación de retenciones no encontrada',
   PS_RELEASE_SETTLED: 'La retención liberada ya se ha cobrado o pagado',
   PS_RELEASE_ALREADY_CANCELLED: 'La liberación ya está anulada',
+  PS_PROPOSAL_NOT_FOUND: 'Propuesta de liberación no encontrada',
+  PS_PROPOSAL_NOT_PENDING: 'La propuesta de liberación ya no está pendiente',
+  PS_PROPOSAL_STALE:
+    'El importe de la liberación ha cambiado desde que se aprobó la propuesta',
+  PS_RELEASE_APPROVAL_REQUIRED:
+    'La liberación alcanza un umbral de aprobación: crea una propuesta',
   PS_RELEASE_AMOUNT_INVALID: 'Importe de liberación no válido',
   PS_RELEASE_EXCEEDS_PENDING:
     'El importe a liberar supera el pendiente de la retención',

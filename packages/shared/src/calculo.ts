@@ -1498,7 +1498,13 @@ export function evaluarControlPresupuestario(p: {
  */
 
 export type OperacionAprobacion =
-  'pedido_compra' | 'factura_compra' | 'certificacion_subcontrata';
+  | 'pedido_compra'
+  | 'factura_compra'
+  | 'certificacion_subcontrata'
+  /** Fase 17: remesa SEPA de transferencias (al remitirla al banco). */
+  | 'remesa_sepa'
+  /** Fase 17: propuesta de liberación o sustitución por aval de retenciones. */
+  | 'liberacion_retencion';
 
 /** Roles que pueden aprobar, de menor a mayor nivel. */
 export type RolAprobador = 'administracion' | 'gerente' | 'admin';
