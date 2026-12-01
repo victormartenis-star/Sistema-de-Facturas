@@ -278,7 +278,8 @@ export default function PartesDiariosPage() {
   });
 
   const approvePersonal = useMutation({
-    mutationFn: (id: string) => partesDiariosApi.approvePersonal(id),
+    mutationFn: (p: { id: string; version?: number }) =>
+      partesDiariosApi.approvePersonal(p.id, p.version),
     onSuccess: () => {
       toast('Parte aprobado');
       qc.invalidateQueries({ queryKey: ['partes-personal'] });
@@ -399,7 +400,14 @@ export default function PartesDiariosPage() {
                             <Autorizado accion="cambiarEstado">
                               <button
                                 className="text-xs font-medium text-amber-600 hover:text-amber-800"
-                                onClick={() => approvePersonal.mutate(p.id)}
+                                disabled={approvePersonal.isPending}
+                                onClick={() => {
+                                  if (approvePersonal.isPending) return;
+                                  approvePersonal.mutate({
+                                    id: p.id,
+                                    version: p.version,
+                                  });
+                                }}
                               >
                                 Aprobar
                               </button>

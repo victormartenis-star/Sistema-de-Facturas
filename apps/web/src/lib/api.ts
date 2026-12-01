@@ -45,6 +45,19 @@ import {
 } from './api-error';
 import type { ExportRecurso, PaginaDto } from '@erp/shared';
 import type {
+  AsignacionObraCreateInput,
+  AsignacionObraDto,
+  AsignacionObraFinalizarInput,
+  CaeHabilitacionCreateInput,
+  CaeHabilitacionDto,
+  CaeHabilitacionUpdateInput,
+  EstadoPrlCaeObraDto,
+  RequisitoPrlCreateInput,
+  RequisitoPrlDto,
+  RequisitoPrlUpdateInput,
+  ResultadoControlPrlCae,
+} from '@erp/shared';
+import type {
   AsientoCreateInput,
   AsientoDto,
   CuentaContableDto,
@@ -755,21 +768,36 @@ export const partesDiariosApi = {
       `/partes-diarios/personal${qs ? `?${qs}` : ''}`,
     );
   },
-  createPersonal: (input: PartePersonalCreateInput) =>
+  /** `clave`: Idempotency-Key del intento (Fase 20); si falta se genera una nueva. */
+  createPersonal: (input: PartePersonalCreateInput, clave?: string) =>
     request<PartePersonalDto>('/partes-diarios/personal', {
       method: 'POST',
       body: JSON.stringify(input),
+      headers: idempotencyKey(clave ?? nuevoUuid()),
     }),
-  updatePersonal: (id: string, input: PartePersonalUpdateInput) =>
+  /** Fase 20: PATCH/DELETE exigen If-Match; solo se envía con versión entera positiva. */
+  updatePersonal: (
+    id: string,
+    input: PartePersonalUpdateInput,
+    version?: number,
+  ) =>
     request<PartePersonalDto>(`/partes-diarios/personal/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(input),
+      headers: versionValida(version) ? ifMatch(version) : {},
     }),
-  removePersonal: (id: string) =>
-    request<void>(`/partes-diarios/personal/${id}`, { method: 'DELETE' }),
-  approvePersonal: (id: string) =>
+  removePersonal: (id: string, version?: number) =>
+    request<void>(`/partes-diarios/personal/${id}`, {
+      method: 'DELETE',
+      headers: versionValida(version) ? ifMatch(version) : {},
+    }),
+  approvePersonal: (id: string, version?: number, clave?: string) =>
     request<PartePersonalDto>(`/partes-diarios/personal/${id}/aprobar`, {
       method: 'POST',
+      headers: {
+        ...(versionValida(version) ? ifMatch(version) : {}),
+        ...idempotencyKey(clave ?? nuevoUuid()),
+      },
     }),
   listMaquinaria: (filter: {
     projectId?: string;
@@ -856,6 +884,107 @@ export const trabajadoresApi = {
     }),
   remove: (id: string) =>
     request<void>(`/trabajadores/${id}`, { method: 'DELETE' }),
+};
+
+/** Solo se envía If-Match con una versión entera positiva (nunca se inventa). */
+function versionValida(version?: number | null): version is number {
+  return (
+    typeof version === 'number' && Number.isInteger(version) && version > 0
+  );
+}
+
+/** Fase 20: gestión laboral de obra, PRL por trabajador y CAE de subcontratas. */
+export const laboralApi = {
+  /** Subcontratas para habilitar en CAE (maestro de proveedores, solo activos). */
+  subcontratas: () =>
+    request<{ id: string; razonSocial: string; tipo: string }[]>(
+      '/proveedores?activo=true',
+    ),
+  requisitos: (trabajadorId: string, fecha?: string) =>
+    request<{ requisitos: RequisitoPrlDto[]; control: ResultadoControlPrlCae }>(
+      `/laboral/trabajadores/${trabajadorId}/prl${fecha ? `?fecha=${fecha}` : ''}`,
+    ),
+  crearRequisito: (
+    trabajadorId: string,
+    input: RequisitoPrlCreateInput,
+    clave?: string,
+  ) =>
+    request<RequisitoPrlDto>(`/laboral/trabajadores/${trabajadorId}/prl`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+      headers: idempotencyKey(clave ?? nuevoUuid()),
+    }),
+  editarRequisito: (
+    id: string,
+    input: RequisitoPrlUpdateInput,
+    version?: number,
+  ) =>
+    request<RequisitoPrlDto>(`/laboral/prl/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+      headers: versionValida(version) ? ifMatch(version) : {},
+    }),
+  asignaciones: (projectId: string) =>
+    request<AsignacionObraDto[]>(`/laboral/obras/${projectId}/asignaciones`),
+  asignar: (
+    projectId: string,
+    input: AsignacionObraCreateInput,
+    clave?: string,
+  ) =>
+    request<AsignacionObraDto>(`/laboral/obras/${projectId}/asignaciones`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+      headers: idempotencyKey(clave ?? nuevoUuid()),
+    }),
+  finalizarAsignacion: (
+    id: string,
+    input: AsignacionObraFinalizarInput,
+    version?: number,
+    clave?: string,
+  ) =>
+    request<AsignacionObraDto>(`/laboral/asignaciones/${id}/finalizar`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+      headers: {
+        ...(versionValida(version) ? ifMatch(version) : {}),
+        ...idempotencyKey(clave ?? nuevoUuid()),
+      },
+    }),
+  cae: (projectId: string) =>
+    request<CaeHabilitacionDto[]>(`/laboral/obras/${projectId}/cae`),
+  habilitarCae: (
+    projectId: string,
+    input: CaeHabilitacionCreateInput,
+    clave?: string,
+  ) =>
+    request<CaeHabilitacionDto>(`/laboral/obras/${projectId}/cae`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+      headers: idempotencyKey(clave ?? nuevoUuid()),
+    }),
+  editarCae: (
+    id: string,
+    input: CaeHabilitacionUpdateInput,
+    version?: number,
+  ) =>
+    request<CaeHabilitacionDto>(`/laboral/cae/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+      headers: versionValida(version) ? ifMatch(version) : {},
+    }),
+  fijarControl: (projectId: string, activo: boolean, version?: number) =>
+    request<{ projectId: string; controlActivo: boolean; version: number }>(
+      `/laboral/obras/${projectId}/control`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ activo }),
+        headers: versionValida(version) ? ifMatch(version) : {},
+      },
+    ),
+  estado: (projectId: string, fecha?: string) =>
+    request<EstadoPrlCaeObraDto>(
+      `/laboral/obras/${projectId}/estado${fecha ? `?fecha=${fecha}` : ''}`,
+    ),
 };
 
 export const costControlApi = {

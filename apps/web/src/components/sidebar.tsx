@@ -67,6 +67,7 @@ const GESTION: NavItem[] = [
     icon: IconTruck,
   },
   { href: '/trabajadores', label: 'Trabajadores', icon: IconUsers },
+  { href: '/laboral', label: 'Laboral · PRL / CAE', icon: IconShield },
   { href: '/compras', label: 'Compras (P2P)', icon: IconClipboard },
   { href: '/pedidos', label: 'Pedidos', icon: IconClipboard },
   { href: '/aprobaciones', label: 'Aprobaciones', icon: IconCheck },
