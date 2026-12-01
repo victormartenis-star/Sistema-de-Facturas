@@ -15,11 +15,13 @@ import {
 import {
   ApiError,
   categoriesApi,
+  controlAnaliticoApi,
   exportsApi,
   formatDate,
   formatEur,
   invoicesApi,
   projectsApi,
+  reimputarCentrosFactura,
 } from '@/lib/api';
 import { useListadoPaginado } from '@/lib/use-listado-paginado';
 import { AprobacionDocumento } from '@/components/aprobacion-documento';
@@ -98,6 +100,14 @@ function DetalleFactura({ inv, kind }: { inv: InvoiceDto; kind: InvoiceKind }) {
                       {l.phaseCode ? ` · ${l.phaseCode}` : ''}
                     </span>
                   )}
+                  {l.costCenterCode && (
+                    <span
+                      className="ml-2 rounded bg-indigo-100 px-1.5 py-0.5 font-mono text-[10px] text-indigo-700"
+                      title="Centro de coste"
+                    >
+                      CC {l.costCenterCode}
+                    </span>
+                  )}
                 </span>
                 <span className="tabular-nums">
                   {formatEur(l.baseAmount)} + {l.vatPct} %
@@ -157,6 +167,10 @@ function DetalleFactura({ inv, kind }: { inv: InvoiceDto; kind: InvoiceKind }) {
           </p>
         </div>
       </div>
+      {kind === 'compra' &&
+        inv.status !== 'borrador' &&
+        inv.status !== 'anulada' &&
+        inv.lines.some((l) => !l.projectId) && <ReimputarCentros inv={inv} />}
       <TrazabilidadFiscal
         entityType="invoice"
         entityId={inv.id}
@@ -170,6 +184,138 @@ function DetalleFactura({ inv, kind }: { inv: InvoiceDto; kind: InvoiceKind }) {
         }}
       />
     </div>
+  );
+}
+
+/**
+ * Reimputación del centro de coste de las líneas sin obra de una compra ya
+ * aprobada (Fase 19): si está contabilizada, la API anula el asiento y lo
+ * rehace con los centros nuevos. Guarda de envío único, If-Match con la
+ * versión de la factura (solo si es positiva) y errores RFC 7807.
+ */
+function ReimputarCentros({ inv }: { inv: InvoiceDto }) {
+  const { can } = usePermisos();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const avisarError = useAvisarError();
+  const [abierto, setAbierto] = useState(false);
+  const [cambios, setCambios] = useState<Record<string, string>>({});
+  const [motivo, setMotivo] = useState('');
+  const clave = useClaveIntento(abierto);
+  const puede = can('editar', 'contabilidad');
+  const centros = useQuery({
+    queryKey: ['control-analitico', 'centros'],
+    queryFn: controlAnaliticoApi.centros,
+    enabled: abierto && puede,
+    retry: false,
+    staleTime: 60_000,
+  });
+  const reimputar = useMutation({
+    mutationFn: () =>
+      reimputarCentrosFactura(
+        inv.id,
+        {
+          lineas: Object.entries(cambios).map(([lineaId, c]) => ({
+            lineaId,
+            costCenterId: c || null,
+          })),
+          motivo: motivo.trim(),
+        },
+        inv.version,
+        clave.actual(),
+      ),
+    onSuccess: (r) => {
+      clave.renovar();
+      toast(
+        r.asientoId
+          ? 'Centros reimputados: asiento anulado y rehecho'
+          : 'Centros reimputados (se contabilizarán con la interfaz)',
+      );
+      setAbierto(false);
+      setCambios({});
+      setMotivo('');
+      void qc.invalidateQueries({ queryKey: ['invoices'] });
+    },
+    onError: (e) =>
+      avisarError(e, () => qc.invalidateQueries({ queryKey: ['invoices'] })),
+  });
+  if (!puede) return null;
+  if (!abierto) {
+    return (
+      <button
+        type="button"
+        className="text-xs font-medium text-indigo-700 hover:underline"
+        onClick={() => setAbierto(true)}
+      >
+        Reimputar centros de coste
+      </button>
+    );
+  }
+  const activos = (centros.data ?? []).filter((c) => c.activo);
+  return (
+    <form
+      className="space-y-2 rounded-xl border border-indigo-100 bg-indigo-50/40 p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (reimputar.isPending || !can('editar', 'contabilidad')) return;
+        reimputar.mutate();
+      }}
+    >
+      <p className="text-xs font-semibold text-gray-600 uppercase">
+        Reimputar centros de coste (líneas sin obra)
+      </p>
+      {inv.lines
+        .filter((l) => !l.projectId)
+        .map((l) => (
+          <label
+            key={l.id}
+            className="flex flex-wrap items-center justify-between gap-2 text-sm"
+          >
+            <span>
+              {l.description} · {formatEur(l.baseAmount)}
+            </span>
+            <select
+              className="rounded-md border border-gray-300 px-2 py-1 text-sm"
+              value={cambios[l.id] ?? l.costCenterId ?? ''}
+              onChange={(e) =>
+                setCambios((c) => ({ ...c, [l.id]: e.target.value }))
+              }
+            >
+              <option value="">Sin centro (el de la cuenta)</option>
+              {activos.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.codigo} · {c.nombre}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+      <input
+        className="w-full rounded-md border border-gray-300 px-2 py-1 text-sm"
+        placeholder="Motivo de la reimputación *"
+        value={motivo}
+        minLength={3}
+        maxLength={240}
+        required
+        onChange={(e) => setMotivo(e.target.value)}
+      />
+      <div className="flex justify-end gap-2">
+        <button
+          type="button"
+          className={btnGhostCls}
+          onClick={() => setAbierto(false)}
+        >
+          Cancelar
+        </button>
+        <button
+          type="submit"
+          className={btnPrimaryCls}
+          disabled={reimputar.isPending || Object.keys(cambios).length === 0}
+        >
+          {reimputar.isPending ? 'Guardando…' : 'Reimputar'}
+        </button>
+      </div>
+    </form>
   );
 }
 

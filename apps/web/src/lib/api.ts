@@ -172,6 +172,12 @@ import type {
   CentroCosteUpdateInput,
   CicloRepartoCreateInput,
   CicloRepartoDto,
+  PresupuestoCentroCreateInput,
+  PresupuestoCentroDto,
+  PresupuestoCentrosRealDto,
+  ReimputacionFacturaDto,
+  ReimputarCentrosFacturaInput,
+  SegmentosCicloInput,
   CosteCompletoObraDto,
   EjecucionRepartoDto,
   EscenarioDto,
@@ -3871,7 +3877,48 @@ export const controlAnaliticoApi = {
     clave: string,
   ) =>
     request<FotoPrevisionDto>('/control-analitico/fotos', postCo(input, clave)),
+  /* Fase 19: segmentos de ciclo y presupuesto por centro. */
+  definirSegmentos: (
+    id: string,
+    input: SegmentosCicloInput,
+    version: number,
+    clave: string,
+  ) =>
+    request<CicloRepartoDto>(
+      `/control-analitico/ciclos/${id}/segmentos`,
+      postCo(input, clave, version),
+    ),
+  presupuestos: (ejercicio: number) =>
+    request<PresupuestoCentroDto[]>(
+      `/control-analitico/presupuestos${qs({ ejercicio })}`,
+    ),
+  controlPresupuesto: (ejercicio: number, mesHasta: number) =>
+    request<PresupuestoCentrosRealDto>(
+      `/control-analitico/presupuestos/control${qs({ ejercicio, mesHasta })}`,
+    ),
+  crearPresupuesto: (input: PresupuestoCentroCreateInput, clave: string) =>
+    request<PresupuestoCentroDto>(
+      '/control-analitico/presupuestos',
+      postCo(input, clave),
+    ),
+  actualizarPresupuesto: (id: string, importe: number, version: number) =>
+    request<PresupuestoCentroDto>(
+      `/control-analitico/presupuestos/${id}`,
+      patchCo({ importe }, version),
+    ),
 };
+
+/** Reimputación del centro de coste de líneas de una compra (Fase 19). */
+export const reimputarCentrosFactura = (
+  invoiceId: string,
+  input: ReimputarCentrosFacturaInput,
+  version: number,
+  clave: string,
+) =>
+  request<ReimputacionFacturaDto>(
+    `/invoices/${invoiceId}/imputacion-centros`,
+    postCo(input, clave, version),
+  );
 
 /* ───────────────────────── Close Cockpit (cierre mensual) ───────────────────────── */
 

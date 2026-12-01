@@ -27,6 +27,7 @@ import { nuevoUuid } from '@/lib/api-error';
 import { usePermisos } from '@/lib/permisos';
 import { IconAlertTriangle, IconCalculator } from '@/components/icons';
 import { useAvisarError, useToast } from '@/components/toast';
+import { PresupuestoCentros, SegmentosReparto } from './controlling-avanzado';
 import {
   EmptyState,
   ErrorBanner,
@@ -41,7 +42,8 @@ import {
   selectCls,
 } from '@/components/ui';
 
-type Pestana = 'centros' | 'repartos' | 'coste' | 'forecast';
+type Pestana =
+  'centros' | 'repartos' | 'segmentos' | 'presupuesto' | 'coste' | 'forecast';
 
 const ALERTA_LABELS: Record<string, string> = {
   perdida: 'Pérdida prevista',
@@ -106,6 +108,8 @@ export default function ControlAnaliticoPage() {
   const pestanas: { id: Pestana; texto: string }[] = [
     { id: 'centros', texto: 'Centros de coste' },
     { id: 'repartos', texto: 'Ciclos de reparto' },
+    { id: 'segmentos', texto: 'Segmentos de reparto' },
+    { id: 'presupuesto', texto: 'Presupuesto por centro' },
     { id: 'coste', texto: 'Coste completo por obra' },
     { id: 'forecast', texto: 'Rolling forecast' },
   ];
@@ -159,6 +163,8 @@ export default function ControlAnaliticoPage() {
       {pestana === 'repartos' && (
         <Repartos periodo={periodo} gestiona={gestiona} />
       )}
+      {pestana === 'segmentos' && <SegmentosReparto gestiona={gestiona} />}
+      {pestana === 'presupuesto' && <PresupuestoCentros gestiona={gestiona} />}
       {pestana === 'coste' && <CosteObras />}
       {pestana === 'forecast' && <Forecast gestiona={gestiona} />}
     </div>

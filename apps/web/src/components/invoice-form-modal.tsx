@@ -6,6 +6,7 @@ import { crearGuardaEnvio } from '@/lib/envio-unico';
 import {
   ISP_LEGEND,
   type CategoryDto,
+  type CentroCosteDto,
   type InvoiceCreateInput,
   type InvoiceDto,
   type InvoiceKind,
@@ -14,6 +15,7 @@ import {
 import {
   ApiError,
   contactsApi,
+  controlAnaliticoApi,
   deliveryNotesApi,
   formatEur,
   phasesApi,
@@ -30,6 +32,8 @@ interface LineState {
   projectId: string;
   phaseId: string;
   categoryId: string;
+  /** Centro de coste de una compra sin obra (Fase 19). */
+  costCenterId: string;
 }
 
 const EMPTY_LINE: LineState = {
@@ -39,6 +43,7 @@ const EMPTY_LINE: LineState = {
   projectId: '',
   phaseId: '',
   categoryId: '',
+  costCenterId: '',
 };
 
 const num = (s: string) => Number(s.replace(',', '.')) || 0;
@@ -48,6 +53,7 @@ function LineRow({
   line,
   projects,
   categories,
+  costCenters,
   canRemove,
   onChange,
   onRemove,
@@ -55,6 +61,8 @@ function LineRow({
   line: LineState;
   projects: ProjectDto[];
   categories: CategoryDto[];
+  /** Centros activos; vacío = sin selector (ventas o sin acceso). */
+  costCenters: CentroCosteDto[];
   canRemove: boolean;
   onChange: (patch: Partial<LineState>) => void;
   onRemove: () => void;
@@ -106,7 +114,14 @@ function LineRow({
         <select
           className={fieldCls}
           value={line.projectId}
-          onChange={(e) => onChange({ projectId: e.target.value, phaseId: '' })}
+          onChange={(e) =>
+            // Una línea va a obra o a centro de coste, nunca a ambos.
+            onChange({
+              projectId: e.target.value,
+              phaseId: '',
+              ...(e.target.value && { costCenterId: '' }),
+            })
+          }
         >
           <option value="">Sin obra (gasto general)</option>
           {projects.map((p) => (
@@ -141,6 +156,23 @@ function LineRow({
           ))}
         </select>
       </div>
+      {costCenters.length > 0 && line.projectId === '' && (
+        <select
+          className={fieldCls}
+          value={line.costCenterId}
+          aria-label="Centro de coste"
+          onChange={(e) => onChange({ costCenterId: e.target.value })}
+        >
+          <option value="">
+            Sin centro de coste (el de la cuenta, si la tiene asignada)
+          </option>
+          {costCenters.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.codigo} · {c.nombre}
+            </option>
+          ))}
+        </select>
+      )}
     </div>
   );
 }
@@ -189,6 +221,16 @@ export function InvoiceFormModal({
     enabled: open,
     staleTime: 60_000,
   });
+  // Centros de coste (solo compras; sin acceso al control analítico, sin selector).
+  const centrosQuery = useQuery({
+    queryKey: ['control-analitico', 'centros'],
+    queryFn: controlAnaliticoApi.centros,
+    enabled: open && kind === 'compra',
+    retry: false,
+    staleTime: 60_000,
+  });
+  const costCenters =
+    kind === 'compra' ? (centrosQuery.data ?? []).filter((c) => c.activo) : [];
   const contactOptions = (contactsQuery.data ?? []).filter((c) =>
     kind === 'compra'
       ? c.kind === 'proveedor' || c.kind === 'ambos'
@@ -240,6 +282,7 @@ export function InvoiceFormModal({
           projectId: l.projectId ?? '',
           phaseId: l.phaseId ?? '',
           categoryId: l.categoryId ?? '',
+          costCenterId: l.costCenterId ?? '',
         })),
       );
       setSelectedNotes(invoice.deliveryNotes.map((n) => n.id));
@@ -308,6 +351,9 @@ export function InvoiceFormModal({
         projectId: l.projectId || null,
         phaseId: l.phaseId || null,
         categoryId: l.categoryId || null,
+        ...(kind === 'compra' &&
+          !l.projectId &&
+          l.costCenterId && { costCenterId: l.costCenterId }),
       })),
       deliveryNoteIds: kind === 'compra' ? selectedNotes : [],
     });
@@ -406,6 +452,7 @@ export function InvoiceFormModal({
                 line={line}
                 projects={projects}
                 categories={categories}
+                costCenters={costCenters}
                 canRemove={lines.length > 1}
                 onChange={(patch) =>
                   setLines((ls) =>
