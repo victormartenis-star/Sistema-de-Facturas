@@ -62,6 +62,10 @@ export const RECURSOS_UI = [
   'control_analitico',
   /** Fijar la tarifa interna de maquinaria (Fase 16): admin y gerente. */
   'tarifa_interna',
+  /** Requisitos PRL y asignación de personal a obra (Fase 20): admin, gerente y jefe de obra. */
+  'personal_obra',
+  /** Habilitación CAE de subcontratas y control PRL/CAE de la obra (Fase 20): admin y gerente. */
+  'cae',
 ] as const;
 export type RecursoUi = (typeof RECURSOS_UI)[number];
 
@@ -84,9 +88,12 @@ export function can(
   if (
     recurso === 'cierre_ejercicio' ||
     recurso === 'control_analitico' ||
-    recurso === 'tarifa_interna'
+    recurso === 'tarifa_interna' ||
+    recurso === 'cae'
   )
     return rol === 'admin' || rol === 'gerente';
+  if (recurso === 'personal_obra')
+    return rol === 'admin' || rol === 'gerente' || rol === 'obra';
   const restringida =
     (accion === 'rectificar' &&
       (recurso === 'factura' || recurso === 'certificacion')) ||

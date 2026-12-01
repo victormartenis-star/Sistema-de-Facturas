@@ -21,6 +21,8 @@ import {
   partePersonalUpdateSchema,
 } from '@erp/shared';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
+import { Idempotente } from '../../common/idempotencia/idempotente.decorator';
+import { VersionEsperada } from '../../common/version';
 import { CurrentUser } from '../../auth/roles';
 import type { AccessTokenPayload } from '@erp/shared';
 import { PartesDiariosService } from './partes-diarios.service';
@@ -39,6 +41,7 @@ export class PartesDiariosController {
   }
 
   @Post('personal')
+  @Idempotente()
   createPersonal(
     @Body(new ZodValidationPipe(partePersonalCreateSchema))
     body: PartePersonalCreateInput,
@@ -46,28 +49,35 @@ export class PartesDiariosController {
     return this.service.createPersonal(body);
   }
 
+  /** Fase 20: If-Match obligatorio (concurrencia optimista). */
   @Patch('personal/:id')
   updatePersonal(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(partePersonalUpdateSchema))
     body: PartePersonalUpdateInput,
+    @VersionEsperada({ exigible: true }) version?: number,
   ) {
-    return this.service.updatePersonal(id, body);
+    return this.service.updatePersonal(id, body, version);
   }
 
   @Delete('personal/:id')
   @HttpCode(204)
-  async removePersonal(@Param('id', ParseUUIDPipe) id: string) {
-    await this.service.removePersonal(id);
+  async removePersonal(
+    @Param('id', ParseUUIDPipe) id: string,
+    @VersionEsperada({ exigible: true }) version?: number,
+  ) {
+    await this.service.removePersonal(id, version);
   }
 
   /** Aprobación del encargado/jefe de obra (quién y cuándo, sin firma digital). */
   @Post('personal/:id/aprobar')
+  @Idempotente()
   approvePersonal(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: AccessTokenPayload,
+    @VersionEsperada() version?: number,
   ) {
-    return this.service.approvePersonal(id, user.sub);
+    return this.service.approvePersonal(id, user.sub, version);
   }
 
   @Get('maquinaria')

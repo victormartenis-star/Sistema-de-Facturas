@@ -38,7 +38,9 @@ describe('can', () => {
               rol === 'administracion' &&
               (r === 'cierre_ejercicio' ||
                 r === 'control_analitico' ||
-                r === 'tarifa_interna')
+                r === 'tarifa_interna' ||
+                r === 'cae' ||
+                r === 'personal_obra')
             ) || a === 'exportar';
           expect(can(rol, a, r)).toBe(esperado);
         }
@@ -65,6 +67,14 @@ describe('can', () => {
     expect(can('gerente', 'anular', 'contabilidad')).toBe(true);
     expect(can('obra', 'crear', 'contabilidad')).toBe(false);
     expect(can('lector', 'exportar', 'contabilidad')).toBe(true);
+  });
+
+  it('Fase 20: PRL/asignaciones para jefe de obra; CAE y control solo admin y gerente', () => {
+    expect(can('obra', 'crear', 'personal_obra')).toBe(true);
+    expect(can('administracion', 'crear', 'personal_obra')).toBe(false);
+    expect(can('obra', 'crear', 'cae')).toBe(false);
+    expect(can('gerente', 'cambiarEstado', 'cae')).toBe(true);
+    expect(can('lector', 'exportar', 'cae')).toBe(true);
   });
 
   it('cubre todos los roles definidos', () => {

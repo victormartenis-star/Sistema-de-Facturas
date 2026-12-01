@@ -82,3 +82,4 @@ export * from './group-reporting-avanzado';
 export * from './control-analitico';
 export * from './controlling-avanzado';
 export * from './cierre';
+export * from './laboral';

@@ -78,6 +78,8 @@ export interface PartePersonalDto {
   notes: string | null;
   approvedBy: string | null;
   approvedAt: string | null;
+  /** Concurrencia optimista (If-Match) desde la Fase 20. */
+  version: number;
   createdAt: string;
 }
 

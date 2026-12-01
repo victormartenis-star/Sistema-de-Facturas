@@ -23,6 +23,7 @@ import { InvoicesModule } from './invoices/invoices.module';
 import { MetricsModule } from './metrics/metrics.module';
 import { OcrModule } from './ocr/ocr.module';
 import { PartesDiariosModule } from './modules/partes-diarios/partes-diarios.module';
+import { LaboralModule } from './modules/laboral/laboral.module';
 import { PhasesModule } from './phases/phases.module';
 import { ProjectsModule } from './projects/projects.module';
 import { ProveedoresModule } from './modules/proveedores/proveedores.module';
@@ -89,6 +90,7 @@ import { InformesModule } from './modules/informes/informes.module';
     CertificationsModule,
     ComparativosModule,
     PartesDiariosModule,
+    LaboralModule,
     CostControlModule,
     ExportsModule,
     PurchaseOrdersModule,

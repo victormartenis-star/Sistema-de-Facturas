@@ -1,8 +1,25 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, desc, eq, gte, inArray, isNull, lte } from 'drizzle-orm';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lte,
+  ne,
+  sql,
+} from 'drizzle-orm';
 import {
   ParteMaquinaria,
   PartePersonal,
+  type Tx,
   equipos,
   partesMaquinaria,
   partesPersonal,
@@ -18,14 +35,28 @@ import {
   PartePersonalDto,
   PartePersonalUpdateInput,
   computeParteMaquinariaCost,
-  computePartePersonalCost,
   parteMaquinariaCreateSchema,
   parteMaquinariaUpdateSchema,
   partePersonalCreateSchema,
   partePersonalUpdateSchema,
+  CODIGOS_ERROR_LABORAL,
+  centesimasAHoras,
+  centsToNumeric,
+  costeParteCentimos,
+  horasACentesimas,
+  toCents,
+  validarHorasDia,
 } from '@erp/shared';
 import { AuditService } from '../../audit/audit.service';
+import { ContabilidadService } from '../../contabilidad/contabilidad.service';
 import { DbService } from '../../db/db.service';
+import {
+  condicionVersion,
+  falloActualizacion,
+  incrementarVersion,
+  verificarVersion,
+} from '../../common/version';
+import { LaboralService } from '../laboral/laboral.service';
 
 function personalToDto(
   row: PartePersonal,
@@ -50,8 +81,17 @@ function personalToDto(
     notes: row.notes,
     approvedBy: row.approvedBy,
     approvedAt: row.approvedAt?.toISOString() ?? null,
+    version: row.version,
     createdAt: row.createdAt.toISOString(),
   };
+}
+
+function parteAprobado(): ConflictException {
+  return new ConflictException({
+    code: CODIGOS_ERROR_LABORAL.PARTE_APROBADO,
+    message:
+      'El parte de personal ya está aprobado: su coste está imputado a la obra y no se modifica',
+  });
 }
 
 function maquinariaToDto(
@@ -91,7 +131,68 @@ export class PartesDiariosService {
   constructor(
     private readonly dbs: DbService,
     private readonly audit: AuditService,
+    private readonly contabilidad: ContabilidadService,
+    private readonly laboral: LaboralService,
   ) {}
+
+  /**
+   * Validaciones de imputación de un parte de personal dentro de la tx:
+   * período contable abierto en la fecha del parte (FISCAL_PERIOD_CLOSED),
+   * control PRL/CAE de la obra y máximo de 24 h por trabajador y día entre
+   * todas las obras (serializado con un advisory lock por trabajador y día).
+   */
+  private async validarImputacion(
+    tx: Tx,
+    companyId: string,
+    p: {
+      id?: string;
+      projectId: string;
+      trabajadorId: string | null;
+      workDate: string;
+      centesimas: bigint;
+    },
+  ): Promise<void> {
+    await this.contabilidad.exigirPeriodoAbiertoEnTx(tx, companyId, p.workDate);
+    await this.laboral.exigirImputacionPermitida(
+      tx,
+      companyId,
+      p.projectId,
+      p.trabajadorId,
+      p.workDate,
+    );
+    if (!p.trabajadorId) return;
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext(${`parte-dia:${p.trabajadorId}:${p.workDate}`}))`,
+    );
+    const otros = await tx
+      .select({
+        ordinaryHours: partesPersonal.ordinaryHours,
+        overtimeHours: partesPersonal.overtimeHours,
+      })
+      .from(partesPersonal)
+      .where(
+        and(
+          eq(partesPersonal.companyId, companyId),
+          eq(partesPersonal.trabajadorId, p.trabajadorId),
+          eq(partesPersonal.workDate, p.workDate),
+          isNull(partesPersonal.deletedAt),
+          ...(p.id ? [ne(partesPersonal.id, p.id)] : []),
+        ),
+      );
+    const r = validarHorasDia(
+      otros.map(
+        (o) =>
+          horasACentesimas(o.ordinaryHours) + horasACentesimas(o.overtimeHours),
+      ),
+      p.centesimas,
+    );
+    if (!r.ok) {
+      throw new UnprocessableEntityException({
+        code: CODIGOS_ERROR_LABORAL.HORAS_DIA,
+        message: `El trabajador sumaría ${centesimasAHoras(r.totalCentesimas)} h el ${p.workDate} entre todas las obras (máximo 24 h)`,
+      });
+    }
+  }
 
   /* ────────────────────── personal ────────────────────── */
 
@@ -143,9 +244,17 @@ export class PartesDiariosService {
     const trabajador = data.trabajadorId
       ? await this.findTrabajador(data.trabajadorId, companyId)
       : null;
-    const totalCost = computePartePersonalCost(data);
+    const totalCost = costeParteCentimos(data);
 
     const row = await this.dbs.db.transaction(async (tx) => {
+      await this.validarImputacion(tx, companyId, {
+        projectId: data.projectId,
+        trabajadorId: data.trabajadorId ?? null,
+        workDate: data.workDate,
+        centesimas:
+          horasACentesimas(data.ordinaryHours) +
+          horasACentesimas(data.overtimeHours),
+      });
       const [row] = await tx
         .insert(partesPersonal)
         .values({
@@ -160,7 +269,7 @@ export class PartesDiariosService {
           overtimeHours: data.overtimeHours.toFixed(2),
           ordinaryRate: data.ordinaryRate.toFixed(2),
           overtimeRate: data.overtimeRate.toFixed(2),
-          totalCost: totalCost.toFixed(2),
+          totalCost: centsToNumeric(totalCost),
           notes: data.notes ?? null,
         })
         .returning();
@@ -175,11 +284,19 @@ export class PartesDiariosService {
     return personalToDto(row, phase?.code ?? null, trabajador?.nombre ?? null);
   }
 
+  /**
+   * Edita un parte pendiente (If-Match). Un parte aprobado ya es coste
+   * imputado a la obra: 409 PARTE_PERSONAL_APROBADO. Se valida el período de
+   * la fecha anterior y de la nueva, el control PRL/CAE y las 24 h/día.
+   */
   async updatePersonal(
     id: string,
     input: PartePersonalUpdateInput,
+    versionEsperada?: number,
   ): Promise<PartePersonalDto> {
     const existing = await this.findPersonal(id);
+    verificarVersion(existing.version, versionEsperada);
+    if (existing.approvedAt) throw parteAprobado();
     const companyId = await this.dbs.getCompanyId();
     const data = partePersonalUpdateSchema.parse(input);
     const phaseId =
@@ -189,35 +306,83 @@ export class PartesDiariosService {
       await this.findTrabajador(data.trabajadorId, companyId);
 
     const merged = {
-      ordinaryHours: data.ordinaryHours ?? Number(existing.ordinaryHours),
-      overtimeHours: data.overtimeHours ?? Number(existing.overtimeHours),
-      ordinaryRate: data.ordinaryRate ?? Number(existing.ordinaryRate),
-      overtimeRate: data.overtimeRate ?? Number(existing.overtimeRate),
+      ordinaryHours: data.ordinaryHours ?? existing.ordinaryHours,
+      overtimeHours: data.overtimeHours ?? existing.overtimeHours,
+      ordinaryRate: data.ordinaryRate ?? existing.ordinaryRate,
+      overtimeRate: data.overtimeRate ?? existing.overtimeRate,
     };
-    const totalCost = computePartePersonalCost(merged);
+    const totalCost = costeParteCentimos(merged);
+    const trabajadorId =
+      data.trabajadorId !== undefined
+        ? (data.trabajadorId ?? null)
+        : existing.trabajadorId;
+    const workDate = data.workDate ?? existing.workDate;
 
-    const [row] = await this.dbs.db
-      .update(partesPersonal)
-      .set({
-        ...(data.phaseId !== undefined && { phaseId: data.phaseId ?? null }),
-        ...(data.workerName !== undefined && { workerName: data.workerName }),
-        ...(data.trabajadorId !== undefined && {
-          trabajadorId: data.trabajadorId ?? null,
-        }),
-        ...(data.categoryId !== undefined && {
-          categoryId: data.categoryId ?? null,
-        }),
-        ...(data.workDate !== undefined && { workDate: data.workDate }),
-        ordinaryHours: merged.ordinaryHours.toFixed(2),
-        overtimeHours: merged.overtimeHours.toFixed(2),
-        ordinaryRate: merged.ordinaryRate.toFixed(2),
-        overtimeRate: merged.overtimeRate.toFixed(2),
-        totalCost: totalCost.toFixed(2),
-        ...(data.notes !== undefined && { notes: data.notes ?? null }),
-        updatedAt: new Date(),
-      })
-      .where(eq(partesPersonal.id, id))
-      .returning();
+    const row = await this.dbs.db.transaction(async (tx) => {
+      if (workDate !== existing.workDate) {
+        await this.contabilidad.exigirPeriodoAbiertoEnTx(
+          tx,
+          companyId,
+          existing.workDate,
+        );
+      }
+      await this.validarImputacion(tx, companyId, {
+        id,
+        projectId: existing.projectId,
+        trabajadorId,
+        workDate,
+        centesimas:
+          horasACentesimas(merged.ordinaryHours) +
+          horasACentesimas(merged.overtimeHours),
+      });
+      const [row] = await tx
+        .update(partesPersonal)
+        .set({
+          ...(data.phaseId !== undefined && { phaseId: data.phaseId ?? null }),
+          ...(data.workerName !== undefined && {
+            workerName: data.workerName,
+          }),
+          trabajadorId,
+          ...(data.categoryId !== undefined && {
+            categoryId: data.categoryId ?? null,
+          }),
+          workDate,
+          ordinaryHours: centsToNumeric(horasACentesimas(merged.ordinaryHours)),
+          overtimeHours: centsToNumeric(horasACentesimas(merged.overtimeHours)),
+          ordinaryRate: centsToNumeric(toCents(merged.ordinaryRate)),
+          overtimeRate: centsToNumeric(toCents(merged.overtimeRate)),
+          totalCost: centsToNumeric(totalCost),
+          ...(data.notes !== undefined && { notes: data.notes ?? null }),
+          version: incrementarVersion(partesPersonal),
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(partesPersonal.id, id),
+            isNull(partesPersonal.deletedAt),
+            isNull(partesPersonal.approvedAt),
+            condicionVersion(partesPersonal, versionEsperada),
+          ),
+        )
+        .returning();
+      if (!row) {
+        return falloActualizacion(
+          tx,
+          partesPersonal,
+          id,
+          versionEsperada,
+          parteAprobado,
+        );
+      }
+      await this.audit.registrar(tx, {
+        entityType: 'parte_personal',
+        entityId: id,
+        action: 'update',
+        oldData: existing,
+        newData: row,
+      });
+      return row;
+    });
 
     const phase = phaseId ? await this.findPhase(phaseId, row.projectId) : null;
     const trabajador = row.trabajadorId
@@ -226,25 +391,129 @@ export class PartesDiariosService {
     return personalToDto(row, phase?.code ?? null, trabajador?.nombre ?? null);
   }
 
-  async removePersonal(id: string): Promise<void> {
-    await this.findPersonal(id);
-    await this.dbs.db
-      .update(partesPersonal)
-      .set({ deletedAt: new Date(), updatedAt: new Date() })
-      .where(eq(partesPersonal.id, id));
+  /** Baja lógica de un parte pendiente (If-Match, período abierto, auditada). */
+  async removePersonal(id: string, versionEsperada?: number): Promise<void> {
+    const existing = await this.findPersonal(id);
+    verificarVersion(existing.version, versionEsperada);
+    if (existing.approvedAt) throw parteAprobado();
+    const companyId = await this.dbs.getCompanyId();
+    await this.dbs.db.transaction(async (tx) => {
+      await this.contabilidad.exigirPeriodoAbiertoEnTx(
+        tx,
+        companyId,
+        existing.workDate,
+      );
+      const [row] = await tx
+        .update(partesPersonal)
+        .set({
+          deletedAt: new Date(),
+          updatedAt: new Date(),
+          version: incrementarVersion(partesPersonal),
+        })
+        .where(
+          and(
+            eq(partesPersonal.id, id),
+            isNull(partesPersonal.deletedAt),
+            isNull(partesPersonal.approvedAt),
+            condicionVersion(partesPersonal, versionEsperada),
+          ),
+        )
+        .returning();
+      if (!row) {
+        return falloActualizacion(
+          tx,
+          partesPersonal,
+          id,
+          versionEsperada,
+          parteAprobado,
+        );
+      }
+      await this.audit.registrar(tx, {
+        entityType: 'parte_personal',
+        entityId: id,
+        action: 'delete',
+        oldData: existing,
+      });
+    });
   }
 
-  async approvePersonal(id: string, userId: string): Promise<PartePersonalDto> {
+  /**
+   * Aprueba el parte una sola vez (409 PARTE_PERSONAL_YA_APROBADO si se
+   * repite: el coste no se duplica). Revalida período y PRL/CAE en la fecha
+   * del parte: la documentación pudo caducar o rechazarse desde el alta.
+   */
+  async approvePersonal(
+    id: string,
+    userId: string,
+    versionEsperada?: number,
+  ): Promise<PartePersonalDto> {
     const existing = await this.findPersonal(id);
-    const [row] = await this.dbs.db
-      .update(partesPersonal)
-      .set({
-        approvedBy: userId,
-        approvedAt: new Date(),
-        updatedAt: new Date(),
-      })
-      .where(eq(partesPersonal.id, id))
-      .returning();
+    verificarVersion(existing.version, versionEsperada);
+    const yaAprobado = () =>
+      new ConflictException({
+        code: CODIGOS_ERROR_LABORAL.PARTE_YA_APROBADO,
+        message: 'El parte de personal ya estaba aprobado',
+      });
+    if (existing.approvedAt) throw yaAprobado();
+    const companyId = await this.dbs.getCompanyId();
+    const row = await this.dbs.db.transaction(async (tx) => {
+      await this.contabilidad.exigirPeriodoAbiertoEnTx(
+        tx,
+        companyId,
+        existing.workDate,
+      );
+      await this.laboral.exigirImputacionPermitida(
+        tx,
+        companyId,
+        existing.projectId,
+        existing.trabajadorId,
+        existing.workDate,
+      );
+      const [row] = await tx
+        .update(partesPersonal)
+        .set({
+          approvedBy: userId,
+          approvedAt: new Date(),
+          version: incrementarVersion(partesPersonal),
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(partesPersonal.id, id),
+            isNull(partesPersonal.deletedAt),
+            isNull(partesPersonal.approvedAt),
+            condicionVersion(partesPersonal, versionEsperada),
+          ),
+        )
+        .returning();
+      if (!row) {
+        return falloActualizacion(
+          tx,
+          partesPersonal,
+          id,
+          versionEsperada,
+          yaAprobado,
+        );
+      }
+      await this.audit.registrar(tx, {
+        entityType: 'parte_personal',
+        entityId: id,
+        action: 'update',
+        oldData: {
+          approvedBy: null,
+          approvedAt: null,
+          version: existing.version,
+        },
+        newData: {
+          approvedBy: row.approvedBy,
+          approvedAt: row.approvedAt,
+          version: row.version,
+          totalCost: row.totalCost,
+        },
+        meta: { operacion: 'aprobar' },
+      });
+      return row;
+    });
     const phase = existing.phaseId
       ? await this.findPhase(existing.phaseId, existing.projectId)
       : null;

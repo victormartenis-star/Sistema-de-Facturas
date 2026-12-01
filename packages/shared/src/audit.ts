@@ -132,6 +132,9 @@ export const AUDIT_ENTITY_TYPES = [
   'signature_request',
   'signature_signer',
   'trabajador',
+  'requisito_prl',
+  'asignacion_obra',
+  'cae_habilitacion',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 

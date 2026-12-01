@@ -28,6 +28,7 @@ import { ESignatureModule } from '../../src/modules/e-signature/e-signature.modu
 import { FleetIotModule } from '../../src/modules/fleet-iot/fleet-iot.module';
 import { EsgModule } from '../../src/modules/esg/esg.module';
 import { PartesDiariosModule } from '../../src/modules/partes-diarios/partes-diarios.module';
+import { LaboralModule } from '../../src/modules/laboral/laboral.module';
 import { OcrModule } from '../../src/ocr/ocr.module';
 import { PhasesModule } from '../../src/phases/phases.module';
 import { PermisosModule } from '../../src/modules/permisos/permisos.module';
@@ -101,6 +102,7 @@ import { SubcontratasModule } from '../../src/modules/subcontratas/subcontratas.
     CertificationsModule, // importa InvoicesModule (-> ComplianceModule, ProveedoresModule) y ChangeOrdersModule (bloqueo de certificación)
     ComparativosModule,
     PartesDiariosModule,
+    LaboralModule,
     EquiposModule,
     TrabajadoresModule,
     EsgModule,

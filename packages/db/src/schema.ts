@@ -92,6 +92,12 @@ export const projects = pgTable(
       .notNull()
       .default('5.00'),
     notes: text('notes'),
+    /**
+     * Fase 20: control PRL/CAE bloqueante en la obra. Sin activar solo se
+     * avisa (panel de estado); activado, los partes y asignaciones de
+     * personal exigen documentación PRL/CAE vigente.
+     */
+    controlPrlCae: boolean('control_prl_cae').notNull().default(false),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
@@ -1598,9 +1604,17 @@ export const partesPersonal = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
+    /** Concurrencia optimista (If-Match), Fase 20. */
+    version: integer('version').notNull().default(1),
   },
   (t) => [
     index('partes_personal_project_date_idx').on(t.projectId, t.workDate),
+    // Fase 20: horas del trabajador por día (control de 24 h entre obras)
+    index('partes_personal_company_trabajador_date_idx').on(
+      t.companyId,
+      t.trabajadorId,
+      t.workDate,
+    ),
   ],
 );
 
@@ -2030,6 +2044,161 @@ export type ContratoSubcontrata = typeof contratosSubcontrata.$inferSelect;
 export type NewContratoSubcontrata = typeof contratosSubcontrata.$inferInsert;
 export type DocumentoPRL = typeof documentosPRL.$inferSelect;
 export type NewDocumentoPRL = typeof documentosPRL.$inferInsert;
+
+/* ─────────── Fase 20: gestión laboral de obra, PRL por trabajador y CAE ─────────── */
+
+/**
+ * Requisito PRL de un trabajador (formación, reconocimiento médico, EPIs…)
+ * con vigencia. `project_id` nulo = vale para cualquier obra.
+ */
+export const trabajadorRequisitosPrl = pgTable(
+  'trabajador_requisitos_prl',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    trabajadorId: uuid('trabajador_id')
+      .notNull()
+      .references(() => trabajadores.id),
+    projectId: uuid('project_id').references(() => projects.id),
+    tipo: text('tipo').notNull(),
+    referencia: text('referencia'),
+    fechaEmision: date('fecha_emision').notNull(),
+    fechaCaducidad: date('fecha_caducidad'),
+    rechazado: boolean('rechazado').notNull().default(false),
+    notas: text('notas'),
+    createdBy: uuid('created_by').references(() => users.id),
+    version: integer('version').notNull().default(1),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check(
+      'trabajador_requisitos_prl_tipo_check',
+      sql`${t.tipo} IN ('formacion_prl', 'reconocimiento_medico', 'entrega_epi', 'formacion_especifica', 'otro')`,
+    ),
+    check(
+      'trabajador_requisitos_prl_fechas_check',
+      sql`${t.fechaCaducidad} IS NULL OR ${t.fechaCaducidad} >= ${t.fechaEmision}`,
+    ),
+    check('trabajador_requisitos_prl_version_check', sql`${t.version} >= 1`),
+    index('trabajador_requisitos_prl_company_trabajador_idx').on(
+      t.companyId,
+      t.trabajadorId,
+      t.tipo,
+    ),
+  ],
+);
+
+/** Asignación (adscripción) de un trabajador a una obra con vigencia. */
+export const obraAsignacionesTrabajador = pgTable(
+  'obra_asignaciones_trabajador',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id),
+    trabajadorId: uuid('trabajador_id')
+      .notNull()
+      .references(() => trabajadores.id),
+    fechaDesde: date('fecha_desde').notNull(),
+    fechaHasta: date('fecha_hasta'),
+    estado: text('estado').notNull().default('activa'),
+    notas: text('notas'),
+    createdBy: uuid('created_by').references(() => users.id),
+    version: integer('version').notNull().default(1),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check(
+      'obra_asignaciones_trabajador_estado_check',
+      sql`${t.estado} IN ('activa', 'finalizada')`,
+    ),
+    check(
+      'obra_asignaciones_trabajador_fechas_check',
+      sql`${t.fechaHasta} IS NULL OR ${t.fechaHasta} >= ${t.fechaDesde}`,
+    ),
+    check('obra_asignaciones_trabajador_version_check', sql`${t.version} >= 1`),
+    // Una sola asignación activa por trabajador y obra
+    uniqueIndex('obra_asignaciones_trabajador_activa_unique')
+      .on(t.companyId, t.projectId, t.trabajadorId)
+      .where(sql`deleted_at IS NULL AND estado = 'activa'`),
+    index('obra_asignaciones_trabajador_company_trabajador_idx').on(
+      t.companyId,
+      t.trabajadorId,
+    ),
+  ],
+);
+
+/** Habilitación CAE de una subcontrata en una obra (RD 171/2004). */
+export const caeHabilitaciones = pgTable(
+  'cae_habilitaciones',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id),
+    proveedorId: uuid('proveedor_id')
+      .notNull()
+      .references(() => proveedores.id),
+    fechaDesde: date('fecha_desde').notNull(),
+    fechaHasta: date('fecha_hasta').notNull(),
+    estado: text('estado').notNull().default('habilitada'),
+    motivo: text('motivo'),
+    notas: text('notas'),
+    createdBy: uuid('created_by').references(() => users.id),
+    version: integer('version').notNull().default(1),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check(
+      'cae_habilitaciones_estado_check',
+      sql`${t.estado} IN ('habilitada', 'suspendida')`,
+    ),
+    check(
+      'cae_habilitaciones_fechas_check',
+      sql`${t.fechaHasta} >= ${t.fechaDesde}`,
+    ),
+    check(
+      'cae_habilitaciones_suspension_check',
+      sql`${t.estado} <> 'suspendida' OR ${t.motivo} IS NOT NULL`,
+    ),
+    check('cae_habilitaciones_version_check', sql`${t.version} >= 1`),
+    uniqueIndex('cae_habilitaciones_obra_proveedor_unique')
+      .on(t.companyId, t.projectId, t.proveedorId)
+      .where(sql`deleted_at IS NULL`),
+  ],
+);
+
+export type TrabajadorRequisitoPrl =
+  typeof trabajadorRequisitosPrl.$inferSelect;
+export type ObraAsignacionTrabajador =
+  typeof obraAsignacionesTrabajador.$inferSelect;
+export type CaeHabilitacion = typeof caeHabilitaciones.$inferSelect;
 
 /**
  * Certificaciones de subcontrata (lado de coste de la producción): lo que la
