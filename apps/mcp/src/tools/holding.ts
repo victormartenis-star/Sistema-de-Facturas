@@ -184,7 +184,9 @@ export function registrarHolding(server: McpServer) {
       description:
         'Admin o gerente. Cambia % de participación, método, baja, fecha de toma de ' +
         'control, coste y cuenta de la inversión o PN de adquisición (moneda funcional; ' +
-        'null = del mayor). costeInversion=null desactiva la eliminación. Lee la versión ' +
+        'null = del mayor), ajusteValorRazonable (plusvalías netas asignadas) y ' +
+        'vidaUtilFondoComercioMeses (NOFCAC: 120; null = no amortiza). ' +
+        'costeInversion=null desactiva la eliminación. Lee la versión ' +
         'del miembro y envía If-Match. La matriz no se modifica (HOLDING_PARENT_IMMUTABLE).',
       inputSchema: {
         grupoId: z.string().uuid(),

@@ -48,6 +48,7 @@ import { registrarEam } from './tools/eam';
 import { registrarEamAvanzado } from './tools/eam-avanzado';
 import { registrarGrcExtendido } from './tools/grc-extendido';
 import { registrarGrc } from './tools/grc';
+import { registrarGroupReportingAvanzado } from './tools/group-reporting-avanzado';
 
 async function main() {
   const server = new McpServer({
@@ -91,6 +92,7 @@ async function main() {
   registrarEamAvanzado(server);
   registrarGrcExtendido(server);
   registrarGrc(server);
+  registrarGroupReportingAvanzado(server);
 
   await server.connect(new StdioServerTransport());
   console.error(`[erp-mcp] conectado. API: ${BASE_URL}`);

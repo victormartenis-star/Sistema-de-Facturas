@@ -149,6 +149,13 @@ import type {
   AjusteConsolidacionDto,
   CierreConsolidacionDto,
   EstadosConsolidadosDto,
+  AplicacionEliminacionesDto,
+  CasacionIntragrupoDto,
+  DeterioroFondoComercioCreateInput,
+  DeterioroFondoComercioDto,
+  EliminacionIntragrupoDto,
+  EstadosNofcacDto,
+  FondoComercioGrupoDto,
   GrupoDto,
   MiembroCreateInput,
   MiembroUpdateInput,
@@ -3306,7 +3313,110 @@ export const holdingApi = {
       `/holding/grupos/${grupoId}/cierres`,
       postHolding(p, clave),
     ),
+  /* Group Reporting avanzado (Fase 18). */
+  casacion: (grupoId: string, desde: string, hasta: string) =>
+    request<CasacionIntragrupoDto>(
+      `/holding/grupos/${grupoId}/intercompania/casacion${qs({ desde, hasta })}`,
+    ),
+  eliminaciones: (grupoId: string, desde: string, hasta: string) =>
+    request<EliminacionIntragrupoDto[]>(
+      `/holding/grupos/${grupoId}/intercompania/eliminaciones${qs({ desde, hasta })}`,
+    ),
+  aplicarEliminaciones: (
+    grupoId: string,
+    p: { desde: string; hasta: string },
+    clave: string,
+  ) =>
+    request<AplicacionEliminacionesDto>(
+      `/holding/grupos/${grupoId}/intercompania/eliminaciones`,
+      postHolding(p, clave),
+    ),
+  anularEliminacion: (
+    grupoId: string,
+    id: string,
+    motivo: string,
+    version: number,
+    clave: string,
+  ) =>
+    request<EliminacionIntragrupoDto>(
+      `/holding/grupos/${grupoId}/intercompania/eliminaciones/${id}/anular`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ motivo }),
+        headers: { ...siVersion(version), ...idempotencyKey(clave) },
+      },
+    ),
+  fondoComercio: (grupoId: string, desde: string, hasta: string) =>
+    request<FondoComercioGrupoDto>(
+      `/holding/grupos/${grupoId}/fondo-comercio${qs({ desde, hasta })}`,
+    ),
+  registrarDeterioro: (
+    grupoId: string,
+    input: DeterioroFondoComercioCreateInput,
+    clave: string,
+  ) =>
+    request<DeterioroFondoComercioDto>(
+      `/holding/grupos/${grupoId}/fondo-comercio/deterioros`,
+      postHolding(input, clave),
+    ),
+  anularDeterioro: (
+    grupoId: string,
+    id: string,
+    motivo: string,
+    version: number,
+    clave: string,
+  ) =>
+    request<DeterioroFondoComercioDto>(
+      `/holding/grupos/${grupoId}/fondo-comercio/deterioros/${id}/anular`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ motivo }),
+        headers: { ...siVersion(version), ...idempotencyKey(clave) },
+      },
+    ),
+  nofcac: (grupoId: string, desde: string, hasta: string) =>
+    request<EstadosNofcacDto>(
+      `/holding/grupos/${grupoId}/nofcac${qs({ desde, hasta })}`,
+    ),
 };
+
+/** Descarga los estados NOFCAC (CSV o JSON); devuelve la huella SHA-256. */
+export async function descargarEstadosNofcac(
+  grupoId: string,
+  desde: string,
+  hasta: string,
+  formato: 'csv' | 'json',
+): Promise<string | null> {
+  const session = readStoredSession();
+  const res = await fetch(
+    `${API_URL}/holding/grupos/${grupoId}/nofcac/exportar${qs({ desde, hasta, formato })}`,
+    {
+      headers: session?.accessToken
+        ? { Authorization: `Bearer ${session.accessToken}` }
+        : {},
+    },
+  );
+  if (!res.ok) {
+    let body: unknown = null;
+    try {
+      body = await res.json();
+    } catch {
+      // sin cuerpo JSON
+    }
+    throw errorDeRespuesta(res.status, body);
+  }
+  const nombre =
+    /filename="([^"]+)"/.exec(
+      res.headers.get('Content-Disposition') ?? '',
+    )?.[1] ?? `nofcac-${desde}-${hasta}.${formato}`;
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nombre;
+  a.click();
+  URL.revokeObjectURL(url);
+  return res.headers.get('X-Content-SHA256');
+}
 
 /* ───────────────────── Solicitudes de material de obra ───────────────────── */
 

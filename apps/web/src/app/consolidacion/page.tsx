@@ -22,6 +22,7 @@ import { useAuth } from '@/lib/auth';
 import { usePermisos } from '@/lib/permisos';
 import { IconAlertTriangle, IconBuilding } from '@/components/icons';
 import { useAvisarError, useToast } from '@/components/toast';
+import { GroupReportingAvanzado } from './group-reporting-avanzado';
 import {
   EmptyState,
   ErrorBanner,
@@ -308,6 +309,12 @@ export default function ConsolidacionPage() {
               <GroupReporting e={e} />
             </>
           )}
+          <GroupReportingAvanzado
+            grupoId={gid}
+            periodo={periodo}
+            gestiona={gestiona}
+            cerrado={e?.cerrado ?? false}
+          />
 
           <div className="mt-6 grid gap-6 lg:grid-cols-2">
             <section>
@@ -993,6 +1000,8 @@ function EditarMiembroModal({
   const [coste, setCoste] = useState('');
   const [cuenta, setCuenta] = useState('');
   const [pnAdq, setPnAdq] = useState('');
+  const [vr, setVr] = useState('');
+  const [vida, setVida] = useState('');
   const toast = useToast();
   const { can } = usePermisos();
   const m = miembro;
@@ -1004,11 +1013,15 @@ function EditarMiembroModal({
     setCoste('');
     setCuenta('');
     setPnAdq('');
+    setVr('');
+    setVida('');
   };
   const op = useEnvio(
     () => {
       const nCoste = aNumero(coste);
       const nPn = aNumero(pnAdq);
+      const nVr = aNumero(vr);
+      const nVida = aNumero(vida);
       return holdingApi.actualizarMiembro(
         grupoId,
         m!.id,
@@ -1022,6 +1035,10 @@ function EditarMiembroModal({
           ...(nCoste !== null && { costeInversion: nCoste }),
           ...(cuenta.trim() && { cuentaInversion: cuenta.trim() }),
           ...(nPn !== null && { patrimonioAdquisicion: nPn }),
+          ...(nVr !== null && { ajusteValorRazonable: nVr }),
+          ...(nVida !== null && {
+            vidaUtilFondoComercioMeses: Math.round(nVida),
+          }),
         },
         m!.version,
       );
@@ -1127,6 +1144,41 @@ function EditarMiembroModal({
               inputMode="decimal"
               value={pnAdq}
               onChange={(ev) => setPnAdq(ev.target.value)}
+            />
+          </div>
+          <div>
+            <label className={labelCls} htmlFor="ed-vr">
+              Plusvalías netas asignadas ({m.monedaFuncional}
+              {m.ajusteValorRazonable !== null
+                ? `; ahora ${m.ajusteValorRazonable}`
+                : ''}
+              )
+            </label>
+            <input
+              id="ed-vr"
+              className={fieldCls}
+              inputMode="decimal"
+              value={vr}
+              placeholder="PN a valor razonable = PN + plusvalías"
+              onChange={(ev) => setVr(ev.target.value)}
+            />
+          </div>
+          <div>
+            <label className={labelCls} htmlFor="ed-vida">
+              Vida útil del fondo de comercio (meses
+              {m.vidaUtilFondoComercioMeses !== null
+                ? `; ahora ${m.vidaUtilFondoComercioMeses}`
+                : '; sin amortizar'}
+              )
+            </label>
+            <input
+              id="ed-vida"
+              className={fieldCls}
+              inputMode="numeric"
+              pattern="[0-9]{1,3}"
+              value={vida}
+              placeholder="NOFCAC: 120"
+              onChange={(ev) => setVida(ev.target.value)}
             />
           </div>
           {m.costeInversion !== null && (
