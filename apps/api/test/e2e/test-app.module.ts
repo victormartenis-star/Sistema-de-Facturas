@@ -33,6 +33,7 @@ import { OcrModule } from '../../src/ocr/ocr.module';
 import { PhasesModule } from '../../src/phases/phases.module';
 import { PermisosModule } from '../../src/modules/permisos/permisos.module';
 import { IncidenciasPRLModule } from '../../src/modules/incidencias-prl/incidencias-prl.module';
+import { ActasRecepcionModule } from '../../src/modules/actas-recepcion/actas-recepcion.module';
 import { ProjectsModule } from '../../src/projects/projects.module';
 import { PurchaseOrdersModule } from '../../src/purchase-orders/purchase-orders.module';
 import { TreasuryModule } from '../../src/treasury/treasury.module';
@@ -139,6 +140,7 @@ import { SubcontratasModule } from '../../src/modules/subcontratas/subcontratas.
     UsersModule,
     PermisosModule,
     IncidenciasPRLModule,
+    ActasRecepcionModule,
     AlertsModule,
     BankReconciliationModule,
     SearchModule,

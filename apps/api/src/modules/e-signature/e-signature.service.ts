@@ -3,7 +3,13 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
+import {
+  exigirFilaVisible,
+  exigirObraAccesible,
+  filtroObrasAccesibles,
+} from '../../common/acceso-obra';
 import { and, asc, desc, eq, isNull } from 'drizzle-orm';
 import {
   SignatureRequest,
@@ -73,6 +79,13 @@ export class ESignatureService {
     ];
     if (filter.projectId)
       conditions.push(eq(signatureRequests.projectId, filter.projectId));
+    const obras = await filtroObrasAccesibles(
+      this.dbs,
+      signatureRequests.projectId,
+      filter.projectId,
+    );
+    if (obras === null) return [];
+    if (obras) conditions.push(obras);
     if (filter.entityTipo)
       conditions.push(
         eq(
@@ -107,6 +120,15 @@ export class ESignatureService {
     const companyId = await this.dbs.getCompanyId();
     const ctx = this.dbs.getContext();
     const data = signatureRequestCreateSchema.parse(input);
+    if (data.projectId) await exigirObraAccesible(this.dbs, data.projectId);
+    else if ((await this.dbs.getObrasAccesibles()) !== null) {
+      // Un rol restringido a obras no puede crear solicitudes sin obra:
+      // después no podría verlas.
+      throw new UnprocessableEntityException({
+        code: 'PROJECT_REQUIRED',
+        message: 'Indica la obra de la solicitud de firma',
+      });
+    }
 
     const { row, firmantes } = await this.dbs.db.transaction(async (tx) => {
       const [inserted] = await tx
@@ -312,11 +334,13 @@ export class ESignatureService {
         ),
       )
       .limit(1);
-    if (!row)
-      throw new NotFoundException({
+    const noEncontrada = () =>
+      new NotFoundException({
         code: 'SIGNATURE_REQUEST_NOT_FOUND',
         message: 'Solicitud de firma no encontrada',
       });
+    if (!row) throw noEncontrada();
+    await exigirFilaVisible(this.dbs, row.projectId, noEncontrada);
     return row;
   }
 

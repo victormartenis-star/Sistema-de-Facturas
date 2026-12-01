@@ -9,6 +9,11 @@ import {
   todayIso,
 } from '@erp/shared';
 import { DbService } from '../../db/db.service';
+import {
+  exigirFilaVisible,
+  exigirObraAccesible,
+  filtroObrasAccesibles,
+} from '../../common/acceso-obra';
 
 function toDto(row: IncidenciaPRL, today: string): IncidenciaPRLDto {
   return {
@@ -53,6 +58,13 @@ export class IncidenciasPRLService {
     ];
     if (projectId) filters.push(eq(incidenciasPRL.projectId, projectId));
     if (estado) filters.push(eq(incidenciasPRL.estado, estado));
+    const obras = await filtroObrasAccesibles(
+      this.dbs,
+      incidenciasPRL.projectId,
+      projectId,
+    );
+    if (obras === null) return [];
+    if (obras) filters.push(obras);
 
     const rows = await this.db
       .select()
@@ -82,11 +94,13 @@ export class IncidenciasPRLService {
         ),
       )
       .limit(1);
-    if (!row)
-      throw new NotFoundException({
+    const noEncontrada = () =>
+      new NotFoundException({
         code: 'INCIDENT_NOT_FOUND',
         message: 'Incidencia no encontrada',
       });
+    if (!row) throw noEncontrada();
+    await exigirFilaVisible(this.dbs, row.projectId, noEncontrada);
     return row;
   }
 
@@ -96,6 +110,7 @@ export class IncidenciasPRLService {
 
   async create(body: IncidenciaPRLCreateInput): Promise<IncidenciaPRLDto> {
     const companyId = this.getCompanyId();
+    await exigirObraAccesible(this.dbs, body.projectId);
     const values: NewIncidenciaPRL = {
       companyId,
       projectId: body.projectId,

@@ -10,6 +10,11 @@ import {
   todayIso,
 } from '@erp/shared';
 import { DbService } from '../../db/db.service';
+import {
+  exigirFilaVisible,
+  exigirObraAccesible,
+  filtroObrasAccesibles,
+} from '../../common/acceso-obra';
 
 function toDto(row: PermisoPublico, today: string): PermisoPublicoDto {
   return {
@@ -55,6 +60,13 @@ export class PermisosService {
     ];
     if (projectId) filters.push(eq(permisosPublicos.projectId, projectId));
     if (status) filters.push(eq(permisosPublicos.status, status));
+    const obras = await filtroObrasAccesibles(
+      this.dbs,
+      permisosPublicos.projectId,
+      projectId,
+    );
+    if (obras === null) return [];
+    if (obras) filters.push(obras);
 
     const rows = await this.db
       .select()
@@ -73,6 +85,13 @@ export class PermisosService {
       isNull(permisosPublicos.deletedAt),
     ];
     if (projectId) filters.push(eq(permisosPublicos.projectId, projectId));
+    const obras = await filtroObrasAccesibles(
+      this.dbs,
+      permisosPublicos.projectId,
+      projectId,
+    );
+    if (obras === null) return computePermisoAlerts([], todayIso());
+    if (obras) filters.push(obras);
 
     const permisos = await this.db
       .select()
@@ -98,11 +117,13 @@ export class PermisosService {
         ),
       )
       .limit(1);
-    if (!row)
-      throw new NotFoundException({
+    const noEncontrado = () =>
+      new NotFoundException({
         code: 'PERMIT_NOT_FOUND',
         message: 'Permiso no encontrado',
       });
+    if (!row) throw noEncontrado();
+    await exigirFilaVisible(this.dbs, row.projectId, noEncontrado);
     return row;
   }
 
@@ -112,6 +133,7 @@ export class PermisosService {
 
   async create(body: PermisoCreateInput): Promise<PermisoPublicoDto> {
     const companyId = this.getCompanyId();
+    await exigirObraAccesible(this.dbs, body.projectId);
     const values: NewPermisoPublico = {
       companyId,
       projectId: body.projectId,

@@ -18,6 +18,11 @@ import {
   computeRepasosProgreso,
 } from '@erp/shared';
 import { DbService } from '../../db/db.service';
+import {
+  exigirFilaVisible,
+  exigirObraAccesible,
+  filtroObrasAccesibles,
+} from '../../common/acceso-obra';
 
 function toDto(row: ActaRecepcion): ActaRecepcionDto {
   return {
@@ -69,6 +74,13 @@ export class ActasRecepcionService {
     ];
     if (projectId) filters.push(eq(actasRecepcion.projectId, projectId));
     if (tipo) filters.push(eq(actasRecepcion.tipo, tipo));
+    const obras = await filtroObrasAccesibles(
+      this.dbs,
+      actasRecepcion.projectId,
+      projectId,
+    );
+    if (obras === null) return [];
+    if (obras) filters.push(obras);
 
     const rows = await this.db
       .select()
@@ -91,11 +103,13 @@ export class ActasRecepcionService {
         ),
       )
       .limit(1);
-    if (!row)
-      throw new NotFoundException({
+    const noEncontrada = () =>
+      new NotFoundException({
         code: 'RECEPTION_ACT_NOT_FOUND',
         message: 'Acta de recepción no encontrada',
       });
+    if (!row) throw noEncontrada();
+    await exigirFilaVisible(this.dbs, row.projectId, noEncontrada);
     return row;
   }
 
@@ -105,6 +119,7 @@ export class ActasRecepcionService {
 
   async create(body: ActaRecepcionCreateInput): Promise<ActaRecepcionDto> {
     const companyId = this.getCompanyId();
+    await exigirObraAccesible(this.dbs, body.projectId);
     const values: NewActaRecepcion = {
       companyId,
       projectId: body.projectId,
@@ -178,6 +193,22 @@ export class ActasRecepcionService {
     repasoId: string,
     body: RepasoUpdateInput,
   ): Promise<ActaRecepcionRepasoDto> {
+    const noEncontrado = () =>
+      new NotFoundException({
+        code: 'REVIEW_NOT_FOUND',
+        message: 'Repaso no encontrado',
+      });
+    // El repaso no lleva company_id: se valida a través de su acta (empresa
+    // y obra accesible) antes de tocarlo — antes bastaba con conocer el id.
+    const [repaso] = await this.db
+      .select({ actaId: actaRecepcionRepasos.actaId })
+      .from(actaRecepcionRepasos)
+      .where(eq(actaRecepcionRepasos.id, repasoId))
+      .limit(1);
+    if (!repaso) throw noEncontrado();
+    await this.getRow(repaso.actaId).catch(() => {
+      throw noEncontrado();
+    });
     const [row] = await this.db
       .update(actaRecepcionRepasos)
       .set({

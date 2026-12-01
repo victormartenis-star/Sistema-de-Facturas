@@ -20,6 +20,11 @@ import {
   validarFirmaContrato,
 } from '@erp/shared';
 import { DbService } from '../../db/db.service';
+import {
+  exigirFilaVisible,
+  exigirObraAccesible,
+  filtroObrasAccesibles,
+} from '../../common/acceso-obra';
 import { ComplianceService } from '../../compliance/compliance.service';
 
 function toDto(row: ContratoObra): ContratoObraDto {
@@ -76,6 +81,13 @@ export class ContratosObraService {
     ];
     if (projectId) filters.push(eq(contratosObra.projectId, projectId));
     if (estadoFirma) filters.push(eq(contratosObra.estadoFirma, estadoFirma));
+    const obras = await filtroObrasAccesibles(
+      this.dbs,
+      contratosObra.projectId,
+      projectId,
+    );
+    if (obras === null) return [];
+    if (obras) filters.push(obras);
 
     const rows = await this.db
       .select()
@@ -98,11 +110,13 @@ export class ContratosObraService {
         ),
       )
       .limit(1);
-    if (!row)
-      throw new NotFoundException({
+    const noEncontrado = () =>
+      new NotFoundException({
         code: 'CONTRACT_NOT_FOUND',
         message: 'Contrato no encontrado',
       });
+    if (!row) throw noEncontrado();
+    await exigirFilaVisible(this.dbs, row.projectId, noEncontrado);
     return row;
   }
 
@@ -112,6 +126,7 @@ export class ContratosObraService {
 
   async create(body: ContratoObraCreateInput): Promise<ContratoObraDto> {
     const companyId = this.getCompanyId();
+    await exigirObraAccesible(this.dbs, body.projectId);
     const values: NewContratoObra = {
       companyId,
       projectId: body.projectId,
