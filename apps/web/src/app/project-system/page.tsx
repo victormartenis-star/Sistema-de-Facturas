@@ -3,10 +3,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import {
+  ESTADO_PROPUESTA_LIBERACION_LABELS,
   TIPO_LIBERACION_RETENCION_LABELS,
   toCents,
   type LadoRetencion,
   type LiberacionRetencionDto,
+  type PropuestaLiberacionDto,
   type ResumenRetencionLado,
   type TipoLiberacionRetencion,
 } from '@erp/shared';
@@ -18,9 +20,10 @@ import {
   projectsApi,
   subcontratasApi,
 } from '@/lib/api';
-import { nuevoUuid } from '@/lib/api-error';
+import { ApiError, nuevoUuid } from '@/lib/api-error';
 import { crearGuardaEnvio } from '@/lib/envio-unico';
 import { usePermisos } from '@/lib/permisos';
+import { AprobacionDocumento } from '@/components/aprobacion-documento';
 import { Autorizado } from '@/components/autorizado';
 import { useAvisarError, useToast } from '@/components/toast';
 import {
@@ -117,6 +120,7 @@ function Retenciones({ projectId }: { projectId: string }) {
   const toast = useToast();
   const avisarError = useAvisarError();
   const refrescar = useRefrescar();
+  const qc = useQueryClient();
   const datos = useQuery({
     queryKey: ['project-system', 'retenciones', projectId],
     queryFn: () => projectSystemApi.retenciones(projectId),
@@ -156,36 +160,59 @@ function Retenciones({ projectId }: { projectId: string }) {
       }),
     enabled: tipo === 'aval' && Boolean(lado),
   });
+  /** La liberación alcanza un umbral: hay que proponerla (Fase 17). */
+  const [requiereAprobacion, setRequiereAprobacion] = useState(false);
+  const cuerpo = () => ({
+    tipo,
+    fecha,
+    vencimientoIds: elegidas,
+    motivo,
+    ...(importesParciales.length > 0
+      ? {
+          importes: importesParciales.map((p) => ({
+            vencimientoId: p.vencimientoId,
+            importe: p.importe,
+          })),
+        }
+      : {}),
+    ...(tipo === 'aval' ? { avalId } : {}),
+  });
+  const limpiar = () => {
+    clave.current = nuevoUuid();
+    setElegidas([]);
+    setParciales({});
+    setMotivo('');
+    setRequiereAprobacion(false);
+  };
   const liberar = useMutation({
     mutationFn: () =>
-      projectSystemApi.liberar(
-        projectId,
-        {
-          tipo,
-          fecha,
-          vencimientoIds: elegidas,
-          motivo,
-          ...(importesParciales.length > 0
-            ? {
-                importes: importesParciales.map((p) => ({
-                  vencimientoId: p.vencimientoId,
-                  importe: p.importe,
-                })),
-              }
-            : {}),
-          ...(tipo === 'aval' ? { avalId } : {}),
-        },
-        clave.current,
-      ),
+      projectSystemApi.liberar(projectId, cuerpo(), clave.current),
     onSuccess: (l) => {
-      clave.current = nuevoUuid();
-      setElegidas([]);
-      setParciales({});
-      setMotivo('');
+      limpiar();
       toast(
         `Liberados ${formatEur(l.importe)} de retención${l.parcial ? ' (parcial)' : ''} (${TIPO_LIBERACION_RETENCION_LABELS[l.tipo]})`,
       );
       refrescar();
+    },
+    onError: (e) => {
+      if (e instanceof ApiError && e.code === 'PS_RELEASE_APPROVAL_REQUIRED') {
+        // Nueva clave: la propuesta es otra operación.
+        clave.current = nuevoUuid();
+        setRequiereAprobacion(true);
+      }
+      avisarError(e, refrescar);
+    },
+  });
+  const proponer = useMutation({
+    mutationFn: () =>
+      projectSystemApi.proponer(projectId, cuerpo(), clave.current),
+    onSuccess: (p) => {
+      limpiar();
+      toast(
+        `Propuesta de ${formatEur(p.importe)} enviada a aprobación: se ejecuta cuando esté aprobada`,
+      );
+      refrescar();
+      void qc.invalidateQueries({ queryKey: ['aprobaciones'] });
     },
     onError: (e) => avisarError(e, refrescar),
   });
@@ -203,7 +230,7 @@ function Retenciones({ projectId }: { projectId: string }) {
     },
     onError: (e) => avisarError(e, refrescar),
   });
-  const ocupado = liberar.isPending || anular.isPending;
+  const ocupado = liberar.isPending || anular.isPending || proponer.isPending;
   useEffect(() => {
     if (!ocupado) guarda.liberar();
   }, [ocupado, guarda]);
@@ -384,8 +411,29 @@ function Retenciones({ projectId }: { projectId: string }) {
           >
             Liberar {elegidas.length > 0 ? `(${elegidas.length})` : ''}
           </button>
+          {requiereAprobacion && (
+            <button
+              type="button"
+              className={btnGhostCls}
+              disabled={!valido || ocupado}
+              title="Supera un umbral de aprobación: se propone, se aprueba en /aprobaciones y se ejecuta"
+              onClick={() => {
+                if (
+                  !can('cambiarEstado', 'retencion') ||
+                  !valido ||
+                  ocupado ||
+                  !guarda.intentar()
+                )
+                  return;
+                proponer.mutate();
+              }}
+            >
+              Proponer para aprobación
+            </button>
+          )}
         </form>
       </Autorizado>
+      <Propuestas projectId={projectId} />
       {(liberaciones.data ?? []).length > 0 && (
         <ul className="mt-3 text-xs">
           {(liberaciones.data ?? []).map((l) => (
@@ -431,6 +479,138 @@ function Retenciones({ projectId }: { projectId: string }) {
         </ul>
       )}
     </section>
+  );
+}
+
+/**
+ * Propuestas de liberación sujetas a aprobación multinivel (Fase 17): estado
+ * de su solicitud, ejecución una vez aprobada y anulación con motivo.
+ */
+function Propuestas({ projectId }: { projectId: string }) {
+  const [motivo, setMotivo] = useState('');
+  const clave = useRef(nuevoUuid());
+  const [guarda] = useState(crearGuardaEnvio);
+  const { can } = usePermisos();
+  const toast = useToast();
+  const avisarError = useAvisarError();
+  const refrescar = useRefrescar();
+  const qc = useQueryClient();
+  const lista = useQuery({
+    queryKey: ['project-system', 'propuestas', projectId],
+    queryFn: () => projectSystemApi.propuestas(projectId),
+  });
+  const hecho = (texto: string) => () => {
+    clave.current = nuevoUuid();
+    setMotivo('');
+    toast(texto);
+    refrescar();
+    void qc.invalidateQueries({ queryKey: ['aprobaciones'] });
+  };
+  const ejecutar = useMutation({
+    mutationFn: (p: PropuestaLiberacionDto) =>
+      projectSystemApi.ejecutarPropuesta(p.id, p.version, clave.current),
+    onSuccess: hecho('Propuesta ejecutada: retenciones liberadas'),
+    onError: (e) => avisarError(e, refrescar),
+  });
+  const anular = useMutation({
+    mutationFn: (p: PropuestaLiberacionDto) =>
+      projectSystemApi.anularPropuesta(p.id, motivo, p.version, clave.current),
+    onSuccess: hecho('Propuesta anulada: su aprobación queda invalidada'),
+    onError: (e) => avisarError(e, refrescar),
+  });
+  const ocupado = ejecutar.isPending || anular.isPending;
+  useEffect(() => {
+    if (!ocupado) guarda.liberar();
+  }, [ocupado, guarda]);
+  const lanzar = (accion: () => void, permiso: 'cambiarEstado' | 'anular') => {
+    if (!can(permiso, 'retencion') || ocupado || !guarda.intentar()) return;
+    accion();
+  };
+  const propuestas = lista.data ?? [];
+  if (propuestas.length === 0) return null;
+  const pendientes = propuestas.some((p) => p.estado === 'pendiente');
+
+  return (
+    <div className="mt-4 rounded-xl border bg-white p-3 text-sm shadow-sm">
+      <p className="mb-2 text-xs font-semibold uppercase text-gray-500">
+        Propuestas de liberación con aprobación
+      </p>
+      {lista.isError && (
+        <ErrorBanner message={(lista.error as Error).message} />
+      )}
+      <ul className="text-xs">
+        {propuestas.map((p) => (
+          <li
+            key={p.id}
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 py-1.5"
+          >
+            <span>
+              {formatDate(p.fecha)} · {TIPO_LIBERACION_RETENCION_LABELS[p.tipo]}{' '}
+              · {p.contactName} ·{' '}
+              <span className="tabular-nums">{formatEur(p.importe)}</span> ·{' '}
+              {p.motivo}
+              <span
+                className={`ml-2 rounded px-1.5 py-0.5 ${p.estado === 'ejecutada' ? 'bg-emerald-50 text-emerald-700' : p.estado === 'anulada' ? 'bg-gray-100 text-gray-500 line-through' : 'bg-amber-50 text-amber-800'}`}
+              >
+                {ESTADO_PROPUESTA_LIBERACION_LABELS[p.estado]}
+              </span>
+              {p.motivoAnulacion && (
+                <span className="ml-1 text-gray-500">
+                  ({p.motivoAnulacion})
+                </span>
+              )}
+            </span>
+            {p.estado === 'pendiente' && (
+              <span className="flex items-center gap-1">
+                <AprobacionDocumento
+                  operacion="liberacion_retencion"
+                  entidadId={p.id}
+                />
+                <Autorizado accion="cambiarEstado" recurso="retencion">
+                  <button
+                    type="button"
+                    className={btnPrimaryCls}
+                    disabled={ocupado}
+                    title="Exige la aprobación y que el importe siga siendo el aprobado"
+                    onClick={() =>
+                      lanzar(() => ejecutar.mutate(p), 'cambiarEstado')
+                    }
+                  >
+                    Ejecutar
+                  </button>
+                </Autorizado>
+                <Autorizado accion="anular" recurso="retencion">
+                  <button
+                    type="button"
+                    className={btnGhostCls}
+                    disabled={ocupado || motivo.trim().length < 3}
+                    title="Escribe el motivo de la anulación"
+                    onClick={() => {
+                      if (motivo.trim().length < 3) return;
+                      lanzar(() => anular.mutate(p), 'anular');
+                    }}
+                  >
+                    Anular
+                  </button>
+                </Autorizado>
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+      {pendientes && (
+        <Autorizado accion="anular" recurso="retencion">
+          <input
+            className={`${inputCls} mt-2 w-full`}
+            placeholder="Motivo para anular una propuesta"
+            value={motivo}
+            maxLength={240}
+            onChange={(e) => setMotivo(e.target.value)}
+            aria-label="Motivo de anulación de la propuesta"
+          />
+        </Autorizado>
+      )}
+    </div>
   );
 }
 

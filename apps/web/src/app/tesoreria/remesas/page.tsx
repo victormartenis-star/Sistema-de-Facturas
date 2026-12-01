@@ -19,6 +19,7 @@ import {
 import { nuevoUuid } from '@/lib/api-error';
 import { crearGuardaEnvio } from '@/lib/envio-unico';
 import { usePermisos } from '@/lib/permisos';
+import { AprobacionDocumento } from '@/components/aprobacion-documento';
 import { Autorizado } from '@/components/autorizado';
 import { useAvisarError, useToast } from '@/components/toast';
 import {
@@ -347,6 +348,11 @@ function Remesa({ r }: { r: RemesaDto }) {
           )}
         </button>
         <div className="flex flex-wrap items-center gap-2">
+          {/* Fase 17: las remesas de pagos pasan por aprobación multinivel al remitir. */}
+          {r.tipo === 'transferencia' &&
+            (r.estado === 'borrador' || r.estado === 'generada') && (
+              <AprobacionDocumento operacion="remesa_sepa" entidadId={r.id} />
+            )}
           {r.xmlHash && (
             <button
               type="button"

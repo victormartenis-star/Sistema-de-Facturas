@@ -123,6 +123,7 @@ import type {
   SolicitudCompraDto,
   LiberacionRetencionDto,
   LiberacionRetencionInput,
+  PropuestaLiberacionDto,
   ModificadoSubcontrataDto,
   ModificadoSubcontrataInput,
   RetencionesProyectoDto,
@@ -2896,6 +2897,46 @@ export const projectSystemApi = {
         method: 'POST',
         body: JSON.stringify({ motivo }),
         headers: siVersion(version),
+      },
+    ),
+  /** Fase 17: propuestas de liberación sujetas a aprobación multinivel. */
+  propuestas: (projectId: string) =>
+    request<PropuestaLiberacionDto[]>(
+      `/project-system/obras/${projectId}/liberaciones/propuestas`,
+    ),
+  proponer: (
+    projectId: string,
+    input: LiberacionRetencionInput,
+    clave: string,
+  ) =>
+    request<PropuestaLiberacionDto>(
+      `/project-system/obras/${projectId}/liberaciones/propuestas`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+        headers: idempotencyKey(clave),
+      },
+    ),
+  ejecutarPropuesta: (id: string, version: number, clave: string) =>
+    request<PropuestaLiberacionDto>(
+      `/project-system/liberaciones/propuestas/${id}/ejecutar`,
+      {
+        method: 'POST',
+        headers: { ...idempotencyKey(clave), ...siVersion(version) },
+      },
+    ),
+  anularPropuesta: (
+    id: string,
+    motivo: string,
+    version: number,
+    clave: string,
+  ) =>
+    request<PropuestaLiberacionDto>(
+      `/project-system/liberaciones/propuestas/${id}/anular`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ motivo }),
+        headers: { ...idempotencyKey(clave), ...siVersion(version) },
       },
     ),
   modificados: (contratoId: string) =>

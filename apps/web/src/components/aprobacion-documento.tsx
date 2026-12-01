@@ -158,6 +158,17 @@ function EstadoAprobacionModal({
               {d.solicitud.motivoDecision && (
                 <> · {d.solicitud.motivoDecision}</>
               )}
+              {d.solicitud.estado === 'pendiente' &&
+                (d.solicitud.totalNiveles ?? 0) > 1 && (
+                  <>
+                    {' '}
+                    · nivel {d.solicitud.nivelActual}/{d.solicitud.totalNiveles}
+                  </>
+                )}
+              {/* Segregación de funciones (creador, solicitante o firma previa). */}
+              {d.solicitud.avisoSod && (
+                <p className="mt-1 text-amber-700">{d.solicitud.avisoSod}</p>
+              )}
             </div>
           )}
           {puedeSolicitar && (
