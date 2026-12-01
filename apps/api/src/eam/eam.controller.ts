@@ -11,11 +11,19 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import {
+  aplicarTarifaSchema,
   asignacionCerrarSchema,
   asignacionCreateSchema,
+  consumoRepuestosSchema,
   explotacionQuerySchema,
   fichaEquipoSchema,
+  ingestaTelemetriaSchema,
   lecturaContadorSchema,
+  tarifaSugeridaQuerySchema,
+  type AplicarTarifaInput,
+  type ConsumoRepuestosInput,
+  type IngestaTelemetriaInput,
+  type TarifaSugeridaQuery,
   ordenAccionSchema,
   ordenCreateSchema,
   ordenesQuerySchema,
@@ -193,6 +201,63 @@ export class EamController {
     @VersionEsperada() version: number | undefined,
   ) {
     return this.ordenes.accion(id, body, version);
+  }
+
+  /** Repuestos del almacén consumidos en la orden (Fase 16): 6220, sin obra. */
+  @Post('ordenes/:id/repuestos')
+  @Roles('admin', 'gerente', 'administracion')
+  @Idempotente()
+  @HttpCode(200)
+  consumirRepuestos(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(consumoRepuestosSchema))
+    body: ConsumoRepuestosInput,
+    @VersionEsperada() version: number | undefined,
+  ) {
+    return this.ordenes.consumirRepuestos(id, body, version);
+  }
+
+  /** Ingesta de lecturas de telemetría con validación de plausibilidad (Fase 16). */
+  @Post('equipos/:id/telemetria')
+  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Idempotente()
+  @HttpCode(200)
+  ingestaTelemetria(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(ingestaTelemetriaSchema))
+    body: IngestaTelemetriaInput,
+    @VersionEsperada() version: number | undefined,
+  ) {
+    return this.equipos.ingestaTelemetria(id, body, version);
+  }
+
+  @Get('equipos/:id/telemetria')
+  registroTelemetria(@Param('id', ParseUUIDPipe) id: string) {
+    return this.equipos.registroTelemetria(id);
+  }
+
+  /** Tarifa interna sugerida desde el TCO (solo lectura; sin el rol obra). */
+  @Get('equipos/:id/tarifa-sugerida')
+  @Roles('admin', 'gerente', 'administracion', 'lector')
+  tarifaSugerida(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query(new ZodValidationPipe(tarifaSugeridaQuerySchema))
+    q: TarifaSugeridaQuery,
+  ) {
+    return this.explotacionService.tarifaSugerida(id, q);
+  }
+
+  /** Fijar la tarifa interna vigente: acción explícita con If-Match. */
+  @Post('equipos/:id/tarifa')
+  @Roles('admin', 'gerente')
+  @Idempotente()
+  @HttpCode(200)
+  aplicarTarifa(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(aplicarTarifaSchema)) body: AplicarTarifaInput,
+    @VersionEsperada({ exigible: true }) version: number | undefined,
+  ) {
+    return this.equipos.aplicarTarifa(id, body, version);
   }
 
   /** Disponibilidad y coste de explotación por equipo y obra. */

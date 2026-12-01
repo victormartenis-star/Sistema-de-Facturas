@@ -28,6 +28,8 @@ import {
   toCents,
   toScaled,
 } from './dinero';
+import { cantidadStockSchema } from './almacen';
+import { lotesIndicadosSchema } from './lotes';
 import type { Transiciones } from './maquina-estados';
 
 type Importe = string | number;
@@ -96,7 +98,13 @@ export function validarJerarquia(p: {
 export const TIPOS_CONTADOR = ['horas', 'km'] as const;
 export type TipoContador = (typeof TIPOS_CONTADOR)[number];
 
-export const ORIGENES_LECTURA = ['manual', 'orden', 'correccion'] as const;
+export const ORIGENES_LECTURA = [
+  'manual',
+  'orden',
+  'correccion',
+  /** Ingesta desde telemetría (Fase 16). */
+  'telemetria',
+] as const;
 export type OrigenLectura = (typeof ORIGENES_LECTURA)[number];
 
 /** Máximo de horas de motor por día natural (plausibilidad). */
@@ -600,6 +608,316 @@ export function costeExplotacion(p: {
   };
 }
 
+/* ─────────────────── telemetría de contadores (Fase 16) ─────────────────── */
+
+/**
+ * Velocidad máxima de referencia para kilómetros: el equivalente exacto de
+ * la regla de horas es `24 h × velocidad × (días + 1)`.
+ */
+export const KM_MAX_HORA = 120n;
+
+/**
+ * Máximo avance plausible (centésimas) entre dos lecturas por día natural:
+ * horas, `24 × (días + 1)`; kilómetros, `24 × 120 × (días + 1)`. Entre el día
+ * A y el B pudo trabajar parte de A, los intermedios y parte de B.
+ */
+export function avanceMaximoPlausible(
+  tipo: TipoContador,
+  fechaAnterior: string,
+  fecha: string,
+): bigint {
+  const dias = BigInt(daysBetween(fechaAnterior, fecha) + 1);
+  const porDia = tipo === 'horas' ? HORAS_MAX_DIA : HORAS_MAX_DIA * KM_MAX_HORA;
+  return dias * porDia * 100n;
+}
+
+export const RESULTADOS_INGESTA = [
+  'aceptada',
+  'rechazada',
+  'duplicada',
+] as const;
+export type ResultadoIngesta = (typeof RESULTADOS_INGESTA)[number];
+
+export interface LecturaTelemetriaEntrada {
+  tipo: TipoContador;
+  fecha: string;
+  valor: Importe;
+  /** Identificador de la lectura en el dispositivo (deduplicación). */
+  referencia?: string | null;
+}
+
+export interface LineaIngestaTelemetria {
+  /** Posición en el lote recibido. */
+  indice: number;
+  tipo: TipoContador;
+  fecha: string;
+  valor: number;
+  referencia: string | null;
+  resultado: ResultadoIngesta;
+  /** Código del rechazo (EAM_COUNTER_IMPLAUSIBLE, _BACKWARDS, _DATE_INVALID). */
+  codigo: string | null;
+  motivo: string | null;
+  /** Avance aceptado (centésimas como número con 2 decimales). */
+  incremento: number | null;
+}
+
+/**
+ * Plan de ingesta de un lote de lecturas de telemetría, sin mutar entradas.
+ * Se procesan por fecha (y valor) de cada contador encadenando las aceptadas;
+ * se marcan (no se descartan en silencio) las duplicadas por referencia o
+ * por repetir la última lectura, las futuras o anteriores a la última, las
+ * regresivas y las que superan el avance plausible.
+ */
+export function planIngestaTelemetria(p: {
+  hoy: string;
+  estado: Record<TipoContador, { valor: Importe | null; fecha: string | null }>;
+  lecturas: readonly LecturaTelemetriaEntrada[];
+  /** Referencias ya ingeridas antes (por contador: `tipo:referencia`). */
+  referenciasPrevias?: ReadonlySet<string>;
+}): LineaIngestaTelemetria[] {
+  const estado = {
+    horas: {
+      valor: p.estado.horas.valor === null ? null : c2(p.estado.horas.valor),
+      fecha: p.estado.horas.fecha,
+    },
+    km: {
+      valor: p.estado.km.valor === null ? null : c2(p.estado.km.valor),
+      fecha: p.estado.km.fecha,
+    },
+  };
+  const vistas = new Set(p.referenciasPrevias ?? []);
+  const orden = p.lecturas
+    .map((l, indice) => ({ l, indice, v: c2(l.valor) }))
+    .sort((a, b) =>
+      a.l.fecha !== b.l.fecha
+        ? a.l.fecha < b.l.fecha
+          ? -1
+          : 1
+        : a.l.tipo !== b.l.tipo
+          ? a.l.tipo < b.l.tipo
+            ? -1
+            : 1
+          : a.v !== b.v
+            ? a.v < b.v
+              ? -1
+              : 1
+            : a.indice - b.indice,
+    );
+  const salida: LineaIngestaTelemetria[] = [];
+  for (const { l, indice, v } of orden) {
+    const ref = l.referencia?.trim() || null;
+    const base = {
+      indice,
+      tipo: l.tipo,
+      fecha: l.fecha,
+      valor: num2(v),
+      referencia: ref,
+    };
+    const rechazo = (codigo: string, motivo: string) =>
+      salida.push({
+        ...base,
+        resultado: 'rechazada',
+        codigo,
+        motivo,
+        incremento: null,
+      });
+    const clave = ref ? `${l.tipo}:${ref}` : null;
+    if (clave && vistas.has(clave)) {
+      salida.push({
+        ...base,
+        resultado: 'duplicada',
+        codigo: null,
+        motivo: `La lectura ${ref} ya se había recibido`,
+        incremento: null,
+      });
+      continue;
+    }
+    if (clave) vistas.add(clave);
+    const e = estado[l.tipo];
+    if (v < 0n) {
+      rechazo('EAM_COUNTER_INVALID', 'El contador no puede ser negativo');
+      continue;
+    }
+    if (l.fecha > p.hoy) {
+      rechazo('EAM_COUNTER_DATE_INVALID', 'La lectura no puede ser futura');
+      continue;
+    }
+    if (e.valor !== null && e.fecha !== null) {
+      if (l.fecha === e.fecha && v === e.valor) {
+        salida.push({
+          ...base,
+          resultado: 'duplicada',
+          codigo: null,
+          motivo: 'Repite la última lectura del contador',
+          incremento: null,
+        });
+        continue;
+      }
+      if (l.fecha < e.fecha) {
+        rechazo(
+          'EAM_COUNTER_DATE_INVALID',
+          `Lectura anterior a la última (${e.fecha})`,
+        );
+        continue;
+      }
+      if (v < e.valor) {
+        rechazo(
+          'EAM_COUNTER_BACKWARDS',
+          `El contador retrocede de ${scaledToNumeric(e.valor, 2)} a ${scaledToNumeric(v, 2)}`,
+        );
+        continue;
+      }
+      const incremento = v - e.valor;
+      const maximo = avanceMaximoPlausible(l.tipo, e.fecha, l.fecha);
+      if (incremento > maximo) {
+        const dias = daysBetween(e.fecha, l.fecha) + 1;
+        rechazo(
+          'EAM_COUNTER_IMPLAUSIBLE',
+          `Avance imposible: ${scaledToNumeric(incremento, 2)} ${l.tipo === 'horas' ? 'h' : 'km'} en ${dias} día(s) (máximo ${scaledToNumeric(maximo, 2)})`,
+        );
+        continue;
+      }
+      salida.push({
+        ...base,
+        resultado: 'aceptada',
+        codigo: null,
+        motivo: null,
+        incremento: num2(incremento),
+      });
+    } else {
+      salida.push({
+        ...base,
+        resultado: 'aceptada',
+        codigo: null,
+        motivo: null,
+        incremento: num2(v),
+      });
+    }
+    e.valor = v;
+    e.fecha = l.fecha;
+  }
+  return salida.sort((a, b) => a.indice - b.indice);
+}
+
+/* ──────────────────── repuestos de almacén (Fase 16) ──────────────────── */
+
+export interface RepuestoConsumido {
+  /** Valor de salida al PMP (céntimos como importe, sin signo). */
+  valor: Importe;
+}
+
+/**
+ * Coste de repuestos de una orden al cerrarla: los consumidos del almacén
+ * (ya valorados al PMP y contabilizados a 6220) más los adquiridos fuera de
+ * almacén que se informan a mano. Ninguno negativo.
+ */
+export function costeRepuestosOrden(p: {
+  almacen: readonly RepuestoConsumido[];
+  otros?: Importe | null;
+}): { almacen: bigint; otros: bigint; total: bigint } {
+  let almacen = 0n;
+  for (const r of p.almacen) {
+    const v = toCents(r.valor);
+    almacen += v < 0n ? -v : v;
+  }
+  const otros = toCents(p.otros ?? 0);
+  if (otros < 0n) {
+    throw new ErrorEam(
+      'EAM_WO_COST_INVALID',
+      'El coste de otros repuestos no puede ser negativo',
+    );
+  }
+  return { almacen, otros, total: almacen + otros };
+}
+
+/** Estados de una orden en que se pueden consumir repuestos. */
+export const ESTADOS_ORDEN_CONSUMO: readonly EstadoOrdenTrabajo[] = [
+  'abierta',
+  'planificada',
+  'en_curso',
+];
+
+/* ────────────────────── tarifa interna desde TCO (Fase 16) ────────────────────── */
+
+export interface TarifaSugerida {
+  /** Coste total (amortización + mantenimiento) del periodo. */
+  costeTotal: number;
+  horasTrabajadas: number;
+  /** TCO por hora, sin margen. */
+  costeHora: number | null;
+  margenPct: number;
+  /** costeHora × (1 + margen), en €/h. */
+  tarifaSugerida: number | null;
+  tarifaVigente: number | null;
+  /** Media de la tarifa con que los partes imputaron a obra (€/h). */
+  tarifaMediaPartes: number | null;
+  /** sugerida − vigente (€/h): positivo, la tarifa vigente no cubre el TCO. */
+  diferencia: number | null;
+  /** vigente / sugerida, en %. */
+  coberturaPct: number | null;
+  /** Sin horas no hay tarifa: `SIN_HORAS`. */
+  motivo: 'SIN_HORAS' | null;
+}
+
+/**
+ * Tarifa interna sugerida (€/h) a partir del TCO real del periodo, con un
+ * margen opcional; se compara con la vigente y con la media de los partes.
+ * Pura y determinista: no cambia ninguna tarifa.
+ */
+export function tarifaInternaSugerida(p: {
+  amortizacion: Importe;
+  mantenimiento: Importe;
+  horasTrabajadas: Importe;
+  imputadoPartes: Importe;
+  margenPct?: number;
+  tarifaVigente?: Importe | null;
+}): TarifaSugerida {
+  const margenPct = p.margenPct ?? 0;
+  if (!Number.isFinite(margenPct) || margenPct < 0 || margenPct > 100) {
+    throw new ErrorEam(
+      'EAM_RATE_INVALID',
+      'El margen debe estar entre 0 y 100 %',
+    );
+  }
+  const coste = toCents(p.amortizacion) + toCents(p.mantenimiento);
+  const horas = c2(p.horasTrabajadas);
+  const vigente =
+    p.tarifaVigente === null || p.tarifaVigente === undefined
+      ? null
+      : toCents(p.tarifaVigente);
+  if (horas <= 0n) {
+    return {
+      costeTotal: fromCents(coste),
+      horasTrabajadas: 0,
+      costeHora: null,
+      margenPct,
+      tarifaSugerida: null,
+      tarifaVigente: vigente === null ? null : fromCents(vigente),
+      tarifaMediaPartes: null,
+      diferencia: null,
+      coberturaPct: null,
+      motivo: 'SIN_HORAS',
+    };
+  }
+  // €/h en céntimos = céntimos × 100 / centésimas de hora.
+  const costeHora = mulDivRound(coste, 100n, horas);
+  const margenBp = BigInt(Math.round(margenPct * 100));
+  const sugerida = mulDivRound(costeHora, 10_000n + margenBp, 10_000n);
+  const media = mulDivRound(toCents(p.imputadoPartes), 100n, horas);
+  return {
+    costeTotal: fromCents(coste),
+    horasTrabajadas: num2(horas),
+    costeHora: fromCents(costeHora),
+    margenPct,
+    tarifaSugerida: fromCents(sugerida),
+    tarifaVigente: vigente === null ? null : fromCents(vigente),
+    tarifaMediaPartes: fromCents(media),
+    diferencia: vigente === null ? null : fromCents(sugerida - vigente),
+    coberturaPct: vigente === null ? null : pct(vigente, sugerida),
+    motivo: null,
+  };
+}
+
 /* ──────────────────────────── contratos (Zod) ──────────────────────────── */
 
 const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha AAAA-MM-DD');
@@ -690,6 +1008,75 @@ export const ordenesQuerySchema = z.object({
 });
 export type OrdenesQuery = z.infer<typeof ordenesQuerySchema>;
 
+/** Cuenta de gasto del consumo de repuestos en mantenimiento (PGC 622). */
+export const CUENTA_REPARACIONES = '6220';
+
+/**
+ * Consumo de repuestos de almacén en una orden (Fase 16): por FEFO o con los
+ * lotes/series indicados; un artículo una sola vez por consumo.
+ */
+export const consumoRepuestosSchema = z.object({
+  almacenId: z.string().uuid(),
+  fecha,
+  notas: z.string().trim().max(500).nullish(),
+  lineas: z
+    .array(
+      z.object({
+        articuloId: z.string().uuid(),
+        cantidad: cantidadStockSchema,
+        lotes: lotesIndicadosSchema.optional(),
+      }),
+    )
+    .min(1)
+    .max(50)
+    .refine(
+      (ls) => new Set(ls.map((l) => l.articuloId)).size === ls.length,
+      'Un artículo aparece una sola vez por consumo',
+    ),
+});
+export type ConsumoRepuestosInput = z.input<typeof consumoRepuestosSchema>;
+
+/** Lote de lecturas de contador recibidas de telemetría (Fase 16). */
+export const ingestaTelemetriaSchema = z.object({
+  /** Dispositivo o plataforma de origen (trazabilidad). */
+  fuente: z.string().trim().min(2).max(60),
+  lecturas: z
+    .array(
+      z.object({
+        tipo: z.enum(TIPOS_CONTADOR),
+        fecha,
+        valor: cantidad,
+        referencia: z.string().trim().min(1).max(80).nullish(),
+      }),
+    )
+    .min(1)
+    .max(500),
+});
+export type IngestaTelemetriaInput = z.input<typeof ingestaTelemetriaSchema>;
+
+export const tarifaSugeridaQuerySchema = z.object({
+  desde: fecha,
+  hasta: fecha,
+  margenPct: z.coerce.number().min(0).max(100).default(0),
+});
+export type TarifaSugeridaQuery = z.input<typeof tarifaSugeridaQuerySchema>;
+
+/** Aplicar una tarifa interna: acción explícita, nunca automática. */
+export const aplicarTarifaSchema = z.object({
+  tarifaHora: z
+    .number()
+    .finite()
+    .min(0)
+    .max(100_000)
+    .refine(
+      (n) => Math.abs(Math.round(n * 100) - n * 100) < 1e-6,
+      'Como máximo dos decimales',
+    ),
+  desde: fecha,
+  motivo: z.string().trim().min(3).max(240),
+});
+export type AplicarTarifaInput = z.input<typeof aplicarTarifaSchema>;
+
 export const explotacionQuerySchema = z.object({
   desde: fecha,
   hasta: fecha,
@@ -723,6 +1110,9 @@ export interface EquipoEamDto {
     desde: string;
   } | null;
   activoFijo: { id: string; codigo: string; estado: string } | null;
+  /** Tarifa interna vigente (€/h), fijada a mano (Fase 16). */
+  tarifaInternaHora: number | null;
+  tarifaInternaDesde: string | null;
   /** Peor estado de sus planes preventivos activos. */
   preventivo: EstadoVencimiento | null;
   ordenesAbiertas: number;
@@ -798,6 +1188,64 @@ export interface OrdenTrabajoDto {
   lecturaKm: number | null;
   notasCierre: string | null;
   motivoCancelacion: string | null;
+  /** Repuestos consumidos del almacén (Fase 16). */
+  repuestos: RepuestoOrdenDto[];
+  /** Su valor al PMP (incluido en `costeRepuestos` al cerrar). */
+  costeRepuestosAlmacen: number;
+  version: number;
+}
+
+export interface RepuestoOrdenDto {
+  movimientoId: string;
+  fecha: string;
+  almacenId: string;
+  almacenCodigo: string;
+  articuloId: string;
+  articuloCodigo: string;
+  articuloNombre: string;
+  /** Cantidad consumida (positiva). */
+  cantidad: number;
+  /** Valor al PMP (positivo). */
+  valor: number;
+  lotes: { codigo: string; cantidad: number }[];
+  asientoId: string | null;
+}
+
+export interface IngestaTelemetriaDto {
+  equipoId: string;
+  fuente: string;
+  aceptadas: number;
+  rechazadas: number;
+  duplicadas: number;
+  contadorHoras: number;
+  contadorKm: number;
+  lineas: LineaIngestaTelemetria[];
+  version: number;
+}
+
+export interface RegistroTelemetriaDto {
+  id: string;
+  tipo: TipoContador;
+  fecha: string;
+  valor: number;
+  fuente: string;
+  referencia: string | null;
+  resultado: ResultadoIngesta;
+  codigo: string | null;
+  motivo: string | null;
+  lecturaId: string | null;
+  createdAt: string;
+}
+
+export interface TarifaSugeridaDto extends TarifaSugerida {
+  equipoId: string;
+  nombre: string;
+  desde: string;
+  hasta: string;
+  amortizacion: number;
+  mantenimiento: number;
+  /** Fecha desde la que rige la tarifa vigente. */
+  tarifaVigenteDesde: string | null;
   version: number;
 }
 

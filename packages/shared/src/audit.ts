@@ -111,6 +111,8 @@ export const AUDIT_ENTITY_TYPES = [
   'iot_lectura_telemetria',
   'mantenimiento_equipo',
   'equipo_lectura',
+  'equipo_ingesta_contador',
+  'equipo_tarifa',
   'equipo_asignacion',
   'plan_mantenimiento',
   'orden_trabajo',

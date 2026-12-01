@@ -2,6 +2,7 @@ import { ForbiddenException, Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
   equipoAsignaciones,
+  equipoIngestasContador,
   equipoLecturasContador,
   equipos,
   fixedAssets,
@@ -14,11 +15,15 @@ import {
   type Tx,
 } from '@erp/db';
 import {
+  TIPOS_CONTADOR,
+  aplicarTarifaSchema,
   asignacionCreateSchema,
   diferenciasAuditoria,
   estadoPreventivo,
   fichaEquipoSchema,
+  ingestaTelemetriaSchema,
   lecturaContadorSchema,
+  planIngestaTelemetria,
   planCreateSchema,
   planUpdateSchema,
   scaledToNumeric,
@@ -28,11 +33,16 @@ import {
   validarJerarquia,
   validarLectura,
   validarPlan,
+  type AplicarTarifaInput,
   type AsignacionCreateInput,
   type AsignacionDto,
   type EquipoEamDto,
   type EstadoVencimiento,
   type FichaEquipoInput,
+  type IngestaTelemetriaDto,
+  type IngestaTelemetriaInput,
+  type RegistroTelemetriaDto,
+  type ResultadoIngesta,
   type LecturaContadorDto,
   type LecturaContadorInput,
   type OrigenLectura,
@@ -44,7 +54,7 @@ import {
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
 import { getRequestContext } from '../common/request-context';
-import { verificarVersion } from '../common/version';
+import { conflictoVersion, verificarVersion } from '../common/version';
 import { DbService } from '../db/db.service';
 import { errorEam, n2, reglaEam } from './comun';
 
@@ -265,6 +275,8 @@ export class EquiposEamService {
           }
         : null,
       activoFijo: activo ?? null,
+      tarifaInternaHora: n2(e.tarifaInternaHora),
+      tarifaInternaDesde: e.tarifaInternaDesde,
       preventivo,
       ordenesAbiertas: abiertas?.n ?? 0,
       version: e.version,
@@ -442,7 +454,7 @@ export class EquiposEamService {
     },
     origen: OrigenLectura,
     ordenTrabajoId: string | null = null,
-  ): Promise<void> {
+  ): Promise<string> {
     const anterior = d.tipo === 'horas' ? e.contadorHoras : e.contadorKm;
     const [ultima] = await tx
       .select({ fecha: equipoLecturasContador.fecha })
@@ -513,6 +525,243 @@ export class EquiposEamService {
         motivo: d.motivo ?? null,
       },
     });
+    return lectura.id;
+  }
+
+  /* ─────────────────── telemetría de contadores (Fase 16) ─────────────────── */
+
+  /**
+   * Ingesta de un lote de lecturas de telemetría: cada lectura se evalúa con
+   * la regla de plausibilidad (`24 h × (días + 1)`; en km, `24 × 120 km/h ×
+   * (días + 1)`) encadenando las aceptadas por fecha. Las aceptadas pasan al
+   * contador (origen `telemetria`); las rechazadas (implausibles, regresivas,
+   * futuras o anteriores a la última) y las duplicadas quedan registradas con
+   * su código, sin tocar el contador. Todo en una transacción.
+   */
+  async ingestaTelemetria(
+    id: string,
+    input: IngestaTelemetriaInput,
+    version: number | undefined,
+  ): Promise<IngestaTelemetriaDto> {
+    const d = ingestaTelemetriaSchema.parse(input);
+    const companyId = this.dbs.getCompanyId();
+    const r = await this.dbs.db.transaction(async (tx) => {
+      const e = await this.equipo(tx, id, true);
+      verificarVersion(e.version, version);
+      if (e.estado === 'baja')
+        throw errorEam('EAM_EQUIPMENT_RETIRED', 'El equipo está dado de baja');
+      const estado = {} as Record<
+        TipoContador,
+        { valor: string | null; fecha: string | null }
+      >;
+      for (const tipo of TIPOS_CONTADOR) {
+        const [ultima] = await tx
+          .select({ fecha: equipoLecturasContador.fecha })
+          .from(equipoLecturasContador)
+          .where(
+            and(
+              eq(equipoLecturasContador.equipoId, e.id),
+              eq(equipoLecturasContador.tipo, tipo),
+            ),
+          )
+          .orderBy(desc(equipoLecturasContador.fecha))
+          .limit(1);
+        estado[tipo] = {
+          valor: ultima
+            ? tipo === 'horas'
+              ? e.contadorHoras
+              : e.contadorKm
+            : null,
+          fecha: ultima?.fecha ?? null,
+        };
+      }
+      const refs = d.lecturas
+        .map((l) => l.referencia?.trim())
+        .filter((x): x is string => Boolean(x));
+      const previas = refs.length
+        ? await tx
+            .select({
+              tipo: equipoIngestasContador.tipo,
+              referencia: equipoIngestasContador.referencia,
+            })
+            .from(equipoIngestasContador)
+            .where(
+              and(
+                eq(equipoIngestasContador.companyId, companyId),
+                eq(equipoIngestasContador.equipoId, e.id),
+                eq(equipoIngestasContador.resultado, 'aceptada'),
+                inArray(equipoIngestasContador.referencia, refs),
+              ),
+            )
+        : [];
+      const lineas = planIngestaTelemetria({
+        hoy: todayIso(),
+        estado,
+        lecturas: d.lecturas,
+        referenciasPrevias: new Set(
+          previas.map((p) => `${p.tipo}:${p.referencia}`),
+        ),
+      });
+      // Se escriben en orden cronológico (las aceptadas encadenan el contador).
+      const cronologico = [...lineas].sort((a, b) =>
+        a.fecha !== b.fecha
+          ? a.fecha < b.fecha
+            ? -1
+            : 1
+          : a.tipo !== b.tipo
+            ? a.tipo < b.tipo
+              ? -1
+              : 1
+            : a.valor !== b.valor
+              ? a.valor - b.valor
+              : a.indice - b.indice,
+      );
+      for (const l of cronologico) {
+        const lecturaId =
+          l.resultado === 'aceptada'
+            ? await this.registrarLecturaEnTx(
+                tx,
+                e,
+                { tipo: l.tipo, fecha: l.fecha, valor: l.valor },
+                'telemetria',
+              )
+            : null;
+        await tx.insert(equipoIngestasContador).values({
+          companyId,
+          equipoId: e.id,
+          tipo: l.tipo,
+          fecha: l.fecha,
+          valor: l.valor.toFixed(2),
+          fuente: d.fuente,
+          referencia: l.referencia,
+          resultado: l.resultado,
+          codigo: l.codigo,
+          motivo: l.motivo?.slice(0, 240) ?? null,
+          lecturaId,
+          createdBy: getRequestContext()?.userId ?? null,
+        });
+      }
+      const cuenta = (r: string) =>
+        lineas.filter((l) => l.resultado === r).length;
+      const resumen = {
+        aceptadas: cuenta('aceptada'),
+        rechazadas: cuenta('rechazada'),
+        duplicadas: cuenta('duplicada'),
+      };
+      await this.audit.registrar(tx, {
+        entityType: 'equipo_ingesta_contador',
+        entityId: e.id,
+        action: 'create',
+        newData: {
+          fuente: d.fuente,
+          ...resumen,
+          rechazos: lineas
+            .filter((l) => l.resultado === 'rechazada')
+            .map((l) => ({
+              tipo: l.tipo,
+              fecha: l.fecha,
+              valor: l.valor,
+              codigo: l.codigo,
+            })),
+        },
+      });
+      return { resumen, lineas };
+    });
+    const e = await this.equipo(this.dbs.db, id);
+    return {
+      equipoId: id,
+      fuente: d.fuente,
+      ...r.resumen,
+      contadorHoras: Number(e.contadorHoras),
+      contadorKm: Number(e.contadorKm),
+      lineas: r.lineas,
+      version: e.version,
+    };
+  }
+
+  /** Registro de ingesta de telemetría del equipo (aceptadas, rechazadas y duplicadas). */
+  async registroTelemetria(id: string): Promise<RegistroTelemetriaDto[]> {
+    await this.equipo(this.dbs.db, id);
+    const filas = await this.dbs.db
+      .select()
+      .from(equipoIngestasContador)
+      .where(
+        and(
+          eq(equipoIngestasContador.companyId, this.dbs.getCompanyId()),
+          eq(equipoIngestasContador.equipoId, id),
+        ),
+      )
+      .orderBy(
+        desc(equipoIngestasContador.createdAt),
+        desc(equipoIngestasContador.fecha),
+      )
+      .limit(300);
+    return filas.map((f) => ({
+      id: f.id,
+      tipo: f.tipo as TipoContador,
+      fecha: f.fecha,
+      valor: Number(f.valor),
+      fuente: f.fuente,
+      referencia: f.referencia,
+      resultado: f.resultado as ResultadoIngesta,
+      codigo: f.codigo,
+      motivo: f.motivo,
+      lecturaId: f.lecturaId,
+      createdAt: f.createdAt.toISOString(),
+    }));
+  }
+
+  /* ───────────────────── tarifa interna (Fase 16) ───────────────────── */
+
+  /**
+   * Fija la tarifa interna vigente (€/h): solo por esta acción explícita,
+   * con `If-Match` y motivo; la sugerida desde el TCO nunca se aplica sola.
+   */
+  async aplicarTarifa(
+    id: string,
+    input: AplicarTarifaInput,
+    version: number | undefined,
+  ): Promise<EquipoEamDto> {
+    const d = aplicarTarifaSchema.parse(input);
+    await this.dbs.db.transaction(async (tx) => {
+      const e = await this.equipo(tx, id, true);
+      verificarVersion(e.version, version);
+      if (e.estado === 'baja')
+        throw errorEam('EAM_EQUIPMENT_RETIRED', 'El equipo está dado de baja');
+      if (d.desde > todayIso()) {
+        throw errorEam(
+          'EAM_RATE_INVALID',
+          'La tarifa no puede regir desde una fecha futura',
+        );
+      }
+      const tarifa = d.tarifaHora.toFixed(2);
+      const [nuevo] = await tx
+        .update(equipos)
+        .set({
+          tarifaInternaHora: tarifa,
+          tarifaInternaDesde: d.desde,
+          version: e.version + 1,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(equipos.id, e.id), eq(equipos.version, e.version)))
+        .returning({ id: equipos.id });
+      if (!nuevo) throw conflictoVersion(e.version);
+      await this.audit.registrar(tx, {
+        entityType: 'equipo_tarifa',
+        entityId: e.id,
+        action: 'update',
+        oldData: {
+          tarifaInternaHora: e.tarifaInternaHora,
+          tarifaInternaDesde: e.tarifaInternaDesde,
+        },
+        newData: {
+          tarifaInternaHora: tarifa,
+          tarifaInternaDesde: d.desde,
+          motivo: d.motivo,
+        },
+      });
+    });
+    return this.detalle(id);
   }
 
   async registrarLectura(

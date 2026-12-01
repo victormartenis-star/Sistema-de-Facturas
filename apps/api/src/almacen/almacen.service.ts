@@ -250,6 +250,8 @@ interface NuevoMovimiento {
   motivo?: string | null;
   notas?: string | null;
   asientoId: string | null;
+  /** Orden de trabajo que consume el repuesto (`salida_mantenimiento`). */
+  ordenTrabajoId?: string | null;
 }
 
 /**
@@ -477,6 +479,7 @@ export class AlmacenService {
         reason: n.motivo ?? null,
         notes: n.notas ?? null,
         journalEntryId: n.asientoId,
+        ordenTrabajoId: n.ordenTrabajoId ?? null,
         createdBy: getRequestContext()?.userId ?? null,
       })
       .returning();
@@ -1467,6 +1470,104 @@ export class AlmacenService {
       }
       return creados;
     }
+  }
+
+  /**
+   * Repuestos consumidos en una orden de trabajo de mantenimiento (Fase 16),
+   * en la transacción del llamador: misma valoración al PMP, lotes (FEFO o
+   * indicados) y disponibilidad que un consumo a obra, pero el coste va a
+   * reparaciones (6220) sin obra ni control presupuestario de obra: no se
+   * carga a ninguna obra ni toca la amortización. Período cerrado →
+   * FISCAL_PERIOD_CLOSED (también con valor cero).
+   */
+  async consumoMantenimientoEnTx(
+    tx: Tx,
+    companyId: string,
+    d: {
+      almacenId: string;
+      ordenTrabajoId: string;
+      ordenNumero: string;
+      /** Obra de la orden: un acopio de obra solo sirve a su obra. */
+      ordenProjectId: string | null;
+      fecha: string;
+      notas: string | null;
+      cuentaGasto: string;
+      lineas: {
+        articuloId: string;
+        cantidad: string;
+        lotes?: LoteIndicado[];
+      }[];
+    },
+  ): Promise<string[]> {
+    const w = await this.cargarAlmacen(tx, companyId, d.almacenId);
+    if (w.kind === 'obra' && w.projectId !== d.ordenProjectId) {
+      throw new UnprocessableEntityException({
+        code: 'WAREHOUSE_PROJECT_MISMATCH',
+        message: `El almacén ${w.code} es el acopio de otra obra`,
+      });
+    }
+    await this.contabilidad.exigirPeriodoAbiertoEnTx(tx, companyId, d.fecha);
+    const lineas = [...d.lineas].sort((a, b) =>
+      a.articuloId.localeCompare(b.articuloId),
+    );
+    // 1) Bloquea y valora todas las líneas antes de escribir nada.
+    const valoradas = [];
+    for (const l of lineas) {
+      const art = await this.cargarArticulo(tx, companyId, l.articuloId);
+      const item = await this.bloquearSaldo(tx, companyId, w.id, art.id);
+      const sal = regla(() =>
+        salidaStock(
+          { cantidad: item.quantity, valor: item.stockValue },
+          l.cantidad,
+          item.reservedQuantity,
+        ),
+      );
+      valoradas.push({ art, item, l, sal });
+    }
+    // 2) Asientos (6220 a existencias), kárdex, lotes y saldos.
+    const creados: string[] = [];
+    for (const { art, item, l, sal } of valoradas) {
+      const id = randomUUID();
+      const concepto = `Repuesto ${art.code} de ${w.code} a ${d.ordenNumero}`;
+      const asientoId = await this.asiento(tx, {
+        companyId,
+        fecha: d.fecha,
+        concepto,
+        origen: 'consumo_mantenimiento',
+        origenId: id,
+        valor: sal.valor,
+        debe: { cuenta: d.cuentaGasto, projectId: null },
+        haber: { cuenta: art.inventoryAccount, projectId: null },
+      });
+      creados.push(
+        await this.registrarMovimiento(tx, {
+          id,
+          companyId,
+          tipo: 'salida_mantenimiento',
+          fecha: d.fecha,
+          almacenId: w.id,
+          articuloId: art.id,
+          projectId: null,
+          cantidad: negativo(l.cantidad),
+          valor: negativo(sal.valor),
+          saldo: sal.saldo,
+          ultimoPmp: item.averageCost,
+          notas: d.notas,
+          asientoId,
+          ordenTrabajoId: d.ordenTrabajoId,
+        }),
+      );
+      await this.lotes.salir(tx, {
+        companyId,
+        movimientoId: id,
+        articulo: art,
+        cantidad: l.cantidad,
+        almacenId: w.id,
+        lotes: l.lotes,
+      });
+      await this.guardarSaldo(tx, item, sal.saldo);
+    }
+    return creados;
   }
 
   /** Un acopio de obra solo sirve (y recibe) material de su propia obra. */

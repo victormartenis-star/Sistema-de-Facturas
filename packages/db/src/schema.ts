@@ -1710,6 +1710,15 @@ export const equipos = pgTable(
       .notNull()
       .default('0'),
     contadorFecha: date('contador_fecha'),
+    /**
+     * Tarifa interna vigente €/h (0079): solo cambia por acción explícita
+     * (la sugerida desde el TCO nunca se aplica sola).
+     */
+    tarifaInternaHora: numeric('tarifa_interna_hora', {
+      precision: 10,
+      scale: 2,
+    }),
+    tarifaInternaDesde: date('tarifa_interna_desde'),
     version: integer('version').notNull().default(1),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true })
@@ -1724,6 +1733,11 @@ export const equipos = pgTable(
       .on(t.companyId, t.codigo)
       .where(sql`${t.codigo} IS NOT NULL`),
     index('equipos_company_padre_idx').on(t.companyId, t.padreId),
+    check(
+      'equipos_tarifa_interna',
+      sql`(${t.tarifaInternaHora} IS NULL OR ${t.tarifaInternaHora} >= 0)
+        AND (${t.tarifaInternaHora} IS NULL) = (${t.tarifaInternaDesde} IS NULL)`,
+    ),
     check(
       'equipos_eam',
       sql`${t.contadorHoras} >= 0 AND ${t.contadorKm} >= 0 AND (${t.padreId} IS NULL OR ${t.padreId} <> ${t.id})`,
@@ -3793,6 +3807,8 @@ export const journalEntrySourceEnum = pgEnum('journal_entry_source', [
   'anticipo',
   'talon',
   'conciliacion',
+  /** Repuestos de almacén consumidos en una orden de trabajo (0079). */
+  'consumo_mantenimiento',
 ]);
 
 export const journalEntryStatusEnum = pgEnum('journal_entry_status', [
@@ -4642,6 +4658,8 @@ export const stockMovementTypeEnum = pgEnum('stock_movement_type', [
   'traspaso',
   'regularizacion',
   'devolucion',
+  /** Repuestos consumidos en una orden de trabajo, sin obra (0079). */
+  'salida_mantenimiento',
 ]);
 
 export const warehouses = pgTable(
@@ -4825,12 +4843,25 @@ export const stockMovements = pgTable(
     journalEntryId: uuid('journal_entry_id').references(
       () => journalEntries.id,
     ),
+    /** Orden de trabajo que consume el repuesto (`salida_mantenimiento`, 0079). */
+    ordenTrabajoId: uuid('orden_trabajo_id').references(
+      (): AnyPgColumn => ordenesTrabajo.id,
+    ),
     createdBy: uuid('created_by').references(() => users.id),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
   },
   (t) => [
+    index('stock_movements_company_orden_idx')
+      .on(t.companyId, t.ordenTrabajoId)
+      .where(sql`orden_trabajo_id IS NOT NULL`),
+    // Repuesto de mantenimiento: lleva su orden y nunca obra (no carga coste a obra).
+    check(
+      'stock_movements_mantenimiento',
+      sql`(${t.type}::text = 'salida_mantenimiento') = (${t.ordenTrabajoId} IS NOT NULL)
+        AND (${t.type}::text <> 'salida_mantenimiento' OR ${t.projectId} IS NULL)`,
+    ),
     index('stock_movements_company_date_idx').on(
       t.companyId,
       t.movementDate.desc(),
@@ -4856,6 +4887,7 @@ export const stockMovements = pgTable(
       sql`${t.quantity} <> 0 AND ${t.unitCost} >= 0 AND (
         (${t.type} IN ('entrada_compra', 'devolucion') AND ${t.quantity} > 0 AND ${t.totalValue} >= 0)
         OR (${t.type} IN ('salida_obra', 'traspaso') AND ${t.quantity} < 0 AND ${t.totalValue} <= 0)
+        OR (${t.type}::text = 'salida_mantenimiento' AND ${t.quantity} < 0 AND ${t.totalValue} <= 0)
         OR (${t.type} = 'regularizacion' AND sign(${t.totalValue}) IN (0, sign(${t.quantity})))
       )`,
     ),
@@ -7497,10 +7529,62 @@ export const equipoLecturasContador = pgTable(
     ),
     check(
       'equipo_lecturas_valores',
-      sql`${t.tipo} IN ('horas', 'km') AND ${t.valor} >= 0 AND ${t.origen} IN ('manual', 'orden', 'correccion') AND (${t.origen} <> 'correccion' OR ${t.motivo} IS NOT NULL)`,
+      sql`${t.tipo} IN ('horas', 'km') AND ${t.valor} >= 0 AND ${t.origen} IN ('manual', 'orden', 'correccion', 'telemetria') AND (${t.origen} <> 'correccion' OR ${t.motivo} IS NOT NULL)`,
     ),
   ],
 );
+
+/**
+ * Registro de ingesta de telemetría de contadores (0079): cada lectura
+ * recibida queda trazada como aceptada (con la lectura que creó),
+ * rechazada (con el código: implausible, regresiva o de fecha) o duplicada.
+ */
+export const equipoIngestasContador = pgTable(
+  'equipo_ingestas_contador',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    equipoId: uuid('equipo_id')
+      .notNull()
+      .references(() => equipos.id),
+    tipo: varchar('tipo', { length: 5 }).notNull(),
+    fecha: date('fecha').notNull(),
+    valor: numeric('valor', { precision: 12, scale: 2 }).notNull(),
+    fuente: varchar('fuente', { length: 60 }).notNull(),
+    referencia: varchar('referencia', { length: 80 }),
+    resultado: varchar('resultado', { length: 10 }).notNull(),
+    codigo: varchar('codigo', { length: 40 }),
+    motivo: varchar('motivo', { length: 240 }),
+    lecturaId: uuid('lectura_id').references(() => equipoLecturasContador.id),
+    createdBy: uuid('created_by').references(() => users.id),
+    version: integer('version').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index('equipo_ingestas_company_equipo_idx').on(
+      t.companyId,
+      t.equipoId,
+      t.fecha,
+    ),
+    // Una referencia del dispositivo se acepta una sola vez por contador.
+    uniqueIndex('equipo_ingestas_referencia_unique')
+      .on(t.companyId, t.equipoId, t.tipo, t.referencia)
+      .where(sql`referencia IS NOT NULL AND resultado = 'aceptada'`),
+    check(
+      'equipo_ingestas_valores',
+      sql`${t.tipo} IN ('horas', 'km') AND ${t.valor} >= 0
+        AND ${t.resultado} IN ('aceptada', 'rechazada', 'duplicada')
+        AND (${t.resultado} = 'aceptada') = (${t.lecturaId} IS NOT NULL)
+        AND (${t.resultado} <> 'rechazada' OR ${t.codigo} IS NOT NULL)`,
+    ),
+  ],
+);
+
+export type EquipoIngestaContador = typeof equipoIngestasContador.$inferSelect;
 
 /** Asignación de un equipo a una obra (una obra a la vez, sin solapes). */
 export const equipoAsignaciones = pgTable(

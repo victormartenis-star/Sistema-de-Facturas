@@ -62,6 +62,7 @@ export const ORIGENES_ASIENTO = [
   'anticipo',
   'talon',
   'conciliacion',
+  'consumo_mantenimiento',
 ] as const;
 export type OrigenAsiento = (typeof ORIGENES_ASIENTO)[number];
 
@@ -88,6 +89,7 @@ export const ORIGEN_ASIENTO_LABELS: Record<OrigenAsiento, string> = {
   anticipo: 'Anticipo de cliente o a proveedor',
   talon: 'Compensación de talón',
   conciliacion: 'Comisión bancaria (conciliación)',
+  consumo_mantenimiento: 'Repuestos de almacén en orden de trabajo',
 };
 
 export const ESTADOS_ASIENTO = ['contabilizado', 'anulado'] as const;

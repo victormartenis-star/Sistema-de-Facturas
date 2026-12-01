@@ -30,15 +30,20 @@ import {
   mulDivRound,
   scaledToNumeric,
   sumCents,
+  tarifaInternaSugerida,
+  tarifaSugeridaQuerySchema,
   toCents,
   toScaled,
   type ExplotacionDto,
   type ExplotacionEquipoDto,
   type ExplotacionObraDto,
   type ExplotacionQuery,
+  type TarifaSugeridaDto,
+  type TarifaSugeridaQuery,
 } from '@erp/shared';
 import { DbService } from '../db/db.service';
 import { errorEam, reglaEam } from './comun';
+import { EquiposEamService } from './equipos-eam.service';
 
 /**
  * Disponibilidad y coste de explotación (TCO) por equipo y por obra en un
@@ -53,7 +58,53 @@ import { errorEam, reglaEam } from './comun';
  */
 @Injectable()
 export class ExplotacionService {
-  constructor(private readonly dbs: DbService) {}
+  constructor(
+    private readonly dbs: DbService,
+    private readonly equiposEam: EquiposEamService,
+  ) {}
+
+  /**
+   * Tarifa interna sugerida (€/h) del equipo (Fase 16): TCO real del periodo
+   * (amortización ya contabilizada + mantenimiento de órdenes cerradas,
+   * repuestos de almacén incluidos, y mantenimientos sueltos) entre las horas
+   * de sus partes, más el margen; frente a la tarifa vigente y a la media de
+   * los partes. Solo lectura: aplicarla es una acción explícita aparte.
+   */
+  async tarifaSugerida(
+    equipoId: string,
+    input: TarifaSugeridaQuery,
+  ): Promise<TarifaSugeridaDto> {
+    const q = tarifaSugeridaQuerySchema.parse(input);
+    const e = await this.equiposEam.equipo(this.dbs.db, equipoId);
+    const x = await this.explotacion({
+      desde: q.desde,
+      hasta: q.hasta,
+      equipoId,
+      jornadaHoras: 8,
+    });
+    const fila = x.equipos.find((f) => f.equipoId === equipoId);
+    const t = reglaEam(() =>
+      tarifaInternaSugerida({
+        amortizacion: fila?.coste.amortizacion ?? 0,
+        mantenimiento: fila?.coste.mantenimiento ?? 0,
+        horasTrabajadas: fila?.horasTrabajadas ?? 0,
+        imputadoPartes: fila?.coste.imputadoObras ?? 0,
+        margenPct: q.margenPct,
+        tarifaVigente: e.tarifaInternaHora,
+      }),
+    );
+    return {
+      ...t,
+      equipoId,
+      nombre: e.nombre,
+      desde: q.desde,
+      hasta: q.hasta,
+      amortizacion: fila?.coste.amortizacion ?? 0,
+      mantenimiento: fila?.coste.mantenimiento ?? 0,
+      tarifaVigenteDesde: e.tarifaInternaDesde,
+      version: e.version,
+    };
+  }
 
   async explotacion(input: ExplotacionQuery): Promise<ExplotacionDto> {
     const q = explotacionQuerySchema.parse(input);

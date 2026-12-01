@@ -52,6 +52,8 @@ export const TIPOS_MOVIMIENTO_STOCK = [
   'traspaso',
   'regularizacion',
   'devolucion',
+  /** Repuestos consumidos en una orden de trabajo (Fase 16): 6220 a 3000, sin obra. */
+  'salida_mantenimiento',
 ] as const;
 export type TipoMovimientoStock = (typeof TIPOS_MOVIMIENTO_STOCK)[number];
 export const TIPO_MOVIMIENTO_STOCK_LABELS: Record<TipoMovimientoStock, string> =
@@ -61,6 +63,7 @@ export const TIPO_MOVIMIENTO_STOCK_LABELS: Record<TipoMovimientoStock, string> =
     traspaso: 'Traspaso',
     regularizacion: 'Regularización',
     devolucion: 'Devolución de obra',
+    salida_mantenimiento: 'Repuesto a orden de trabajo',
   };
 
 /** Cuentas por defecto de un artículo (se pueden cambiar por artículo). */

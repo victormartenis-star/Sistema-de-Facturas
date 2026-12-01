@@ -246,6 +246,12 @@ export const TITULO_POR_CODIGO: Readonly<Record<string, string>> = {
   EAM_WO_REASON_REQUIRED: 'Cancelar una orden exige motivo',
   EAM_WO_PLAN_OPEN: 'El plan ya tiene una orden abierta',
   EAM_RANGE_INVALID: 'Periodo de explotación no válido',
+  EAM_WO_NOT_CONSUMABLE:
+    'Solo se consumen repuestos en una orden abierta, planificada o en curso',
+  EAM_WO_HAS_PARTS:
+    'La orden tiene repuestos consumidos del almacén: no se cancela',
+  EAM_RATE_INVALID: 'Tarifa interna o margen no válidos',
+  EAM_TELEMETRY_INVALID: 'Lote de telemetría no válido',
   APPROVAL_LEVELS_INVALID: 'Cadena de niveles de aprobación no válida',
   APPROVAL_NOT_ASSIGNEE: 'El paso está asignado a otro aprobador',
   APPROVAL_STEP_NOT_ACTIVE: 'El paso no está activo',

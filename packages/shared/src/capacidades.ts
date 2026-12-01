@@ -60,6 +60,8 @@ export const RECURSOS_UI = [
   'gobierno',
   /** Centros de coste, ciclos de reparto y escenarios (y ejecutar repartos): admin y gerente. */
   'control_analitico',
+  /** Fijar la tarifa interna de maquinaria (Fase 16): admin y gerente. */
+  'tarifa_interna',
 ] as const;
 export type RecursoUi = (typeof RECURSOS_UI)[number];
 
@@ -79,7 +81,11 @@ export function can(
   if (isPortalRole(rol)) return false;
   if (accion === 'exportar') return true;
   if (isReadOnlyRole(rol)) return false;
-  if (recurso === 'cierre_ejercicio' || recurso === 'control_analitico')
+  if (
+    recurso === 'cierre_ejercicio' ||
+    recurso === 'control_analitico' ||
+    recurso === 'tarifa_interna'
+  )
     return rol === 'admin' || rol === 'gerente';
   const restringida =
     (accion === 'rectificar' &&

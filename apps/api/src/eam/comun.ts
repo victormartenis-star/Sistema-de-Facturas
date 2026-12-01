@@ -12,6 +12,8 @@ const CONFLICTOS = new Set([
   'EAM_WO_PLAN_OPEN',
   'EAM_CODE_DUPLICATE',
   'EAM_EQUIPMENT_RETIRED',
+  'EAM_WO_NOT_CONSUMABLE',
+  'EAM_WO_HAS_PARTS',
 ]);
 
 export function errorEam(code: string, message: string) {

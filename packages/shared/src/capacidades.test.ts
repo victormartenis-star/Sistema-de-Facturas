@@ -26,17 +26,19 @@ describe('can', () => {
     }
   });
 
-  it('admin, gerente y administracion pueden todo (salvo cerrar el ejercicio y los maestros de control analítico)', () => {
+  it('admin, gerente y administracion pueden todo (salvo cerrar el ejercicio, los maestros de control analítico y la tarifa interna)', () => {
     for (const rol of ['admin', 'gerente', 'administracion'] as UserRole[]) {
       for (const a of ACCIONES_UI) {
         for (const r of RECURSOS_UI) {
-          // Segregación: el cierre del ejercicio y los maestros/ejecuciones
-          // del control analítico son de admin y gerente, como en la API
-          // (`@Roles('admin', 'gerente')`).
+          // Segregación: el cierre del ejercicio, los maestros/ejecuciones
+          // del control analítico y fijar la tarifa interna de maquinaria son
+          // de admin y gerente, como en la API (`@Roles('admin', 'gerente')`).
           const esperado =
             !(
               rol === 'administracion' &&
-              (r === 'cierre_ejercicio' || r === 'control_analitico')
+              (r === 'cierre_ejercicio' ||
+                r === 'control_analitico' ||
+                r === 'tarifa_interna')
             ) || a === 'exportar';
           expect(can(rol, a, r)).toBe(esperado);
         }

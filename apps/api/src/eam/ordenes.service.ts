@@ -1,6 +1,7 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import {
   and,
+  asc,
   desc,
   eq,
   inArray,
@@ -18,18 +19,31 @@ import {
   planesMantenimiento,
   projects,
   proveedores,
+  stockArticles,
+  stockLots,
+  stockMovementLots,
+  stockMovements,
+  warehouses,
   type DbOrTx,
   type Equipo,
   type OrdenTrabajo,
   type Tx,
 } from '@erp/db';
 import {
+  CUENTA_REPARACIONES,
   DESTINO_ACCION_ORDEN,
+  ESTADOS_ORDEN_CONSUMO,
   ORDEN_TRABAJO_TRANSITIONS,
   addDays,
   centsToNumeric,
+  consumoRepuestosSchema,
   costeOrden,
+  costeRepuestosOrden,
   diferenciasAuditoria,
+  fromCents,
+  toCents,
+  type ConsumoRepuestosInput,
+  type RepuestoOrdenDto,
   ordenAccionSchema,
   ordenCreateSchema,
   todayIso,
@@ -42,6 +56,7 @@ import {
   type PrioridadOrden,
   type TipoOrdenTrabajo,
 } from '@erp/shared';
+import { AlmacenService } from '../almacen/almacen.service';
 import { AuditService } from '../audit/audit.service';
 import { cambiarEstado } from '../common/cambiar-estado';
 import { getRequestContext } from '../common/request-context';
@@ -78,9 +93,66 @@ export class OrdenesService {
     private readonly dbs: DbService,
     private readonly audit: AuditService,
     private readonly equiposEam: EquiposEamService,
+    private readonly almacen: AlmacenService,
   ) {}
 
+  /** Repuestos consumidos del almacén en la orden, con sus lotes. */
+  private async repuestos(
+    ex: DbOrTx,
+    ordenId: string,
+  ): Promise<RepuestoOrdenDto[]> {
+    const movs = await ex
+      .select({
+        m: stockMovements,
+        almacenCodigo: warehouses.code,
+        articuloCodigo: stockArticles.code,
+        articuloNombre: stockArticles.name,
+      })
+      .from(stockMovements)
+      .innerJoin(warehouses, eq(warehouses.id, stockMovements.warehouseId))
+      .innerJoin(stockArticles, eq(stockArticles.id, stockMovements.articleId))
+      .where(
+        and(
+          eq(stockMovements.companyId, this.dbs.getCompanyId()),
+          eq(stockMovements.ordenTrabajoId, ordenId),
+        ),
+      )
+      .orderBy(asc(stockMovements.movementDate), asc(stockMovements.createdAt));
+    if (movs.length === 0) return [];
+    const lotes = await ex
+      .select({
+        movementId: stockMovementLots.movementId,
+        codigo: stockLots.code,
+        cantidad: stockMovementLots.quantity,
+      })
+      .from(stockMovementLots)
+      .innerJoin(stockLots, eq(stockLots.id, stockMovementLots.lotId))
+      .where(
+        inArray(
+          stockMovementLots.movementId,
+          movs.map((x) => x.m.id),
+        ),
+      )
+      .orderBy(asc(stockLots.code));
+    return movs.map(({ m, almacenCodigo, articuloCodigo, articuloNombre }) => ({
+      movimientoId: m.id,
+      fecha: m.movementDate,
+      almacenId: m.warehouseId,
+      almacenCodigo,
+      articuloId: m.articleId,
+      articuloCodigo,
+      articuloNombre,
+      cantidad: -Number(m.quantity),
+      valor: fromCents(-toCents(m.totalValue)),
+      lotes: lotes
+        .filter((l) => l.movementId === m.id)
+        .map((l) => ({ codigo: l.codigo, cantidad: -Number(l.cantidad) })),
+      asientoId: m.journalEntryId,
+    }));
+  }
+
   private async dto(ex: DbOrTx, o: OrdenTrabajo): Promise<OrdenTrabajoDto> {
+    const repuestos = await this.repuestos(ex, o.id);
     const [e] = await ex
       .select({ nombre: equipos.nombre })
       .from(equipos)
@@ -119,8 +191,94 @@ export class OrdenesService {
       lecturaKm: n2(o.lecturaKm),
       notasCierre: o.notasCierre,
       motivoCancelacion: o.motivoCancelacion,
+      repuestos,
+      costeRepuestosAlmacen: fromCents(
+        costeRepuestosOrden({ almacen: repuestos }).almacen,
+      ),
       version: o.version,
     };
+  }
+
+  /**
+   * Consume repuestos del almacén en la orden (Fase 16): FEFO o lotes
+   * indicados, sin superar lo disponible (no reservado), valorados al PMP y
+   * contabilizados a reparaciones (6220) sin obra; período cerrado →
+   * FISCAL_PERIOD_CLOSED. Solo en órdenes vivas; sube la versión de la orden.
+   */
+  async consumirRepuestos(
+    id: string,
+    input: ConsumoRepuestosInput,
+    version: number | undefined,
+  ): Promise<OrdenTrabajoDto> {
+    const d = consumoRepuestosSchema.parse(input);
+    const companyId = this.dbs.getCompanyId();
+    await this.dbs.db.transaction(async (tx) => {
+      const [o] = await tx
+        .select()
+        .from(ordenesTrabajo)
+        .where(
+          and(
+            eq(ordenesTrabajo.id, id),
+            eq(ordenesTrabajo.companyId, companyId),
+          ),
+        )
+        .for('update');
+      if (!o)
+        throw errorEam('EAM_WO_NOT_FOUND', 'Orden de trabajo no encontrada');
+      // Visibilidad del equipo (rol obra) con la misma regla que el resto.
+      await this.equiposEam.equipo(tx, o.equipoId);
+      verificarVersion(o.version, version);
+      if (!ESTADOS_ORDEN_CONSUMO.includes(o.status as EstadoOrdenTrabajo)) {
+        throw errorEam(
+          'EAM_WO_NOT_CONSUMABLE',
+          `La orden está ${o.status}: solo se consumen repuestos en órdenes vivas`,
+        );
+      }
+      if (d.fecha > todayIso() || d.fecha < o.fechaAviso) {
+        throw errorEam(
+          'EAM_WO_DATES_INVALID',
+          'El consumo no puede ser futuro ni anterior al aviso',
+        );
+      }
+      const movimientos = await this.almacen.consumoMantenimientoEnTx(
+        tx,
+        companyId,
+        {
+          almacenId: d.almacenId,
+          ordenTrabajoId: o.id,
+          ordenNumero: o.numero,
+          ordenProjectId: o.projectId,
+          fecha: d.fecha,
+          notas: d.notas ?? null,
+          cuentaGasto: CUENTA_REPARACIONES,
+          lineas: d.lineas.map((l) => ({
+            articuloId: l.articuloId,
+            cantidad: l.cantidad.toFixed(3),
+            lotes: l.lotes,
+          })),
+        },
+      );
+      await tx
+        .update(ordenesTrabajo)
+        .set({
+          version: sql`${ordenesTrabajo.version} + 1`,
+          updatedAt: new Date(),
+        })
+        .where(eq(ordenesTrabajo.id, o.id));
+      await this.audit.registrar(tx, {
+        entityType: 'orden_trabajo',
+        entityId: o.id,
+        action: 'update',
+        oldData: { version: o.version },
+        newData: {
+          version: o.version + 1,
+          repuestosConsumidos: movimientos,
+          almacenId: d.almacenId,
+          fecha: d.fecha,
+        },
+      });
+    });
+    return this.detalle(id);
   }
 
   /** Filtro de visibilidad del rol obra: órdenes de sus obras o de equipos asignados a ellas. */
@@ -428,10 +586,17 @@ export class OrdenesService {
             'Indica el motivo de la cancelación',
           );
         }
+        if ((await this.repuestos(tx, o.id)).length > 0) {
+          throw errorEam(
+            'EAM_WO_HAS_PARTS',
+            'La orden tiene repuestos consumidos del almacén: ciérrala con su coste (no se cancela)',
+          );
+        }
         extra.motivoCancelacion = d.motivo;
         if (de === 'en_curso') await this.liberarEquipo(tx, e.id, o.id);
       } else {
         // Cierre: parada, coste, contadores, plan e histórico.
+        const repuestosAlmacen = await this.repuestos(tx, o.id);
         reglaEam(() =>
           validarCierreOrden({
             inicio: o.inicio!,
@@ -440,11 +605,19 @@ export class OrdenesService {
             horasParada: d.horasParada,
           }),
         );
+        // Repuestos: los del almacén (ya al PMP y en 6220) más los que se
+        // informen a mano; cuentan una sola vez en el coste de la orden.
+        const rep = reglaEam(() =>
+          costeRepuestosOrden({
+            almacen: repuestosAlmacen,
+            otros: d.costeRepuestos,
+          }),
+        );
         const c = reglaEam(() =>
           costeOrden({
             horasManoObra: d.horasManoObra,
             tarifaManoObra: d.tarifaManoObra,
-            repuestos: d.costeRepuestos,
+            repuestos: centsToNumeric(rep.total),
             externo: d.costeExterno,
           }),
         );
