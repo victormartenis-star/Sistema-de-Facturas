@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { toCsv, toExportJson, type ExportColumn } from './exportacion';
+import {
+  BOM_UTF8,
+  toCsv,
+  toExportJson,
+  type ExportColumn,
+} from './exportacion';
 
 interface Fila {
   nombre: string | null;
@@ -31,7 +36,8 @@ const fila = (p: Partial<Fila> = {}): Fila => ({
 describe('toCsv', () => {
   it('empieza con BOM UTF-8, usa ; y CRLF, y cabecera + filas', () => {
     const csv = toCsv(columnas, [fila()]);
-    expect(csv.startsWith('﻿')).toBe(true);
+    expect(csv.startsWith(BOM_UTF8)).toBe(true);
+    expect(csv.charCodeAt(0)).toBe(0xfeff);
     expect(csv.slice(1)).toBe(
       'Nombre;Importe;Activo;Fecha\r\nAna;10.50;sí;2026-01-31\r\n',
     );

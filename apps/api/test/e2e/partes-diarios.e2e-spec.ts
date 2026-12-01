@@ -108,6 +108,7 @@ describe('Partes diarios (integración) — personal y maquinaria', () => {
 
     const updated = await authed(app, admin.accessToken)
       .patch(`/partes-diarios/maquinaria/${parte.body.id}`)
+      .set('If-Match', `"${parte.body.version}"`)
       .send({ hoursUsed: 6 })
       .expect(200);
     expect(updated.body.totalCost).toBeCloseTo(300, 2);

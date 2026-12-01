@@ -288,7 +288,8 @@ export default function PartesDiariosPage() {
     onError: (e) => toast(errText(e), 'error'),
   });
   const approveMaquinaria = useMutation({
-    mutationFn: (id: string) => partesDiariosApi.approveMaquinaria(id),
+    mutationFn: (p: { id: string; version?: number }) =>
+      partesDiariosApi.approveMaquinaria(p.id, p.version),
     onSuccess: () => {
       toast('Parte aprobado');
       qc.invalidateQueries({ queryKey: ['partes-maquinaria'] });
@@ -471,7 +472,14 @@ export default function PartesDiariosPage() {
                             <Autorizado accion="cambiarEstado">
                               <button
                                 className="text-xs font-medium text-amber-600 hover:text-amber-800"
-                                onClick={() => approveMaquinaria.mutate(m.id)}
+                                disabled={approveMaquinaria.isPending}
+                                onClick={() => {
+                                  if (approveMaquinaria.isPending) return;
+                                  approveMaquinaria.mutate({
+                                    id: m.id,
+                                    version: m.version,
+                                  });
+                                }}
                               >
                                 Aprobar
                               </button>

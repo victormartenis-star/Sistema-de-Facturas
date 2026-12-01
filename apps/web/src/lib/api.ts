@@ -813,21 +813,35 @@ export const partesDiariosApi = {
       `/partes-diarios/maquinaria${qs ? `?${qs}` : ''}`,
     );
   },
-  createMaquinaria: (input: ParteMaquinariaCreateInput) =>
+  createMaquinaria: (input: ParteMaquinariaCreateInput, clave?: string) =>
     request<ParteMaquinariaDto>('/partes-diarios/maquinaria', {
       method: 'POST',
       body: JSON.stringify(input),
+      headers: idempotencyKey(clave ?? nuevoUuid()),
     }),
-  updateMaquinaria: (id: string, input: ParteMaquinariaUpdateInput) =>
+  /** PATCH/DELETE exigen If-Match (auditoría de las 20 fases). */
+  updateMaquinaria: (
+    id: string,
+    input: ParteMaquinariaUpdateInput,
+    version?: number,
+  ) =>
     request<ParteMaquinariaDto>(`/partes-diarios/maquinaria/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(input),
+      headers: ifMatch(version),
     }),
-  removeMaquinaria: (id: string) =>
-    request<void>(`/partes-diarios/maquinaria/${id}`, { method: 'DELETE' }),
-  approveMaquinaria: (id: string) =>
+  removeMaquinaria: (id: string, version?: number) =>
+    request<void>(`/partes-diarios/maquinaria/${id}`, {
+      method: 'DELETE',
+      headers: ifMatch(version),
+    }),
+  approveMaquinaria: (id: string, version?: number, clave?: string) =>
     request<ParteMaquinariaDto>(`/partes-diarios/maquinaria/${id}/aprobar`, {
       method: 'POST',
+      headers: {
+        ...ifMatch(version),
+        ...idempotencyKey(clave ?? nuevoUuid()),
+      },
     }),
 };
 

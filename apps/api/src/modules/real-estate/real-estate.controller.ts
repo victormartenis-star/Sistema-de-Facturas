@@ -34,6 +34,7 @@ import {
 } from '@erp/shared';
 import { Roles } from '../../auth/roles';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
+import { Idempotente } from '../../common/idempotencia/idempotente.decorator';
 import { RealEstateService } from './real-estate.service';
 
 @Controller('real-estate')
@@ -137,6 +138,7 @@ export class RealEstateController {
   }
 
   @Post('reservations/:id/cobros')
+  @Idempotente()
   @Roles('admin', 'gerente', 'administracion')
   createPayment(
     @Param('id', ParseUUIDPipe) id: string,
@@ -147,6 +149,7 @@ export class RealEstateController {
   }
 
   @Post('cobros/:id/cobrar')
+  @Idempotente()
   @Roles('admin', 'gerente', 'administracion')
   @HttpCode(204)
   async payPayment(@Param('id', ParseUUIDPipe) id: string) {

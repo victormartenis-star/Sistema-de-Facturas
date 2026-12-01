@@ -95,6 +95,8 @@ export const CODIGOS_ERROR_LABORAL = {
   HORAS_DIA: 'PARTE_HORAS_DIA_EXCEDIDAS',
   PARTE_APROBADO: 'PARTE_PERSONAL_APROBADO',
   PARTE_YA_APROBADO: 'PARTE_PERSONAL_YA_APROBADO',
+  MAQUINARIA_APROBADO: 'PARTE_MAQUINARIA_APROBADO',
+  MAQUINARIA_YA_APROBADO: 'PARTE_MAQUINARIA_YA_APROBADO',
   ASIGNACION_DUPLICADA: 'ASIGNACION_OBRA_DUPLICADA',
   ASIGNACION_FINALIZADA: 'ASIGNACION_OBRA_FINALIZADA',
   CAE_DUPLICADA: 'CAE_HABILITACION_DUPLICADA',
@@ -340,6 +342,18 @@ export function costeParteCentimos(e: {
   const ord = horasACentesimas(e.ordinaryHours) * toScaled(e.ordinaryRate, 2);
   const ext = horasACentesimas(e.overtimeHours) * toScaled(e.overtimeRate, 2);
   return mulDivRound(ord + ext, 1n, 100n);
+}
+
+/** Coste de un parte de maquinaria en céntimos: horas (centésimas) × tarifa, un redondeo. */
+export function costeParteMaquinariaCentimos(e: {
+  hoursUsed: string | number;
+  hourlyRate: string | number;
+}): bigint {
+  return mulDivRound(
+    horasACentesimas(e.hoursUsed) * toScaled(e.hourlyRate, 2),
+    1n,
+    100n,
+  );
 }
 
 /**

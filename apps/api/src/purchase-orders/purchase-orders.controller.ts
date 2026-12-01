@@ -84,6 +84,7 @@ export class PurchaseOrdersController {
 
   /** Liquidación del pedido: ningún pedido debe quedar sin factura. */
   @Post(':id/cerrar')
+  @Idempotente()
   close(
     @Param('id', ParseUUIDPipe) id: string,
     @VersionEsperada() version?: number,
@@ -92,6 +93,7 @@ export class PurchaseOrdersController {
   }
 
   @Post(':id/anular')
+  @Idempotente()
   cancel(
     @Param('id', ParseUUIDPipe) id: string,
     @VersionEsperada() version?: number,

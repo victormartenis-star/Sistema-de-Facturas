@@ -151,6 +151,8 @@ export interface ParteMaquinariaDto {
   notes: string | null;
   approvedBy: string | null;
   approvedAt: string | null;
+  /** Concurrencia optimista (If-Match) desde la auditoría de las 20 fases. */
+  version: number;
   createdAt: string;
 }
 

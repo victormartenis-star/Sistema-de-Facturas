@@ -122,6 +122,7 @@ export class CarteraController {
   }
 
   @Post('anticipos/:id/desaplicar')
+  @Idempotente()
   @Roles('admin', 'gerente', 'administracion')
   @HttpCode(200)
   desaplicarAnticipo(
@@ -134,6 +135,7 @@ export class CarteraController {
   }
 
   @Post('anticipos/:id/anular')
+  @Idempotente()
   @Roles('admin', 'gerente', 'administracion')
   @HttpCode(200)
   anularAnticipo(
@@ -168,6 +170,7 @@ export class CarteraController {
   }
 
   @Post('compensaciones/:id/anular')
+  @Idempotente()
   @Roles('admin', 'gerente', 'administracion')
   @HttpCode(200)
   anularCompensacion(

@@ -62,6 +62,7 @@ export class CertificationsController {
 
   /** Crea la certificación rectificativa (nuevo acumulado a origen, puede bajar). */
   @Post(':id/rectificar')
+  @Idempotente()
   @Roles('admin', 'gerente', 'administracion')
   rectify(
     @Param('id', ParseUUIDPipe) id: string,
@@ -74,6 +75,7 @@ export class CertificationsController {
 
   /** Genera y aprueba la factura de venta de la certificación. */
   @Post(':id/facturar')
+  @Idempotente()
   @Roles('admin', 'gerente', 'administracion')
   invoice(
     @Param('id', ParseUUIDPipe) id: string,

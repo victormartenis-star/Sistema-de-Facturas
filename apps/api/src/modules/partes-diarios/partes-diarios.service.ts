@@ -34,7 +34,6 @@ import {
   PartePersonalCreateInput,
   PartePersonalDto,
   PartePersonalUpdateInput,
-  computeParteMaquinariaCost,
   parteMaquinariaCreateSchema,
   parteMaquinariaUpdateSchema,
   partePersonalCreateSchema,
@@ -43,6 +42,7 @@ import {
   centesimasAHoras,
   centsToNumeric,
   costeParteCentimos,
+  costeParteMaquinariaCentimos,
   horasACentesimas,
   toCents,
   validarHorasDia,
@@ -116,8 +116,17 @@ function maquinariaToDto(
     notes: row.notes,
     approvedBy: row.approvedBy,
     approvedAt: row.approvedAt?.toISOString() ?? null,
+    version: row.version,
     createdAt: row.createdAt.toISOString(),
   };
+}
+
+function maquinariaAprobada(): ConflictException {
+  return new ConflictException({
+    code: CODIGOS_ERROR_LABORAL.MAQUINARIA_APROBADO,
+    message:
+      'El parte de maquinaria ya está aprobado: su coste está imputado a la obra y no se modifica',
+  });
 }
 
 export interface PartesListFilter {
@@ -582,9 +591,14 @@ export class PartesDiariosService {
     const equipo = data.equipoId
       ? await this.findEquipo(data.equipoId, companyId)
       : null;
-    const totalCost = computeParteMaquinariaCost(data);
+    const totalCost = costeParteMaquinariaCentimos(data);
 
     const row = await this.dbs.db.transaction(async (tx) => {
+      await this.contabilidad.exigirPeriodoAbiertoEnTx(
+        tx,
+        companyId,
+        data.workDate,
+      );
       const [row] = await tx
         .insert(partesMaquinaria)
         .values({
@@ -598,7 +612,7 @@ export class PartesDiariosService {
           hoursUsed: data.hoursUsed.toFixed(2),
           fuelLiters: data.fuelLiters?.toFixed(2) ?? null,
           hourlyRate: data.hourlyRate.toFixed(2),
-          totalCost: totalCost.toFixed(2),
+          totalCost: centsToNumeric(totalCost),
           notes: data.notes ?? null,
         })
         .returning();
@@ -613,11 +627,19 @@ export class PartesDiariosService {
     return maquinariaToDto(row, phase?.code ?? null, equipo?.nombre ?? null);
   }
 
+  /**
+   * Mismo contrato que los partes de personal (auditoría de las 20 fases):
+   * If-Match, período abierto en la fecha anterior y la nueva, parte aprobado
+   * inmutable y auditoría antes/después.
+   */
   async updateMaquinaria(
     id: string,
     input: ParteMaquinariaUpdateInput,
+    versionEsperada?: number,
   ): Promise<ParteMaquinariaDto> {
     const existing = await this.findMaquinaria(id);
+    verificarVersion(existing.version, versionEsperada);
+    if (existing.approvedAt) throw maquinariaAprobada();
     const companyId = await this.dbs.getCompanyId();
     const data = parteMaquinariaUpdateSchema.parse(input);
     const phaseId =
@@ -626,34 +648,74 @@ export class PartesDiariosService {
     if (data.equipoId) await this.findEquipo(data.equipoId, companyId);
 
     const merged = {
-      hoursUsed: data.hoursUsed ?? Number(existing.hoursUsed),
-      hourlyRate: data.hourlyRate ?? Number(existing.hourlyRate),
+      hoursUsed: data.hoursUsed ?? existing.hoursUsed,
+      hourlyRate: data.hourlyRate ?? existing.hourlyRate,
     };
-    const totalCost = computeParteMaquinariaCost(merged);
+    const totalCost = costeParteMaquinariaCentimos(merged);
+    const workDate = data.workDate ?? existing.workDate;
 
-    const [row] = await this.dbs.db
-      .update(partesMaquinaria)
-      .set({
-        ...(data.phaseId !== undefined && { phaseId: data.phaseId ?? null }),
-        ...(data.machineName !== undefined && {
-          machineName: data.machineName,
-        }),
-        ...(data.equipoId !== undefined && {
-          equipoId: data.equipoId ?? null,
-        }),
-        ...(data.ownership !== undefined && { ownership: data.ownership }),
-        ...(data.workDate !== undefined && { workDate: data.workDate }),
-        hoursUsed: merged.hoursUsed.toFixed(2),
-        ...(data.fuelLiters !== undefined && {
-          fuelLiters: data.fuelLiters?.toFixed(2) ?? null,
-        }),
-        hourlyRate: merged.hourlyRate.toFixed(2),
-        totalCost: totalCost.toFixed(2),
-        ...(data.notes !== undefined && { notes: data.notes ?? null }),
-        updatedAt: new Date(),
-      })
-      .where(eq(partesMaquinaria.id, id))
-      .returning();
+    const row = await this.dbs.db.transaction(async (tx) => {
+      await this.contabilidad.exigirPeriodoAbiertoEnTx(
+        tx,
+        companyId,
+        existing.workDate,
+      );
+      if (workDate !== existing.workDate) {
+        await this.contabilidad.exigirPeriodoAbiertoEnTx(
+          tx,
+          companyId,
+          workDate,
+        );
+      }
+      const [row] = await tx
+        .update(partesMaquinaria)
+        .set({
+          ...(data.phaseId !== undefined && { phaseId: data.phaseId ?? null }),
+          ...(data.machineName !== undefined && {
+            machineName: data.machineName,
+          }),
+          ...(data.equipoId !== undefined && {
+            equipoId: data.equipoId ?? null,
+          }),
+          ...(data.ownership !== undefined && { ownership: data.ownership }),
+          workDate,
+          hoursUsed: centsToNumeric(horasACentesimas(merged.hoursUsed)),
+          ...(data.fuelLiters !== undefined && {
+            fuelLiters: data.fuelLiters?.toFixed(2) ?? null,
+          }),
+          hourlyRate: centsToNumeric(toCents(merged.hourlyRate)),
+          totalCost: centsToNumeric(totalCost),
+          ...(data.notes !== undefined && { notes: data.notes ?? null }),
+          version: incrementarVersion(partesMaquinaria),
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(partesMaquinaria.id, id),
+            isNull(partesMaquinaria.deletedAt),
+            isNull(partesMaquinaria.approvedAt),
+            condicionVersion(partesMaquinaria, versionEsperada),
+          ),
+        )
+        .returning();
+      if (!row) {
+        return falloActualizacion(
+          tx,
+          partesMaquinaria,
+          id,
+          versionEsperada,
+          maquinariaAprobada,
+        );
+      }
+      await this.audit.registrar(tx, {
+        entityType: 'parte_maquinaria',
+        entityId: id,
+        action: 'update',
+        oldData: existing,
+        newData: row,
+      });
+      return row;
+    });
 
     const phase = phaseId ? await this.findPhase(phaseId, row.projectId) : null;
     const equipo = row.equipoId
@@ -662,28 +724,118 @@ export class PartesDiariosService {
     return maquinariaToDto(row, phase?.code ?? null, equipo?.nombre ?? null);
   }
 
-  async removeMaquinaria(id: string): Promise<void> {
-    await this.findMaquinaria(id);
-    await this.dbs.db
-      .update(partesMaquinaria)
-      .set({ deletedAt: new Date(), updatedAt: new Date() })
-      .where(eq(partesMaquinaria.id, id));
+  /** Baja lógica de un parte pendiente (If-Match, período abierto, auditada). */
+  async removeMaquinaria(id: string, versionEsperada?: number): Promise<void> {
+    const existing = await this.findMaquinaria(id);
+    verificarVersion(existing.version, versionEsperada);
+    if (existing.approvedAt) throw maquinariaAprobada();
+    const companyId = await this.dbs.getCompanyId();
+    await this.dbs.db.transaction(async (tx) => {
+      await this.contabilidad.exigirPeriodoAbiertoEnTx(
+        tx,
+        companyId,
+        existing.workDate,
+      );
+      const [row] = await tx
+        .update(partesMaquinaria)
+        .set({
+          deletedAt: new Date(),
+          updatedAt: new Date(),
+          version: incrementarVersion(partesMaquinaria),
+        })
+        .where(
+          and(
+            eq(partesMaquinaria.id, id),
+            isNull(partesMaquinaria.deletedAt),
+            isNull(partesMaquinaria.approvedAt),
+            condicionVersion(partesMaquinaria, versionEsperada),
+          ),
+        )
+        .returning();
+      if (!row) {
+        return falloActualizacion(
+          tx,
+          partesMaquinaria,
+          id,
+          versionEsperada,
+          maquinariaAprobada,
+        );
+      }
+      await this.audit.registrar(tx, {
+        entityType: 'parte_maquinaria',
+        entityId: id,
+        action: 'delete',
+        oldData: existing,
+      });
+    });
   }
 
+  /** Aprobación única (el coste no se duplica) con período abierto y auditoría. */
   async approveMaquinaria(
     id: string,
     userId: string,
+    versionEsperada?: number,
   ): Promise<ParteMaquinariaDto> {
     const existing = await this.findMaquinaria(id);
-    const [row] = await this.dbs.db
-      .update(partesMaquinaria)
-      .set({
-        approvedBy: userId,
-        approvedAt: new Date(),
-        updatedAt: new Date(),
-      })
-      .where(eq(partesMaquinaria.id, id))
-      .returning();
+    verificarVersion(existing.version, versionEsperada);
+    const yaAprobado = () =>
+      new ConflictException({
+        code: CODIGOS_ERROR_LABORAL.MAQUINARIA_YA_APROBADO,
+        message: 'El parte de maquinaria ya estaba aprobado',
+      });
+    if (existing.approvedAt) throw yaAprobado();
+    const companyId = await this.dbs.getCompanyId();
+    const row = await this.dbs.db.transaction(async (tx) => {
+      await this.contabilidad.exigirPeriodoAbiertoEnTx(
+        tx,
+        companyId,
+        existing.workDate,
+      );
+      const [row] = await tx
+        .update(partesMaquinaria)
+        .set({
+          approvedBy: userId,
+          approvedAt: new Date(),
+          version: incrementarVersion(partesMaquinaria),
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(partesMaquinaria.id, id),
+            isNull(partesMaquinaria.deletedAt),
+            isNull(partesMaquinaria.approvedAt),
+            condicionVersion(partesMaquinaria, versionEsperada),
+          ),
+        )
+        .returning();
+      if (!row) {
+        return falloActualizacion(
+          tx,
+          partesMaquinaria,
+          id,
+          versionEsperada,
+          yaAprobado,
+        );
+      }
+      await this.audit.registrar(tx, {
+        entityType: 'parte_maquinaria',
+        entityId: id,
+        action: 'update',
+        oldData: {
+          approvedBy: null,
+          approvedAt: null,
+          version: existing.version,
+        },
+        newData: {
+          approvedBy: row.approvedBy,
+          approvedAt: row.approvedAt,
+          version: row.version,
+          totalCost: row.totalCost,
+        },
+        meta: { operacion: 'aprobar' },
+      });
+      return row;
+    });
     const phase = existing.phaseId
       ? await this.findPhase(existing.phaseId, existing.projectId)
       : null;

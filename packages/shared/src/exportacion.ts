@@ -12,6 +12,9 @@ import { centsToNumeric, fromCents, toCents } from './dinero';
  * - JSON: array de objetos con la `key` de cada columna; importes como number.
  */
 
+/** Marca de orden de bytes UTF-8 (sin carácter literal en el fuente). */
+export const BOM_UTF8 = String.fromCharCode(0xfeff);
+
 export type ExportColumnType =
   'texto' | 'importe' | 'numero' | 'fecha' | 'booleano';
 
@@ -88,7 +91,7 @@ export function toCsv<T>(
         .join(separador),
     ),
   ];
-  return (bom ? '﻿' : '') + lineas.join('\r\n') + '\r\n';
+  return (bom ? BOM_UTF8 : '') + lineas.join('\r\n') + '\r\n';
 }
 
 export function toExportJson<T>(

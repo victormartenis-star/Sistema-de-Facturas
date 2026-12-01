@@ -1666,6 +1666,8 @@ export const partesMaquinaria = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
+    /** Concurrencia optimista (If-Match), auditoría de las 20 fases. */
+    version: integer('version').notNull().default(1),
   },
   (t) => [
     index('partes_maquinaria_project_date_idx').on(t.projectId, t.workDate),

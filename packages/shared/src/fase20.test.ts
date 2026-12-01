@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { computePartePersonalCost } from './partes-diarios';
+import {
+  computeParteMaquinariaCost,
+  computePartePersonalCost,
+} from './partes-diarios';
 import {
   asignacionCubreFecha,
   asignacionObraCreateSchema,
@@ -7,6 +10,7 @@ import {
   caeHabilitacionUpdateSchema,
   combinarControlPrlCae,
   costeParteCentimos,
+  costeParteMaquinariaCentimos,
   evaluarCaeSubcontrata,
   evaluarPrlTrabajador,
   horasACentesimas,
@@ -83,6 +87,20 @@ describe('Fase 20 — coste de partes en BigInt', () => {
       overtimeRate: 0,
     });
     expect(costeParteCentimos(e)).toBe(1000n);
+  });
+
+  it('maquinaria: horas × tarifa en céntimos, igual que el cálculo histórico', () => {
+    expect(costeParteMaquinariaCentimos({ hoursUsed: 4, hourlyRate: 50 })).toBe(
+      20000n,
+    );
+    expect(
+      costeParteMaquinariaCentimos({ hoursUsed: '7.25', hourlyRate: '33.33' }),
+    ).toBe(24164n);
+    expect(
+      Number(
+        costeParteMaquinariaCentimos({ hoursUsed: 6.5, hourlyRate: 41.2 }),
+      ) / 100,
+    ).toBe(computeParteMaquinariaCost({ hoursUsed: 6.5, hourlyRate: 41.2 }));
   });
 
   it('convierte horas a centésimas sin coma flotante', () => {

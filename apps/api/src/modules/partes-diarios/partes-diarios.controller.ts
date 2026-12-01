@@ -90,6 +90,7 @@ export class PartesDiariosController {
   }
 
   @Post('maquinaria')
+  @Idempotente()
   createMaquinaria(
     @Body(new ZodValidationPipe(parteMaquinariaCreateSchema))
     body: ParteMaquinariaCreateInput,
@@ -102,21 +103,27 @@ export class PartesDiariosController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(parteMaquinariaUpdateSchema))
     body: ParteMaquinariaUpdateInput,
+    @VersionEsperada({ exigible: true }) version?: number,
   ) {
-    return this.service.updateMaquinaria(id, body);
+    return this.service.updateMaquinaria(id, body, version);
   }
 
   @Delete('maquinaria/:id')
   @HttpCode(204)
-  async removeMaquinaria(@Param('id', ParseUUIDPipe) id: string) {
-    await this.service.removeMaquinaria(id);
+  async removeMaquinaria(
+    @Param('id', ParseUUIDPipe) id: string,
+    @VersionEsperada({ exigible: true }) version?: number,
+  ) {
+    await this.service.removeMaquinaria(id, version);
   }
 
   @Post('maquinaria/:id/aprobar')
+  @Idempotente()
   approveMaquinaria(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: AccessTokenPayload,
+    @VersionEsperada() version?: number,
   ) {
-    return this.service.approveMaquinaria(id, user.sub);
+    return this.service.approveMaquinaria(id, user.sub, version);
   }
 }

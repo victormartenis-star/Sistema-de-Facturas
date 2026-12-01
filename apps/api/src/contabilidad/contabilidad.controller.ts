@@ -131,6 +131,7 @@ export class ContabilidadController {
 
   /** Interfaz contable: contabiliza facturas y cobros/pagos pendientes. */
   @Post('interfaz/contabilizar')
+  @Idempotente()
   @Roles('admin', 'gerente', 'administracion')
   @HttpCode(200)
   contabilizarPendientes() {

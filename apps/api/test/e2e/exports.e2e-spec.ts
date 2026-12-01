@@ -172,7 +172,7 @@ describe('Exportaciones (integración) — GET /exports/:recurso', () => {
           new RegExp(`attachment; filename="${recurso}-\\d{8}\\.csv"`),
         );
         const texto = csv.body as unknown as string;
-        expect(texto.startsWith('﻿')).toBe(true);
+        expect(texto.charCodeAt(0)).toBe(0xfeff);
         const lineas = texto.slice(1).split('\r\n');
         expect(lineas[0]).toContain(';');
         expect(lineas.length).toBeGreaterThan(2); // cabecera + >=1 fila + salto final

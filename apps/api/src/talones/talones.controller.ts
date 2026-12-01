@@ -52,6 +52,7 @@ export class TalonesController {
   }
 
   @Post('talonarios/:id/anular')
+  @Idempotente()
   @Roles('admin', 'gerente', 'administracion')
   @HttpCode(200)
   anularTalonario(

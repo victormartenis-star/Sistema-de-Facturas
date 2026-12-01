@@ -119,9 +119,13 @@ export function esConflictoVersion(e: unknown): e is ApiError {
   );
 }
 
-/** Cabecera `If-Match: "<version>"`; sin versión no se envía nada (no se inventa). */
+/**
+ * Cabecera `If-Match: "<version>"`. Solo con una versión entera positiva: sin
+ * versión, o con 0, negativa, decimal o NaN, no se envía nada (no se inventa
+ * ni se manda un valor que la API rechazaría con 400 `IF_MATCH_INVALID`).
+ */
 export function ifMatch(version?: number | null): Record<string, string> {
-  return version === undefined || version === null
-    ? {}
-    : { 'If-Match': `"${version}"` };
+  return typeof version === 'number' && Number.isInteger(version) && version > 0
+    ? { 'If-Match': `"${version}"` }
+    : {};
 }

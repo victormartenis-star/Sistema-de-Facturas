@@ -30,6 +30,7 @@ import {
 } from '@erp/shared';
 import { Roles } from '../../auth/roles';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
+import { Idempotente } from '../../common/idempotencia/idempotente.decorator';
 import { InvestorsService } from './investors.service';
 
 @Controller()
@@ -156,6 +157,7 @@ export class InvestorsController {
   }
 
   @Post('investment-accounts/:id/cashflows')
+  @Idempotente()
   @Roles('admin', 'gerente', 'administracion')
   createCashflow(
     @Param('id', ParseUUIDPipe) id: string,
@@ -166,6 +168,7 @@ export class InvestorsController {
   }
 
   @Post('investment-accounts/:id/distribuir')
+  @Idempotente()
   @Roles('admin', 'gerente', 'administracion')
   distribute(
     @Param('id', ParseUUIDPipe) id: string,

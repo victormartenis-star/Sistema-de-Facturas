@@ -141,6 +141,13 @@ describe('ifMatch', () => {
     expect(ifMatch(undefined)).toEqual({});
     expect(ifMatch(null)).toEqual({});
   });
+  it('solo envía versiones enteras positivas', () => {
+    expect(ifMatch(0)).toEqual({});
+    expect(ifMatch(-2)).toEqual({});
+    expect(ifMatch(1.5)).toEqual({});
+    expect(ifMatch(Number.NaN)).toEqual({});
+    expect(ifMatch(1)).toEqual({ 'If-Match': '"1"' });
+  });
 });
 
 describe('errorDeRespuesta con códigos de dominio (RFC 7807)', () => {

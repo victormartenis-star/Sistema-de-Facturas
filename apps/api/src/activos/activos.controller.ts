@@ -81,6 +81,7 @@ export class ActivosController {
 
   /** Contabiliza las cuotas pendientes de todos los activos hasta un mes (idempotente). */
   @Post('amortizar')
+  @Idempotente()
   @Roles('admin', 'gerente', 'administracion')
   @HttpCode(200)
   amortizar(

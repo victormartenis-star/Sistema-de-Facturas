@@ -148,6 +148,7 @@ export class InvoicesController {
 
   /** Aprueba la factura (con matching de albaranes si es de compra). */
   @Post(':id/aprobar')
+  @Idempotente()
   @Roles('admin', 'gerente', 'administracion')
   approve(
     @Param('id', ParseUUIDPipe) id: string,
@@ -158,6 +159,7 @@ export class InvoicesController {
 
   /** Marca como pagada/cobrada y liquida sus vencimientos. */
   @Post(':id/pagar')
+  @Idempotente()
   @Roles('admin', 'gerente', 'administracion')
   markPaid(
     @Param('id', ParseUUIDPipe) id: string,
@@ -171,6 +173,7 @@ export class InvoicesController {
    * Fuera de borrador exige motivo; una venta aprobada no se anula (se rectifica).
    */
   @Post(':id/anular')
+  @Idempotente()
   @Roles('admin', 'gerente', 'administracion')
   cancel(
     @Param('id', ParseUUIDPipe) id: string,

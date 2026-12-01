@@ -112,6 +112,7 @@ export class SubcontratasController {
   }
 
   @Post('certificaciones/:id/aprobar')
+  @Idempotente()
   @Roles(...ROLES_FINANZAS)
   aprobar(
     @Param('id', ParseUUIDPipe) id: string,
@@ -121,6 +122,7 @@ export class SubcontratasController {
   }
 
   @Post('certificaciones/:id/pagar')
+  @Idempotente()
   @Roles(...ROLES_FINANZAS)
   pagar(
     @Param('id', ParseUUIDPipe) id: string,
@@ -149,6 +151,7 @@ export class SubcontratasController {
   }
 
   @Post('certificaciones/:id/anular')
+  @Idempotente()
   @Roles(...ROLES_FINANZAS)
   anular(
     @Param('id', ParseUUIDPipe) id: string,

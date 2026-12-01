@@ -67,6 +67,7 @@ export class ProjectSystemController {
   }
 
   @Post('liberaciones/:id/anular')
+  @Idempotente()
   @Roles(...ADMINISTRACION)
   @HttpCode(200)
   anular(

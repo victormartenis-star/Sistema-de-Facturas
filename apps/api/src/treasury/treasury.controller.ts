@@ -100,6 +100,7 @@ export class TreasuryController {
 
   /** Liquida todo el saldo vivo con fecha de hoy. */
   @Post('milestones/:id/pagar')
+  @Idempotente()
   @HttpCode(204)
   async pay(@Param('id', ParseUUIDPipe) id: string) {
     await this.service.setStatus(id, 'pagado');
@@ -107,6 +108,7 @@ export class TreasuryController {
 
   /** Anula todas las liquidaciones vigentes del vencimiento. */
   @Post('milestones/:id/reabrir')
+  @Idempotente()
   @HttpCode(204)
   async reopen(@Param('id', ParseUUIDPipe) id: string) {
     await this.service.setStatus(id, 'previsto');
