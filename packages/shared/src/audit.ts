@@ -69,6 +69,7 @@ export const AUDIT_ENTITY_TYPES = [
   'consolidation_closing',
   'consolidation_fx_rate',
   'intercompany_elimination',
+  'intercompany_transit_adjustment',
   'goodwill_impairment',
   'consolidated_statements',
   'cost_center_budget',

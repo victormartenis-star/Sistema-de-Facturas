@@ -77,6 +77,10 @@ import type { EstadoActivo } from './activos';
 import { ACTIVO_TRANSITIONS } from './activos';
 import type { EstadoAsiento } from './contabilidad';
 import { ASIENTO_TRANSITIONS } from './contabilidad';
+import {
+  AJUSTE_TRANSITO_TRANSITIONS,
+  type EstadoAjusteTransito,
+} from './fase23';
 import type { MilestoneStatus, SettlementStatus } from './treasury';
 import { MILESTONE_TRANSITIONS, SETTLEMENT_TRANSITIONS } from './treasury';
 
@@ -160,6 +164,8 @@ export interface EstadoPorEntidad {
   intercompany_elimination: EstadoEliminacionIntragrupo;
   /** Deterioro del fondo de comercio de consolidación (Fase 18). */
   goodwill_impairment: EstadoDeterioroFondoComercio;
+  /** Ajuste de partidas en tránsito intragrupo (Fase 23): aplicado → anulado. */
+  intercompany_transit_adjustment: EstadoAjusteTransito;
 }
 
 export type EntidadConEstado = keyof EstadoPorEntidad;
@@ -259,6 +265,8 @@ function tablaDe(entidad: EntidadConEstado): Record<string, readonly string[]> {
       return ELIMINACION_INTRAGRUPO_TRANSITIONS;
     case 'goodwill_impairment':
       return DETERIORO_FONDO_COMERCIO_TRANSITIONS;
+    case 'intercompany_transit_adjustment':
+      return AJUSTE_TRANSITO_TRANSITIONS;
   }
 }
 

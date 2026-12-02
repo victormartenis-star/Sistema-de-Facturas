@@ -610,6 +610,13 @@
       "when": 1796210061818,
       "tag": "0086_fase22_umbrales_p2p",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1796214610944,
+      "tag": "0087_fase23_group_reporting_completo",
+      "breakpoints": true
     }
   ]
 }

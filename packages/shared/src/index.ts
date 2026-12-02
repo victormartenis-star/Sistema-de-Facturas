@@ -84,3 +84,4 @@ export * from './controlling-avanzado';
 export * from './cierre';
 export * from './laboral';
 export * from './fase22';
+export * from './fase23';

@@ -14,11 +14,13 @@ import {
   corporateGroups,
   goodwillImpairments,
   intercompanyEliminations,
+  intercompanyTransitAdjustments,
   journalEntryLines,
   ledgerAccounts,
   userCompanyGrants,
   users,
   type Company,
+  type IntercompanyTransitAdjustment,
   type ConsolidationAdjustment,
   type CorporateGroup,
   type CorporateGroupMember,
@@ -29,6 +31,11 @@ import {
   CUENTA_INVERSION_GRUPO,
   CUENTA_PATRIMONIO_ELIMINADO,
   amortizacionFondoComercio,
+  amortizacionPuestaEquivalencia,
+  ajusteTransitoIntragrupo,
+  escalarAjuste,
+  type DocumentoSaldoIntragrupo,
+  type PuestaEquivalenciaCalculo,
   applyPct,
   claveEliminacionIntragrupo,
   saldosConsolidadosPorCuenta,
@@ -108,6 +115,28 @@ const lista = (ids: readonly string[]) =>
     ids.map((i) => sql`${i}`),
     sql`, `,
   );
+
+/**
+ * Fase 23: descuenta de los saldos recíprocos de cada par las partidas en
+ * tránsito ya ajustadas (importes brutos en la moneda común del par).
+ */
+function descontarTransito(
+  pares: readonly OperacionesIntragrupo[],
+  transitos: readonly IntercompanyTransitAdjustment[],
+): OperacionesIntragrupo[] {
+  const porPar = new Map(
+    transitos.map((t) => [`${t.sellerCompanyId}|${t.buyerCompanyId}`, t]),
+  );
+  return pares.map((o) => {
+    const t = porPar.get(`${o.vendedor}|${o.comprador}`);
+    if (!t) return o;
+    return {
+      ...o,
+      cobrar: fromCents(toCents(o.cobrar) - toCents(t.collectionInTransit)),
+      pagar: fromCents(toCents(o.pagar) - toCents(t.paymentInTransit)),
+    };
+  });
+}
 
 const grupoNoEncontrado = () =>
   new NotFoundException({
@@ -676,6 +705,7 @@ export class HoldingService {
         patrimonioAdquisicion: numODto(m.equityAtAcquisition),
         ajusteValorRazonable: numODto(m.fairValueAdjustment),
         vidaUtilFondoComercioMeses: m.goodwillUsefulLifeMonths,
+        vidaUtilPlusvaliasMeses: m.fairValueUsefulLifeMonths,
         version: m.version,
       })),
     };
@@ -784,6 +814,7 @@ export class HoldingService {
       metodo: MetodoConsolidacion;
       fechaAlta: string;
       vidaUtilFondoComercioMeses?: number | null;
+      vidaUtilPlusvaliasMeses?: number | null;
     } & InversionInput,
   ): Promise<CorporateGroupMember> {
     validarInversion(d.metodo, d);
@@ -803,6 +834,7 @@ export class HoldingService {
         equityAtAcquisition: num2(d.patrimonioAdquisicion),
         fairValueAdjustment: num2(d.ajusteValorRazonable),
         goodwillUsefulLifeMonths: d.vidaUtilFondoComercioMeses ?? null,
+        fairValueUsefulLifeMonths: d.vidaUtilPlusvaliasMeses ?? null,
       })
       .onConflictDoNothing()
       .returning();
@@ -912,6 +944,9 @@ export class HoldingService {
           fairValueAdjustment: num2(inversion.ajusteValorRazonable),
           ...(d.vidaUtilFondoComercioMeses !== undefined && {
             goodwillUsefulLifeMonths: d.vidaUtilFondoComercioMeses ?? null,
+          }),
+          ...(d.vidaUtilPlusvaliasMeses !== undefined && {
+            fairValueUsefulLifeMonths: d.vidaUtilPlusvaliasMeses ?? null,
           }),
           version: m.version + 1,
           updatedAt: new Date(),
@@ -1209,6 +1244,7 @@ export class HoldingService {
     dto: InversionPatrimonioDto[];
     ajustes: AjusteConsolidacion[];
     fondoComercio: Omit<FondoComercioCalculo, 'ajustes'>[];
+    puestaEquivalencia: PuestaEquivalenciaCalculo[];
   }> {
     const conInversion = ms.filter(
       ({ m }) =>
@@ -1235,6 +1271,7 @@ export class HoldingService {
     const dto: InversionPatrimonioDto[] = [];
     const ajustes: AjusteConsolidacion[] = [];
     const fondoComercio: Omit<FondoComercioCalculo, 'ajustes'>[] = [];
+    const puestaEquivalencia: PuestaEquivalenciaCalculo[] = [];
     const deterioros =
       conInversion.length === 0
         ? []
@@ -1265,6 +1302,13 @@ export class HoldingService {
       );
       const t = tipos.get(id);
       const cierre = patrimonioNetoDeSaldos(saldos.get(id) ?? []);
+      const pnAdqPres = toCents(
+        t ? convertirImporte(pnFuncional, t.historico) : pnFuncional,
+      );
+      const vrPresentacion = toCents(
+        t ? convertirImporte(vrFuncional, t.historico) : vrFuncional,
+      );
+      const pe = metodo === 'puesta_equivalencia';
       const r = eliminacionInversionPatrimonio({
         companyId: id,
         nombre,
@@ -1272,21 +1316,47 @@ export class HoldingService {
         participacionPct: m.ownershipPct,
         costeInversion: m.investmentCost!,
         cuentaInversion,
-        patrimonioAdquisicion: t
-          ? convertirImporte(pnFuncional, t.historico)
-          : pnFuncional,
+        patrimonioAdquisicion: fromCents(pnAdqPres),
         patrimonioCierre: cierre.patrimonio,
         resultadoPeriodo: cierre.resultado,
         adquisicionEnPeriodo:
           fechaAdquisicion >= p.desde && fechaAdquisicion <= p.hasta,
+        // Fase 23: la variación del PN se mide desde el PN contable.
+        plusvaliasAdquisicion: pe ? fromCents(vrPresentacion) : undefined,
       });
       ajustes.push(...r.ajustes);
+      // Fase 23: amortización de plusvalías y fondo de comercio implícito y
+      // deterioro de la participación puesta en equivalencia.
+      const deteriorosPropios = deterioros.filter((d) => d.companyId === id);
+      if (
+        pe &&
+        (m.fairValueUsefulLifeMonths !== null ||
+          m.goodwillUsefulLifeMonths !== null ||
+          deteriorosPropios.length > 0)
+      ) {
+        const calc = amortizacionPuestaEquivalencia({
+          companyId: id,
+          nombre,
+          participacionPct: m.ownershipPct,
+          costeInversion: m.investmentCost!,
+          patrimonioAdquisicion: fromCents(pnAdqPres - vrPresentacion),
+          plusvalias: fromCents(vrPresentacion),
+          fechaAdquisicion,
+          vidaUtilPlusvaliasMeses: m.fairValueUsefulLifeMonths,
+          vidaUtilFondoComercioMeses: m.goodwillUsefulLifeMonths,
+          desde: p.desde,
+          hasta: p.hasta,
+          deterioros: deteriorosPropios,
+          valorAntesAjustes: r.valorPuestaEquivalencia ?? 0,
+          resultadoParticipacion: r.resultadoPuestaEquivalencia ?? 0,
+        });
+        ajustes.push(...calc.ajustes);
+        puestaEquivalencia.push(calc);
+      }
       // La plusvalía asignada aflora en el activo (la integrada la recoge
       // solo en su parte): sin esto, su PN eliminado no casaría con el mayor.
       if (toCents(vrFuncional) !== 0n && metodo !== 'puesta_equivalencia') {
-        const vrPres = toCents(
-          t ? convertirImporte(vrFuncional, t.historico) : vrFuncional,
-        );
+        const vrPres = vrPresentacion;
         const vr =
           metodo === 'proporcional' ? applyPct(vrPres, m.ownershipPct) : vrPres;
         const lado = (cuenta: string, v: bigint) =>
@@ -1303,7 +1373,7 @@ export class HoldingService {
         });
       }
       // Amortización (vida útil) y deterioro del fondo de comercio.
-      const propios = deterioros.filter((d) => d.companyId === id);
+      const propios = deteriorosPropios;
       if (
         metodo !== 'puesta_equivalencia' &&
         toCents(r.fondoComercio) > 0n &&
@@ -1339,7 +1409,7 @@ export class HoldingService {
         })),
       });
     }
-    return { dto, ajustes, fondoComercio };
+    return { dto, ajustes, fondoComercio, puestaEquivalencia };
   }
 
   private async calcularEstados(
@@ -1348,22 +1418,24 @@ export class HoldingService {
   ): Promise<EstadosConsolidadosDto> {
     const ms = await this.perimetro(g, p);
     const ids = ms.map(({ m }) => m.memberCompanyId);
-    const [saldosFuncionales, ops, manuales, tipos] = await Promise.all([
-      this.saldos(ids, p),
-      this.operaciones(ms, p),
-      this.dbs.db
-        .select()
-        .from(consolidationAdjustments)
-        .where(
-          and(
-            eq(consolidationAdjustments.groupId, g.id),
-            eq(consolidationAdjustments.status, 'vigente'),
-            sql`${consolidationAdjustments.adjustmentDate} between ${p.desde} and ${p.hasta}`,
-          ),
-        )
-        .orderBy(asc(consolidationAdjustments.adjustmentDate)),
-      this.tiposPerimetro(g, ms, p, ['cierre', 'medio', 'historico']),
-    ]);
+    const [saldosFuncionales, ops, manuales, tipos, transitos] =
+      await Promise.all([
+        this.saldos(ids, p),
+        this.operaciones(ms, p),
+        this.dbs.db
+          .select()
+          .from(consolidationAdjustments)
+          .where(
+            and(
+              eq(consolidationAdjustments.groupId, g.id),
+              eq(consolidationAdjustments.status, 'vigente'),
+              sql`${consolidationAdjustments.adjustmentDate} between ${p.desde} and ${p.hasta}`,
+            ),
+          )
+          .orderBy(asc(consolidationAdjustments.adjustmentDate)),
+        this.tiposPerimetro(g, ms, p, ['cierre', 'medio', 'historico']),
+        this.ajustesTransitoAplicados(g.id, p),
+      ]);
 
     // 1. Conversión a la moneda de presentación (con su CTA en 1350).
     const conversion: ConversionSociedadDto[] = [];
@@ -1395,11 +1467,14 @@ export class HoldingService {
     // 2. Intragrupo entre sociedades integradas, convertido: operaciones al
     //    tipo medio y saldos al de cierre de la moneda de cada lado. Lo ya
     //    aplicado (persistido) para el periodo sustituye a lo vivo.
+    //    Las partidas en tránsito ajustadas (Fase 23) salen antes de casar
+    //    los saldos: así la eliminación no las cuenta dos veces.
     const { conciliacion, propuestas } = this.intragrupoVivo(
       ms,
-      ops.pares,
+      descontarTransito(ops.pares, transitos),
       tipos,
     );
+    const ajustesTransito = this.lineasTransito(ms, transitos, tipos);
     const aplicadas = await this.dbs.db
       .select()
       .from(intercompanyEliminations)
@@ -1447,7 +1522,12 @@ export class HoldingService {
       participacionPct: m.ownershipPct,
       saldos: saldos.get(m.memberCompanyId) ?? [],
     }));
-    const todos = [...ajustes, ...inversiones.ajustes, ...ajustesManuales];
+    const todos = [
+      ...ajustes,
+      ...ajustesTransito,
+      ...inversiones.ajustes,
+      ...ajustesManuales,
+    ];
     const calculo = consolidarEstados({ sociedades, ajustes: todos });
     const total = (vs: number[]) =>
       fromCents(sumCents(vs.map((v) => toCents(v))));
@@ -1500,6 +1580,8 @@ export class HoldingService {
         inversiones.fondoComercio.map((f) => f.deterioroPeriodo),
       ),
       eliminacionesAplicadas: aplicadas.length,
+      puestaEquivalenciaDetalle: inversiones.puestaEquivalencia,
+      ajustesTransitoAplicados: transitos.length,
       sociosExternosSinEliminacion: total(
         calculo.sociosExternos.porSociedad
           .filter((s) => !conEliminacion.has(s.companyId))
@@ -1576,11 +1658,205 @@ export class HoldingService {
     p: PeriodoConsolidacion,
   ): Promise<EliminacionPropuesta[]> {
     const ms = await this.perimetro(g, p);
-    const [ops, tipos] = await Promise.all([
+    const [ops, tipos, transitos] = await Promise.all([
       this.operaciones(ms, p),
       this.tiposPerimetro(g, ms, p, ['cierre', 'medio']),
+      this.ajustesTransitoAplicados(g.id, p),
     ]);
-    return this.intragrupoVivo(ms, ops.pares, tipos).propuestas;
+    return this.intragrupoVivo(
+      ms,
+      descontarTransito(ops.pares, transitos),
+      tipos,
+    ).propuestas;
+  }
+
+  /** Ajustes de partidas en tránsito aplicados del periodo (Fase 23). */
+  async ajustesTransitoAplicados(
+    groupId: string,
+    p: PeriodoConsolidacion,
+  ): Promise<IntercompanyTransitAdjustment[]> {
+    return this.dbs.db
+      .select()
+      .from(intercompanyTransitAdjustments)
+      .where(
+        and(
+          eq(intercompanyTransitAdjustments.groupId, groupId),
+          eq(intercompanyTransitAdjustments.periodFrom, p.desde),
+          eq(intercompanyTransitAdjustments.periodTo, p.hasta),
+          eq(intercompanyTransitAdjustments.status, 'aplicado'),
+        ),
+      )
+      .orderBy(asc(intercompanyTransitAdjustments.createdAt));
+  }
+
+  /**
+   * Asientos de consolidación de los ajustes de tránsito aplicados entre
+   * sociedades integradas: escalados al menor % (proporcional) y convertidos
+   * al tipo de cierre de la moneda (común) del par.
+   */
+  private lineasTransito(
+    ms: MiembroCargado[],
+    transitos: readonly IntercompanyTransitAdjustment[],
+    tipos: Map<string, TiposCambioSociedad>,
+  ): AjusteConsolidacion[] {
+    const datos = new Map(ms.map(({ m }) => [m.memberCompanyId, m]));
+    const out: AjusteConsolidacion[] = [];
+    for (const a of transitos) {
+      const v = datos.get(a.sellerCompanyId);
+      const c = datos.get(a.buyerCompanyId);
+      if (!v || !c) continue;
+      if (
+        v.method === 'puesta_equivalencia' ||
+        c.method === 'puesta_equivalencia'
+      )
+        continue;
+      const pct = (m: CorporateGroupMember) =>
+        m.method === 'proporcional' ? toCents(m.ownershipPct) : 10_000n;
+      const minimo = pct(v) < pct(c) ? pct(v) : pct(c);
+      const t = tipos.get(a.sellerCompanyId);
+      const base = ajusteTransitoIntragrupo({
+        concepto: `Partidas en tránsito intragrupo ${a.sellerCompanyId} → ${a.buyerCompanyId}`,
+        cobroEnTransito: a.collectionInTransit,
+        pagoEnTransito: a.paymentInTransit,
+      });
+      if (!base) continue;
+      out.push(
+        escalarAjuste(base, (cents) => {
+          let x = t
+            ? toCents(convertirImporte(fromCents(cents), t.cierre))
+            : cents;
+          if (minimo !== 10_000n) x = applyPct(x, fromCents(minimo));
+          return x;
+        }),
+      );
+    }
+    return out;
+  }
+
+  /**
+   * Facturas intragrupo con su saldo a `hasta` (vencimientos y
+   * liquidaciones vigentes con su instrumento) y anticipos pendientes de
+   * aplicar, por par vendedor|comprador (Fase 23, casación de saldos).
+   */
+  async saldosIntragrupoDocumentos(
+    ms: MiembroCargado[],
+    p: PeriodoConsolidacion,
+  ): Promise<
+    Map<
+      string,
+      {
+        vendedor: DocumentoSaldoIntragrupo[];
+        comprador: DocumentoSaldoIntragrupo[];
+        anticiposRecibidos: bigint;
+        anticiposEntregados: bigint;
+      }
+    >
+  > {
+    const ids = ms.map(({ m }) => m.memberCompanyId);
+    const nifDe = new Map(
+      ms.map(({ m, nif }) => [normalizarNif(nif), m.memberCompanyId]),
+    );
+    const nifs = [...nifDe.keys()].filter(Boolean);
+    const out = new Map<
+      string,
+      {
+        vendedor: DocumentoSaldoIntragrupo[];
+        comprador: DocumentoSaldoIntragrupo[];
+        anticiposRecibidos: bigint;
+        anticiposEntregados: bigint;
+      }
+    >();
+    if (ids.length < 2 || nifs.length === 0) return out;
+    const par = (k: string) => {
+      let x = out.get(k);
+      if (!x) {
+        x = {
+          vendedor: [],
+          comprador: [],
+          anticiposRecibidos: 0n,
+          anticiposEntregados: 0n,
+        };
+        out.set(k, x);
+      }
+      return x;
+    };
+    const docs = await this.dbs.db.execute(sql`
+      select i.id, i.company_id as company, i.kind as kind, i.invoice_number as numero,
+        i.issue_date::text as fecha, ${nifNorm(sql`c.tax_id`)} as nif,
+        (select coalesce(sum(pm.amount), 0) from payment_milestones pm
+          where pm.invoice_id = i.id)::text as total,
+        coalesce((select json_agg(json_build_object(
+            'fecha', ps.settled_on::text,
+            'importe', ps.amount::text,
+            'instrumento', case
+              when ps.source = 'anticipo' then 'anticipo'
+              when ps.source = 'compensacion' then 'compensacion'
+              when ps.check_id is not null then 'talon'
+              when ps.remittance_item_id is not null then 'remesa'
+              else 'transferencia' end)
+            order by ps.settled_on, ps.id)
+          from payment_settlements ps
+          join payment_milestones pm2 on pm2.id = ps.milestone_id
+          where pm2.invoice_id = i.id and ps.status = 'vigente'
+            and ps.settled_on <= ${p.hasta}), '[]'::json) as liquidaciones
+      from invoices i join contacts c on c.id = i.contact_id
+      where i.company_id in (${lista(ids)}) and i.deleted_at is null
+        and i.status in ${ESTADOS_FACTURA} and i.issue_date <= ${p.hasta}
+        and ${nifNorm(sql`c.tax_id`)} in (${lista(nifs)})
+      order by i.issue_date, i.id`);
+    for (const row of docs.rows as {
+      id: string;
+      company: string;
+      kind: string;
+      numero: string;
+      fecha: string;
+      nif: string;
+      total: string;
+      liquidaciones: DocumentoSaldoIntragrupo['liquidaciones'];
+    }[]) {
+      const otra = nifDe.get(row.nif);
+      if (!otra || otra === row.company) continue;
+      const venta = row.kind === 'venta';
+      const x = par(
+        venta ? `${row.company}|${otra}` : `${otra}|${row.company}`,
+      );
+      (venta ? x.vendedor : x.comprador).push({
+        id: row.id,
+        numero: row.numero,
+        fecha: row.fecha,
+        total: row.total,
+        liquidaciones: row.liquidaciones,
+      });
+    }
+    const anticipos = await this.dbs.db.execute(sql`
+      select a.company_id as company, a.direction as direction, ${nifNorm(sql`c.tax_id`)} as nif,
+        coalesce(sum(a.amount - coalesce((select sum(ps.amount) from payment_settlements ps
+          where ps.advance_id = a.id and ps.status = 'vigente'
+            and ps.settled_on <= ${p.hasta}), 0)), 0)::text as pendiente
+      from third_party_advances a join contacts c on c.id = a.contact_id
+      where a.company_id in (${lista(ids)}) and a.status = 'vigente'
+        and a.received_on <= ${p.hasta}
+        and ${nifNorm(sql`c.tax_id`)} in (${lista(nifs)})
+      group by 1, 2, 3`);
+    for (const row of anticipos.rows as {
+      company: string;
+      direction: string;
+      nif: string;
+      pendiente: string;
+    }[]) {
+      const otra = nifDe.get(row.nif);
+      if (!otra || otra === row.company) continue;
+      if (row.direction === 'cobro') {
+        par(`${row.company}|${otra}`).anticiposRecibidos += toCents(
+          row.pendiente,
+        );
+      } else {
+        par(`${otra}|${row.company}`).anticiposEntregados += toCents(
+          row.pendiente,
+        );
+      }
+    }
+    return out;
   }
 
   /**

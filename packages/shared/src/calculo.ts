@@ -2363,6 +2363,12 @@ export interface InversionPatrimonioEntrada {
   resultadoPeriodo: Importe;
   /** La toma de control cae en el periodo: la diferencia negativa es resultado. */
   adquisicionEnPeriodo: boolean;
+  /**
+   * Puesta en equivalencia (Fase 23): plusvalías (100 %) incluidas en
+   * `patrimonioAdquisicion`. La variación posterior del PN se mide desde el
+   * PN contable (sin ellas): las plusvalías no son una pérdida del periodo.
+   */
+  plusvaliasAdquisicion?: Importe;
 }
 
 export interface InversionPatrimonioCalculo {
@@ -2458,7 +2464,12 @@ export function eliminacionInversionPatrimonio(
   if (e.metodo === 'puesta_equivalencia') {
     const dominante = mulDivRound(pnAdq, pct, 10_000n);
     const dif = coste - dominante;
-    const variacion = mulDivRound(pnCierre, pct, 10_000n) - dominante;
+    const plusvalias = toCents(e.plusvaliasAdquisicion ?? 0);
+    const variacion =
+      mulDivRound(pnCierre, pct, 10_000n) -
+      (plusvalias === 0n
+        ? dominante
+        : mulDivRound(pnAdq - plusvalias, pct, 10_000n));
     const resultadoPeq = mulDivRound(resultado, pct, 10_000n);
     const exceso = dif < 0n ? -dif : 0n;
     const valorPeq = coste + variacion + resultadoPeq + exceso;

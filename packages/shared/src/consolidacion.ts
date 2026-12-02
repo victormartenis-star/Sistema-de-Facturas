@@ -28,6 +28,7 @@ import type {
   FondoComercioCalculo,
   SaldoConsolidadoCuenta,
 } from './group-reporting-avanzado';
+import type { PuestaEquivalenciaCalculo } from './fase23';
 
 export type { MetodoConsolidacion, TipoCambioConsolidacion } from './calculo';
 
@@ -152,6 +153,11 @@ const inversionCampos = {
    * contrario). Null: no se amortiza.
    */
   vidaUtilFondoComercioMeses: z.number().int().min(1).max(600).nullish(),
+  /**
+   * Vida útil de las plusvalías asignadas en meses (Fase 23, puesta en
+   * equivalencia). Null: no se amortizan.
+   */
+  vidaUtilPlusvaliasMeses: z.number().int().min(1).max(600).nullish(),
 };
 
 export const miembroCreateSchema = z.object({
@@ -402,6 +408,8 @@ export interface MiembroGrupoDto {
   patrimonioAdquisicion: number | null;
   ajusteValorRazonable: number | null;
   vidaUtilFondoComercioMeses: number | null;
+  /** Fase 23: vida útil de las plusvalías (puesta en equivalencia). */
+  vidaUtilPlusvaliasMeses: number | null;
   version: number;
 }
 
@@ -473,6 +481,13 @@ export interface EstadosConsolidadosDto extends EstadosConsolidadosCalculo {
   eliminacionesAplicadas?: number;
   /** PN de socios externos de dependientes sin eliminación inversión–PN. */
   sociosExternosSinEliminacion?: number;
+  /*
+   * Fase 23. Opcionales: los snapshots de cierres anteriores no los llevan.
+   */
+  /** Plusvalías y fondo de comercio implícito de la puesta en equivalencia. */
+  puestaEquivalenciaDetalle?: PuestaEquivalenciaCalculo[];
+  /** Ajustes de partidas en tránsito intragrupo aplicados en el periodo. */
+  ajustesTransitoAplicados?: number;
 }
 
 export interface TesoreriaGrupoDto {

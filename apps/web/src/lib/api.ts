@@ -168,6 +168,11 @@ import type {
   DeterioroFondoComercioDto,
   EliminacionIntragrupoDto,
   EstadosNofcacDto,
+  EstadosNofcacCompletosDto,
+  CasacionSaldosDto,
+  AplicacionAjustesTransitoDto,
+  AjusteTransitoDto,
+  PuestaEquivalenciaGrupoDto,
   FondoComercioGrupoDto,
   GrupoDto,
   MiembroCreateInput,
@@ -3562,6 +3567,43 @@ export const holdingApi = {
     request<EstadosNofcacDto>(
       `/holding/grupos/${grupoId}/nofcac${qs({ desde, hasta })}`,
     ),
+  /* Group Reporting completo (Fase 23). */
+  nofcacCompleto: (grupoId: string, desde: string, hasta: string) =>
+    request<EstadosNofcacCompletosDto>(
+      `/holding/grupos/${grupoId}/nofcac/completo${qs({ desde, hasta })}`,
+    ),
+  casacionSaldos: (grupoId: string, desde: string, hasta: string) =>
+    request<CasacionSaldosDto>(
+      `/holding/grupos/${grupoId}/intercompania/casacion-saldos${qs({ desde, hasta })}`,
+    ),
+  aplicarAjustesTransito: (
+    grupoId: string,
+    p: { desde: string; hasta: string },
+    clave: string,
+  ) =>
+    request<AplicacionAjustesTransitoDto>(
+      `/holding/grupos/${grupoId}/intercompania/ajustes-transito`,
+      postHolding(p, clave),
+    ),
+  anularAjusteTransito: (
+    grupoId: string,
+    id: string,
+    motivo: string,
+    version: number,
+    clave: string,
+  ) =>
+    request<AjusteTransitoDto>(
+      `/holding/grupos/${grupoId}/intercompania/ajustes-transito/${id}/anular`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ motivo }),
+        headers: { ...siVersion(version), ...idempotencyKey(clave) },
+      },
+    ),
+  puestaEquivalencia: (grupoId: string, desde: string, hasta: string) =>
+    request<PuestaEquivalenciaGrupoDto>(
+      `/holding/grupos/${grupoId}/puesta-equivalencia${qs({ desde, hasta })}`,
+    ),
 };
 
 /** Descarga los estados NOFCAC (CSV o JSON); devuelve la huella SHA-256. */
@@ -3570,10 +3612,15 @@ export async function descargarEstadosNofcac(
   desde: string,
   hasta: string,
   formato: 'csv' | 'json',
+  alcance: 'basico' | 'completo' = 'basico',
 ): Promise<string | null> {
   const session = readStoredSession();
   const res = await fetch(
-    `${API_URL}/holding/grupos/${grupoId}/nofcac/exportar${qs({ desde, hasta, formato })}`,
+    `${API_URL}/holding/grupos/${grupoId}/nofcac/exportar${qs(
+      alcance === 'completo'
+        ? { desde, hasta, formato, alcance }
+        : { desde, hasta, formato },
+    )}`,
     {
       headers: session?.accessToken
         ? { Authorization: `Bearer ${session.accessToken}` }

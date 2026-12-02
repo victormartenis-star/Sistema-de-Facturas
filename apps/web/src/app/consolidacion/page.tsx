@@ -23,6 +23,7 @@ import { usePermisos } from '@/lib/permisos';
 import { IconAlertTriangle, IconBuilding } from '@/components/icons';
 import { useAvisarError, useToast } from '@/components/toast';
 import { GroupReportingAvanzado } from './group-reporting-avanzado';
+import { GroupReportingCompleto } from './group-reporting-completo';
 import {
   EmptyState,
   ErrorBanner,
@@ -310,6 +311,13 @@ export default function ConsolidacionPage() {
             </>
           )}
           <GroupReportingAvanzado
+            grupoId={gid}
+            periodo={periodo}
+            gestiona={gestiona}
+            cerrado={e?.cerrado ?? false}
+          />
+
+          <GroupReportingCompleto
             grupoId={gid}
             periodo={periodo}
             gestiona={gestiona}
@@ -1002,10 +1010,12 @@ function EditarMiembroModal({
   const [pnAdq, setPnAdq] = useState('');
   const [vr, setVr] = useState('');
   const [vida, setVida] = useState('');
+  const [vidaPv, setVidaPv] = useState('');
   const toast = useToast();
   const { can } = usePermisos();
   const m = miembro;
   const limpiar = () => {
+    setVidaPv('');
     setPct('');
     setBaja('');
     setMetodo('');
@@ -1022,6 +1032,7 @@ function EditarMiembroModal({
       const nPn = aNumero(pnAdq);
       const nVr = aNumero(vr);
       const nVida = aNumero(vida);
+      const nVidaPv = aNumero(vidaPv);
       return holdingApi.actualizarMiembro(
         grupoId,
         m!.id,
@@ -1038,6 +1049,9 @@ function EditarMiembroModal({
           ...(nVr !== null && { ajusteValorRazonable: nVr }),
           ...(nVida !== null && {
             vidaUtilFondoComercioMeses: Math.round(nVida),
+          }),
+          ...(nVidaPv !== null && {
+            vidaUtilPlusvaliasMeses: Math.round(nVidaPv),
           }),
         },
         m!.version,
@@ -1181,6 +1195,27 @@ function EditarMiembroModal({
               onChange={(ev) => setVida(ev.target.value)}
             />
           </div>
+          {(m.metodo === 'puesta_equivalencia' ||
+            metodo === 'puesta_equivalencia') && (
+            <div>
+              <label className={labelCls} htmlFor="ed-vida-pv">
+                Vida útil de las plusvalías (meses
+                {m.vidaUtilPlusvaliasMeses !== null
+                  ? `; ahora ${m.vidaUtilPlusvaliasMeses}`
+                  : '; sin amortizar'}
+                )
+              </label>
+              <input
+                id="ed-vida-pv"
+                className={fieldCls}
+                inputMode="numeric"
+                pattern="[0-9]{1,3}"
+                value={vidaPv}
+                placeholder="Puesta en equivalencia"
+                onChange={(ev) => setVidaPv(ev.target.value)}
+              />
+            </div>
+          )}
           {m.costeInversion !== null && (
             <p className="text-xs text-gray-500 sm:col-span-2">
               Coste actual {formatEur(m.costeInversion)} en {m.cuentaInversion}.

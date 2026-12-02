@@ -1165,10 +1165,18 @@ const PYG: readonly DefEpigrafe[] = [
     prefijos: ['7609'],
   },
   {
+    // Fase 23: cuenta 6965 (CUENTA_DETERIORO_PUESTA_EQUIVALENCIA).
+    clave: 'P.19D',
+    texto:
+      '19 bis. Deterioro y resultado por pérdida de influencia significativa de participaciones puestas en equivalencia',
+    nivel: 1,
+    prefijos: ['6965', '7965'],
+  },
+  {
     clave: 'P.A3',
-    texto: 'A.3) RESULTADO ANTES DE IMPUESTOS (A.1 + A.2 + 19)',
+    texto: 'A.3) RESULTADO ANTES DE IMPUESTOS (A.1 + A.2 + 19 + 19 bis)',
     nivel: 0,
-    suma: ['P.A1', 'P.A2', 'P.19'],
+    suma: ['P.A1', 'P.A2', 'P.19', 'P.19D'],
   },
   {
     clave: 'P.20',
@@ -1528,6 +1536,11 @@ export const exportarNofcacQuerySchema = z
     desde: fecha,
     hasta: fecha,
     formato: z.enum(['csv', 'json']).default('csv'),
+    /**
+     * `basico`: balance y PyG (formato de la Fase 18). `completo` (Fase 23):
+     * además comparativa, ECPN, EFE y memoria consolidada.
+     */
+    alcance: z.enum(['basico', 'completo']).default('basico'),
   })
   .refine((p) => p.desde <= p.hasta, {
     path: ['hasta'],

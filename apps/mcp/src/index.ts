@@ -49,6 +49,7 @@ import { registrarEamAvanzado } from './tools/eam-avanzado';
 import { registrarGrcExtendido } from './tools/grc-extendido';
 import { registrarGrc } from './tools/grc';
 import { registrarGroupReportingAvanzado } from './tools/group-reporting-avanzado';
+import { registrarGroupReportingCompleto } from './tools/group-reporting-completo';
 import { registrarControllingAvanzado } from './tools/controlling-avanzado';
 import { registrarLaboral } from './tools/laboral';
 import { registrarObraDocumental } from './tools/obra-documental';
@@ -96,6 +97,7 @@ async function main() {
   registrarGrcExtendido(server);
   registrarGrc(server);
   registrarGroupReportingAvanzado(server);
+  registrarGroupReportingCompleto(server);
   registrarControllingAvanzado(server);
   registrarLaboral(server);
   registrarObraDocumental(server);

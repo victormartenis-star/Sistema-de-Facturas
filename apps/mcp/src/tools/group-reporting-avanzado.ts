@@ -267,20 +267,28 @@ export function registrarGroupReportingAvanzado(server: McpServer) {
     {
       title: 'Exportar los estados NOFCAC (CSV o JSON)',
       description:
-        'Exportación determinista: mismos saldos, mismos bytes; devuelve el contenido y su huella SHA-256 (queda auditada).',
+        'Exportación determinista: mismos saldos, mismos bytes; devuelve el contenido y su huella SHA-256 (queda auditada). ' +
+        'alcance=completo (Fase 23) añade comparativa, ECPN, EFE y memoria consolidada.',
       inputSchema: {
         ...periodo,
         formato: z.enum(['csv', 'json']).default('csv'),
+        alcance: z.enum(['basico', 'completo']).default('basico'),
       },
       annotations: { readOnlyHint: true },
     },
-    async ({ grupoId, desde, hasta, formato }) =>
+    async ({ grupoId, desde, hasta, formato, alcance }) =>
       ejecutar(async () => {
         const p = periodoConsolidacionSchema.parse({ desde, hasta });
         const r = await pedirExportacion(
-          `/holding/grupos/${grupoId}/nofcac/exportar${query({ ...p, formato })}`,
+          `/holding/grupos/${grupoId}/nofcac/exportar${query(
+            alcance === 'completo'
+              ? { ...p, formato, alcance }
+              : { ...p, formato },
+          )}`,
         );
-        return { formato, sha256: r.sha256, contenido: r.contenido };
+        return alcance === 'completo'
+          ? { formato, alcance, sha256: r.sha256, contenido: r.contenido }
+          : { formato, sha256: r.sha256, contenido: r.contenido };
       }),
   );
 }

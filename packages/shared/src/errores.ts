@@ -68,6 +68,14 @@ export const TITULO_POR_CODIGO: Readonly<Record<string, string>> = {
   GOODWILL_IMPAIRMENT_CANCELLED: 'El deterioro ya está anulado',
   NOFCAC_SNAPSHOT_SIN_DETALLE:
     'El cierre de consolidación no guarda saldos por cuenta: no admite formato NOFCAC',
+  IC_TRANSIT_CURRENCY_MISMATCH:
+    'Las sociedades del par no comparten moneda: no se ajustan partidas en tránsito',
+  IC_TRANSIT_ADJUSTMENT_NOT_FOUND:
+    'Ajuste de partidas en tránsito no encontrado',
+  IC_TRANSIT_ADJUSTMENT_CANCELLED:
+    'El ajuste de partidas en tránsito ya está anulado',
+  NOFCAC_COMPARATIVA_SIN_DETALLE:
+    'El cierre del ejercicio anterior no guarda saldos por cuenta: no hay comparativa',
   FX_RATE_MISSING: 'Falta un tipo de cambio de consolidación',
   FX_RATE_DUPLICATE: 'Tipo de cambio duplicado',
   FX_RATE_NOT_FOUND: 'Tipo de cambio no encontrado',

@@ -5582,6 +5582,11 @@ export const corporateGroupMembers = pgTable(
     }),
     /** Vida útil del fondo de comercio en meses; null = no se amortiza. */
     goodwillUsefulLifeMonths: integer('goodwill_useful_life_months'),
+    /**
+     * Vida útil de las plusvalías asignadas en meses (Fase 23: puesta en
+     * equivalencia); null = no se amortizan.
+     */
+    fairValueUsefulLifeMonths: integer('fair_value_useful_life_months'),
     version: integer('version').notNull().default(1),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
@@ -5614,6 +5619,10 @@ export const corporateGroupMembers = pgTable(
       'corporate_group_members_fondo_comercio',
       sql`(${t.goodwillUsefulLifeMonths} IS NULL OR ${t.goodwillUsefulLifeMonths} BETWEEN 1 AND 600)
         AND (${t.fairValueAdjustment} IS NULL OR ${t.investmentCost} IS NOT NULL)`,
+    ),
+    check(
+      'corporate_group_members_vida_plusvalias',
+      sql`${t.fairValueUsefulLifeMonths} IS NULL OR ${t.fairValueUsefulLifeMonths} BETWEEN 1 AND 600`,
     ),
   ],
 );
@@ -5830,6 +5839,89 @@ export const goodwillImpairments = pgTable(
 );
 
 export type GoodwillImpairment = typeof goodwillImpairments.$inferSelect;
+
+/**
+ * Ajuste de partidas en tránsito intragrupo aplicado (Fase 23): cobros o
+ * pagos registrados por una sola sociedad del par al cierre del periodo.
+ * Importes brutos en la moneda (común) del par; las líneas se escalan y
+ * convierten al consolidar. Uno aplicado por par y periodo.
+ */
+export const intercompanyTransitAdjustments = pgTable(
+  'intercompany_transit_adjustments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** Matriz (dueña del grupo). */
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    groupId: uuid('group_id')
+      .notNull()
+      .references(() => corporateGroups.id, { onDelete: 'restrict' }),
+    periodFrom: date('period_from').notNull(),
+    periodTo: date('period_to').notNull(),
+    sellerCompanyId: uuid('seller_company_id')
+      .notNull()
+      .references(() => companies.id),
+    buyerCompanyId: uuid('buyer_company_id')
+      .notNull()
+      .references(() => companies.id),
+    currency: varchar('currency', { length: 3 }).notNull(),
+    /** Cobrado por el comprador y no registrado por el vendedor. */
+    collectionInTransit: numeric('collection_in_transit', {
+      precision: 14,
+      scale: 2,
+    }).notNull(),
+    /** Cobrado por el vendedor y no registrado como pago por el comprador. */
+    paymentInTransit: numeric('payment_in_transit', {
+      precision: 14,
+      scale: 2,
+    }).notNull(),
+    lines: jsonb('lines').notNull(),
+    /** Partidas que lo justifican (documento, clase, instrumento, importe). */
+    items: jsonb('items').notNull(),
+    fingerprint: text('fingerprint').notNull(),
+    status: varchar('status', { length: 10 }).notNull().default('aplicado'),
+    cancelReason: varchar('cancel_reason', { length: 240 }),
+    createdBy: uuid('created_by').references(() => users.id),
+    version: integer('version').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index('intercompany_transit_adjustments_company_group_idx').on(
+      t.companyId,
+      t.groupId,
+      t.periodFrom,
+      t.periodTo,
+    ),
+    uniqueIndex('intercompany_transit_adjustments_aplicado_unique')
+      .on(
+        t.groupId,
+        t.periodFrom,
+        t.periodTo,
+        t.sellerCompanyId,
+        t.buyerCompanyId,
+      )
+      .where(sql`status = 'aplicado'`),
+    check(
+      'intercompany_transit_adjustments_valores',
+      sql`${t.status} IN ('aplicado', 'anulado')
+        AND (${t.status} = 'anulado') = (${t.cancelReason} IS NOT NULL)
+        AND ${t.collectionInTransit} >= 0 AND ${t.paymentInTransit} >= 0
+        AND (${t.collectionInTransit} > 0 OR ${t.paymentInTransit} > 0)
+        AND ${t.periodTo} >= ${t.periodFrom}
+        AND ${t.sellerCompanyId} <> ${t.buyerCompanyId}
+        AND ${t.currency} ~ '^[A-Z]{3}$' AND ${t.version} >= 1`,
+    ),
+  ],
+);
+
+export type IntercompanyTransitAdjustment =
+  typeof intercompanyTransitAdjustments.$inferSelect;
 
 export const consolidationFxRateTypeEnum = pgEnum(
   'consolidation_fx_rate_type',

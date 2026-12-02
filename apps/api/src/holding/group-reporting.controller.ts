@@ -11,6 +11,10 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import {
+  anularAjusteTransitoSchema,
+  aplicarAjustesTransitoSchema,
+  type AnularAjusteTransitoInput,
+  type AplicarAjustesTransitoInput,
   anularDeterioroFondoComercioSchema,
   anularEliminacionIntragrupoSchema,
   aplicarEliminacionesSchema,
@@ -31,7 +35,7 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { GroupReportingService } from './group-reporting.service';
 
 /**
- * Group Reporting avanzado (Fase 18). Lectura: admin, gerente,
+ * Group Reporting avanzado (Fases 18 y 23). Lectura: admin, gerente,
  * administración y lector; aplicar/anular eliminaciones y deterioros: admin
  * y gerente (con `Idempotency-Key` e `If-Match`).
  */
@@ -132,6 +136,71 @@ export class GroupReportingController {
     q: PeriodoConsolidacion,
   ) {
     return this.service.nofcac(id, q);
+  }
+
+  /** Fase 23: comparativa, ECPN, EFE y memoria consolidada. */
+  @Get('nofcac/completo')
+  nofcacCompleto(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query(new ZodValidationPipe(periodoConsolidacionSchema))
+    q: PeriodoConsolidacion,
+  ) {
+    return this.service.nofcacCompleto(id, q);
+  }
+
+  /** Fase 23: casación de saldos recíprocos y partidas en tránsito. */
+  @Get('intercompania/casacion-saldos')
+  casacionSaldos(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query(new ZodValidationPipe(periodoConsolidacionSchema))
+    q: PeriodoConsolidacion,
+  ) {
+    return this.service.casacionSaldos(id, q);
+  }
+
+  @Get('intercompania/ajustes-transito')
+  ajustesTransito(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query(new ZodValidationPipe(periodoConsolidacionSchema))
+    q: PeriodoConsolidacion,
+  ) {
+    return this.service.ajustesTransito(id, q);
+  }
+
+  @Post('intercompania/ajustes-transito')
+  @Roles('admin', 'gerente')
+  @Idempotente()
+  @HttpCode(200)
+  aplicarAjustesTransito(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(aplicarAjustesTransitoSchema))
+    body: AplicarAjustesTransitoInput,
+  ) {
+    return this.service.aplicarAjustesTransito(id, body);
+  }
+
+  @Post('intercompania/ajustes-transito/:ajusteId/anular')
+  @Roles('admin', 'gerente')
+  @Idempotente()
+  @HttpCode(200)
+  anularAjusteTransito(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('ajusteId', ParseUUIDPipe) ajusteId: string,
+    @Body(new ZodValidationPipe(anularAjusteTransitoSchema))
+    body: AnularAjusteTransitoInput,
+    @VersionEsperada() version: number | undefined,
+  ) {
+    return this.service.anularAjusteTransito(id, ajusteId, body, version);
+  }
+
+  /** Fase 23: plusvalías y fondo de comercio implícito de la puesta en equivalencia. */
+  @Get('puesta-equivalencia')
+  puestaEquivalencia(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query(new ZodValidationPipe(periodoConsolidacionSchema))
+    q: PeriodoConsolidacion,
+  ) {
+    return this.service.puestaEquivalencia(id, q);
   }
 
   @Get('nofcac/exportar')
