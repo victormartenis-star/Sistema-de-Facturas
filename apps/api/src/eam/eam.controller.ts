@@ -11,6 +11,20 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import {
+  costeOperativoAnularSchema,
+  costeOperativoCreateSchema,
+  costesOperativosQuerySchema,
+  devolucionRepuestosSchema,
+  evaluarPreventivoSchema,
+  liberarReservaSchema,
+  reservaRepuestosSchema,
+  type CosteOperativoAnularInput,
+  type CosteOperativoCreateInput,
+  type CostesOperativosQuery,
+  type DevolucionRepuestosInput,
+  type EvaluarPreventivoInput,
+  type LiberarReservaInput,
+  type ReservaRepuestosInput,
   aplicarTarifaSchema,
   asignacionCerrarSchema,
   asignacionCreateSchema,
@@ -43,6 +57,7 @@ import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
 import { VersionEsperada } from '../common/version';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { CostesOperativosService } from './costes-operativos.service';
 import { EquiposEamService } from './equipos-eam.service';
 import { ExplotacionService } from './explotacion.service';
 import { OrdenesService } from './ordenes.service';
@@ -67,6 +82,7 @@ export class EamController {
     private readonly equipos: EquiposEamService,
     private readonly ordenes: OrdenesService,
     private readonly explotacionService: ExplotacionService,
+    private readonly costes: CostesOperativosService,
   ) {}
 
   @Get('equipos')
@@ -266,5 +282,99 @@ export class EamController {
     @Query(new ZodValidationPipe(explotacionQuerySchema)) q: ExplotacionQuery,
   ) {
     return this.explotacionService.explotacion(q);
+  }
+
+  /* ─────────────────────────── Fase 26 ─────────────────────────── */
+
+  /**
+   * Evaluación del preventivo por contador o calendario: genera (o simula)
+   * las órdenes de los planes que vencen sin duplicar una orden viva.
+   */
+  @Post('preventivo/evaluar')
+  @Roles('admin', 'gerente', 'administracion')
+  @Idempotente()
+  @HttpCode(200)
+  evaluarPreventivo(
+    @Body(new ZodValidationPipe(evaluarPreventivoSchema))
+    body: EvaluarPreventivoInput,
+  ) {
+    return this.ordenes.evaluarPreventivo(body);
+  }
+
+  /** Reserva de repuestos del almacén para la orden. */
+  @Post('ordenes/:id/reservas')
+  @Roles('admin', 'gerente', 'administracion')
+  @Idempotente()
+  @HttpCode(200)
+  reservarRepuestos(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(reservaRepuestosSchema))
+    body: ReservaRepuestosInput,
+    @VersionEsperada() version: number | undefined,
+  ) {
+    return this.ordenes.reservarRepuestos(id, body, version);
+  }
+
+  /** Libera (parte de) lo pendiente de una reserva de la orden. */
+  @Post('ordenes/:id/reservas/liberar')
+  @Roles('admin', 'gerente', 'administracion')
+  @Idempotente()
+  @HttpCode(200)
+  liberarReserva(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(liberarReservaSchema))
+    body: LiberarReservaInput,
+    @VersionEsperada() version: number | undefined,
+  ) {
+    return this.ordenes.liberarReserva(id, body, version);
+  }
+
+  /** Devolución al almacén de repuestos consumidos en la orden (revierte 6220). */
+  @Post('ordenes/:id/repuestos/devolucion')
+  @Roles('admin', 'gerente', 'administracion')
+  @Idempotente()
+  @HttpCode(200)
+  devolverRepuestos(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(devolucionRepuestosSchema))
+    body: DevolucionRepuestosInput,
+    @VersionEsperada() version: number | undefined,
+  ) {
+    return this.ordenes.devolverRepuestos(id, body, version);
+  }
+
+  /** Costes operativos del equipo (combustible, seguro, otros) para el TCO. */
+  @Get('equipos/:id/costes-operativos')
+  @Roles('admin', 'gerente', 'administracion', 'lector')
+  costesOperativos(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query(new ZodValidationPipe(costesOperativosQuerySchema))
+    q: CostesOperativosQuery,
+  ) {
+    return this.costes.listar(id, q);
+  }
+
+  @Post('equipos/:id/costes-operativos')
+  @Roles('admin', 'gerente', 'administracion')
+  @Idempotente()
+  crearCosteOperativo(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(costeOperativoCreateSchema))
+    body: CosteOperativoCreateInput,
+  ) {
+    return this.costes.crear(id, body);
+  }
+
+  @Post('costes-operativos/:id/anular')
+  @Roles('admin', 'gerente', 'administracion')
+  @Idempotente()
+  @HttpCode(200)
+  anularCosteOperativo(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(costeOperativoAnularSchema))
+    body: CosteOperativoAnularInput,
+    @VersionEsperada() version: number | undefined,
+  ) {
+    return this.costes.anular(id, body, version);
   }
 }

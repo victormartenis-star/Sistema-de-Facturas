@@ -1739,6 +1739,10 @@ export const equipos = pgTable(
     contadorKm: numeric('contador_km', { precision: 12, scale: 2 })
       .notNull()
       .default('0'),
+    /** Contador de ciclos (golpes, elevaciones, arranques…), Fase 26 (0090). */
+    contadorCiclos: numeric('contador_ciclos', { precision: 12, scale: 2 })
+      .notNull()
+      .default('0'),
     contadorFecha: date('contador_fecha'),
     /**
      * Tarifa interna vigente €/h (0079): solo cambia por acción explícita
@@ -1772,6 +1776,7 @@ export const equipos = pgTable(
       'equipos_eam',
       sql`${t.contadorHoras} >= 0 AND ${t.contadorKm} >= 0 AND (${t.padreId} IS NULL OR ${t.padreId} <> ${t.id})`,
     ),
+    check('equipos_contador_ciclos', sql`${t.contadorCiclos} >= 0`),
   ],
 );
 
@@ -2777,61 +2782,99 @@ export const iotAlertaEstadoEnum = pgEnum('iot_alerta_estado', [
   'cerrada',
 ]);
 
-export const iotLecturasTelemetria = pgTable('iot_lecturas_telemetria', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  companyId: uuid('company_id')
-    .notNull()
-    .references(() => companies.id),
-  equipoId: uuid('equipo_id')
-    .notNull()
-    .references(() => equipos.id),
-  projectId: uuid('project_id').references(() => projects.id),
-  capturadoEn: timestamp('capturado_en', { withTimezone: true }).notNull(),
-  horasUso: numeric('horas_uso', { precision: 10, scale: 2 }),
-  kmRecorridos: numeric('km_recorridos', { precision: 10, scale: 2 }),
-  combustibleNivelPct: numeric('combustible_nivel_pct', {
-    precision: 5,
-    scale: 2,
-  }),
-  temperaturaMotor: numeric('temperatura_motor', {
-    precision: 6,
-    scale: 2,
-  }),
-  ubicacionLat: numeric('ubicacion_lat', { precision: 9, scale: 6 }),
-  ubicacionLng: numeric('ubicacion_lng', { precision: 9, scale: 6 }),
-  /** Código de avería reportado por el equipo (OBD/CAN u homólogo), si lo hay. */
-  codigoError: text('codigo_error'),
-  /** Payload crudo del dispositivo, para depurar sin perder datos del fabricante. */
-  payload: jsonb('payload').notNull().default({}),
-  createdAt: timestamp('created_at', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const iotLecturasTelemetria = pgTable(
+  'iot_lecturas_telemetria',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    equipoId: uuid('equipo_id')
+      .notNull()
+      .references(() => equipos.id),
+    projectId: uuid('project_id').references(() => projects.id),
+    capturadoEn: timestamp('capturado_en', { withTimezone: true }).notNull(),
+    horasUso: numeric('horas_uso', { precision: 10, scale: 2 }),
+    kmRecorridos: numeric('km_recorridos', { precision: 10, scale: 2 }),
+    combustibleNivelPct: numeric('combustible_nivel_pct', {
+      precision: 5,
+      scale: 2,
+    }),
+    temperaturaMotor: numeric('temperatura_motor', {
+      precision: 6,
+      scale: 2,
+    }),
+    ubicacionLat: numeric('ubicacion_lat', { precision: 9, scale: 6 }),
+    ubicacionLng: numeric('ubicacion_lng', { precision: 9, scale: 6 }),
+    /** Código de avería reportado por el equipo (OBD/CAN u homólogo), si lo hay. */
+    codigoError: text('codigo_error'),
+    /** Payload crudo del dispositivo, para depurar sin perder datos del fabricante. */
+    payload: jsonb('payload').notNull().default({}),
+    /** Contador de ciclos reportado (Fase 26, 0090). */
+    ciclos: numeric('ciclos', { precision: 12, scale: 2 }),
+    /** Identificador del mensaje en el dispositivo: deduplica reenvíos (0090). */
+    referencia: varchar('referencia', { length: 80 }),
+    /** Resultado de pasar los contadores por la plausibilidad EAM (0090). */
+    contadores: jsonb('contadores'),
+    version: integer('version').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('iot_lecturas_referencia_unique')
+      .on(t.companyId, t.equipoId, t.referencia)
+      .where(sql`referencia IS NOT NULL`),
+    index('iot_lecturas_company_equipo_idx').on(
+      t.companyId,
+      t.equipoId,
+      t.capturadoEn,
+    ),
+    check(
+      'iot_lecturas_valores',
+      sql`(${t.horasUso} IS NULL OR ${t.horasUso} >= 0) AND (${t.kmRecorridos} IS NULL OR ${t.kmRecorridos} >= 0) AND (${t.ciclos} IS NULL OR ${t.ciclos} >= 0) AND (${t.combustibleNivelPct} IS NULL OR ${t.combustibleNivelPct} BETWEEN 0 AND 100)`,
+    ),
+  ],
+);
 
 export type IotLecturaTelemetria = typeof iotLecturasTelemetria.$inferSelect;
 export type NewIotLecturaTelemetria = typeof iotLecturasTelemetria.$inferInsert;
 
-export const iotAlertas = pgTable('iot_alertas', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  companyId: uuid('company_id')
-    .notNull()
-    .references(() => companies.id),
-  equipoId: uuid('equipo_id')
-    .notNull()
-    .references(() => equipos.id),
-  lecturaId: uuid('lectura_id').references(() => iotLecturasTelemetria.id),
-  tipo: iotAlertaTipoEnum('tipo').notNull(),
-  gravedad: iotAlertaGravedadEnum('gravedad').notNull().default('leve'),
-  estado: iotAlertaEstadoEnum('estado').notNull().default('abierta'),
-  mensaje: text('mensaje').notNull(),
-  reconocidaPorUserId: uuid('reconocida_por_user_id').references(
-    () => users.id,
-  ),
-  cerradaAt: timestamp('cerrada_at', { withTimezone: true }),
-  createdAt: timestamp('created_at', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const iotAlertas = pgTable(
+  'iot_alertas',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    equipoId: uuid('equipo_id')
+      .notNull()
+      .references(() => equipos.id),
+    lecturaId: uuid('lectura_id').references(() => iotLecturasTelemetria.id),
+    tipo: iotAlertaTipoEnum('tipo').notNull(),
+    gravedad: iotAlertaGravedadEnum('gravedad').notNull().default('leve'),
+    estado: iotAlertaEstadoEnum('estado').notNull().default('abierta'),
+    mensaje: text('mensaje').notNull(),
+    reconocidaPorUserId: uuid('reconocida_por_user_id').references(
+      () => users.id,
+    ),
+    cerradaAt: timestamp('cerrada_at', { withTimezone: true }),
+    /** Reconocimiento y cierre auditados con If-Match (Fase 26, 0090). */
+    reconocidaAt: timestamp('reconocida_at', { withTimezone: true }),
+    notasCierre: varchar('notas_cierre', { length: 500 }),
+    version: integer('version').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index('iot_alertas_company_equipo_estado_idx').on(
+      t.companyId,
+      t.equipoId,
+      t.estado,
+    ),
+  ],
+);
 
 export type IotAlerta = typeof iotAlertas.$inferSelect;
 export type NewIotAlerta = typeof iotAlertas.$inferInsert;
@@ -4045,6 +4088,8 @@ export const journalEntrySourceEnum = pgEnum('journal_entry_source', [
   'poliza_credito',
   /** Diferencia de cambio realizada al conciliar un apunte en divisa (0089). */
   'diferencia_cambio',
+  /** Repuestos devueltos al almacén desde una orden de trabajo (0090). */
+  'devolucion_mantenimiento',
 ]);
 
 export const journalEntryStatusEnum = pgEnum('journal_entry_status', [
@@ -5116,6 +5161,8 @@ export const stockMovementTypeEnum = pgEnum('stock_movement_type', [
   'devolucion',
   /** Repuestos consumidos en una orden de trabajo, sin obra (0079). */
   'salida_mantenimiento',
+  /** Repuestos devueltos desde una orden de trabajo, al coste consumido (0090). */
+  'devolucion_mantenimiento',
 ]);
 
 export const warehouses = pgTable(
@@ -5312,11 +5359,12 @@ export const stockMovements = pgTable(
     index('stock_movements_company_orden_idx')
       .on(t.companyId, t.ordenTrabajoId)
       .where(sql`orden_trabajo_id IS NOT NULL`),
-    // Repuesto de mantenimiento: lleva su orden y nunca obra (no carga coste a obra).
+    // Repuesto de mantenimiento (consumo o devolución, 0090): lleva su orden y
+    // nunca obra (no carga coste a obra).
     check(
       'stock_movements_mantenimiento',
-      sql`(${t.type}::text = 'salida_mantenimiento') = (${t.ordenTrabajoId} IS NOT NULL)
-        AND (${t.type}::text <> 'salida_mantenimiento' OR ${t.projectId} IS NULL)`,
+      sql`(${t.type}::text IN ('salida_mantenimiento', 'devolucion_mantenimiento')) = (${t.ordenTrabajoId} IS NOT NULL)
+        AND (${t.type}::text NOT IN ('salida_mantenimiento', 'devolucion_mantenimiento') OR ${t.projectId} IS NULL)`,
     ),
     index('stock_movements_company_date_idx').on(
       t.companyId,
@@ -5344,6 +5392,7 @@ export const stockMovements = pgTable(
         (${t.type} IN ('entrada_compra', 'devolucion') AND ${t.quantity} > 0 AND ${t.totalValue} >= 0)
         OR (${t.type} IN ('salida_obra', 'traspaso') AND ${t.quantity} < 0 AND ${t.totalValue} <= 0)
         OR (${t.type}::text = 'salida_mantenimiento' AND ${t.quantity} < 0 AND ${t.totalValue} <= 0)
+        OR (${t.type}::text = 'devolucion_mantenimiento' AND ${t.quantity} > 0 AND ${t.totalValue} >= 0)
         OR (${t.type} = 'regularizacion' AND sign(${t.totalValue}) IN (0, sign(${t.quantity})))
       )`,
     ),
@@ -8404,7 +8453,8 @@ export const equipoLecturasContador = pgTable(
     equipoId: uuid('equipo_id')
       .notNull()
       .references(() => equipos.id),
-    tipo: varchar('tipo', { length: 5 }).notNull(),
+    /** horas · km · ciclos (0090 amplía a 6 caracteres). */
+    tipo: varchar('tipo', { length: 6 }).notNull(),
     fecha: date('fecha').notNull(),
     valor: numeric('valor', { precision: 12, scale: 2 }).notNull(),
     anterior: numeric('anterior', { precision: 12, scale: 2 }),
@@ -8428,7 +8478,7 @@ export const equipoLecturasContador = pgTable(
     ),
     check(
       'equipo_lecturas_valores',
-      sql`${t.tipo} IN ('horas', 'km') AND ${t.valor} >= 0 AND ${t.origen} IN ('manual', 'orden', 'correccion', 'telemetria') AND (${t.origen} <> 'correccion' OR ${t.motivo} IS NOT NULL)`,
+      sql`${t.tipo} IN ('horas', 'km', 'ciclos') AND ${t.valor} >= 0 AND ${t.origen} IN ('manual', 'orden', 'correccion', 'telemetria') AND (${t.origen} <> 'correccion' OR ${t.motivo} IS NOT NULL)`,
     ),
   ],
 );
@@ -8448,7 +8498,7 @@ export const equipoIngestasContador = pgTable(
     equipoId: uuid('equipo_id')
       .notNull()
       .references(() => equipos.id),
-    tipo: varchar('tipo', { length: 5 }).notNull(),
+    tipo: varchar('tipo', { length: 6 }).notNull(),
     fecha: date('fecha').notNull(),
     valor: numeric('valor', { precision: 12, scale: 2 }).notNull(),
     fuente: varchar('fuente', { length: 60 }).notNull(),
@@ -8475,7 +8525,7 @@ export const equipoIngestasContador = pgTable(
       .where(sql`referencia IS NOT NULL AND resultado = 'aceptada'`),
     check(
       'equipo_ingestas_valores',
-      sql`${t.tipo} IN ('horas', 'km') AND ${t.valor} >= 0
+      sql`${t.tipo} IN ('horas', 'km', 'ciclos') AND ${t.valor} >= 0
         AND ${t.resultado} IN ('aceptada', 'rechazada', 'duplicada')
         AND (${t.resultado} = 'aceptada') = (${t.lecturaId} IS NOT NULL)
         AND (${t.resultado} <> 'rechazada' OR ${t.codigo} IS NOT NULL)`,
@@ -8554,6 +8604,19 @@ export const planesMantenimiento = pgTable(
     ultimaFecha: date('ultima_fecha'),
     ultimaHoras: numeric('ultima_horas', { precision: 12, scale: 2 }),
     ultimaKm: numeric('ultima_km', { precision: 12, scale: 2 }),
+    /** Intervalo por ciclos (Fase 26, 0090). */
+    intervaloCiclos: numeric('intervalo_ciclos', { precision: 12, scale: 2 }),
+    avisoCiclos: numeric('aviso_ciclos', { precision: 12, scale: 2 })
+      .notNull()
+      .default('50'),
+    ultimaCiclos: numeric('ultima_ciclos', { precision: 12, scale: 2 }),
+    /**
+     * Genera su orden sola al vencer (0090): tras cada lectura aceptada del
+     * equipo y en la evaluación periódica; nunca duplica una orden viva.
+     */
+    generacionAutomatica: boolean('generacion_automatica')
+      .notNull()
+      .default(false),
     activo: boolean('activo').notNull().default(true),
     createdBy: uuid('created_by').references(() => users.id),
     version: integer('version').notNull().default(1),
@@ -8571,8 +8634,11 @@ export const planesMantenimiento = pgTable(
     ),
     check(
       'planes_mantenimiento_intervalos',
-      sql`${t.tipo} IN ('preventiva', 'itv', 'revision') AND (${t.periodicidadDias} IS NOT NULL OR ${t.intervaloHoras} IS NOT NULL OR ${t.intervaloKm} IS NOT NULL) AND coalesce(${t.periodicidadDias}, 1) > 0 AND coalesce(${t.intervaloHoras}, 1) > 0 AND coalesce(${t.intervaloKm}, 1) > 0`,
+      sql`${t.tipo} IN ('preventiva', 'itv', 'revision') AND (${t.periodicidadDias} IS NOT NULL OR ${t.intervaloHoras} IS NOT NULL OR ${t.intervaloKm} IS NOT NULL OR ${t.intervaloCiclos} IS NOT NULL) AND coalesce(${t.periodicidadDias}, 1) > 0 AND coalesce(${t.intervaloHoras}, 1) > 0 AND coalesce(${t.intervaloKm}, 1) > 0 AND coalesce(${t.intervaloCiclos}, 1) > 0 AND ${t.avisoCiclos} >= 0 AND coalesce(${t.ultimaCiclos}, 0) >= 0`,
     ),
+    index('planes_mantenimiento_company_auto_idx')
+      .on(t.companyId, t.equipoId)
+      .where(sql`generacion_automatica AND activo`),
   ],
 );
 
@@ -8637,6 +8703,10 @@ export const ordenesTrabajo = pgTable(
     lecturaKm: numeric('lectura_km', { precision: 12, scale: 2 }),
     notasCierre: text('notas_cierre'),
     motivoCancelacion: varchar('motivo_cancelacion', { length: 240 }),
+    /** manual · plan (generada a petición) · automatica (por contador o calendario), 0090. */
+    origen: varchar('origen', { length: 10 }).notNull().default('manual'),
+    /** Qué disparó la orden automática: criterio, lectura y umbral (0090). */
+    disparo: jsonb('disparo'),
     createdBy: uuid('created_by').references(() => users.id),
     version: integer('version').notNull().default(1),
     createdAt: timestamp('created_at', { withTimezone: true })
@@ -8647,6 +8717,10 @@ export const ordenesTrabajo = pgTable(
       .defaultNow(),
   },
   (t) => [
+    check(
+      'ordenes_trabajo_origen',
+      sql`${t.origen} IN ('manual', 'plan', 'automatica') AND (${t.origen} = 'manual' OR ${t.planId} IS NOT NULL)`,
+    ),
     uniqueIndex('ordenes_trabajo_company_numero_unique').on(
       t.companyId,
       t.numero,
@@ -8674,6 +8748,123 @@ export type EquipoLecturaContador = typeof equipoLecturasContador.$inferSelect;
 export type EquipoAsignacion = typeof equipoAsignaciones.$inferSelect;
 export type PlanMantenimiento = typeof planesMantenimiento.$inferSelect;
 export type OrdenTrabajo = typeof ordenesTrabajo.$inferSelect;
+
+/**
+ * Reserva de repuestos de almacén para una orden de trabajo (Fase 26, 0090):
+ * bloquea `stock_items.reserved_quantity` hasta que se consume (lo consumido
+ * libera primero su reserva) o se libera (a mano, al cerrar o al cancelar).
+ * Pendiente = reservada − consumida − liberada.
+ */
+export const ordenTrabajoReservas = pgTable(
+  'orden_trabajo_reservas',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    ordenTrabajoId: uuid('orden_trabajo_id')
+      .notNull()
+      .references(() => ordenesTrabajo.id),
+    warehouseId: uuid('warehouse_id')
+      .notNull()
+      .references(() => warehouses.id),
+    articleId: uuid('article_id')
+      .notNull()
+      .references(() => stockArticles.id),
+    cantidad: numeric('cantidad', { precision: 14, scale: 3 }).notNull(),
+    consumida: numeric('consumida', { precision: 14, scale: 3 })
+      .notNull()
+      .default('0'),
+    liberada: numeric('liberada', { precision: 14, scale: 3 })
+      .notNull()
+      .default('0'),
+    createdBy: uuid('created_by').references(() => users.id),
+    version: integer('version').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('orden_trabajo_reservas_unique').on(
+      t.companyId,
+      t.ordenTrabajoId,
+      t.warehouseId,
+      t.articleId,
+    ),
+    index('orden_trabajo_reservas_company_article_idx').on(
+      t.companyId,
+      t.warehouseId,
+      t.articleId,
+    ),
+    check(
+      'orden_trabajo_reservas_cantidades',
+      sql`${t.cantidad} > 0 AND ${t.consumida} >= 0 AND ${t.liberada} >= 0 AND ${t.consumida} + ${t.liberada} <= ${t.cantidad}`,
+    ),
+  ],
+);
+
+export type OrdenTrabajoReserva = typeof ordenTrabajoReservas.$inferSelect;
+
+/**
+ * Costes operativos de un equipo para el TCO (Fase 26, 0090): combustible,
+ * seguro (prorrateado por su cobertura) y otros. Registro analítico: no crea
+ * asientos ni carga coste a obra (lo contable ya entra por la factura de
+ * compra); una factura se enlaza una sola vez por equipo y concepto.
+ */
+export const equipoCostesOperativos = pgTable(
+  'equipo_costes_operativos',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    equipoId: uuid('equipo_id')
+      .notNull()
+      .references(() => equipos.id),
+    /** combustible · seguro · otro. */
+    tipo: varchar('tipo', { length: 12 }).notNull(),
+    fecha: date('fecha').notNull(),
+    /** Cobertura (seguro): el coste se reparte por días entre desde y hasta. */
+    desde: date('desde'),
+    hasta: date('hasta'),
+    importe: numeric('importe', { precision: 14, scale: 2 }).notNull(),
+    litros: numeric('litros', { precision: 10, scale: 2 }),
+    /** Obra donde se repostó (atribución analítica). */
+    projectId: uuid('project_id').references(() => projects.id),
+    invoiceId: uuid('invoice_id').references(() => invoices.id),
+    referencia: varchar('referencia', { length: 80 }),
+    notas: varchar('notas', { length: 500 }),
+    anuladoAt: timestamp('anulado_at', { withTimezone: true }),
+    motivoAnulacion: varchar('motivo_anulacion', { length: 240 }),
+    createdBy: uuid('created_by').references(() => users.id),
+    version: integer('version').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index('equipo_costes_operativos_company_equipo_idx').on(
+      t.companyId,
+      t.equipoId,
+      t.fecha,
+    ),
+    uniqueIndex('equipo_costes_operativos_factura_unique')
+      .on(t.companyId, t.invoiceId, t.equipoId, t.tipo)
+      .where(sql`invoice_id IS NOT NULL AND anulado_at IS NULL`),
+    check(
+      'equipo_costes_operativos_valores',
+      sql`${t.tipo} IN ('combustible', 'seguro', 'otro') AND ${t.importe} > 0 AND (${t.litros} IS NULL OR ${t.litros} > 0) AND (${t.tipo} <> 'seguro' OR (${t.desde} IS NOT NULL AND ${t.hasta} IS NOT NULL)) AND (${t.desde} IS NULL) = (${t.hasta} IS NULL) AND (${t.hasta} IS NULL OR ${t.hasta} >= ${t.desde}) AND (${t.anuladoAt} IS NULL OR ${t.motivoAnulacion} IS NOT NULL)`,
+    ),
+  ],
+);
+
+export type EquipoCosteOperativo = typeof equipoCostesOperativos.$inferSelect;
 
 /* ───────────── Fase 7: Governance, Risk & Compliance (0071) ───────────── */
 

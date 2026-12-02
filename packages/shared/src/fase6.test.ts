@@ -101,10 +101,21 @@ describe('EAM: jerarquía y contadores', () => {
         motivo: 'Cambio de cuadro',
       }),
     ).toBe(-10050n);
-    // Kilómetros: sin límite diario de plausibilidad.
+    // Kilómetros (Fase 26): misma regla que la telemetría, 24 × 120 km/h ×
+    // (días + 1) → 5.760 km en 2 días.
     expect(
-      validarLectura({ ...base, tipo: 'km', valor: 9000, fecha: '2026-11-21' }),
-    ).toBe(779950n);
+      validarLectura({ ...base, tipo: 'km', valor: 6000, fecha: '2026-11-21' }),
+    ).toBe(479950n);
+    expect(
+      codigo(() =>
+        validarLectura({
+          ...base,
+          tipo: 'km',
+          valor: 9000,
+          fecha: '2026-11-21',
+        }),
+      ),
+    ).toBe('EAM_COUNTER_IMPLAUSIBLE');
     expect(
       validarLectura({
         ...base,
@@ -349,6 +360,9 @@ describe('EAM: disponibilidad y explotación', () => {
     ).toEqual({
       amortizacion: 1000,
       mantenimiento: 300,
+      combustible: 0,
+      seguro: 0,
+      otros: 0,
       total: 1300,
       imputadoObras: 1450,
       diferencia: 150,

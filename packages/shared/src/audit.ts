@@ -147,6 +147,11 @@ export const AUDIT_ENTITY_TYPES = [
   'contrato_obra',
   'contrato_obra_anexo',
   'permiso_publico',
+  // Fase 26: reservas de repuestos, costes operativos y evaluación preventiva.
+  'orden_trabajo_reserva',
+  'equipo_coste_operativo',
+  'evaluacion_preventivo',
+  'stock_item',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 

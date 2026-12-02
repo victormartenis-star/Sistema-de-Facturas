@@ -41,6 +41,8 @@ import {
   type FichaEquipoInput,
   type IngestaTelemetriaDto,
   type IngestaTelemetriaInput,
+  type LecturaTelemetriaEntrada,
+  type LineaIngestaTelemetria,
   type RegistroTelemetriaDto,
   type ResultadoIngesta,
   type LecturaContadorDto,
@@ -59,6 +61,16 @@ import { DbService } from '../db/db.service';
 import { errorEam, n2, reglaEam } from './comun';
 
 const VIVAS = ['abierta', 'planificada', 'en_curso'] as const;
+
+/** Columna del maestro con el contador vigente de cada tipo. */
+const CAMPO_CONTADOR = {
+  horas: 'contadorHoras',
+  km: 'contadorKm',
+  ciclos: 'contadorCiclos',
+} as const satisfies Record<TipoContador, keyof Equipo>;
+
+const contadorDe = (e: Equipo, tipo: TipoContador): string =>
+  e[CAMPO_CONTADOR[tipo]];
 const RANGO: Record<EstadoVencimiento, number> = {
   al_dia: 0,
   proximo: 1,
@@ -136,10 +148,12 @@ export class EquiposEamService {
     return p;
   }
 
-  private async planDto(
+  async planDto(
     ex: DbOrTx,
     p: PlanMantenimiento,
     e: Equipo,
+    /** Fecha de evaluación (por defecto hoy). */
+    hoy?: string,
   ): Promise<PlanMantenimientoDto> {
     const [viva] = await ex
       .select({ id: ordenesTrabajo.id })
@@ -156,13 +170,24 @@ export class EquiposEamService {
         periodicidadDias: p.periodicidadDias,
         intervaloHoras: p.intervaloHoras,
         intervaloKm: p.intervaloKm,
+        intervaloCiclos: p.intervaloCiclos,
         avisoDias: p.avisoDias,
         avisoHoras: p.avisoHoras,
         avisoKm: p.avisoKm,
+        avisoCiclos: p.avisoCiclos,
       },
-      ultima: { fecha: p.ultimaFecha, horas: p.ultimaHoras, km: p.ultimaKm },
-      actual: { horas: e.contadorHoras, km: e.contadorKm },
-      hoy: todayIso(),
+      ultima: {
+        fecha: p.ultimaFecha,
+        horas: p.ultimaHoras,
+        km: p.ultimaKm,
+        ciclos: p.ultimaCiclos,
+      },
+      actual: {
+        horas: e.contadorHoras,
+        km: e.contadorKm,
+        ciclos: e.contadorCiclos,
+      },
+      hoy: hoy ?? todayIso(),
     });
     return {
       ...estado,
@@ -179,6 +204,10 @@ export class EquiposEamService {
       ultimaFecha: p.ultimaFecha,
       ultimaHoras: n2(p.ultimaHoras),
       ultimaKm: n2(p.ultimaKm),
+      intervaloCiclos: n2(p.intervaloCiclos),
+      avisoCiclos: Number(p.avisoCiclos),
+      ultimaCiclos: n2(p.ultimaCiclos),
+      generacionAutomatica: p.generacionAutomatica,
       activo: p.activo,
       ordenAbiertaId: viva?.id ?? null,
       version: p.version,
@@ -265,6 +294,7 @@ export class EquiposEamService {
       componentes,
       contadorHoras: Number(e.contadorHoras),
       contadorKm: Number(e.contadorKm),
+      contadorCiclos: Number(e.contadorCiclos),
       contadorFecha: e.contadorFecha,
       obraActual: obra
         ? {
@@ -455,7 +485,7 @@ export class EquiposEamService {
     origen: OrigenLectura,
     ordenTrabajoId: string | null = null,
   ): Promise<string> {
-    const anterior = d.tipo === 'horas' ? e.contadorHoras : e.contadorKm;
+    const anterior = contadorDe(e, d.tipo);
     const [ultima] = await tx
       .select({ fecha: equipoLecturasContador.fecha })
       .from(equipoLecturasContador)
@@ -502,16 +532,15 @@ export class EquiposEamService {
     await tx
       .update(equipos)
       .set({
-        ...(d.tipo === 'horas'
-          ? { contadorHoras: valor }
-          : { contadorKm: valor }),
+        [CAMPO_CONTADOR[d.tipo]]: valor,
         contadorFecha: fechaContador,
         version: sql`${equipos.version} + 1`,
         updatedAt: new Date(),
       })
       .where(eq(equipos.id, e.id));
-    if (d.tipo === 'horas') e.contadorHoras = valor;
-    else e.contadorKm = valor;
+    e[CAMPO_CONTADOR[d.tipo]] = valor;
+    e.contadorFecha = fechaContador;
+    e.version += 1;
     await this.audit.registrar(tx, {
       entityType: 'equipo_lectura',
       entityId: lectura.id,
@@ -544,128 +573,10 @@ export class EquiposEamService {
     version: number | undefined,
   ): Promise<IngestaTelemetriaDto> {
     const d = ingestaTelemetriaSchema.parse(input);
-    const companyId = this.dbs.getCompanyId();
     const r = await this.dbs.db.transaction(async (tx) => {
       const e = await this.equipo(tx, id, true);
       verificarVersion(e.version, version);
-      if (e.estado === 'baja')
-        throw errorEam('EAM_EQUIPMENT_RETIRED', 'El equipo está dado de baja');
-      const estado = {} as Record<
-        TipoContador,
-        { valor: string | null; fecha: string | null }
-      >;
-      for (const tipo of TIPOS_CONTADOR) {
-        const [ultima] = await tx
-          .select({ fecha: equipoLecturasContador.fecha })
-          .from(equipoLecturasContador)
-          .where(
-            and(
-              eq(equipoLecturasContador.equipoId, e.id),
-              eq(equipoLecturasContador.tipo, tipo),
-            ),
-          )
-          .orderBy(desc(equipoLecturasContador.fecha))
-          .limit(1);
-        estado[tipo] = {
-          valor: ultima
-            ? tipo === 'horas'
-              ? e.contadorHoras
-              : e.contadorKm
-            : null,
-          fecha: ultima?.fecha ?? null,
-        };
-      }
-      const refs = d.lecturas
-        .map((l) => l.referencia?.trim())
-        .filter((x): x is string => Boolean(x));
-      const previas = refs.length
-        ? await tx
-            .select({
-              tipo: equipoIngestasContador.tipo,
-              referencia: equipoIngestasContador.referencia,
-            })
-            .from(equipoIngestasContador)
-            .where(
-              and(
-                eq(equipoIngestasContador.companyId, companyId),
-                eq(equipoIngestasContador.equipoId, e.id),
-                eq(equipoIngestasContador.resultado, 'aceptada'),
-                inArray(equipoIngestasContador.referencia, refs),
-              ),
-            )
-        : [];
-      const lineas = planIngestaTelemetria({
-        hoy: todayIso(),
-        estado,
-        lecturas: d.lecturas,
-        referenciasPrevias: new Set(
-          previas.map((p) => `${p.tipo}:${p.referencia}`),
-        ),
-      });
-      // Se escriben en orden cronológico (las aceptadas encadenan el contador).
-      const cronologico = [...lineas].sort((a, b) =>
-        a.fecha !== b.fecha
-          ? a.fecha < b.fecha
-            ? -1
-            : 1
-          : a.tipo !== b.tipo
-            ? a.tipo < b.tipo
-              ? -1
-              : 1
-            : a.valor !== b.valor
-              ? a.valor - b.valor
-              : a.indice - b.indice,
-      );
-      for (const l of cronologico) {
-        const lecturaId =
-          l.resultado === 'aceptada'
-            ? await this.registrarLecturaEnTx(
-                tx,
-                e,
-                { tipo: l.tipo, fecha: l.fecha, valor: l.valor },
-                'telemetria',
-              )
-            : null;
-        await tx.insert(equipoIngestasContador).values({
-          companyId,
-          equipoId: e.id,
-          tipo: l.tipo,
-          fecha: l.fecha,
-          valor: l.valor.toFixed(2),
-          fuente: d.fuente,
-          referencia: l.referencia,
-          resultado: l.resultado,
-          codigo: l.codigo,
-          motivo: l.motivo?.slice(0, 240) ?? null,
-          lecturaId,
-          createdBy: getRequestContext()?.userId ?? null,
-        });
-      }
-      const cuenta = (r: string) =>
-        lineas.filter((l) => l.resultado === r).length;
-      const resumen = {
-        aceptadas: cuenta('aceptada'),
-        rechazadas: cuenta('rechazada'),
-        duplicadas: cuenta('duplicada'),
-      };
-      await this.audit.registrar(tx, {
-        entityType: 'equipo_ingesta_contador',
-        entityId: e.id,
-        action: 'create',
-        newData: {
-          fuente: d.fuente,
-          ...resumen,
-          rechazos: lineas
-            .filter((l) => l.resultado === 'rechazada')
-            .map((l) => ({
-              tipo: l.tipo,
-              fecha: l.fecha,
-              valor: l.valor,
-              codigo: l.codigo,
-            })),
-        },
-      });
-      return { resumen, lineas };
+      return this.ingestarEnTx(tx, e, d.fuente, d.lecturas, 'telemetria');
     });
     const e = await this.equipo(this.dbs.db, id);
     return {
@@ -674,9 +585,181 @@ export class EquiposEamService {
       ...r.resumen,
       contadorHoras: Number(e.contadorHoras),
       contadorKm: Number(e.contadorKm),
+      contadorCiclos: Number(e.contadorCiclos),
       lineas: r.lineas,
+      ordenesGeneradas: r.ordenesGeneradas,
       version: e.version,
     };
+  }
+
+  /**
+   * Disparo del preventivo automático tras lecturas aceptadas (Fase 26): lo
+   * registra `OrdenesService` al arrancar (evita la dependencia circular) y
+   * se ejecuta en la misma transacción que la lectura.
+   */
+  private disparoPreventivo:
+    ((tx: Tx, e: Equipo, evento: string) => Promise<string[]>) | null = null;
+
+  registrarDisparoPreventivo(
+    fn: (tx: Tx, e: Equipo, evento: string) => Promise<string[]>,
+  ): void {
+    this.disparoPreventivo = fn;
+  }
+
+  /** Genera las órdenes de los planes automáticos que venzan (ids creados). */
+  async dispararPreventivoEnTx(
+    tx: Tx,
+    e: Equipo,
+    evento: string,
+  ): Promise<string[]> {
+    return this.disparoPreventivo ? this.disparoPreventivo(tx, e, evento) : [];
+  }
+
+  /**
+   * Núcleo de la ingesta de lecturas de contador (telemetría EAM o IoT de
+   * flota, Fase 26) en la transacción del llamador, con el equipo ya
+   * bloqueado: plausibilidad encadenada, deduplicación por referencia,
+   * registro de cada resultado, auditoría y, si se aceptó alguna, disparo del
+   * preventivo automático.
+   */
+  async ingestarEnTx(
+    tx: Tx,
+    e: Equipo,
+    fuente: string,
+    lecturas: readonly LecturaTelemetriaEntrada[],
+    evento: string,
+  ): Promise<{
+    resumen: { aceptadas: number; rechazadas: number; duplicadas: number };
+    lineas: LineaIngestaTelemetria[];
+    ordenesGeneradas: string[];
+  }> {
+    const companyId = this.dbs.getCompanyId();
+    if (e.estado === 'baja')
+      throw errorEam('EAM_EQUIPMENT_RETIRED', 'El equipo está dado de baja');
+    const estado = {} as Record<
+      TipoContador,
+      { valor: string | null; fecha: string | null }
+    >;
+    for (const tipo of TIPOS_CONTADOR) {
+      const [ultima] = await tx
+        .select({ fecha: equipoLecturasContador.fecha })
+        .from(equipoLecturasContador)
+        .where(
+          and(
+            eq(equipoLecturasContador.equipoId, e.id),
+            eq(equipoLecturasContador.tipo, tipo),
+          ),
+        )
+        .orderBy(desc(equipoLecturasContador.fecha))
+        .limit(1);
+      estado[tipo] = {
+        valor: ultima ? contadorDe(e, tipo) : null,
+        fecha: ultima?.fecha ?? null,
+      };
+    }
+    const refs = lecturas
+      .map((l) => l.referencia?.trim())
+      .filter((x): x is string => Boolean(x));
+    const previas = refs.length
+      ? await tx
+          .select({
+            tipo: equipoIngestasContador.tipo,
+            referencia: equipoIngestasContador.referencia,
+          })
+          .from(equipoIngestasContador)
+          .where(
+            and(
+              eq(equipoIngestasContador.companyId, companyId),
+              eq(equipoIngestasContador.equipoId, e.id),
+              eq(equipoIngestasContador.resultado, 'aceptada'),
+              inArray(equipoIngestasContador.referencia, refs),
+            ),
+          )
+      : [];
+    const lineas = planIngestaTelemetria({
+      hoy: todayIso(),
+      estado,
+      lecturas,
+      referenciasPrevias: new Set(
+        previas.map((p) => `${p.tipo}:${p.referencia}`),
+      ),
+    });
+    // Se escriben en orden cronológico (las aceptadas encadenan el contador).
+    const cronologico = [...lineas].sort((a, b) =>
+      a.fecha !== b.fecha
+        ? a.fecha < b.fecha
+          ? -1
+          : 1
+        : a.tipo !== b.tipo
+          ? a.tipo < b.tipo
+            ? -1
+            : 1
+          : a.valor !== b.valor
+            ? a.valor - b.valor
+            : a.indice - b.indice,
+    );
+    for (const l of cronologico) {
+      const lecturaId =
+        l.resultado === 'aceptada'
+          ? await this.registrarLecturaEnTx(
+              tx,
+              e,
+              { tipo: l.tipo, fecha: l.fecha, valor: l.valor },
+              'telemetria',
+            )
+          : null;
+      await tx.insert(equipoIngestasContador).values({
+        companyId,
+        equipoId: e.id,
+        tipo: l.tipo,
+        fecha: l.fecha,
+        valor: l.valor.toFixed(2),
+        fuente,
+        referencia: l.referencia,
+        resultado: l.resultado,
+        codigo: l.codigo,
+        motivo: l.motivo?.slice(0, 240) ?? null,
+        lecturaId,
+        createdBy: getRequestContext()?.userId ?? null,
+      });
+    }
+    const cuenta = (r: string) =>
+      lineas.filter((l) => l.resultado === r).length;
+    const resumen = {
+      aceptadas: cuenta('aceptada'),
+      rechazadas: cuenta('rechazada'),
+      duplicadas: cuenta('duplicada'),
+    };
+    await this.audit.registrar(tx, {
+      entityType: 'equipo_ingesta_contador',
+      entityId: e.id,
+      action: 'create',
+      oldData: {
+        contadorHoras: estado.horas.valor,
+        contadorKm: estado.km.valor,
+        contadorCiclos: estado.ciclos.valor,
+      },
+      newData: {
+        fuente,
+        ...resumen,
+        contadorHoras: e.contadorHoras,
+        contadorKm: e.contadorKm,
+        contadorCiclos: e.contadorCiclos,
+        rechazos: lineas
+          .filter((l) => l.resultado === 'rechazada')
+          .map((l) => ({
+            tipo: l.tipo,
+            fecha: l.fecha,
+            valor: l.valor,
+            codigo: l.codigo,
+          })),
+      },
+    });
+    const ordenesGeneradas =
+      resumen.aceptadas > 0
+        ? await this.dispararPreventivoEnTx(tx, e, evento)
+        : [];
+    return { resumen, lineas, ordenesGeneradas };
   }
 
   /** Registro de ingesta de telemetría del equipo (aceptadas, rechazadas y duplicadas). */
@@ -776,6 +859,8 @@ export class EquiposEamService {
       if (e.estado === 'baja')
         throw errorEam('EAM_EQUIPMENT_RETIRED', 'El equipo está dado de baja');
       await this.registrarLecturaEnTx(tx, e, d, 'manual');
+      // Una lectura que hace vencer un plan automático genera su orden (Fase 26).
+      await this.dispararPreventivoEnTx(tx, e, `lectura_manual:${d.tipo}`);
     });
     return this.detalle(id);
   }
@@ -971,6 +1056,10 @@ export class EquiposEamService {
           ultimaFecha: d.ultimaFecha ?? null,
           ultimaHoras: d.ultimaHoras?.toFixed(2) ?? null,
           ultimaKm: d.ultimaKm?.toFixed(2) ?? null,
+          intervaloCiclos: d.intervaloCiclos?.toFixed(2) ?? null,
+          avisoCiclos: d.avisoCiclos.toFixed(2),
+          ultimaCiclos: d.ultimaCiclos?.toFixed(2) ?? null,
+          generacionAutomatica: d.generacionAutomatica,
           createdBy: getRequestContext()?.userId ?? null,
         })
         .returning();
@@ -980,6 +1069,9 @@ export class EquiposEamService {
         action: 'create',
         newData: p,
       });
+      // Un plan automático que nace vencido genera ya su orden (Fase 26).
+      if (p.generacionAutomatica)
+        await this.dispararPreventivoEnTx(tx, e, 'alta_plan');
       return p.id;
     });
     return this.plan(this.dbs.db, planId);
@@ -1024,6 +1116,10 @@ export class EquiposEamService {
           ultimaFecha: d.ultimaFecha,
           ultimaHoras: fix(d.ultimaHoras),
           ultimaKm: fix(d.ultimaKm),
+          intervaloCiclos: fix(d.intervaloCiclos),
+          avisoCiclos: fix(d.avisoCiclos),
+          ultimaCiclos: fix(d.ultimaCiclos),
+          generacionAutomatica: d.generacionAutomatica,
           activo: d.activo,
         }).filter(([, v]) => v !== undefined),
       );

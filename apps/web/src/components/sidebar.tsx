@@ -66,6 +66,11 @@ const GESTION: NavItem[] = [
     label: 'Mantenimiento y explotación',
     icon: IconTruck,
   },
+  {
+    href: '/maquinaria/predictivo',
+    label: 'Mantenimiento predictivo',
+    icon: IconTruck,
+  },
   { href: '/trabajadores', label: 'Trabajadores', icon: IconUsers },
   { href: '/laboral', label: 'Laboral · PRL / CAE', icon: IconShield },
   { href: '/compras', label: 'Compras (P2P)', icon: IconClipboard },

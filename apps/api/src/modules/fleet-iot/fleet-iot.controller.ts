@@ -8,7 +8,13 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { TelemetriaIngestInput, telemetriaIngestSchema } from '@erp/shared';
+import {
+  TelemetriaIngestInput,
+  alertaCerrarSchema,
+  telemetriaIngestSchema,
+} from '@erp/shared';
+import { Idempotente } from '../../common/idempotencia/idempotente.decorator';
+import { VersionEsperada } from '../../common/version';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { FleetIotService } from './fleet-iot.service';
 
@@ -16,8 +22,13 @@ import { FleetIotService } from './fleet-iot.service';
 export class FleetIotController {
   constructor(private readonly service: FleetIotService) {}
 
-  /** Ingesta de telemetría del dispositivo IoT instalado en el equipo. */
+  /**
+   * Ingesta de telemetría del dispositivo IoT instalado en el equipo: sus
+   * contadores pasan por la plausibilidad EAM y un reenvío con la misma
+   * `referencia` (o la misma `Idempotency-Key`) no duplica (Fase 26).
+   */
   @Post('telemetria')
+  @Idempotente()
   ingest(
     @Body(new ZodValidationPipe(telemetriaIngestSchema))
     body: TelemetriaIngestInput,
@@ -45,12 +56,20 @@ export class FleetIotController {
   }
 
   @Patch('alertas/:id/reconocer')
-  reconocer(@Param('id', ParseUUIDPipe) id: string) {
-    return this.service.reconocerAlerta(id);
+  reconocer(
+    @Param('id', ParseUUIDPipe) id: string,
+    @VersionEsperada() version: number | undefined,
+  ) {
+    return this.service.reconocerAlerta(id, version);
   }
 
   @Patch('alertas/:id/cerrar')
-  cerrar(@Param('id', ParseUUIDPipe) id: string) {
-    return this.service.cerrarAlerta(id);
+  cerrar(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(alertaCerrarSchema))
+    body: { notas?: string | null },
+    @VersionEsperada() version: number | undefined,
+  ) {
+    return this.service.cerrarAlerta(id, body, version);
   }
 }

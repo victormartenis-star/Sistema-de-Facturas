@@ -57,6 +57,13 @@ export const telemetriaIngestSchema = z.object({
   ubicacionLat: z.number().min(-90).max(90).nullish(),
   ubicacionLng: z.number().min(-180).max(180).nullish(),
   codigoError: z.string().trim().max(50).nullish(),
+  /** Contador de ciclos (Fase 26). */
+  ciclos: z.number().nonnegative().max(9_999_999).nullish(),
+  /**
+   * Identificador del mensaje en el dispositivo (Fase 26): un reenvío con la
+   * misma referencia no crea otra lectura ni mueve los contadores.
+   */
+  referencia: z.string().trim().min(1).max(80).nullish(),
   payload: z.record(z.unknown()).default({}),
 });
 
@@ -74,7 +81,34 @@ export interface TelemetriaLecturaDto {
   ubicacionLat: number | null;
   ubicacionLng: number | null;
   codigoError: string | null;
+  ciclos: number | null;
+  referencia: string | null;
+  /** Resultado de los contadores en el maestro EAM (Fase 26). */
+  contadores: ResultadoContadoresIotDto | null;
   createdAt: string;
+}
+
+export interface ResultadoContadoresIotDto {
+  aceptadas: number;
+  rechazadas: number;
+  duplicadas: number;
+  lineas: {
+    tipo: string;
+    fecha: string;
+    valor: number;
+    resultado: 'aceptada' | 'rechazada' | 'duplicada';
+    codigo: string | null;
+    motivo: string | null;
+  }[];
+  /** Órdenes preventivas generadas solas por estas lecturas. */
+  ordenesGeneradas: string[];
+}
+
+/** Respuesta de la ingesta IoT: la lectura y, si era un reenvío, `duplicada`. */
+export interface IngestaIotDto {
+  lectura: TelemetriaLecturaDto;
+  duplicada: boolean;
+  alertas: IotAlertaDto[];
 }
 
 export const alertaReconocerSchema = z.object({});
@@ -92,8 +126,11 @@ export interface IotAlertaDto {
   estado: IotAlertaEstado;
   mensaje: string;
   reconocidaPorUserId: string | null;
+  reconocidaAt: string | null;
   cerradaAt: string | null;
+  notasCierre: string | null;
   createdAt: string;
+  version: number;
 }
 
 /* ────────────────────── evaluación pura de alertas ────────────────────── */

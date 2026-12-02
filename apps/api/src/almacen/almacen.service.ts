@@ -34,7 +34,9 @@ import {
   type Warehouse,
 } from '@erp/db';
 import {
+  ErrorEam,
   ErrorStock,
+  valorDevolucionRepuesto,
   almacenCreateSchema,
   almacenUpdateSchema,
   anulacionEntradaStock,
@@ -1566,6 +1568,212 @@ export class AlmacenService {
         lotes: l.lotes,
       });
       await this.guardarSaldo(tx, item, sal.saldo);
+    }
+    return creados;
+  }
+
+  /**
+   * Reserva para una orden de trabajo (Fase 26), en la transacción del
+   * llamador: bloquea el saldo y sube su cantidad reservada sin superar lo
+   * disponible (existencia − ya reservado). Un acopio de obra solo reserva
+   * para órdenes de su obra.
+   */
+  async reservarEnTx(
+    tx: Tx,
+    companyId: string,
+    d: {
+      almacenId: string;
+      articuloId: string;
+      cantidad: string;
+      ordenProjectId: string | null;
+    },
+  ): Promise<{ antes: string; despues: string; almacenCodigo: string }> {
+    const w = await this.cargarAlmacen(tx, companyId, d.almacenId);
+    if (w.kind === 'obra' && w.projectId !== d.ordenProjectId) {
+      throw new UnprocessableEntityException({
+        code: 'WAREHOUSE_PROJECT_MISMATCH',
+        message: `El almacén ${w.code} es el acopio de otra obra`,
+      });
+    }
+    const art = await this.cargarArticulo(tx, companyId, d.articuloId);
+    const item = await this.bloquearSaldo(tx, companyId, w.id, art.id);
+    const libre =
+      toScaled(item.quantity, 3) - toScaled(item.reservedQuantity, 3);
+    const pide = toScaled(d.cantidad, 3);
+    if (pide > libre) {
+      throw new ConflictException({
+        code: 'INSUFFICIENT_STOCK',
+        message: `Solo hay ${scaledToNumeric(libre < 0n ? 0n : libre, 3)} ${art.unit} de ${art.code} libres en ${w.code}`,
+        disponible: Number(scaledToNumeric(libre < 0n ? 0n : libre, 3)),
+      });
+    }
+    const despues = scaledToNumeric(
+      toScaled(item.reservedQuantity, 3) + pide,
+      3,
+    );
+    await tx
+      .update(stockItems)
+      .set({
+        reservedQuantity: despues,
+        version: item.version + 1,
+        updatedAt: new Date(),
+      })
+      .where(eq(stockItems.id, item.id));
+    await this.audit.registrar(tx, {
+      entityType: 'stock_item',
+      entityId: item.id,
+      action: 'update',
+      oldData: { reservedQuantity: item.reservedQuantity },
+      newData: { reservedQuantity: despues, motivo: 'reserva_orden_trabajo' },
+    });
+    return { antes: item.reservedQuantity, despues, almacenCodigo: w.code };
+  }
+
+  /** Suelta (parte de) una reserva de orden de trabajo, sin bajar de cero. */
+  async liberarReservaEnTx(
+    tx: Tx,
+    companyId: string,
+    d: { almacenId: string; articuloId: string; cantidad: string },
+  ): Promise<void> {
+    const item = await this.bloquearSaldo(
+      tx,
+      companyId,
+      d.almacenId,
+      d.articuloId,
+    );
+    const actual = toScaled(item.reservedQuantity, 3);
+    const suelta = toScaled(d.cantidad, 3);
+    const queda = actual > suelta ? actual - suelta : 0n;
+    const despues = scaledToNumeric(queda, 3);
+    await tx
+      .update(stockItems)
+      .set({
+        reservedQuantity: despues,
+        version: item.version + 1,
+        updatedAt: new Date(),
+      })
+      .where(eq(stockItems.id, item.id));
+    await this.audit.registrar(tx, {
+      entityType: 'stock_item',
+      entityId: item.id,
+      action: 'update',
+      oldData: { reservedQuantity: item.reservedQuantity },
+      newData: { reservedQuantity: despues, motivo: 'libera_reserva_orden' },
+    });
+  }
+
+  /**
+   * Devolución al almacén de repuestos consumidos en una orden de trabajo
+   * (Fase 26), en la transacción del llamador (que tiene la orden
+   * bloqueada): al mismo almacén del que salieron, sin superar lo consumido
+   * neto por la orden en él, valorada al coste con que se consumió (revierte
+   * exactamente el 6220) y con los lotes que la orden consumió (indicados o
+   * FEFO sobre lo consumido). Período cerrado → FISCAL_PERIOD_CLOSED.
+   */
+  async devolucionMantenimientoEnTx(
+    tx: Tx,
+    companyId: string,
+    d: {
+      almacenId: string;
+      ordenTrabajoId: string;
+      ordenNumero: string;
+      fecha: string;
+      notas: string | null;
+      cuentaGasto: string;
+      lineas: {
+        articuloId: string;
+        cantidad: string;
+        lotes?: LoteIndicado[];
+      }[];
+    },
+  ): Promise<string[]> {
+    const w = await this.cargarAlmacen(tx, companyId, d.almacenId);
+    await this.contabilidad.exigirPeriodoAbiertoEnTx(tx, companyId, d.fecha);
+    const lineas = [...d.lineas].sort((a, b) =>
+      a.articuloId.localeCompare(b.articuloId),
+    );
+    const creados: string[] = [];
+    for (const l of lineas) {
+      const art = await this.cargarArticulo(tx, companyId, l.articuloId);
+      const [neto] = await tx
+        .select({
+          cantidad: sql<string>`coalesce(-sum(${stockMovements.quantity}), 0)`,
+          valor: sql<string>`coalesce(-sum(${stockMovements.totalValue}), 0)`,
+        })
+        .from(stockMovements)
+        .where(
+          and(
+            eq(stockMovements.companyId, companyId),
+            eq(stockMovements.ordenTrabajoId, d.ordenTrabajoId),
+            eq(stockMovements.warehouseId, w.id),
+            eq(stockMovements.articleId, art.id),
+          ),
+        );
+      let valor: string;
+      try {
+        valor = centsToNumeric(
+          valorDevolucionRepuesto({
+            netoCantidad: neto.cantidad,
+            netoValor: neto.valor,
+            cantidad: l.cantidad,
+          }),
+        );
+      } catch (e) {
+        if (e instanceof ErrorEam) {
+          throw new UnprocessableEntityException({
+            code: e.code,
+            message: `${art.code} en ${w.code}: ${e.message}`,
+          });
+        }
+        throw e;
+      }
+      const item = await this.bloquearSaldo(tx, companyId, w.id, art.id);
+      const saldo = regla(() =>
+        entradaStock(
+          { cantidad: item.quantity, valor: item.stockValue },
+          { cantidad: l.cantidad, valor },
+        ),
+      );
+      const id = randomUUID();
+      const concepto = `Devolución ${art.code} de ${d.ordenNumero} a ${w.code}`;
+      const asientoId = await this.asiento(tx, {
+        companyId,
+        fecha: d.fecha,
+        concepto,
+        origen: 'devolucion_mantenimiento',
+        origenId: id,
+        valor,
+        debe: { cuenta: art.inventoryAccount, projectId: null },
+        haber: { cuenta: d.cuentaGasto, projectId: null },
+      });
+      creados.push(
+        await this.registrarMovimiento(tx, {
+          id,
+          companyId,
+          tipo: 'devolucion_mantenimiento',
+          fecha: d.fecha,
+          almacenId: w.id,
+          articuloId: art.id,
+          projectId: null,
+          cantidad: l.cantidad,
+          valor,
+          saldo,
+          ultimoPmp: item.averageCost,
+          notas: d.notas,
+          asientoId,
+          ordenTrabajoId: d.ordenTrabajoId,
+        }),
+      );
+      await this.lotes.devolver(tx, {
+        companyId,
+        movimientoId: id,
+        articulo: art,
+        cantidad: l.cantidad,
+        almacenId: w.id,
+        ordenTrabajoId: d.ordenTrabajoId,
+        lotes: l.lotes,
+      });
+      await this.guardarSaldo(tx, item, saldo);
     }
     return creados;
   }

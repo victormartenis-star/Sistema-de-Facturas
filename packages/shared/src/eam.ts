@@ -95,8 +95,15 @@ export function validarJerarquia(p: {
 
 /* ───────────────────────────── contadores ───────────────────────────── */
 
-export const TIPOS_CONTADOR = ['horas', 'km'] as const;
+/** Contadores del equipo; `ciclos` (golpes, elevaciones, arranques) desde Fase 26. */
+export const TIPOS_CONTADOR = ['horas', 'km', 'ciclos'] as const;
 export type TipoContador = (typeof TIPOS_CONTADOR)[number];
+
+export const UNIDAD_CONTADOR: Record<TipoContador, string> = {
+  horas: 'h',
+  km: 'km',
+  ciclos: 'ciclos',
+};
 
 export const ORIGENES_LECTURA = [
   'manual',
@@ -161,16 +168,16 @@ export function validarLectura(p: {
     );
   }
   const incremento = nuevo - anterior;
-  if (p.tipo === 'horas') {
-    // Lecturas por día: entre el día A y el B pudo trabajar parte de A, los
-    // intermedios y parte de B → como mucho 24 h × (días + 1).
-    const dias = BigInt(daysBetween(p.fechaAnterior, p.fecha) + 1);
-    if (incremento > dias * HORAS_MAX_DIA * 100n) {
-      throw new ErrorEam(
-        'EAM_COUNTER_IMPLAUSIBLE',
-        `Avance imposible: ${scaledToNumeric(incremento, 2)} h en ${dias} día(s)`,
-      );
-    }
+  // Lecturas por día: entre el día A y el B pudo trabajar parte de A, los
+  // intermedios y parte de B → como mucho 24 h × (días + 1) (en km y ciclos,
+  // por su ritmo máximo por hora; misma regla que la telemetría).
+  const maximo = avanceMaximoPlausible(p.tipo, p.fechaAnterior, p.fecha);
+  if (incremento > maximo) {
+    const dias = daysBetween(p.fechaAnterior, p.fecha) + 1;
+    throw new ErrorEam(
+      'EAM_COUNTER_IMPLAUSIBLE',
+      `Avance imposible: ${scaledToNumeric(incremento, 2)} ${UNIDAD_CONTADOR[p.tipo]} en ${dias} día(s)`,
+    );
   }
   return incremento;
 }
@@ -234,32 +241,33 @@ export interface IntervalosPlan {
   periodicidadDias?: number | null;
   intervaloHoras?: Importe | null;
   intervaloKm?: Importe | null;
+  /** Intervalo por ciclos (Fase 26). */
+  intervaloCiclos?: Importe | null;
   avisoDias?: number | null;
   avisoHoras?: Importe | null;
   avisoKm?: Importe | null;
+  avisoCiclos?: Importe | null;
 }
 
-/** Al menos un intervalo (calendario, horas o km), positivo. */
+/** Al menos un intervalo (calendario, horas, km o ciclos), positivo. */
 export function validarPlan(p: IntervalosPlan): void {
   const dias = p.periodicidadDias ?? null;
-  const horas =
-    p.intervaloHoras === null || p.intervaloHoras === undefined
-      ? null
-      : c2(p.intervaloHoras);
-  const km =
-    p.intervaloKm === null || p.intervaloKm === undefined
-      ? null
-      : c2(p.intervaloKm);
-  if (dias === null && horas === null && km === null) {
+  const opc = (v: Importe | null | undefined) =>
+    v === null || v === undefined ? null : c2(v);
+  const horas = opc(p.intervaloHoras);
+  const km = opc(p.intervaloKm);
+  const ciclos = opc(p.intervaloCiclos);
+  if (dias === null && horas === null && km === null && ciclos === null) {
     throw new ErrorEam(
       'EAM_PLAN_INTERVAL_REQUIRED',
-      'El plan necesita periodicidad en días, horas o kilómetros',
+      'El plan necesita periodicidad en días, horas, kilómetros o ciclos',
     );
   }
   if (
     (dias !== null && (!Number.isInteger(dias) || dias < 1)) ||
     (horas !== null && horas <= 0n) ||
-    (km !== null && km <= 0n)
+    (km !== null && km <= 0n) ||
+    (ciclos !== null && ciclos <= 0n)
   ) {
     throw new ErrorEam(
       'EAM_PLAN_INTERVAL_REQUIRED',
@@ -273,12 +281,16 @@ export interface EstadoPreventivo {
   fechaProxima: string | null;
   horasProximas: number | null;
   kmProximos: number | null;
+  ciclosProximos: number | null;
   diasRestantes: number | null;
   horasRestantes: number | null;
   kmRestantes: number | null;
-  /** Qué criterio vence antes: fecha, horas o km. */
-  criterio: 'fecha' | 'horas' | 'km' | null;
+  ciclosRestantes: number | null;
+  /** Qué criterio vence antes: fecha, horas, km o ciclos. */
+  criterio: CriterioPreventivo | null;
 }
+
+export type CriterioPreventivo = 'fecha' | TipoContador;
 
 /**
  * Próximo vencimiento de un plan desde su última ejecución: el primero de
@@ -287,8 +299,13 @@ export interface EstadoPreventivo {
  */
 export function estadoPreventivo(p: {
   plan: IntervalosPlan;
-  ultima: { fecha: string | null; horas: Importe | null; km: Importe | null };
-  actual: { horas: Importe; km: Importe };
+  ultima: {
+    fecha: string | null;
+    horas: Importe | null;
+    km: Importe | null;
+    ciclos?: Importe | null;
+  };
+  actual: { horas: Importe; km: Importe; ciclos?: Importe };
   hoy: string;
 }): EstadoPreventivo {
   validarPlan(p.plan);
@@ -324,7 +341,7 @@ export function estadoPreventivo(p: {
     actual: Importe,
     aviso: Importe | null | undefined,
     avisoDefecto: number,
-    c: 'horas' | 'km',
+    c: TipoContador,
   ) => {
     if (intervalo === null || intervalo === undefined)
       return { proximas: null, restantes: null };
@@ -356,6 +373,14 @@ export function estadoPreventivo(p: {
     500,
     'km',
   );
+  const ci = porContador(
+    p.plan.intervaloCiclos,
+    p.ultima.ciclos ?? null,
+    p.actual.ciclos ?? 0,
+    p.plan.avisoCiclos,
+    50,
+    'ciclos',
+  );
   if (estado === 'al_dia') {
     // Al día: el criterio que antes vencerá (el de menor margen relativo no
     // es comparable entre unidades; se informa el primero con aviso).
@@ -363,16 +388,20 @@ export function estadoPreventivo(p: {
       ? 'fecha'
       : p.plan.intervaloHoras
         ? 'horas'
-        : 'km';
+        : p.plan.intervaloKm
+          ? 'km'
+          : 'ciclos';
   }
   return {
     estado,
     fechaProxima,
     horasProximas: h.proximas,
     kmProximos: k.proximas,
+    ciclosProximos: ci.proximas,
     diasRestantes,
     horasRestantes: h.restantes,
     kmRestantes: k.restantes,
+    ciclosRestantes: ci.restantes,
     criterio,
   };
 }
@@ -568,6 +597,10 @@ export function indicadoresDisponibilidad(p: {
 export interface CosteExplotacion {
   amortizacion: number;
   mantenimiento: number;
+  /** Costes operativos del registro analítico (Fase 26): combustible, seguro prorrateado y otros. */
+  combustible: number;
+  seguro: number;
+  otros: number;
   /** Total de coste del equipo (TCO del periodo). */
   total: number;
   /** Coste imputado a obras por los partes (ya en el control de costes). */
@@ -590,15 +623,30 @@ export function costeExplotacion(p: {
   mantenimientoSuelto: Importe;
   imputadoObras: Importe;
   horasTrabajadas: Importe;
+  combustible?: Importe | null;
+  seguro?: Importe | null;
+  otros?: Importe | null;
 }): CosteExplotacion {
   const amort = toCents(p.amortizacion);
   const mant = toCents(p.mantenimientoOrdenes) + toCents(p.mantenimientoSuelto);
-  const total = amort + mant;
+  const combustible = toCents(p.combustible ?? 0);
+  const seguro = toCents(p.seguro ?? 0);
+  const otros = toCents(p.otros ?? 0);
+  if (combustible < 0n || seguro < 0n || otros < 0n) {
+    throw new ErrorEam(
+      'EAM_COST_INVALID',
+      'Los costes operativos no pueden ser negativos',
+    );
+  }
+  const total = amort + mant + combustible + seguro + otros;
   const imputado = toCents(p.imputadoObras);
   const horas = c2(p.horasTrabajadas);
   return {
     amortizacion: fromCents(amort),
     mantenimiento: fromCents(mant),
+    combustible: fromCents(combustible),
+    seguro: fromCents(seguro),
+    otros: fromCents(otros),
     total: fromCents(total),
     imputadoObras: fromCents(imputado),
     diferencia: fromCents(imputado - total),
@@ -616,10 +664,14 @@ export function costeExplotacion(p: {
  */
 export const KM_MAX_HORA = 120n;
 
+/** Ritmo máximo de ciclos por hora de trabajo (golpes, elevaciones…), Fase 26. */
+export const CICLOS_MAX_HORA = 60n;
+
 /**
  * Máximo avance plausible (centésimas) entre dos lecturas por día natural:
- * horas, `24 × (días + 1)`; kilómetros, `24 × 120 × (días + 1)`. Entre el día
- * A y el B pudo trabajar parte de A, los intermedios y parte de B.
+ * horas, `24 × (días + 1)`; kilómetros, `24 × 120 × (días + 1)`; ciclos,
+ * `24 × 60 × (días + 1)`. Entre el día A y el B pudo trabajar parte de A, los
+ * intermedios y parte de B.
  */
 export function avanceMaximoPlausible(
   tipo: TipoContador,
@@ -627,7 +679,10 @@ export function avanceMaximoPlausible(
   fecha: string,
 ): bigint {
   const dias = BigInt(daysBetween(fechaAnterior, fecha) + 1);
-  const porDia = tipo === 'horas' ? HORAS_MAX_DIA : HORAS_MAX_DIA * KM_MAX_HORA;
+  const porDia =
+    tipo === 'horas'
+      ? HORAS_MAX_DIA
+      : HORAS_MAX_DIA * (tipo === 'km' ? KM_MAX_HORA : CICLOS_MAX_HORA);
   return dias * porDia * 100n;
 }
 
@@ -670,21 +725,25 @@ export interface LineaIngestaTelemetria {
  */
 export function planIngestaTelemetria(p: {
   hoy: string;
-  estado: Record<TipoContador, { valor: Importe | null; fecha: string | null }>;
+  /** Última lectura de cada contador (sin la de un tipo: sin lecturas previas). */
+  estado: Partial<
+    Record<TipoContador, { valor: Importe | null; fecha: string | null }>
+  >;
   lecturas: readonly LecturaTelemetriaEntrada[];
   /** Referencias ya ingeridas antes (por contador: `tipo:referencia`). */
   referenciasPrevias?: ReadonlySet<string>;
 }): LineaIngestaTelemetria[] {
-  const estado = {
-    horas: {
-      valor: p.estado.horas.valor === null ? null : c2(p.estado.horas.valor),
-      fecha: p.estado.horas.fecha,
-    },
-    km: {
-      valor: p.estado.km.valor === null ? null : c2(p.estado.km.valor),
-      fecha: p.estado.km.fecha,
-    },
-  };
+  const estado = {} as Record<
+    TipoContador,
+    { valor: bigint | null; fecha: string | null }
+  >;
+  for (const t of TIPOS_CONTADOR) {
+    const e = p.estado[t];
+    estado[t] = {
+      valor: e?.valor === null || e?.valor === undefined ? null : c2(e.valor),
+      fecha: e?.fecha ?? null,
+    };
+  }
   const vistas = new Set(p.referenciasPrevias ?? []);
   const orden = p.lecturas
     .map((l, indice) => ({ l, indice, v: c2(l.valor) }))
@@ -773,7 +832,7 @@ export function planIngestaTelemetria(p: {
         const dias = daysBetween(e.fecha, l.fecha) + 1;
         rechazo(
           'EAM_COUNTER_IMPLAUSIBLE',
-          `Avance imposible: ${scaledToNumeric(incremento, 2)} ${l.tipo === 'horas' ? 'h' : 'km'} en ${dias} día(s) (máximo ${scaledToNumeric(maximo, 2)})`,
+          `Avance imposible: ${scaledToNumeric(incremento, 2)} ${UNIDAD_CONTADOR[l.tipo]} en ${dias} día(s) (máximo ${scaledToNumeric(maximo, 2)})`,
         );
         continue;
       }
@@ -802,14 +861,16 @@ export function planIngestaTelemetria(p: {
 /* ──────────────────── repuestos de almacén (Fase 16) ──────────────────── */
 
 export interface RepuestoConsumido {
-  /** Valor de salida al PMP (céntimos como importe, sin signo). */
+  /** Valor de salida al PMP (sin signo), o devolución (Fase 26) si `tipo` lo indica. */
   valor: Importe;
+  tipo?: 'consumo' | 'devolucion';
 }
 
 /**
  * Coste de repuestos de una orden al cerrarla: los consumidos del almacén
- * (ya valorados al PMP y contabilizados a 6220) más los adquiridos fuera de
- * almacén que se informan a mano. Ninguno negativo.
+ * (ya valorados al PMP y contabilizados a 6220) menos los devueltos al
+ * almacén (Fase 26, al coste con que se consumieron) más los adquiridos
+ * fuera de almacén que se informan a mano. Ninguno negativo.
  */
 export function costeRepuestosOrden(p: {
   almacen: readonly RepuestoConsumido[];
@@ -818,7 +879,14 @@ export function costeRepuestosOrden(p: {
   let almacen = 0n;
   for (const r of p.almacen) {
     const v = toCents(r.valor);
-    almacen += v < 0n ? -v : v;
+    const abs = v < 0n ? -v : v;
+    almacen += r.tipo === 'devolucion' ? -abs : abs;
+  }
+  if (almacen < 0n) {
+    throw new ErrorEam(
+      'EAM_WO_COST_INVALID',
+      'Lo devuelto al almacén no puede superar lo consumido',
+    );
   }
   const otros = toCents(p.otros ?? 0);
   if (otros < 0n) {
@@ -840,7 +908,7 @@ export const ESTADOS_ORDEN_CONSUMO: readonly EstadoOrdenTrabajo[] = [
 /* ────────────────────── tarifa interna desde TCO (Fase 16) ────────────────────── */
 
 export interface TarifaSugerida {
-  /** Coste total (amortización + mantenimiento) del periodo. */
+  /** Coste total (amortización + mantenimiento + operativos) del periodo. */
   costeTotal: number;
   horasTrabajadas: number;
   /** TCO por hora, sin margen. */
@@ -871,6 +939,8 @@ export function tarifaInternaSugerida(p: {
   imputadoPartes: Importe;
   margenPct?: number;
   tarifaVigente?: Importe | null;
+  /** Combustible + seguro + otros del periodo (Fase 26). */
+  operativos?: Importe | null;
 }): TarifaSugerida {
   const margenPct = p.margenPct ?? 0;
   if (!Number.isFinite(margenPct) || margenPct < 0 || margenPct > 100) {
@@ -879,7 +949,14 @@ export function tarifaInternaSugerida(p: {
       'El margen debe estar entre 0 y 100 %',
     );
   }
-  const coste = toCents(p.amortizacion) + toCents(p.mantenimiento);
+  const operativos = toCents(p.operativos ?? 0);
+  if (operativos < 0n) {
+    throw new ErrorEam(
+      'EAM_COST_INVALID',
+      'Los costes operativos no pueden ser negativos',
+    );
+  }
+  const coste = toCents(p.amortizacion) + toCents(p.mantenimiento) + operativos;
   const horas = c2(p.horasTrabajadas);
   const vigente =
     p.tarifaVigente === null || p.tarifaVigente === undefined
@@ -962,6 +1039,12 @@ const planBase = z.object({
   ultimaFecha: fecha.nullish(),
   ultimaHoras: cantidad.nullish(),
   ultimaKm: cantidad.nullish(),
+  /** Ciclos (Fase 26). */
+  intervaloCiclos: z.number().positive().max(10_000_000).nullish(),
+  avisoCiclos: z.number().min(0).max(1_000_000).default(50),
+  ultimaCiclos: cantidad.nullish(),
+  /** Genera su orden sola al vencer (Fase 26). */
+  generacionAutomatica: z.boolean().default(false),
 });
 export const planCreateSchema = planBase;
 export type PlanCreateInput = z.input<typeof planCreateSchema>;
@@ -995,6 +1078,8 @@ export const ordenAccionSchema = z.object({
   proveedorId: z.string().uuid().nullish(),
   lecturaHoras: cantidad.nullish(),
   lecturaKm: cantidad.nullish(),
+  /** Lectura del contador de ciclos al cerrar (Fase 26). */
+  lecturaCiclos: cantidad.nullish(),
   notas: z.string().trim().max(1000).nullish(),
   motivo: z.string().trim().max(240).nullish(),
 });
@@ -1102,6 +1187,7 @@ export interface EquipoEamDto {
   componentes: { id: string; nombre: string; codigo: string | null }[];
   contadorHoras: number;
   contadorKm: number;
+  contadorCiclos: number;
   contadorFecha: string | null;
   obraActual: {
     asignacionId: string;
@@ -1155,6 +1241,10 @@ export interface PlanMantenimientoDto extends EstadoPreventivo {
   ultimaFecha: string | null;
   ultimaHoras: number | null;
   ultimaKm: number | null;
+  intervaloCiclos: number | null;
+  avisoCiclos: number;
+  ultimaCiclos: number | null;
+  generacionAutomatica: boolean;
   activo: boolean;
   ordenAbiertaId: string | null;
   version: number;
@@ -1190,12 +1280,52 @@ export interface OrdenTrabajoDto {
   motivoCancelacion: string | null;
   /** Repuestos consumidos del almacén (Fase 16). */
   repuestos: RepuestoOrdenDto[];
-  /** Su valor al PMP (incluido en `costeRepuestos` al cerrar). */
+  /** Su valor al PMP neto de devoluciones (incluido en `costeRepuestos` al cerrar). */
   costeRepuestosAlmacen: number;
+  /** manual · plan · automatica (Fase 26). */
+  origen: OrigenOrdenTrabajo;
+  /** Qué disparó la orden automática (criterio, contador, umbral). */
+  disparo: DisparoPreventivo | null;
+  /** Repuestos reservados en almacén para la orden (Fase 26). */
+  reservas: ReservaRepuestoDto[];
+  version: number;
+}
+
+export const ORIGENES_ORDEN_TRABAJO = ['manual', 'plan', 'automatica'] as const;
+export type OrigenOrdenTrabajo = (typeof ORIGENES_ORDEN_TRABAJO)[number];
+
+/** Traza de la generación automática de una orden preventiva (Fase 26). */
+export interface DisparoPreventivo {
+  estado: EstadoVencimiento;
+  criterio: CriterioPreventivo | null;
+  fechaProxima: string | null;
+  horasProximas: number | null;
+  kmProximos: number | null;
+  ciclosProximos: number | null;
+  /** Contadores del equipo al generar. */
+  contadores: { horas: number; km: number; ciclos: number };
+  /** Qué la lanzó: una lectura (manual, telemetría, IoT) o la evaluación. */
+  evento: string;
+  fecha: string;
+}
+
+export interface ReservaRepuestoDto {
+  id: string;
+  almacenId: string;
+  almacenCodigo: string;
+  articuloId: string;
+  articuloCodigo: string;
+  articuloNombre: string;
+  cantidad: number;
+  consumida: number;
+  liberada: number;
+  pendiente: number;
   version: number;
 }
 
 export interface RepuestoOrdenDto {
+  /** consumo (salida) o devolución al almacén (Fase 26; cantidad y valor negativos). */
+  tipo: 'consumo' | 'devolucion';
   movimientoId: string;
   fecha: string;
   almacenId: string;
@@ -1219,7 +1349,10 @@ export interface IngestaTelemetriaDto {
   duplicadas: number;
   contadorHoras: number;
   contadorKm: number;
+  contadorCiclos: number;
   lineas: LineaIngestaTelemetria[];
+  /** Órdenes preventivas generadas solas por las lecturas aceptadas (Fase 26). */
+  ordenesGeneradas: string[];
   version: number;
 }
 
@@ -1244,6 +1377,10 @@ export interface TarifaSugeridaDto extends TarifaSugerida {
   hasta: string;
   amortizacion: number;
   mantenimiento: number;
+  /** Costes operativos del periodo (Fase 26). */
+  combustible: number;
+  seguro: number;
+  otros: number;
   /** Fecha desde la que rige la tarifa vigente. */
   tarifaVigenteDesde: string | null;
   version: number;
@@ -1279,6 +1416,9 @@ export interface ExplotacionDto {
     horasTrabajadas: number;
     amortizacion: number;
     mantenimiento: number;
+    combustible: number;
+    seguro: number;
+    otros: number;
     total: number;
     imputadoObras: number;
     diferencia: number;

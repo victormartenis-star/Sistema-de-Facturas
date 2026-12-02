@@ -641,6 +641,7 @@ const COLOR_TIPO: Record<TipoMovimientoStock, string> = {
   regularizacion: 'bg-purple-100 text-purple-700',
   devolucion: 'bg-gray-100 text-gray-700',
   salida_mantenimiento: 'bg-orange-100 text-orange-800',
+  devolucion_mantenimiento: 'bg-lime-100 text-lime-800',
 };
 
 function BadgeTipo({ tipo }: { tipo: TipoMovimientoStock }) {

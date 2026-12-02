@@ -22,6 +22,7 @@ import {
 import {
   centsToNumeric,
   costeExplotacion,
+  costesOperativosPeriodo,
   daysBetween,
   diasEnRango,
   explotacionQuerySchema,
@@ -43,6 +44,7 @@ import {
 } from '@erp/shared';
 import { DbService } from '../db/db.service';
 import { errorEam, reglaEam } from './comun';
+import { CostesOperativosService } from './costes-operativos.service';
 import { EquiposEamService } from './equipos-eam.service';
 
 /**
@@ -61,6 +63,7 @@ export class ExplotacionService {
   constructor(
     private readonly dbs: DbService,
     private readonly equiposEam: EquiposEamService,
+    private readonly costes: CostesOperativosService,
   ) {}
 
   /**
@@ -91,6 +94,14 @@ export class ExplotacionService {
         imputadoPartes: fila?.coste.imputadoObras ?? 0,
         margenPct: q.margenPct,
         tarifaVigente: e.tarifaInternaHora,
+        // Combustible, seguro y otros (Fase 26), sin contar dos veces.
+        operativos: centsToNumeric(
+          sumCents([
+            toCents(fila?.coste.combustible ?? 0),
+            toCents(fila?.coste.seguro ?? 0),
+            toCents(fila?.coste.otros ?? 0),
+          ]),
+        ),
       }),
     );
     return {
@@ -101,6 +112,9 @@ export class ExplotacionService {
       hasta: q.hasta,
       amortizacion: fila?.coste.amortizacion ?? 0,
       mantenimiento: fila?.coste.mantenimiento ?? 0,
+      combustible: fila?.coste.combustible ?? 0,
+      seguro: fila?.coste.seguro ?? 0,
+      otros: fila?.coste.otros ?? 0,
       tarifaVigenteDesde: e.tarifaInternaDesde,
       version: e.version,
     };
@@ -231,6 +245,12 @@ export class ExplotacionService {
           )
           .groupBy(fixedAssets.equipoId)
       : [];
+    // Costes operativos (Fase 26): combustible, seguro prorrateado y otros.
+    const operativos = await this.costes.registrosPeriodo(
+      idsValidos,
+      q.desde,
+      q.hasta,
+    );
     const sueltos =
       idsValidos.length && !obra
         ? await db
@@ -287,7 +307,38 @@ export class ExplotacionService {
             BigInt(Math.min(diasAsignados, diasPeriodo)),
             BigInt(diasPeriodo),
           );
+        // Operativos: por obra, los imputados a ella enteros y los generales
+        // (sin obra) repartidos por días asignados, como la amortización.
+        const misOperativos = operativos.filter((r) => r.equipoId === e.id);
+        const op = obra
+          ? (() => {
+              const propios = costesOperativosPeriodo(
+                misOperativos.filter((r) => r.projectId === obra),
+                q.desde,
+                q.hasta,
+              );
+              const generales = costesOperativosPeriodo(
+                misOperativos.filter((r) => r.projectId === null),
+                q.desde,
+                q.hasta,
+              );
+              const parte = (v: bigint) =>
+                mulDivRound(
+                  v,
+                  BigInt(Math.min(diasAsignados, diasPeriodo)),
+                  BigInt(diasPeriodo),
+                );
+              return {
+                combustible: propios.combustible + parte(generales.combustible),
+                seguro: propios.seguro + parte(generales.seguro),
+                otros: propios.otros + parte(generales.otros),
+              };
+            })()
+          : costesOperativosPeriodo(misOperativos, q.desde, q.hasta);
         const coste = costeExplotacion({
+          combustible: centsToNumeric(op.combustible),
+          seguro: centsToNumeric(op.seguro),
+          otros: centsToNumeric(op.otros),
           amortizacion: centsToNumeric(amort),
           mantenimientoOrdenes: centsToNumeric(
             sumCents(misOrdenes.map((o) => toCents(o.coste))),
@@ -378,6 +429,9 @@ export class ExplotacionService {
         ),
         amortizacion: suma((e) => e.coste.amortizacion),
         mantenimiento: suma((e) => e.coste.mantenimiento),
+        combustible: suma((e) => e.coste.combustible),
+        seguro: suma((e) => e.coste.seguro),
+        otros: suma((e) => e.coste.otros),
         total: suma((e) => e.coste.total),
         imputadoObras: suma((e) => e.coste.imputadoObras),
         diferencia: suma((e) => e.coste.diferencia),

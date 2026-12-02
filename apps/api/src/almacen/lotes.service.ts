@@ -245,29 +245,34 @@ export class LotesService {
   }
 
   /**
-   * Devolución de obra: solo lotes que la obra consumió (neto de devoluciones
-   * previas), indicados o por FEFO sobre lo consumido.
+   * Devolución de obra (o de una orden de trabajo, Fase 26): solo lotes que
+   * la obra u orden consumió (neto de devoluciones previas), indicados o por
+   * FEFO sobre lo consumido.
    */
   async devolver(
     tx: Tx,
     b: Base & {
       almacenId: string;
-      projectId: string;
       lotes?: LoteIndicado[] | null;
-    },
+    } & ({ projectId: string } | { ordenTrabajoId: string }),
   ): Promise<void> {
     const seg = this.seguimiento(b.articulo);
     let consumidos: Awaited<ReturnType<LotesService['disponibles']>> = [];
     if (seg !== 'ninguno') {
+      const origen =
+        'ordenTrabajoId' in b
+          ? sql`m.orden_trabajo_id = ${b.ordenTrabajoId} and ml.warehouse_id = ${b.almacenId}
+          and m.type::text in ('salida_mantenimiento', 'devolucion_mantenimiento')`
+          : sql`m.project_id = ${b.projectId}
+          and m.type in ('salida_obra', 'devolucion')`;
       const r = await tx.execute(sql`
         select l.id as "lotId", l.code as codigo, (-sum(ml.quantity))::text as cantidad,
           l.expiry_date::text as caducidad, l.created_at::text as alta
         from stock_movement_lots ml
         join stock_movements m on m.id = ml.movement_id
         join stock_lots l on l.id = ml.lot_id
-        where ml.company_id = ${b.companyId} and m.project_id = ${b.projectId}
+        where ml.company_id = ${b.companyId} and ${origen}
           and l.article_id = ${b.articulo.id}
-          and m.type in ('salida_obra', 'devolucion')
         group by l.id
         having -sum(ml.quantity) > 0`);
       consumidos = r.rows as typeof consumidos;

@@ -24,6 +24,17 @@ import type {
   ReasignarPasoInput,
 } from '@erp/shared';
 import type {
+  CosteOperativoCreateInput,
+  CosteOperativoDto,
+  DevolucionRepuestosInput,
+  EvaluacionPreventivoDto,
+  EvaluarPreventivoInput,
+  IotAlertaDto,
+  LiberarReservaInput,
+  ReservaRepuestosInput,
+  TelemetriaLecturaDto,
+} from '@erp/shared';
+import type {
   AsignacionCreateInput,
   AsignacionDto,
   EquipoEamDto,
@@ -2924,6 +2935,97 @@ export const eamApi = {
       method: 'POST',
       body: JSON.stringify(input),
       headers: { ...idempotencyKey(clave), ...siVersion(version) },
+    }),
+  /* ── Fase 26: preventivo automático, reservas/devoluciones y costes operativos ── */
+  evaluarPreventivo: (input: EvaluarPreventivoInput, clave: string) =>
+    request<EvaluacionPreventivoDto>('/eam/preventivo/evaluar', {
+      method: 'POST',
+      body: JSON.stringify(input),
+      headers: idempotencyKey(clave),
+    }),
+  orden: (id: string) => request<OrdenTrabajoDto>(`/eam/ordenes/${id}`),
+  reservarRepuestos: (
+    id: string,
+    input: ReservaRepuestosInput,
+    version: number,
+    clave: string,
+  ) =>
+    request<OrdenTrabajoDto>(`/eam/ordenes/${id}/reservas`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+      headers: { ...idempotencyKey(clave), ...siVersion(version) },
+    }),
+  liberarReserva: (
+    id: string,
+    input: LiberarReservaInput,
+    version: number,
+    clave: string,
+  ) =>
+    request<OrdenTrabajoDto>(`/eam/ordenes/${id}/reservas/liberar`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+      headers: { ...idempotencyKey(clave), ...siVersion(version) },
+    }),
+  devolverRepuestos: (
+    id: string,
+    input: DevolucionRepuestosInput,
+    version: number,
+    clave: string,
+  ) =>
+    request<OrdenTrabajoDto>(`/eam/ordenes/${id}/repuestos/devolucion`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+      headers: { ...idempotencyKey(clave), ...siVersion(version) },
+    }),
+  costesOperativos: (
+    id: string,
+    f: { desde?: string; hasta?: string; tipo?: string } = {},
+  ) =>
+    request<CosteOperativoDto[]>(
+      `/eam/equipos/${id}/costes-operativos${qs(f)}`,
+    ),
+  crearCosteOperativo: (
+    id: string,
+    input: CosteOperativoCreateInput,
+    clave: string,
+  ) =>
+    request<CosteOperativoDto>(`/eam/equipos/${id}/costes-operativos`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+      headers: idempotencyKey(clave),
+    }),
+  anularCosteOperativo: (
+    id: string,
+    motivo: string,
+    version: number,
+    clave: string,
+  ) =>
+    request<CosteOperativoDto>(`/eam/costes-operativos/${id}/anular`, {
+      method: 'POST',
+      body: JSON.stringify({ motivo }),
+      headers: { ...idempotencyKey(clave), ...siVersion(version) },
+    }),
+};
+
+/** IoT de flota (Fase 14) conectado al maestro EAM (Fase 26). */
+export const fleetIotApi = {
+  alertas: (f: { estado?: string; equipoId?: string } = {}) =>
+    request<IotAlertaDto[]>(`/fleet-iot/alertas${qs(f)}`),
+  lecturas: (equipoId: string) =>
+    request<TelemetriaLecturaDto[]>(
+      `/fleet-iot/equipos/${equipoId}/telemetria`,
+    ),
+  reconocer: (id: string, version: number) =>
+    request<IotAlertaDto>(`/fleet-iot/alertas/${id}/reconocer`, {
+      method: 'PATCH',
+      body: JSON.stringify({}),
+      headers: siVersion(version),
+    }),
+  cerrar: (id: string, notas: string | null, version: number) =>
+    request<IotAlertaDto>(`/fleet-iot/alertas/${id}/cerrar`, {
+      method: 'PATCH',
+      body: JSON.stringify({ notas }),
+      headers: siVersion(version),
     }),
 };
 

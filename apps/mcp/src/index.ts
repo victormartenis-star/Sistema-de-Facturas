@@ -47,6 +47,7 @@ import { registrarBancaElectronica } from './tools/banca-electronica';
 import { registrarTesoreriaTiempoReal } from './tools/tesoreria-tiempo-real';
 import { registrarEam } from './tools/eam';
 import { registrarEamAvanzado } from './tools/eam-avanzado';
+import { registrarEamPredictivo } from './tools/eam-predictivo';
 import { registrarGrcExtendido } from './tools/grc-extendido';
 import { registrarGrc } from './tools/grc';
 import { registrarGroupReportingAvanzado } from './tools/group-reporting-avanzado';
@@ -97,6 +98,7 @@ async function main() {
   registrarTesoreriaTiempoReal(server);
   registrarEam(server);
   registrarEamAvanzado(server);
+  registrarEamPredictivo(server);
   registrarGrcExtendido(server);
   registrarGrc(server);
   registrarGroupReportingAvanzado(server);
