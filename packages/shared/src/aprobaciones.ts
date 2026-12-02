@@ -39,6 +39,18 @@ export const OPERACIONES_APROBACION = [
   'certificacion_subcontrata',
   'remesa_sepa',
   'liberacion_retencion',
+  'solicitud_compra',
+  'hoja_servicio',
+] as const satisfies readonly OperacionAprobacion[];
+
+/**
+ * Umbrales P2P por empresa (Fase 22): solicitudes de compra y hojas de
+ * entrada de servicios. Sin reglas activas de estas operaciones el flujo no
+ * cambia (aprobar la solicitud y aceptar la hoja siguen como antes).
+ */
+export const OPERACIONES_UMBRAL_P2P = [
+  'solicitud_compra',
+  'hoja_servicio',
 ] as const satisfies readonly OperacionAprobacion[];
 
 export const OPERACION_APROBACION_LABELS: Record<OperacionAprobacion, string> =
@@ -48,6 +60,8 @@ export const OPERACION_APROBACION_LABELS: Record<OperacionAprobacion, string> =
     certificacion_subcontrata: 'Certificación de subcontrata',
     remesa_sepa: 'Remesa SEPA de transferencias',
     liberacion_retencion: 'Liberación o sustitución de retenciones',
+    solicitud_compra: 'Solicitud de compra (umbral P2P)',
+    hoja_servicio: 'Hoja de entrada de servicios (umbral P2P)',
   };
 
 /** Qué paso queda retenido sin aprobación, por operación. */
@@ -57,6 +71,8 @@ export const PUERTA_APROBACION_LABELS: Record<OperacionAprobacion, string> = {
   certificacion_subcontrata: 'aprobar la certificación',
   remesa_sepa: 'remitir la remesa al banco',
   liberacion_retencion: 'ejecutar la liberación (adelanta los vencimientos)',
+  solicitud_compra: 'aprobar la solicitud de compra',
+  hoja_servicio: 'aceptar la hoja de servicios (conformidad)',
 };
 
 export const ROLES_APROBADOR = [

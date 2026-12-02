@@ -31,8 +31,11 @@ import {
   invoices,
   projects,
   purchaseOrders,
+  purchaseRequisitionLines,
+  purchaseRequisitions,
   retentionReleaseProposals,
   sepaRemittances,
+  serviceEntrySheets,
   userProjectAccess,
   users,
   type ApprovalRequest,
@@ -55,6 +58,7 @@ import {
   evaluarAprobacion,
   excluidosAvisoAprobacion,
   exigeReaprobacion,
+  importeEstimadoSolicitud,
   remesaSujetaAprobacion,
   nivelesAprobacion,
   reasignarPasoSchema,
@@ -341,6 +345,70 @@ export class AprobacionesService {
           referencia: `${p.codigo} · ${p.kind === 'aval' ? 'sustitución por aval' : 'liberación'} · ${p.tercero}`,
           importe: p.importe,
           projectId: p.projectId,
+        };
+      }
+    } else if (operacion === 'solicitud_compra') {
+      // Fase 22: umbral P2P sobre el importe estimado de la solicitud.
+      const [r] = await ex
+        .select({
+          numero: purchaseRequisitions.number,
+          titulo: purchaseRequisitions.title,
+          projectId: purchaseRequisitions.projectId,
+        })
+        .from(purchaseRequisitions)
+        .where(
+          and(
+            eq(purchaseRequisitions.id, id),
+            eq(purchaseRequisitions.companyId, companyId),
+          ),
+        )
+        .limit(1);
+      if (r) {
+        const lineas = await ex
+          .select({
+            cantidad: purchaseRequisitionLines.quantity,
+            precio: purchaseRequisitionLines.estimatedUnitPrice,
+          })
+          .from(purchaseRequisitionLines)
+          .where(eq(purchaseRequisitionLines.requisitionId, id));
+        doc = {
+          operacion,
+          id,
+          referencia: `${r.numero} · ${r.titulo}`,
+          importe: centsToNumeric(
+            importeEstimadoSolicitud(
+              lineas.map((l) => ({
+                cantidad: l.cantidad,
+                precioEstimado: l.precio,
+              })),
+            ),
+          ),
+          projectId: r.projectId,
+        };
+      }
+    } else if (operacion === 'hoja_servicio') {
+      // Fase 22: umbral P2P sobre el importe de la hoja de servicios.
+      const [h] = await ex
+        .select({
+          numero: serviceEntrySheets.number,
+          importe: serviceEntrySheets.amount,
+          projectId: serviceEntrySheets.projectId,
+        })
+        .from(serviceEntrySheets)
+        .where(
+          and(
+            eq(serviceEntrySheets.id, id),
+            eq(serviceEntrySheets.companyId, companyId),
+          ),
+        )
+        .limit(1);
+      if (h) {
+        doc = {
+          operacion,
+          id,
+          referencia: h.numero,
+          importe: h.importe,
+          projectId: h.projectId,
         };
       }
     } else {

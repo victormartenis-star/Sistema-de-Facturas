@@ -21,6 +21,11 @@ import {
   sql,
 } from 'drizzle-orm';
 import {
+  bankTransactions,
+  checks,
+  retentionReleaseLines,
+  retentionReleases,
+  sepaRemittanceItems,
   categories,
   Contact,
   Invoice,
@@ -73,6 +78,7 @@ import {
   payableAmount,
   planMilestones,
   planRectificationMilestones,
+  planVencimientosRectificacion,
   sumarImportes,
   sumCents,
   todayIso,
@@ -835,16 +841,33 @@ export class InvoicesService {
         retencion: suma('retencion'),
       };
 
-      // Vivos sin liquidar: se borran (la rectificativa cubre su importe).
-      // Vivos liquidados en parte: se cierran por lo ya liquidado, para no
-      // perder sus liquidaciones; el resto lo cubre la rectificativa.
-      for (const m of vencimientos) {
-        if (m.status !== 'previsto') continue;
-        if (toCents(m.settledAmount) === 0n) {
+      // Vivos sin liquidar ni referencias: se borran (la rectificativa cubre
+      // su importe). Vivos liquidados en parte o referenciados por una
+      // liberación de retención (entera, parcial o por aval), un talón o una
+      // remesa: se cierran por lo ya liquidado (Fase 22), para no romper la
+      // clave foránea ni perder la traza; el resto lo cubre la rectificativa.
+      const referencias = await this.vencimientosReferenciados(
+        tx,
+        vencimientos.map((m) => m.id),
+      );
+      const planVencimientos = planVencimientosRectificacion(
+        vencimientos.map((m) => ({
+          id: m.id,
+          status: m.status,
+          amount: m.amount,
+          settledAmount: m.settledAmount,
+        })),
+        referencias.ids,
+      );
+      const cerrados: { id: string; amount: string; importeFinal: string }[] =
+        [];
+      for (const p of planVencimientos) {
+        const m = vencimientos.find((x) => x.id === p.id)!;
+        if (p.accion === 'borrar') {
           await tx
             .delete(paymentMilestones)
             .where(eq(paymentMilestones.id, m.id));
-        } else {
+        } else if (p.accion === 'cerrar') {
           await cambiarEstado(
             tx,
             paymentMilestones,
@@ -852,10 +875,37 @@ export class InvoicesService {
             m.id,
             'previsto',
             'pagado',
-            { amount: m.settledAmount, paidAt: todayIso() },
+            { amount: p.importeFinal, paidAt: todayIso() },
             m.version,
           );
+          cerrados.push({
+            id: m.id,
+            amount: m.amount,
+            importeFinal: p.importeFinal,
+          });
         }
+      }
+      if (referencias.liberaciones.length > 0 || cerrados.length > 0) {
+        await this.audit.registrar(tx, {
+          entityType: 'invoice',
+          entityId: orig.id,
+          action: 'update',
+          oldData: {
+            vencimientos: cerrados.map((c) => ({ id: c.id, amount: c.amount })),
+          },
+          newData: {
+            vencimientos: cerrados.map((c) => ({
+              id: c.id,
+              amount: c.importeFinal,
+              status: 'pagado',
+            })),
+          },
+          meta: {
+            operacion: 'rectificacion_total_vencimientos',
+            rectificativaId: invoice.id,
+            liberacionesRetencion: referencias.liberaciones,
+          },
+        });
       }
       await cambiarEstado(
         tx,
@@ -939,6 +989,71 @@ export class InvoicesService {
    * pagada. Total: líneas derivadas con el signo cambiado. Por diferencias:
    * las líneas del delta que se reciben. Serie automática `R-AAAA-NNNN`.
    */
+  /**
+   * Vencimientos a los que apuntan tablas sin borrado en cascada (Fase 22):
+   * líneas de liberación de retenciones (como liberado o como origen de una
+   * liberación parcial), talones, líneas de remesa SEPA y movimientos
+   * bancarios conciliados. Devuelve también las liberaciones afectadas.
+   */
+  private async vencimientosReferenciados(
+    tx: Tx,
+    ids: string[],
+  ): Promise<{
+    ids: Set<string>;
+    liberaciones: { id: string; tipo: string; estado: string }[];
+  }> {
+    const out = new Set<string>();
+    if (ids.length === 0) return { ids: out, liberaciones: [] };
+    const lineas = await tx
+      .select({
+        milestoneId: retentionReleaseLines.milestoneId,
+        sourceMilestoneId: retentionReleaseLines.sourceMilestoneId,
+        releaseId: retentionReleases.id,
+        tipo: retentionReleases.kind,
+        estado: retentionReleases.status,
+      })
+      .from(retentionReleaseLines)
+      .innerJoin(
+        retentionReleases,
+        eq(retentionReleases.id, retentionReleaseLines.releaseId),
+      )
+      .where(
+        or(
+          inArray(retentionReleaseLines.milestoneId, ids),
+          inArray(retentionReleaseLines.sourceMilestoneId, ids),
+        ),
+      );
+    const liberaciones = new Map<
+      string,
+      { id: string; tipo: string; estado: string }
+    >();
+    for (const l of lineas) {
+      out.add(l.milestoneId);
+      if (l.sourceMilestoneId) out.add(l.sourceMilestoneId);
+      liberaciones.set(l.releaseId, {
+        id: l.releaseId,
+        tipo: l.tipo,
+        estado: l.estado,
+      });
+    }
+    const otras = await Promise.all([
+      tx
+        .select({ id: checks.milestoneId })
+        .from(checks)
+        .where(inArray(checks.milestoneId, ids)),
+      tx
+        .select({ id: sepaRemittanceItems.milestoneId })
+        .from(sepaRemittanceItems)
+        .where(inArray(sepaRemittanceItems.milestoneId, ids)),
+      tx
+        .select({ id: bankTransactions.reconciledMilestoneId })
+        .from(bankTransactions)
+        .where(inArray(bankTransactions.reconciledMilestoneId, ids)),
+    ]);
+    for (const filas of otras) for (const f of filas) if (f.id) out.add(f.id);
+    return { ids: out, liberaciones: [...liberaciones.values()] };
+  }
+
   async rectify(
     id: string,
     input: InvoiceRectifyInput,

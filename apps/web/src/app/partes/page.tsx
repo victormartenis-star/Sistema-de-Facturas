@@ -398,9 +398,17 @@ export default function PartesDiariosPage() {
                               <IconCheck size={12} /> Aprobado
                             </span>
                           ) : (
-                            <Autorizado accion="cambiarEstado">
+                            <Autorizado
+                              accion="cambiarEstado"
+                              alternativa={
+                                <span className="text-xs text-gray-400">
+                                  Pendiente · no imputado
+                                </span>
+                              }
+                            >
                               <button
                                 className="text-xs font-medium text-amber-600 hover:text-amber-800"
+                                title="Solo los partes aprobados son coste imputado a la obra"
                                 disabled={approvePersonal.isPending}
                                 onClick={() => {
                                   if (approvePersonal.isPending) return;
@@ -469,9 +477,17 @@ export default function PartesDiariosPage() {
                               <IconCheck size={12} /> Aprobado
                             </span>
                           ) : (
-                            <Autorizado accion="cambiarEstado">
+                            <Autorizado
+                              accion="cambiarEstado"
+                              alternativa={
+                                <span className="text-xs text-gray-400">
+                                  Pendiente · no imputado
+                                </span>
+                              }
+                            >
                               <button
                                 className="text-xs font-medium text-amber-600 hover:text-amber-800"
+                                title="Solo los partes aprobados son coste imputado a la obra"
                                 disabled={approveMaquinaria.isPending}
                                 onClick={() => {
                                   if (approveMaquinaria.isPending) return;

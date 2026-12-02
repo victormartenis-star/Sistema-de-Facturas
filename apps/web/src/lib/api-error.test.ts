@@ -5,11 +5,35 @@ import {
   errorDeRespuesta,
   esConflictoVersion,
   esPrecondicionRequerida,
+  esPuertaAprobacion,
   idempotencyKey,
   ifMatch,
   nuevoUuid,
   refSoporte,
 } from './api-error';
+
+describe('esPuertaAprobacion (Fase 22)', () => {
+  it('reconoce los 409 de umbral de aprobación por su errorCode', () => {
+    const e = errorDeRespuesta(409, {
+      detail: 'SC-1 · Andamio: Requiere aprobación de gerente',
+      errorCode: 'APPROVAL_REQUIRED',
+    });
+    expect(esPuertaAprobacion(e)).toBe(true);
+    expect(esConflictoVersion(e)).toBe(false);
+  });
+
+  it('no confunde otros 409 ni otros estados', () => {
+    expect(
+      esPuertaAprobacion(errorDeRespuesta(409, { code: 'VERSION_CONFLICT' })),
+    ).toBe(false);
+    expect(
+      esPuertaAprobacion(
+        errorDeRespuesta(422, { errorCode: 'APPROVAL_NOT_REQUIRED' }),
+      ),
+    ).toBe(false);
+    expect(esPuertaAprobacion(new Error('x'))).toBe(false);
+  });
+});
 
 describe('errorDeRespuesta', () => {
   it('expone code y versionActual del cuerpo', () => {

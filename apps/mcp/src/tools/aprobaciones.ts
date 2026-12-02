@@ -4,6 +4,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import {
   ESTADOS_SOLICITUD_APROBACION,
   OPERACIONES_APROBACION,
+  OPERACIONES_UMBRAL_P2P,
   decisionMotivoSchema,
   estadoAprobacionQuerySchema,
   reglaAprobacionCreateSchema,
@@ -161,5 +162,37 @@ export function registrarAprobaciones(server: McpServer) {
       ejecutar(() =>
         pedir<ReglaAprobacionDto>('/aprobaciones/reglas', post(body)),
       ),
+  );
+
+  server.registerTool(
+    'umbrales_p2p',
+    {
+      title: 'Umbrales P2P de la empresa',
+      description:
+        'Reglas activas e inactivas de los umbrales P2P (Fase 22): solicitud_compra ' +
+        '(se exige al aprobar la solicitud) y hoja_servicio (al aceptar la hoja de ' +
+        'servicios). Sin reglas el flujo no cambia. Se crean con crear_regla_aprobacion.',
+      inputSchema: {},
+      annotations: { readOnlyHint: true },
+    },
+    async () =>
+      ejecutar(async () => {
+        const porOperacion = await Promise.all(
+          OPERACIONES_UMBRAL_P2P.map((operacion) =>
+            pedir<ReglaAprobacionDto[]>(
+              `/aprobaciones/reglas${query({ operacion })}`,
+            ),
+          ),
+        );
+        const reglas = porOperacion.flat();
+        return {
+          configurado: reglas.some((r) => r.activa),
+          operaciones: OPERACIONES_UMBRAL_P2P.map((operacion, i) => ({
+            operacion,
+            reglasActivas: porOperacion[i].filter((r) => r.activa).length,
+          })),
+          reglas,
+        };
+      }),
   );
 }

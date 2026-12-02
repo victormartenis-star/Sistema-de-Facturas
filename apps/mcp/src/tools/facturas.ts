@@ -138,7 +138,10 @@ export function registrarFacturas(server: McpServer) {
         'aprobada o pagada (el numero lo asigna la API, serie R-AAAA-NNNN). ' +
         'clase="total" invierte todas las lineas y, al aprobar la rectificativa ' +
         '(aprobar_factura), la original pasa a rectificada, se eliminan sus ' +
-        'vencimientos previstos, los albaranes quedan libres y, si venia de ' +
+        'vencimientos previstos libres (los que tienen retenciones liberadas o ' +
+        'sustituidas por aval, talones o remesas se cierran por lo liquidado y ' +
+        'la liberacion ya no se puede deshacer: PS_RELEASE_INVOICE_RECTIFIED), ' +
+        'los albaranes quedan libres y, si venia de ' +
         'una certificacion, esta vuelve a borrador; NO se envian lineas. ' +
         'clase="diferencias" exige lines con el delta (positivo o negativo) y ' +
         'no cambia la original. Los importes los calcula la API. ' +

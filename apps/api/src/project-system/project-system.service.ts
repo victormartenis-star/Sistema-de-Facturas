@@ -10,6 +10,7 @@ import {
   certificacionesSubcontrata,
   contacts,
   contratosSubcontrata,
+  invoices,
   paymentMilestones,
   projects,
   retentionReleaseLines,
@@ -23,6 +24,7 @@ import {
   type Tx,
 } from '@erp/db';
 import {
+  CODIGOS_ERROR_FASE22,
   ESTADOS_AVAL_VIVOS,
   ErrorProyecto,
   aplicarModificado,
@@ -945,6 +947,31 @@ export class ProjectSystemService {
         .where(inArray(paymentMilestones.id, implicados))
         .orderBy(paymentMilestones.id)
         .for('update');
+      // Fase 22: si la factura se rectificó en total, sus vencimientos de
+      // retención quedaron cerrados por lo liquidado: deshacer la liberación
+      // resucitaría un importe que la rectificativa ya cubre.
+      const rectificadas = await tx
+        .select({ numero: invoices.invoiceNumber })
+        .from(invoices)
+        .where(
+          and(
+            inArray(
+              invoices.id,
+              ms.map((m) => m.invoiceId),
+            ),
+            eq(invoices.status, 'rectificada'),
+          ),
+        );
+      if (rectificadas.length > 0) {
+        throw new ConflictException({
+          code: CODIGOS_ERROR_FASE22.LIBERACION_FACTURA_RECTIFICADA,
+          message: `La factura ${rectificadas
+            .map((f) => f.numero)
+            .join(
+              ', ',
+            )} ya está rectificada: la liberación forma parte de su historia y no se deshace`,
+        });
+      }
       const liquidada = () =>
         new ConflictException({
           code: 'PS_RELEASE_SETTLED',

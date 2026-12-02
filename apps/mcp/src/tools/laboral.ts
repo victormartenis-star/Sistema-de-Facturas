@@ -5,11 +5,13 @@ import {
   asignacionObraCreateSchema,
   caeHabilitacionCreateSchema,
   caeHabilitacionUpdateSchema,
+  parteMaquinariaCreateSchema,
   partePersonalCreateSchema,
   requisitoPrlCreateSchema,
   type AsignacionObraDto,
   type CaeHabilitacionDto,
   type EstadoPrlCaeObraDto,
+  type ParteMaquinariaDto,
   type PartePersonalDto,
   type RequisitoPrlDto,
 } from '@erp/shared';
@@ -216,6 +218,61 @@ export function registrarLaboral(server: McpServer) {
             );
           },
           'parte de personal',
+        ),
+      ),
+  );
+
+  server.registerTool(
+    'registrar_parte_maquinaria',
+    {
+      title: 'Registrar un parte de maquinaria en obra',
+      description:
+        'Horas de uso de una máquina en una obra/partida y fecha; coste en céntimos. Con ' +
+        '`equipoId`, la propiedad se toma de la ficha y, sin `hourlyRate`, se aplica la tarifa ' +
+        'interna TCO vigente. Queda PENDIENTE: solo al aprobarlo es coste imputado. Errores: ' +
+        'FISCAL_PERIOD_CLOSED, PARTE_MAQUINARIA_TARIFA_REQUERIDA, ' +
+        'PARTE_MAQUINARIA_PROPIEDAD_INCOHERENTE, PARTE_MAQUINARIA_EQUIPO_BAJA y ' +
+        'PARTE_MAQUINARIA_EQUIPO_EN_OTRA_OBRA (409).',
+      inputSchema: parteMaquinariaCreateSchema.shape,
+      annotations: { readOnlyHint: false, idempotentHint: true },
+    },
+    async (args) =>
+      ejecutar(() =>
+        pedir<ParteMaquinariaDto>('/partes-diarios/maquinaria', {
+          method: 'POST',
+          body: JSON.stringify(parteMaquinariaCreateSchema.parse(args)),
+          headers: idem(),
+        }),
+      ),
+  );
+
+  server.registerTool(
+    'aprobar_parte_maquinaria',
+    {
+      title: 'Aprobar un parte de maquinaria',
+      description:
+        'Aprueba una sola vez (PARTE_MAQUINARIA_YA_APROBADO si se repite): el coste pasa de ' +
+        'pendiente a imputado sin duplicarse. Revalida período y equipo (baja, asignación a ' +
+        'otra obra). Lee la versión del parte y envía If-Match.',
+      inputSchema: { projectId: uuid, parteId: uuid },
+      annotations: { readOnlyHint: false, idempotentHint: true },
+    },
+    async ({ projectId, parteId }) =>
+      ejecutar(() =>
+        pedirVersionado<ParteMaquinariaDto>(
+          `/partes-diarios/maquinaria/${parteId}/aprobar`,
+          { method: 'POST', headers: idem() },
+          async () => {
+            const lista = await pedir<ParteMaquinariaDto[]>(
+              `/partes-diarios/maquinaria${query({ projectId })}`,
+            );
+            return versionValida(
+              lista.find((p) => p.id === parteId)?.version,
+              'MACHINERY_REPORT_NOT_FOUND',
+              'Parte de maquinaria no encontrado en esa obra',
+            );
+          },
+          'parte de maquinaria',
         ),
       ),
   );

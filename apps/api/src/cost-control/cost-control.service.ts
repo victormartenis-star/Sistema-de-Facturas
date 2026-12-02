@@ -36,6 +36,7 @@ import {
   evmConEstimacion,
   fromCents,
   type CuadroMargenesCalculo,
+  type PartesPendientesDto,
   sumCents,
   toCents,
   todayIso,
@@ -46,6 +47,8 @@ import {
   costeAlmacen,
   costeAmortizacion,
   costeAvales,
+  parteAprobado,
+  partesPendientesPorObra,
 } from './costes-imputados';
 
 type CosteFila = {
@@ -77,6 +80,8 @@ interface DatosEconomiaObra {
   /** Consumo neto de almacén y amortización imputada (céntimos, sin partida). */
   almacen: bigint;
   amortizacion: bigint;
+  /** Fase 22: partes pendientes de aprobar (no imputados). */
+  partesPendientes?: PartesPendientesDto;
 }
 
 @Injectable()
@@ -149,15 +154,18 @@ export class CostControlService {
     // Almacén y amortización imputados (sin partida), como en el cuadro de márgenes.
     // Coste de avales y EAC manual: del cuadro de márgenes (misma fuente de
     // verdad, que ya excluye los asientos de cierre del ejercicio).
-    const [almacenMap, amortizacionMap, cuadro] = await Promise.all([
-      costeAlmacen(this.dbs.db, [projectId]),
-      costeAmortizacion(this.dbs.db, [projectId]),
-      this.control.cuadroObraHasta(
-        this.dbs.db,
-        projectId,
-        project.contractAmount,
-      ),
-    ]);
+    const [almacenMap, amortizacionMap, cuadro, pendientes] = await Promise.all(
+      [
+        costeAlmacen(this.dbs.db, [projectId]),
+        costeAmortizacion(this.dbs.db, [projectId]),
+        this.control.cuadroObraHasta(
+          this.dbs.db,
+          projectId,
+          project.contractAmount,
+        ),
+        partesPendientesPorObra(this.dbs.db, [projectId]),
+      ],
+    );
     const almacenTotal = fromCents(almacenMap.get(projectId) ?? 0n);
     const amortizacionTotal = fromCents(amortizacionMap.get(projectId) ?? 0n);
     const avalesTotal = cuadro.costeRealDesglose.avales;
@@ -260,6 +268,7 @@ export class CostControlService {
         amortizacion: amortizacionTotal,
         avales: avalesTotal,
       },
+      partesPendientes: pendientes.get(projectId),
       sobrecostePorPartida,
       curvaS,
       curvaPlanificadaPartidasSinFechas,
@@ -297,6 +306,7 @@ export class CostControlService {
         and(
           eq(partesPersonal.projectId, projectId),
           isNull(partesPersonal.deletedAt),
+          parteAprobado(partesPersonal),
         ),
       )
       .groupBy(partesPersonal.phaseId);
@@ -311,6 +321,7 @@ export class CostControlService {
         and(
           eq(partesMaquinaria.projectId, projectId),
           isNull(partesMaquinaria.deletedAt),
+          parteAprobado(partesMaquinaria),
         ),
       )
       .groupBy(partesMaquinaria.phaseId);
@@ -454,10 +465,14 @@ export class CostControlService {
     for (const r of borrador.invoiceRows) de(r.projectId)?.borradorRows.push(r);
 
     // Almacén y amortización imputados (mismo criterio que el cuadro de márgenes).
-    const [almacenMap, amortizacionMap] = await Promise.all([
+    const [almacenMap, amortizacionMap, pendientes] = await Promise.all([
       costeAlmacen(db, ids),
       costeAmortizacion(db, ids),
+      partesPendientesPorObra(db, ids),
     ]);
+    for (const [projectId, v] of pendientes) {
+      de(projectId)!.partesPendientes = v;
+    }
     for (const [projectId, v] of almacenMap) de(projectId)!.almacen = v;
     for (const [projectId, v] of amortizacionMap) {
       de(projectId)!.amortizacion = v;
@@ -590,6 +605,7 @@ export class CostControlService {
         and(
           inArray(partesPersonal.projectId, ids),
           isNull(partesPersonal.deletedAt),
+          parteAprobado(partesPersonal),
         ),
       )
       .groupBy(partesPersonal.projectId, partesPersonal.phaseId);
@@ -604,6 +620,7 @@ export class CostControlService {
         and(
           inArray(partesMaquinaria.projectId, ids),
           isNull(partesMaquinaria.deletedAt),
+          parteAprobado(partesMaquinaria),
         ),
       )
       .groupBy(partesMaquinaria.projectId, partesMaquinaria.phaseId);
@@ -784,6 +801,7 @@ export class CostControlService {
         margenProyectado: cuadro.margenProyectado,
         margenProyectadoPct: cuadro.margenProyectadoPct,
       },
+      partesPendientes: d.partesPendientes,
     };
   }
 
@@ -819,6 +837,7 @@ export class CostControlService {
         and(
           eq(partesPersonal.projectId, projectId),
           isNull(partesPersonal.deletedAt),
+          parteAprobado(partesPersonal),
         ),
       );
     const maquinariaRows = await this.dbs.db
@@ -831,6 +850,7 @@ export class CostControlService {
         and(
           eq(partesMaquinaria.projectId, projectId),
           isNull(partesMaquinaria.deletedAt),
+          parteAprobado(partesMaquinaria),
         ),
       );
     const certRows = await this.dbs.db

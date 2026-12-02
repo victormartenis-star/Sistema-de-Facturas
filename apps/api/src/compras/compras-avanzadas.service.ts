@@ -38,6 +38,7 @@ import {
   type RechazoInput,
 } from '@erp/shared';
 import { AlmacenService } from '../almacen/almacen.service';
+import { AprobacionesService } from '../aprobaciones/aprobaciones.service';
 import { AuditService } from '../audit/audit.service';
 import { cambiarEstado } from '../common/cambiar-estado';
 import { usuarioPersistible } from '../common/request-context';
@@ -90,6 +91,7 @@ export class ComprasAvanzadasService {
     private readonly pedidos: PurchaseOrdersService,
     private readonly almacen: AlmacenService,
     private readonly contabilidad: ContabilidadService,
+    private readonly aprobaciones: AprobacionesService,
   ) {}
 
   /* ─────────────────── hojas de entrada de servicios ─────────────────── */
@@ -254,6 +256,13 @@ export class ComprasAvanzadasService {
           })),
         },
       });
+      // Fase 22: umbral P2P de la empresa para la conformidad de servicios.
+      await this.aprobaciones.solicitarSiProcede(
+        tx,
+        'hoja_servicio',
+        h.id,
+        'Hoja de servicios registrada (umbral P2P)',
+      );
       return h.id;
     });
     return this.hoja(id);
@@ -316,6 +325,9 @@ export class ComprasAvanzadasService {
           }),
         );
       }
+      // Fase 22: si la hoja alcanza un umbral P2P, su aprobación es previa a
+      // la conformidad (409 APPROVAL_REQUIRED / PENDING / REJECTED).
+      await this.aprobaciones.exigir(tx, 'hoja_servicio', h.id);
       const extra = { acceptedBy: usuario, acceptedAt: new Date() };
       await cambiarEstado(
         tx,
@@ -327,12 +339,15 @@ export class ComprasAvanzadasService {
         extra,
         h.version,
       );
+      // Lo aceptado cuenta ya como servido: el estado del pedido lo refleja.
+      await this.pedidos.refreshStatus(h.orderId, tx);
       await this.audit.registrar(tx, {
         entityType: 'service_entry_sheet',
         entityId: h.id,
         action: 'update',
         oldData: { status: 'pendiente', acceptedBy: null, acceptedAt: null },
         newData: { status: 'aceptada', ...extra },
+        meta: { pedidoId: h.orderId, projectId: h.projectId },
       });
     });
     return this.hoja(id);
@@ -356,6 +371,14 @@ export class ComprasAvanzadasService {
         { rejectionReason: motivo },
         h.version,
       );
+      // Una aprobación por umbral viva deja de tener objeto (Fase 22).
+      await this.aprobaciones.invalidarSiProcede(tx, {
+        operacion: 'hoja_servicio',
+        entidadId: h.id,
+        importeNuevo: h.amount,
+        motivo: `Hoja rechazada: ${motivo}`,
+        forzar: true,
+      });
       await this.audit.registrar(tx, {
         entityType: 'service_entry_sheet',
         entityId: h.id,

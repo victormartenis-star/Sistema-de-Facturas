@@ -5341,6 +5341,9 @@ export const approvalOperationEnum = pgEnum('approval_operation', [
   // Fase 17 (0080): remesas SEPA de transferencias y propuestas de liberación.
   'remesa_sepa',
   'liberacion_retencion',
+  // Fase 22 (0086): umbrales P2P por empresa en solicitudes y hojas de servicio.
+  'solicitud_compra',
+  'hoja_servicio',
 ]);
 
 export const approvalRoleEnum = pgEnum('approval_role', [

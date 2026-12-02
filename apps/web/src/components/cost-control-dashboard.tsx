@@ -113,13 +113,13 @@ export function CostControlDashboard({ projectId }: { projectId: string }) {
             </p>
           </div>
           <div>
-            <p className="text-gray-500">Partes de personal</p>
+            <p className="text-gray-500">Partes de personal (aprobados)</p>
             <p className="font-semibold tabular-nums">
               {formatEur(cc.acBreakdown.partesPersonal)}
             </p>
           </div>
           <div>
-            <p className="text-gray-500">Partes de maquinaria</p>
+            <p className="text-gray-500">Partes de maquinaria (aprobados)</p>
             <p className="font-semibold tabular-nums">
               {formatEur(cc.acBreakdown.partesMaquinaria)}
             </p>
@@ -143,6 +143,22 @@ export function CostControlDashboard({ projectId }: { projectId: string }) {
             </p>
           </div>
         </div>
+        {cc.partesPendientes && cc.partesPendientes.total !== 0 && (
+          <p
+            className="mt-3 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"
+            data-testid="partes-pendientes"
+          >
+            Pendiente de aprobar (no imputado al coste real):{' '}
+            <span className="font-semibold tabular-nums">
+              {formatEur(cc.partesPendientes.total)}
+            </span>{' '}
+            — {cc.partesPendientes.numPartesPersonal} parte(s) de personal (
+            {formatEur(cc.partesPendientes.partesPersonal)}) y{' '}
+            {cc.partesPendientes.numPartesMaquinaria} de maquinaria (
+            {formatEur(cc.partesPendientes.partesMaquinaria)}). Al aprobarlos
+            pasan al coste imputado sin duplicarse.
+          </p>
+        )}
       </div>
 
       {cc.curvaS.length > 0 && (

@@ -1,12 +1,29 @@
-import { and, eq, gte, inArray, lte, sql, SQL } from 'drizzle-orm';
+import {
+  and,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  sql,
+  SQL,
+} from 'drizzle-orm';
 import {
   journalEntries,
   journalEntryLines,
   ledgerAccounts,
+  partesMaquinaria,
+  partesPersonal,
   stockMovements,
   type DbOrTx,
 } from '@erp/db';
-import { toCents } from '@erp/shared';
+import {
+  desgloseCostePartes,
+  partesPendientesDto,
+  toCents,
+  type PartesPendientesDto,
+} from '@erp/shared';
 
 /**
  * Costes que la obra recibe de otros módulos y que comparten la economía de
@@ -171,6 +188,62 @@ export async function costeAvales(
     out.set(
       opciones.porMes ? claveObraMes(f.projectId, f.mes) : f.projectId,
       toCents(f.total),
+    );
+  }
+  return out;
+}
+
+/**
+ * Criterio contable-operativo de la Fase 22: un parte (personal o
+ * maquinaria) solo es coste imputado de la obra cuando está aprobado. Lo
+ * pendiente se informa aparte y nunca se suma al coste real, así que
+ * aprobarlo mueve el importe de «pendiente» a «imputado» sin duplicarlo.
+ */
+export const parteAprobado = (
+  t: typeof partesPersonal | typeof partesMaquinaria,
+) => isNotNull(t.approvedAt);
+
+/** Coste y número de partes pendientes de aprobar por obra (céntimos). */
+export async function partesPendientesPorObra(
+  db: DbOrTx,
+  ids: string[],
+): Promise<Map<string, PartesPendientesDto>> {
+  const out = new Map<string, PartesPendientesDto>();
+  if (ids.length === 0) return out;
+  // Aprobado y pendiente por obra; la separación la hace la regla pura.
+  const consulta = (t: typeof partesPersonal | typeof partesMaquinaria) =>
+    db
+      .select({
+        projectId: t.projectId,
+        aprobado: sql<boolean>`${t.approvedAt} is not null`,
+        total: sql<string>`coalesce(sum(${t.totalCost}), 0)`,
+        n: sql<string>`count(*)`,
+      })
+      .from(t)
+      .where(and(inArray(t.projectId, ids), isNull(t.deletedAt)))
+      .groupBy(t.projectId, sql`${t.approvedAt} is not null`);
+  const [personal, maquinaria] = await Promise.all([
+    consulta(partesPersonal),
+    consulta(partesMaquinaria),
+  ]);
+  const pendientes = (filas: typeof personal, id: string) => {
+    const deObra = filas.filter((f) => f.projectId === id);
+    return {
+      importe: desgloseCostePartes(deObra).pendiente,
+      n: deObra.filter((f) => !f.aprobado).reduce((a, f) => a + Number(f.n), 0),
+    };
+  };
+  for (const id of ids) {
+    const p = pendientes(personal, id);
+    const m = pendientes(maquinaria, id);
+    out.set(
+      id,
+      partesPendientesDto({
+        personal: p.importe,
+        maquinaria: m.importe,
+        numPersonal: p.n,
+        numMaquinaria: m.n,
+      }),
     );
   }
   return out;

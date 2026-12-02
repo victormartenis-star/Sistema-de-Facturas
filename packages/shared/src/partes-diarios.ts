@@ -78,6 +78,8 @@ export interface PartePersonalDto {
   notes: string | null;
   approvedBy: string | null;
   approvedAt: string | null;
+  /** Fase 22: solo un parte aprobado es coste imputado a la obra. */
+  estadoAprobacion?: 'aprobado' | 'pendiente';
   /** Concurrencia optimista (If-Match) desde la Fase 20. */
   version: number;
   createdAt: string;
@@ -104,7 +106,8 @@ export const parteMaquinariaCreateSchema = z.object({
     .max(200, 'Máximo 200 caracteres'),
   /** Ficha del maestro de equipos (Fase 13); opcional para no romper partes ya existentes. */
   equipoId: z.string().uuid('Equipo no válido').nullish(),
-  ownership: z.enum(MAQUINARIA_OWNERSHIPS).default('propia'),
+  /** Sin indicarla: la del equipo (Fase 22) o `propia` si no hay ficha. */
+  ownership: z.enum(MAQUINARIA_OWNERSHIPS).optional(),
   workDate: isoDate,
   hoursUsed: z
     .number({ invalid_type_error: 'Debe ser un número' })
@@ -116,10 +119,12 @@ export const parteMaquinariaCreateSchema = z.object({
     .nonnegative('No puede ser negativo')
     .max(99_999.99)
     .nullish(),
+  /** Sin indicarla: la tarifa interna por TCO vigente del equipo (Fase 22). */
   hourlyRate: z
     .number({ invalid_type_error: 'Debe ser un número' })
     .nonnegative('No puede ser negativo')
-    .max(9_999.99),
+    .max(9_999.99)
+    .nullish(),
   notes: z.string().trim().max(1000).nullish(),
 });
 
@@ -151,6 +156,8 @@ export interface ParteMaquinariaDto {
   notes: string | null;
   approvedBy: string | null;
   approvedAt: string | null;
+  /** Fase 22: solo un parte aprobado es coste imputado a la obra. */
+  estadoAprobacion?: 'aprobado' | 'pendiente';
   /** Concurrencia optimista (If-Match) desde la auditoría de las 20 fases. */
   version: number;
   createdAt: string;

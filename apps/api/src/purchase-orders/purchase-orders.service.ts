@@ -23,6 +23,7 @@ import {
   projectPhases,
   projects,
   purchaseOrders,
+  serviceEntrySheets,
 } from '@erp/db';
 import {
   PurchaseOrderCreateInput,
@@ -36,6 +37,7 @@ import {
   daysBetween,
   deriveOrderStatus,
   diferenciasAuditoria,
+  fromCents,
   pendingToDeliver,
   purchaseOrderCreateSchema,
   purchaseOrderUpdateSchema,
@@ -43,6 +45,7 @@ import {
   toCents,
   todayIso,
   traceabilityReading,
+  trazaRecepcionPedido,
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
 import { cambiarEstado } from '../common/cambiar-estado';
@@ -60,11 +63,15 @@ import { facturadoPorLineasDePedidos } from '../compras/cuadre';
 
 /** Importes servidos y facturados de un pedido, sacados de sus albaranes. */
 interface Delivered {
+  /** Albaranes y (Fase 22) hojas de servicio aceptadas. */
   deliveredAmount: number;
-  /** Solo albaranes validados o facturados: lo que ya cuenta como recibido. */
+  /** Albaranes validados o facturados y hojas aceptadas: lo que ya cuenta como recibido. */
   receivedAmount: number;
   invoicedAmount: number;
   count: number;
+  /** Fase 22: hojas de entrada de servicios aceptadas y pendientes de conformidad. */
+  serviceAcceptedAmount: number;
+  servicePendingAmount: number;
 }
 
 @Injectable()
@@ -624,7 +631,9 @@ export class PurchaseOrdersService {
       .map((o) => {
         const accrualAmount = round2(o.deliveredAmount - o.invoicedAmount);
         const base = {
-          hasDeliveryNote: o.deliveryNoteCount > 0,
+          // Una hoja de servicios aceptada es la «entrega» de un servicio.
+          hasDeliveryNote:
+            o.deliveryNoteCount > 0 || (o.serviceAcceptedAmount ?? 0) > 0,
           hasInvoice: o.invoicedAmount > 0,
           accrualAmount,
         };
@@ -635,6 +644,8 @@ export class PurchaseOrdersService {
           amount: o.amount,
           deliveredAmount: o.deliveredAmount,
           invoicedAmount: o.invoicedAmount,
+          serviceAcceptedAmount: o.serviceAcceptedAmount ?? 0,
+          servicePendingAmount: o.servicePendingAmount ?? 0,
           ...base,
           reading: traceabilityReading(base),
         };
@@ -652,6 +663,8 @@ export class PurchaseOrdersService {
       totalOrdered: sum((r) => r.amount),
       totalDelivered: sum((r) => r.deliveredAmount),
       totalInvoiced: sum((r) => r.invoicedAmount),
+      totalServiceAccepted: sum((r) => r.serviceAcceptedAmount ?? 0),
+      totalServicePending: sum((r) => r.servicePendingAmount ?? 0),
     };
   }
 
@@ -682,27 +695,48 @@ export class PurchaseOrdersService {
       )
       .groupBy(deliveryNotes.orderId);
 
-    for (const r of rows) {
-      if (!r.orderId) continue;
-      map.set(r.orderId, {
-        deliveredAmount: round2(Number(r.delivered)),
-        receivedAmount: round2(Number(r.received)),
-        invoicedAmount: round2(Number(r.invoiced)),
-        count: Number(r.count),
-      });
-    }
+    // Fase 22: las hojas de entrada de servicios aceptadas son recepción de
+    // servicios (no generan albarán): cuentan como servido y recibido. Las
+    // pendientes de conformidad solo se informan.
+    const hojas = await executor
+      .select({
+        orderId: serviceEntrySheets.orderId,
+        aceptadas: sql<string>`coalesce(sum(${serviceEntrySheets.amount}) filter (where ${serviceEntrySheets.status} = 'aceptada'), 0)`,
+        pendientes: sql<string>`coalesce(sum(${serviceEntrySheets.amount}) filter (where ${serviceEntrySheets.status} = 'pendiente'), 0)`,
+      })
+      .from(serviceEntrySheets)
+      .where(inArray(serviceEntrySheets.orderId, orderIds))
+      .groupBy(serviceEntrySheets.orderId);
     // Lo facturado directamente contra las líneas del pedido (0067) también
     // es facturado: el pendiente de facturar y la provisión lo descuentan.
     const porLineas = await facturadoPorLineasDePedidos(executor, orderIds);
-    for (const [orderId, importe] of porLineas) {
-      const d = map.get(orderId) ?? {
-        deliveredAmount: 0,
-        receivedAmount: 0,
-        invoicedAmount: 0,
-        count: 0,
-      };
-      d.invoicedAmount = round2(d.invoicedAmount + Number(importe));
-      map.set(orderId, d);
+
+    const ids = new Set<string>([
+      ...rows.flatMap((r) => (r.orderId ? [r.orderId] : [])),
+      ...hojas.map((h) => h.orderId),
+      ...porLineas.keys(),
+    ]);
+    for (const orderId of ids) {
+      const r = rows.find((x) => x.orderId === orderId);
+      const h = hojas.find((x) => x.orderId === orderId);
+      const facturado =
+        toCents(r?.invoiced ?? 0) + toCents(porLineas.get(orderId) ?? 0);
+      const t = trazaRecepcionPedido({
+        pedido: 0,
+        albaranes: r?.delivered ?? 0,
+        albaranesValidados: r?.received ?? 0,
+        serviciosAceptados: h?.aceptadas ?? 0,
+        serviciosPendientes: h?.pendientes ?? 0,
+        facturado: centsToNumeric(facturado),
+      });
+      map.set(orderId, {
+        deliveredAmount: fromCents(t.servido),
+        receivedAmount: fromCents(t.recibido),
+        invoicedAmount: fromCents(facturado),
+        count: Number(r?.count ?? 0),
+        serviceAcceptedAmount: fromCents(toCents(h?.aceptadas ?? 0)),
+        servicePendingAmount: fromCents(t.pendienteConformidad),
+      });
     }
     return map;
   }
@@ -750,6 +784,8 @@ export class PurchaseOrdersService {
       status: order.status as PurchaseOrderStatus,
       urgent: order.urgent,
       deliveredAmount,
+      serviceAcceptedAmount: delivered?.serviceAcceptedAmount ?? 0,
+      servicePendingAmount: delivered?.servicePendingAmount ?? 0,
       invoicedAmount,
       pendingToDeliver: pendingToDeliver(amount, deliveredAmount),
       pendingToInvoice: round2(deliveredAmount - invoicedAmount),

@@ -80,6 +80,7 @@ import {
   costeAlmacen,
   costeAmortizacion,
   costeAvales,
+  parteAprobado,
 } from './costes-imputados';
 
 /** Estados de pedido que aún comprometen coste. */
@@ -314,7 +315,8 @@ export class ControlPresupuestarioService {
         )
         .groupBy(invoiceLines.projectId, invoiceLines.phaseId),
     );
-    // Partes de personal y maquinaria.
+    // Partes de personal y maquinaria: solo los aprobados son coste real
+    // (Fase 22); los pendientes se informan en la economía de la obra.
     imputa(
       'partesPersonal',
       await ex
@@ -328,6 +330,7 @@ export class ControlPresupuestarioService {
           and(
             inArray(partesPersonal.projectId, ids),
             isNull(partesPersonal.deletedAt),
+            parteAprobado(partesPersonal),
             ...enRango(partesPersonal.workDate, rango),
           ),
         )
@@ -346,6 +349,7 @@ export class ControlPresupuestarioService {
           and(
             inArray(partesMaquinaria.projectId, ids),
             isNull(partesMaquinaria.deletedAt),
+            parteAprobado(partesMaquinaria),
             ...enRango(partesMaquinaria.workDate, rango),
           ),
         )

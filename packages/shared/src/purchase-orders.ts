@@ -235,8 +235,11 @@ export interface PurchaseOrderDto {
   requestedBy: string | null;
   status: PurchaseOrderStatus;
   urgent: boolean;
-  /** Suma de los albaranes imputados al pedido. */
+  /** Suma de los albaranes imputados al pedido y (Fase 22) de sus hojas de servicio aceptadas. */
   deliveredAmount: number;
+  /** Fase 22: hojas de servicio aceptadas y pendientes de conformidad. */
+  serviceAcceptedAmount?: number;
+  servicePendingAmount?: number;
   /** Suma de los albaranes ya facturados. */
   invoicedAmount: number;
   pendingToDeliver: number;
@@ -259,6 +262,10 @@ export interface TraceabilityRowDto {
   invoicedAmount: number;
   /** Importe recibido sin facturar: lo que hay que provisionar. */
   accrualAmount: number;
+  /** Fase 22: hojas de servicio aceptadas (incluidas en `deliveredAmount`). */
+  serviceAcceptedAmount?: number;
+  /** Fase 22: hojas de servicio pendientes de conformidad (no cuentan como servido). */
+  servicePendingAmount?: number;
   reading: string;
 }
 
@@ -275,6 +282,9 @@ export interface TraceabilityReportDto {
   totalOrdered: number;
   totalDelivered: number;
   totalInvoiced: number;
+  /** Fase 22: hojas de servicio aceptadas y pendientes de conformidad. */
+  totalServiceAccepted?: number;
+  totalServicePending?: number;
 }
 
 /**

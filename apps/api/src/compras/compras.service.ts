@@ -82,6 +82,7 @@ import {
   type TipoLineaCompra,
 } from '@erp/shared';
 import { AlmacenService } from '../almacen/almacen.service';
+import { AprobacionesService } from '../aprobaciones/aprobaciones.service';
 import { AuditService } from '../audit/audit.service';
 import { cambiarEstado } from '../common/cambiar-estado';
 import { usuarioPersistible } from '../common/request-context';
@@ -134,6 +135,7 @@ export class ComprasService {
     private readonly pedidos: PurchaseOrdersService,
     private readonly almacen: AlmacenService,
     private readonly facturas: InvoicesService,
+    private readonly aprobaciones: AprobacionesService,
   ) {}
 
   /* ───────────────────────────── acceso ───────────────────────────── */
@@ -396,6 +398,7 @@ export class ComprasService {
         action: 'create',
         newData: { ...r, lineas: d.lineas },
       });
+      if (r.status === 'solicitada') await this.abrirUmbralSolicitud(tx, r.id);
       return r.id;
     });
     return this.solicitud(id);
@@ -408,6 +411,11 @@ export class ComprasService {
     a: EstadoSolicitudCompra,
     extra: Record<string, unknown> = {},
     comprobar?: (r: PurchaseRequisition) => void,
+    ganchos: {
+      /** Puerta asíncrona dentro de la transacción (umbral P2P, Fase 22). */
+      antes?: (tx: Tx, r: PurchaseRequisition) => Promise<void>;
+      despues?: (tx: Tx, r: PurchaseRequisition) => Promise<void>;
+    } = {},
   ): Promise<SolicitudCompraDto> {
     await this.dbs.db.transaction(async (tx) => {
       const r = await this.cargarSolicitud(tx, id, true);
@@ -419,6 +427,7 @@ export class ComprasService {
         });
       }
       comprobar?.(r);
+      await ganchos.antes?.(tx, r);
       await cambiarEstado(
         tx,
         purchaseRequisitions,
@@ -436,15 +445,42 @@ export class ComprasService {
         oldData: { status: de },
         newData: { status: a, ...extra },
       });
+      await ganchos.despues?.(tx, r);
     });
     return this.solicitud(id);
   }
 
+  /**
+   * Al enviarla, si la solicitud alcanza un umbral P2P de la empresa
+   * (`solicitud_compra`), se abre su solicitud de aprobación (Fase 22). Sin
+   * reglas activas no cambia nada.
+   */
   enviarSolicitud(id: string, version: number | undefined) {
-    return this.transitarSolicitud(id, version, 'borrador', 'solicitada');
+    return this.transitarSolicitud(
+      id,
+      version,
+      'borrador',
+      'solicitada',
+      {},
+      undefined,
+      { despues: (tx, r) => this.abrirUmbralSolicitud(tx, r.id) },
+    );
   }
 
-  /** Aprobación con segregación de funciones: quien solicita no aprueba. */
+  private async abrirUmbralSolicitud(tx: Tx, id: string): Promise<void> {
+    await this.aprobaciones.solicitarSiProcede(
+      tx,
+      'solicitud_compra',
+      id,
+      'Solicitud de compra enviada (umbral P2P)',
+    );
+  }
+
+  /**
+   * Aprobación con segregación de funciones: quien solicita no aprueba. Si
+   * alcanza un umbral P2P (Fase 22), exige además su aprobación por umbral
+   * (409 `APPROVAL_REQUIRED` / `APPROVAL_PENDING` / `APPROVAL_REJECTED`).
+   */
   aprobarSolicitud(id: string, version: number | undefined) {
     const usuario = usuarioPersistible();
     return this.transitarSolicitud(
@@ -462,6 +498,10 @@ export class ComprasService {
           });
         }
       },
+      {
+        antes: (tx, r) =>
+          this.aprobaciones.exigir(tx, 'solicitud_compra', r.id),
+      },
     );
   }
 
@@ -471,9 +511,26 @@ export class ComprasService {
     version: number | undefined,
   ) {
     const { motivo } = rechazoSchema.parse(input);
-    return this.transitarSolicitud(id, version, 'solicitada', 'rechazada', {
-      rejectionReason: motivo,
-    });
+    return this.transitarSolicitud(
+      id,
+      version,
+      'solicitada',
+      'rechazada',
+      { rejectionReason: motivo },
+      undefined,
+      {
+        // La aprobación por umbral viva deja de tener objeto (Fase 22).
+        despues: async (tx, r) => {
+          await this.aprobaciones.invalidarSiProcede(tx, {
+            operacion: 'solicitud_compra',
+            entidadId: r.id,
+            importeNuevo: 0,
+            motivo: `Solicitud rechazada: ${motivo}`,
+            forzar: true,
+          });
+        },
+      },
+    );
   }
 
   /** Solicitud aprobada → pedido directo al proveedor (precios indicados o estimados). */

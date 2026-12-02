@@ -8,7 +8,11 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { esConflictoVersion, MENSAJE_CONFLICTO_VERSION } from '@/lib/api-error';
+import {
+  esConflictoVersion,
+  esPuertaAprobacion,
+  MENSAJE_CONFLICTO_VERSION,
+} from '@/lib/api-error';
 import { textoDeError } from '@/lib/errores';
 import { IconAlertTriangle, IconCheck, IconInfo, IconX } from './icons';
 
@@ -55,6 +59,14 @@ export function useAvisarError(): (e: unknown, recargar?: () => void) => void {
           'error',
           recargar ? { etiqueta: 'Recargar', onClick: recargar } : undefined,
         );
+      } else if (esPuertaAprobacion(e)) {
+        // Umbral de aprobación: el aviso lleva a la bandeja de aprobaciones.
+        toast(textoDeError(e), 'error', {
+          etiqueta: 'Ver aprobaciones',
+          onClick: () => {
+            window.location.assign('/aprobaciones');
+          },
+        });
       } else {
         toast(textoDeError(e), 'error');
       }

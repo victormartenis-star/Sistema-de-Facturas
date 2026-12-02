@@ -277,6 +277,19 @@ export default function PedidosPage() {
                   </td>
                   <td className="px-4 py-3 text-right tabular-nums text-gray-600">
                     {formatEur(o.deliveredAmount)}
+                    {(o.serviceAcceptedAmount ?? 0) > 0 && (
+                      <span className="block text-xs text-gray-400">
+                        servicios {formatEur(o.serviceAcceptedAmount ?? 0)}
+                      </span>
+                    )}
+                    {(o.servicePendingAmount ?? 0) > 0 && (
+                      <span
+                        className="block text-xs text-amber-600"
+                        title="Hojas de servicio pendientes de conformidad: aún no cuentan como recibido"
+                      >
+                        sin conformar {formatEur(o.servicePendingAmount ?? 0)}
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-right tabular-nums">
                     {o.pendingToInvoice > 0 ? (
@@ -394,7 +407,8 @@ export default function PedidosPage() {
               <tfoot className="border-t border-gray-200 bg-gray-50 text-sm">
                 <tr>
                   <td className="px-4 py-2.5 font-semibold" colSpan={2}>
-                    Provisión de albaranes recibidos sin facturar
+                    Provisión de recibido sin facturar (albaranes y servicios
+                    conformados)
                   </td>
                   <td
                     className="px-4 py-2.5 text-right font-bold tabular-nums text-amber-800"
@@ -403,6 +417,15 @@ export default function PedidosPage() {
                     {formatEur(traceQuery.data.totalAccrual)}
                   </td>
                 </tr>
+                {(traceQuery.data.totalServicePending ?? 0) > 0 && (
+                  <tr>
+                    <td className="px-4 py-2 text-xs text-gray-500" colSpan={6}>
+                      Hojas de servicio pendientes de conformidad (no
+                      provisionadas):{' '}
+                      {formatEur(traceQuery.data.totalServicePending ?? 0)}
+                    </td>
+                  </tr>
+                )}
               </tfoot>
             </table>
           </div>

@@ -112,6 +112,20 @@ export function errorDeRespuesta(
   );
 }
 
+/**
+ * Puerta de aprobación por umbral (409 `APPROVAL_REQUIRED` / `_PENDING` /
+ * `_REJECTED` / `_INSUFFICIENT` / `_STALE`…): pedidos, facturas, remesas y,
+ * desde la Fase 22, solicitudes de compra y hojas de servicio.
+ */
+export function esPuertaAprobacion(e: unknown): e is ApiError {
+  return (
+    e instanceof ApiError &&
+    e.status === 409 &&
+    typeof e.code === 'string' &&
+    e.code.startsWith('APPROVAL_')
+  );
+}
+
 /** Solo el 409 con código `VERSION_CONFLICT`; los 409 de estado no cuentan. */
 export function esConflictoVersion(e: unknown): e is ApiError {
   return (

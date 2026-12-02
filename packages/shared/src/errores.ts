@@ -394,6 +394,13 @@ export const TITULO_POR_CODIGO: Readonly<Record<string, string>> = {
   CAE_HABILITACION_DUPLICADA: 'Subcontrata ya habilitada en la obra',
   TRABAJADOR_SUBCONTRATA_REQUERIDA: 'Trabajador subcontratado sin subcontrata',
   PRL_CAE_FECHAS_INVALIDAS: 'Fechas PRL/CAE no válidas',
+  PARTE_MAQUINARIA_TARIFA_REQUERIDA: 'Tarifa horaria del parte requerida',
+  PARTE_MAQUINARIA_PROPIEDAD_INCOHERENTE:
+    'Propiedad del parte distinta de la del equipo',
+  PARTE_MAQUINARIA_EQUIPO_BAJA: 'Equipo dado de baja',
+  PARTE_MAQUINARIA_EQUIPO_EN_OTRA_OBRA: 'Equipo asignado a otra obra ese día',
+  PS_RELEASE_INVOICE_RECTIFIED:
+    'La factura de la retención liberada ya está rectificada',
   BAD_REQUEST: 'Petición incorrecta',
   UNAUTHORIZED: 'No autenticado',
   FORBIDDEN: 'Acceso denegado',

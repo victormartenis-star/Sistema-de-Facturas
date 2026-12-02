@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AlmacenModule } from '../almacen/almacen.module';
+import { AprobacionesModule } from '../aprobaciones/aprobaciones.module';
 import { ContabilidadModule } from '../contabilidad/contabilidad.module';
 import { InvoicesModule } from '../invoices/invoices.module';
 import { PurchaseOrdersModule } from '../purchase-orders/purchase-orders.module';
@@ -17,6 +18,8 @@ import { ComprasService } from './compras.service';
     AlmacenModule,
     InvoicesModule,
     ContabilidadModule,
+    // Fase 22: umbrales P2P (solicitudes y hojas de servicio).
+    AprobacionesModule,
   ],
   controllers: [ComprasController],
   providers: [ComprasService, ComprasAvanzadasService],

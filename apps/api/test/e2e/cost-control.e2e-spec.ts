@@ -70,32 +70,55 @@ describe('Cost control (integración) — GET /projects/:id/cost-control', () =>
       })
       .expect(201);
 
-    await authed(app, admin.accessToken)
-      .post('/partes-diarios/personal')
-      .send({
-        projectId: project.id,
-        phaseId: phase.id,
-        workerName: 'Juan Pérez',
-        workDate: '2026-09-14',
-        ordinaryHours: 8,
-        overtimeHours: 0,
-        ordinaryRate: 375,
-        overtimeRate: 0,
-      })
-      .expect(201); // 8 * 375 = 3 000
+    const pp = (
+      await authed(app, admin.accessToken)
+        .post('/partes-diarios/personal')
+        .send({
+          projectId: project.id,
+          phaseId: phase.id,
+          workerName: 'Juan Pérez',
+          workDate: '2026-09-14',
+          ordinaryHours: 8,
+          overtimeHours: 0,
+          ordinaryRate: 375,
+          overtimeRate: 0,
+        })
+        .expect(201)
+    ).body; // 8 * 375 = 3 000
 
+    const pm = (
+      await authed(app, admin.accessToken)
+        .post('/partes-diarios/maquinaria')
+        .send({
+          projectId: project.id,
+          phaseId: phase.id,
+          machineName: 'Retroexcavadora',
+          ownership: 'alquilada',
+          workDate: '2026-09-14',
+          hoursUsed: 8,
+          hourlyRate: 250,
+        })
+        .expect(201)
+    ).body; // 8 * 250 = 2 000
+
+    // Fase 22: solo los partes aprobados son coste imputado.
+    const antes = await authed(app, admin.accessToken)
+      .get(`/projects/${project.id}/cost-control`)
+      .expect(200);
+    expect(antes.body.ac).toBeCloseTo(15_000, 2);
+    expect(antes.body.partesPendientes).toMatchObject({
+      partesPersonal: 3_000,
+      partesMaquinaria: 2_000,
+      total: 5_000,
+    });
     await authed(app, admin.accessToken)
-      .post('/partes-diarios/maquinaria')
-      .send({
-        projectId: project.id,
-        phaseId: phase.id,
-        machineName: 'Retroexcavadora',
-        ownership: 'alquilada',
-        workDate: '2026-09-14',
-        hoursUsed: 8,
-        hourlyRate: 250,
-      })
-      .expect(201); // 8 * 250 = 2 000
+      .post(`/partes-diarios/personal/${pp.id}/aprobar`)
+      .set('If-Match', `"${pp.version}"`)
+      .expect(201);
+    await authed(app, admin.accessToken)
+      .post(`/partes-diarios/maquinaria/${pm.id}/aprobar`)
+      .set('If-Match', `"${pm.version}"`)
+      .expect(201);
     // AC total = 15 000 + 3 000 + 2 000 = 20 000
 
     await authed(app, admin.accessToken)
@@ -154,16 +177,23 @@ describe('Cost control (integración) — GET /projects/:id/cost-control', () =>
     });
     await activateBudget(app, admin.accessToken, budget.id);
 
+    const grua = (
+      await authed(app, admin.accessToken)
+        .post('/partes-diarios/maquinaria')
+        .send({
+          projectId: project.id,
+          phaseId: phase.id,
+          machineName: 'Grúa torre',
+          workDate: '2026-09-14',
+          hoursUsed: 10,
+          hourlyRate: 500, // 5 000 de coste real, muy por encima del presupuesto
+        })
+        .expect(201)
+    ).body;
+    // Fase 22: solo el parte aprobado es coste real imputado.
     await authed(app, admin.accessToken)
-      .post('/partes-diarios/maquinaria')
-      .send({
-        projectId: project.id,
-        phaseId: phase.id,
-        machineName: 'Grúa torre',
-        workDate: '2026-09-14',
-        hoursUsed: 10,
-        hourlyRate: 500, // 5 000 de coste real, muy por encima del presupuesto
-      })
+      .post(`/partes-diarios/maquinaria/${grua.id}/aprobar`)
+      .set('If-Match', `"${grua.version}"`)
       .expect(201);
 
     const res = await authed(app, admin.accessToken)

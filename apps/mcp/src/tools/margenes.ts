@@ -92,7 +92,9 @@ export function registrarMargenes(server: McpServer) {
       description:
         'Coste previsto (BAC), coste real imputado (AC, con su desglose) y ' +
         'producción certificada (EV) de la obra, margen actual, CPI, EAC, ' +
-        'sobrecoste por partida y curva S mensual (real, ganado y planificado).',
+        'sobrecoste por partida y curva S mensual (real, ganado y planificado). ' +
+        'El AC solo incluye partes de personal y maquinaria APROBADOS; lo ' +
+        'pendiente de aprobar va aparte en `partesPendientes`.',
       inputSchema: { projectId: z.string().uuid() },
       annotations: { readOnlyHint: true },
     },

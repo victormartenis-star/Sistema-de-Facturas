@@ -20,6 +20,7 @@ import {
   ParteMaquinaria,
   PartePersonal,
   type Tx,
+  equipoAsignaciones,
   equipos,
   partesMaquinaria,
   partesPersonal,
@@ -39,6 +40,10 @@ import {
   partePersonalCreateSchema,
   partePersonalUpdateSchema,
   CODIGOS_ERROR_LABORAL,
+  ErrorFase22,
+  resolverParteMaquinaria,
+  type MaquinariaOwnership,
+  type ParteMaquinariaResuelto,
   centesimasAHoras,
   centsToNumeric,
   costeParteCentimos,
@@ -81,6 +86,7 @@ function personalToDto(
     notes: row.notes,
     approvedBy: row.approvedBy,
     approvedAt: row.approvedAt?.toISOString() ?? null,
+    estadoAprobacion: row.approvedAt ? 'aprobado' : 'pendiente',
     version: row.version,
     createdAt: row.createdAt.toISOString(),
   };
@@ -116,6 +122,7 @@ function maquinariaToDto(
     notes: row.notes,
     approvedBy: row.approvedBy,
     approvedAt: row.approvedAt?.toISOString() ?? null,
+    estadoAprobacion: row.approvedAt ? 'aprobado' : 'pendiente',
     version: row.version,
     createdAt: row.createdAt.toISOString(),
   };
@@ -591,7 +598,18 @@ export class PartesDiariosService {
     const equipo = data.equipoId
       ? await this.findEquipo(data.equipoId, companyId)
       : null;
-    const totalCost = costeParteMaquinariaCentimos(data);
+    // Fase 22: propiedad y tarifa coherentes con la ficha del equipo.
+    const resuelto = await this.resolverMaquinaria(companyId, {
+      projectId: data.projectId,
+      workDate: data.workDate,
+      equipoId: data.equipoId ?? null,
+      ownership: data.ownership,
+      hourlyRate: data.hourlyRate,
+    });
+    const totalCost = costeParteMaquinariaCentimos({
+      hoursUsed: data.hoursUsed,
+      hourlyRate: resuelto.hourlyRate,
+    });
 
     const row = await this.dbs.db.transaction(async (tx) => {
       await this.contabilidad.exigirPeriodoAbiertoEnTx(
@@ -607,11 +625,11 @@ export class PartesDiariosService {
           phaseId: data.phaseId ?? null,
           machineName: data.machineName,
           equipoId: data.equipoId ?? null,
-          ownership: data.ownership,
+          ownership: resuelto.ownership,
           workDate: data.workDate,
           hoursUsed: data.hoursUsed.toFixed(2),
           fuelLiters: data.fuelLiters?.toFixed(2) ?? null,
-          hourlyRate: data.hourlyRate.toFixed(2),
+          hourlyRate: resuelto.hourlyRate,
           totalCost: centsToNumeric(totalCost),
           notes: data.notes ?? null,
         })
@@ -621,6 +639,7 @@ export class PartesDiariosService {
         entityId: row.id,
         action: 'create',
         newData: row,
+        meta: { origenTarifa: resuelto.origenTarifa },
       });
       return row;
     });
@@ -645,14 +664,37 @@ export class PartesDiariosService {
     const phaseId =
       data.phaseId !== undefined ? data.phaseId : existing.phaseId;
     if (data.phaseId) await this.findPhase(data.phaseId, existing.projectId);
-    if (data.equipoId) await this.findEquipo(data.equipoId, companyId);
+    const workDate = data.workDate ?? existing.workDate;
+    const equipoId =
+      data.equipoId !== undefined ? (data.equipoId ?? null) : existing.equipoId;
+    // Fase 22: se revalida contra la ficha del equipo solo si cambia algo que
+    // la afecta (equipo, propiedad, fecha o tarifa a recalcular); editar las
+    // horas de un parte histórico no lo bloquea.
+    const revalidar =
+      data.equipoId !== undefined ||
+      data.ownership !== undefined ||
+      data.workDate !== undefined ||
+      data.hourlyRate === null;
+    const resuelto = revalidar
+      ? await this.resolverMaquinaria(companyId, {
+          projectId: existing.projectId,
+          workDate,
+          equipoId,
+          ownership:
+            data.ownership ?? (equipoId ? undefined : existing.ownership),
+          hourlyRate:
+            data.hourlyRate === null
+              ? null
+              : (data.hourlyRate ?? existing.hourlyRate),
+        })
+      : null;
 
     const merged = {
       hoursUsed: data.hoursUsed ?? existing.hoursUsed,
-      hourlyRate: data.hourlyRate ?? existing.hourlyRate,
+      hourlyRate:
+        resuelto?.hourlyRate ?? data.hourlyRate ?? existing.hourlyRate,
     };
     const totalCost = costeParteMaquinariaCentimos(merged);
-    const workDate = data.workDate ?? existing.workDate;
 
     const row = await this.dbs.db.transaction(async (tx) => {
       await this.contabilidad.exigirPeriodoAbiertoEnTx(
@@ -677,7 +719,7 @@ export class PartesDiariosService {
           ...(data.equipoId !== undefined && {
             equipoId: data.equipoId ?? null,
           }),
-          ...(data.ownership !== undefined && { ownership: data.ownership }),
+          ...(resuelto && { ownership: resuelto.ownership }),
           workDate,
           hoursUsed: centsToNumeric(horasACentesimas(merged.hoursUsed)),
           ...(data.fuelLiters !== undefined && {
@@ -785,6 +827,16 @@ export class PartesDiariosService {
       });
     if (existing.approvedAt) throw yaAprobado();
     const companyId = await this.dbs.getCompanyId();
+    // Fase 22: como el PRL/CAE del personal, el equipo se revalida al
+    // aprobar (pudo darse de baja o asignarse a otra obra desde el alta).
+    if (existing.equipoId) {
+      await this.resolverMaquinaria(companyId, {
+        projectId: existing.projectId,
+        workDate: existing.workDate,
+        equipoId: existing.equipoId,
+        hourlyRate: existing.hourlyRate,
+      });
+    }
     const row = await this.dbs.db.transaction(async (tx) => {
       await this.contabilidad.exigirPeriodoAbiertoEnTx(
         tx,
@@ -891,6 +943,68 @@ export class PartesDiariosService {
       });
     }
     return row;
+  }
+
+  /**
+   * Fase 22: propiedad y tarifa del parte contra la ficha del equipo (baja,
+   * propiedad, asignación a otra obra ese día y tarifa interna TCO). Errores
+   * de la regla pura → 422 / 409 con su código.
+   */
+  private async resolverMaquinaria(
+    companyId: string,
+    p: {
+      projectId: string;
+      workDate: string;
+      equipoId: string | null;
+      ownership?: MaquinariaOwnership | null;
+      hourlyRate?: number | string | null;
+    },
+  ): Promise<ParteMaquinariaResuelto> {
+    const equipo = p.equipoId
+      ? await this.findEquipo(p.equipoId, companyId)
+      : null;
+    const asignaciones = equipo
+      ? await this.dbs.db
+          .select({
+            projectId: equipoAsignaciones.projectId,
+            desde: equipoAsignaciones.desde,
+            hasta: equipoAsignaciones.hasta,
+          })
+          .from(equipoAsignaciones)
+          .where(
+            and(
+              eq(equipoAsignaciones.companyId, companyId),
+              eq(equipoAsignaciones.equipoId, equipo.id),
+              lte(equipoAsignaciones.desde, p.workDate),
+            ),
+          )
+      : [];
+    try {
+      return resolverParteMaquinaria({
+        projectId: p.projectId,
+        workDate: p.workDate,
+        hourlyRate: p.hourlyRate,
+        ownership: p.ownership,
+        equipo: equipo
+          ? {
+              ownership: equipo.ownership,
+              estado: equipo.estado,
+              fechaBaja: equipo.fechaBaja,
+              tarifaInternaHora: equipo.tarifaInternaHora,
+              tarifaInternaDesde: equipo.tarifaInternaDesde,
+            }
+          : null,
+        asignaciones,
+      });
+    } catch (e) {
+      if (e instanceof ErrorFase22) {
+        const cuerpo = { code: e.codigo, message: e.message };
+        throw e.estado === 409
+          ? new ConflictException(cuerpo)
+          : new UnprocessableEntityException(cuerpo);
+      }
+      throw e;
+    }
   }
 
   private async findEquipo(equipoId: string, companyId: string) {

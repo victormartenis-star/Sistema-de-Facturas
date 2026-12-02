@@ -14,6 +14,7 @@ import {
   sumCents,
   toCents,
 } from './dinero';
+import type { PartesPendientesDto } from './fase22';
 
 /**
  * Control de desviaciones y analítica de costes en tiempo real (Fase 10).
@@ -91,6 +92,11 @@ export interface CostControlAcBreakdownDto {
 export interface CostControlDto extends CostControlResult {
   projectId: string;
   acBreakdown: CostControlAcBreakdownDto;
+  /**
+   * Fase 22: el AC solo incluye partes aprobados; lo pendiente de aprobar
+   * se informa aquí y no se suma al coste imputado.
+   */
+  partesPendientes?: PartesPendientesDto;
   sobrecostePorPartida: SobrecostePartidaDto[];
   curvaS: CurvaSPuntoDto[];
   /**
@@ -932,6 +938,8 @@ export interface ObraEconomicsDto {
    * la EAC manual vigente o la automática, y el margen proyectado.
    */
   estimacionCierre: EstimacionCierreEconomiaDto;
+  /** Fase 22: partes pendientes de aprobar (no imputados al coste real). */
+  partesPendientes?: PartesPendientesDto;
 }
 
 export interface EstimacionCierreEconomiaDto {

@@ -113,7 +113,10 @@ export function registrarPedidos(server: McpServer) {
       description:
         'Cuadre a tres bandas: para cada pedido, que albaranes se recibieron ' +
         'contra el y que facturas los soportan. Es el informe que detecta ' +
-        'material facturado sin albaran o albaranes sin pedido.',
+        'material facturado sin albaran o albaranes sin pedido. Lo servido y ' +
+        'la provision incluyen las hojas de servicio ACEPTADAS ' +
+        '(serviceAcceptedAmount); las pendientes de conformidad solo se ' +
+        'informan (servicePendingAmount, totalServicePending).',
       inputSchema: {
         projectId: z
           .string()

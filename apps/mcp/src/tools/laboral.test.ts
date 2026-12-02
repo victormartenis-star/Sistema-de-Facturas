@@ -37,13 +37,15 @@ describe('herramientas MCP laborales PRL / CAE (Fase 20)', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it('registra las siete herramientas', () => {
+  it('registra las nueve herramientas (Fase 22: partes de maquinaria)', () => {
     expect([...herramientas().keys()].sort()).toEqual([
+      'aprobar_parte_maquinaria',
       'aprobar_parte_personal',
       'asignar_trabajador_obra',
       'cambiar_habilitacion_cae',
       'estado_prl_cae_obra',
       'habilitar_subcontrata_cae',
+      'registrar_parte_maquinaria',
       'registrar_parte_personal',
       'registrar_requisito_prl',
     ]);
