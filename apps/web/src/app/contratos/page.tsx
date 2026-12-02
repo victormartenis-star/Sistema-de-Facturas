@@ -230,7 +230,7 @@ function ContratoRow({ contrato }: { contrato: ContratoObraDto }) {
 
   const updateMutation = useMutation({
     mutationFn: (input: Parameters<typeof contratosObraApi.update>[1]) =>
-      contratosObraApi.update(contrato.id, input),
+      contratosObraApi.update(contrato.id, input, contrato.version),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['contratos-obra'] });
     },
@@ -289,7 +289,7 @@ function ContratoRow({ contrato }: { contrato: ContratoObraDto }) {
         <EstadoBadge estado={contrato.estadoFirma} />
       </td>
       <td className="px-4 py-3 text-right">
-        <Autorizado accion="editar">
+        <Autorizado accion="editar" recurso="contrato_obra">
           <div className="flex items-center justify-end gap-2">
             <input
               ref={fileRef}
@@ -387,7 +387,7 @@ export default function ContratosObraPage() {
             </option>
           ))}
         </select>
-        <Autorizado accion="crear">
+        <Autorizado accion="crear" recurso="contrato_obra">
           <button className={btnPrimaryCls} onClick={() => setFormOpen(true)}>
             Nuevo contrato
           </button>

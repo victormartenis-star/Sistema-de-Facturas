@@ -51,6 +51,7 @@ import { registrarGrc } from './tools/grc';
 import { registrarGroupReportingAvanzado } from './tools/group-reporting-avanzado';
 import { registrarControllingAvanzado } from './tools/controlling-avanzado';
 import { registrarLaboral } from './tools/laboral';
+import { registrarObraDocumental } from './tools/obra-documental';
 
 async function main() {
   const server = new McpServer({
@@ -97,6 +98,7 @@ async function main() {
   registrarGroupReportingAvanzado(server);
   registrarControllingAvanzado(server);
   registrarLaboral(server);
+  registrarObraDocumental(server);
 
   await server.connect(new StdioServerTransport());
   console.error(`[erp-mcp] conectado. API: ${BASE_URL}`);

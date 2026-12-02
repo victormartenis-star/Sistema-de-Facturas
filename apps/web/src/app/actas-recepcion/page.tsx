@@ -147,7 +147,13 @@ function NewActaModal({
   );
 }
 
-function RepasosPanel({ actaId }: { actaId: string }) {
+function RepasosPanel({
+  actaId,
+  actaVersion,
+}: {
+  actaId: string;
+  actaVersion?: number;
+}) {
   const { can: puede } = usePermisos();
   const qc = useQueryClient();
   const toast = useToast();
@@ -174,19 +180,31 @@ function RepasosPanel({ actaId }: { actaId: string }) {
   });
 
   const toggleMutation = useMutation({
-    mutationFn: ({ id, subsanado }: { id: string; subsanado: boolean }) =>
-      actasRecepcionApi.updateRepaso(id, {
-        estado: subsanado ? 'subsanado' : 'pendiente',
-        fechaSubsanacion: subsanado
-          ? new Date().toISOString().slice(0, 10)
-          : null,
-      }),
+    mutationFn: ({
+      id,
+      subsanado,
+      version,
+    }: {
+      id: string;
+      subsanado: boolean;
+      version?: number;
+    }) =>
+      actasRecepcionApi.updateRepaso(
+        id,
+        {
+          estado: subsanado ? 'subsanado' : 'pendiente',
+          fechaSubsanacion: subsanado
+            ? new Date().toISOString().slice(0, 10)
+            : null,
+        },
+        version,
+      ),
     onSuccess: invalidate,
     onError: (e) => toast(errText(e), 'error'),
   });
 
   const firmarMutation = useMutation({
-    mutationFn: () => actasRecepcionApi.firmar(actaId),
+    mutationFn: () => actasRecepcionApi.firmar(actaId, actaVersion),
     onSuccess: (dto) => {
       toast(
         dto.estado === 'firmada_sin_reservas'
@@ -212,10 +230,15 @@ function RepasosPanel({ actaId }: { actaId: string }) {
             <input
               type="checkbox"
               checked={r.estado === 'subsanado'}
-              disabled={!puede('editar')}
-              onChange={(e) =>
-                toggleMutation.mutate({ id: r.id, subsanado: e.target.checked })
-              }
+              disabled={!puede('editar') || toggleMutation.isPending}
+              onChange={(e) => {
+                if (toggleMutation.isPending) return;
+                toggleMutation.mutate({
+                  id: r.id,
+                  subsanado: e.target.checked,
+                  version: r.version,
+                });
+              }}
               className="h-4 w-4 rounded border-gray-300 text-amber-500 focus:ring-amber-400"
             />
             <span
@@ -275,11 +298,13 @@ function RepasosPanel({ actaId }: { actaId: string }) {
             ? 'Todos los repasos están subsanados.'
             : `${pendientes} repaso${pendientes !== 1 ? 's' : ''} pendiente${pendientes !== 1 ? 's' : ''}.`}
         </p>
-        <Autorizado accion="cambiarEstado">
+        <Autorizado accion="cambiarEstado" recurso="acta_firma">
           <button
             className={btnPrimaryCls}
             disabled={firmarMutation.isPending}
-            onClick={() => firmarMutation.mutate()}
+            onClick={() => {
+              if (!firmarMutation.isPending) firmarMutation.mutate();
+            }}
           >
             <IconCheck size={14} />
             Firmar acta
@@ -390,7 +415,9 @@ export default function ActasRecepcionPage() {
                     className={`text-gray-400 transition-transform ${expanded ? 'rotate-180' : ''}`}
                   />
                 </button>
-                {expanded && <RepasosPanel actaId={a.id} />}
+                {expanded && (
+                  <RepasosPanel actaId={a.id} actaVersion={a.version} />
+                )}
               </div>
             );
           })}

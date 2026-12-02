@@ -1350,18 +1350,24 @@ export const permisosApi = {
       `/permisos/alertas${projectId ? `?projectId=${projectId}` : ''}`,
     ),
   get: (id: string) => request<PermisoPublicoDto>(`/permisos/${id}`),
-  create: (input: PermisoCreateInput) =>
+  create: (input: PermisoCreateInput, clave?: string) =>
     request<PermisoPublicoDto>('/permisos', {
       method: 'POST',
       body: JSON.stringify(input),
+      headers: idempotencyKey(clave ?? nuevoUuid()),
     }),
-  update: (id: string, input: PermisoUpdateInput) =>
+  /** Fase 21: PATCH/DELETE exigen If-Match. */
+  update: (id: string, input: PermisoUpdateInput, version?: number) =>
     request<PermisoPublicoDto>(`/permisos/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(input),
+      headers: ifMatch(version),
     }),
-  remove: (id: string) =>
-    request<void>(`/permisos/${id}`, { method: 'DELETE' }),
+  remove: (id: string, version?: number) =>
+    request<void>(`/permisos/${id}`, {
+      method: 'DELETE',
+      headers: ifMatch(version),
+    }),
 };
 
 export const contratosObraApi = {
@@ -1373,24 +1379,31 @@ export const contratosObraApi = {
     return request<ContratoObraDto[]>(`/contratos-obra${qs ? `?${qs}` : ''}`);
   },
   get: (id: string) => request<ContratoObraDto>(`/contratos-obra/${id}`),
-  create: (input: ContratoObraCreateInput) =>
+  create: (input: ContratoObraCreateInput, clave?: string) =>
     request<ContratoObraDto>('/contratos-obra', {
       method: 'POST',
       body: JSON.stringify(input),
+      headers: idempotencyKey(clave ?? nuevoUuid()),
     }),
-  update: (id: string, input: ContratoObraUpdateInput) =>
+  /** Fase 21: PATCH/DELETE exigen If-Match. */
+  update: (id: string, input: ContratoObraUpdateInput, version?: number) =>
     request<ContratoObraDto>(`/contratos-obra/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(input),
+      headers: ifMatch(version),
     }),
-  remove: (id: string) =>
-    request<void>(`/contratos-obra/${id}`, { method: 'DELETE' }),
+  remove: (id: string, version?: number) =>
+    request<void>(`/contratos-obra/${id}`, {
+      method: 'DELETE',
+      headers: ifMatch(version),
+    }),
   listAnexos: (id: string) =>
     request<ContratoObraAnexoDto[]>(`/contratos-obra/${id}/anexos`),
-  addAnexo: (id: string, input: ContratoObraAnexoCreateInput) =>
+  addAnexo: (id: string, input: ContratoObraAnexoCreateInput, clave?: string) =>
     request<ContratoObraAnexoDto>(`/contratos-obra/${id}/anexos`, {
       method: 'POST',
       body: JSON.stringify(input),
+      headers: idempotencyKey(clave ?? nuevoUuid()),
     }),
   validarCAE: (id: string) =>
     request<ComplianceSummaryDto>(`/contratos-obra/${id}/cae`),
@@ -1405,37 +1418,53 @@ export const actasRecepcionApi = {
     return request<ActaRecepcionDto[]>(`/actas-recepcion${qs ? `?${qs}` : ''}`);
   },
   get: (id: string) => request<ActaRecepcionDto>(`/actas-recepcion/${id}`),
-  create: (input: ActaRecepcionCreateInput) =>
+  create: (input: ActaRecepcionCreateInput, clave?: string) =>
     request<ActaRecepcionDto>('/actas-recepcion', {
       method: 'POST',
       body: JSON.stringify(input),
+      headers: idempotencyKey(clave ?? nuevoUuid()),
     }),
-  update: (id: string, input: ActaRecepcionUpdateInput) =>
+  /** Fase 21: PATCH/DELETE exigen If-Match. */
+  update: (id: string, input: ActaRecepcionUpdateInput, version?: number) =>
     request<ActaRecepcionDto>(`/actas-recepcion/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(input),
+      headers: ifMatch(version),
     }),
-  remove: (id: string) =>
-    request<void>(`/actas-recepcion/${id}`, { method: 'DELETE' }),
+  remove: (id: string, version?: number) =>
+    request<void>(`/actas-recepcion/${id}`, {
+      method: 'DELETE',
+      headers: ifMatch(version),
+    }),
   listRepasos: (id: string) =>
     request<ActaRecepcionRepasoDto[]>(`/actas-recepcion/${id}/repasos`),
   progreso: (id: string) =>
     request<{ total: number; subsanados: number; pctSubsanado: number }>(
       `/actas-recepcion/${id}/progreso`,
     ),
-  addRepaso: (id: string, input: RepasoCreateInput) =>
+  addRepaso: (id: string, input: RepasoCreateInput, clave?: string) =>
     request<ActaRecepcionRepasoDto>(`/actas-recepcion/${id}/repasos`, {
       method: 'POST',
       body: JSON.stringify(input),
+      headers: idempotencyKey(clave ?? nuevoUuid()),
     }),
-  updateRepaso: (repasoId: string, input: RepasoUpdateInput) =>
+  updateRepaso: (
+    repasoId: string,
+    input: RepasoUpdateInput,
+    version?: number,
+  ) =>
     request<ActaRecepcionRepasoDto>(`/actas-recepcion/repasos/${repasoId}`, {
       method: 'PATCH',
       body: JSON.stringify(input),
+      headers: ifMatch(version),
     }),
-  firmar: (id: string) =>
+  firmar: (id: string, version?: number, clave?: string) =>
     request<ActaRecepcionDto>(`/actas-recepcion/${id}/firmar`, {
       method: 'POST',
+      headers: {
+        ...ifMatch(version),
+        ...idempotencyKey(clave ?? nuevoUuid()),
+      },
     }),
 };
 
@@ -1452,18 +1481,24 @@ export const incidenciasPRLApi = {
       `/incidencias-prl/fuera-de-plazo${projectId ? `?projectId=${projectId}` : ''}`,
     ),
   get: (id: string) => request<IncidenciaPRLDto>(`/incidencias-prl/${id}`),
-  create: (input: IncidenciaPRLCreateInput) =>
+  create: (input: IncidenciaPRLCreateInput, clave?: string) =>
     request<IncidenciaPRLDto>('/incidencias-prl', {
       method: 'POST',
       body: JSON.stringify(input),
+      headers: idempotencyKey(clave ?? nuevoUuid()),
     }),
-  update: (id: string, input: IncidenciaPRLUpdateInput) =>
+  /** Fase 21: PATCH/DELETE exigen If-Match. */
+  update: (id: string, input: IncidenciaPRLUpdateInput, version?: number) =>
     request<IncidenciaPRLDto>(`/incidencias-prl/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(input),
+      headers: ifMatch(version),
     }),
-  remove: (id: string) =>
-    request<void>(`/incidencias-prl/${id}`, { method: 'DELETE' }),
+  remove: (id: string, version?: number) =>
+    request<void>(`/incidencias-prl/${id}`, {
+      method: 'DELETE',
+      headers: ifMatch(version),
+    }),
 };
 
 export const bimApi = {

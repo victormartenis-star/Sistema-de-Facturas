@@ -213,10 +213,12 @@ export default function IncidenciasPRLPage() {
     mutationFn: ({
       id,
       input,
+      version,
     }: {
       id: string;
       input: IncidenciaPRLUpdateInput;
-    }) => incidenciasPRLApi.update(id, input),
+      version?: number;
+    }) => incidenciasPRLApi.update(id, input, version),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['incidencias-prl'] }),
     onError: (e) => toast(errText(e), 'error'),
   });
@@ -339,12 +341,15 @@ export default function IncidenciasPRLPage() {
                           {i.estado === 'abierta' && (
                             <button
                               className={btnGhostCls + ' text-xs'}
-                              onClick={() =>
+                              disabled={updateMutation.isPending}
+                              onClick={() => {
+                                if (updateMutation.isPending) return;
                                 updateMutation.mutate({
                                   id: i.id,
                                   input: { estado: 'en_subsanacion' },
-                                })
-                              }
+                                  version: i.version,
+                                });
+                              }}
                             >
                               En subsanación
                             </button>
@@ -353,12 +358,15 @@ export default function IncidenciasPRLPage() {
                             className={
                               btnGhostCls + ' text-xs text-emerald-600'
                             }
-                            onClick={() =>
+                            disabled={updateMutation.isPending}
+                            onClick={() => {
+                              if (updateMutation.isPending) return;
                               updateMutation.mutate({
                                 id: i.id,
                                 input: { estado: 'cerrada' },
-                              })
-                            }
+                                version: i.version,
+                              });
+                            }}
                           >
                             Cerrar
                           </button>
