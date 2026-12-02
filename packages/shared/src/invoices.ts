@@ -234,6 +234,40 @@ const isoDate = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato de fecha esperado: AAAA-MM-DD');
 
+/**
+ * Fracción del reparto multi-centro de una línea de compra sin obra (Fase
+ * 24): por importe exacto (con el signo de la línea) o por porcentaje con
+ * hasta 4 decimales; todas las fracciones de una línea en la misma modalidad.
+ */
+export const repartoCentroLineaSchema = z.object({
+  costCenterId: z.string().uuid('Centro de coste no válido'),
+  importe: z
+    .number()
+    .finite()
+    .min(-999_999_999_999.99)
+    .max(999_999_999_999.99)
+    .refine(
+      (n) => Math.abs(Math.round(n * 100) - n * 100) < 1e-6,
+      'Como máximo dos decimales',
+    )
+    .nullish(),
+  pct: z
+    .number()
+    .finite()
+    .positive()
+    .max(100)
+    .refine(
+      (n) => Math.abs(Math.round(n * 10_000) - n * 10_000) < 1e-6,
+      'Como máximo cuatro decimales',
+    )
+    .nullish(),
+});
+export const repartoCentrosLineaSchema = z
+  .array(repartoCentroLineaSchema)
+  .min(2, 'El reparto multi-centro tiene al menos dos centros')
+  .max(50);
+export type RepartoCentroLineaInput = z.input<typeof repartoCentroLineaSchema>;
+
 export const invoiceLineSchema = z.object({
   description: z
     .string()
@@ -256,6 +290,11 @@ export const invoiceLineSchema = z.object({
    * Excluyente con `projectId`; en ventas no se admite.
    */
   costCenterId: z.string().uuid('Centro de coste no válido').nullish(),
+  /**
+   * Reparto multi-centro (Fase 24): la base se divide entre varios centros
+   * y cuadra al céntimo. Excluyente con `projectId` y con `costCenterId`.
+   */
+  reparto: repartoCentrosLineaSchema.nullish(),
   /**
    * Compras con cuadre a tres bandas: línea de pedido facturada, con su
    * cantidad y precio (la base debe ser cantidad × precio).
@@ -382,6 +421,13 @@ export interface InvoiceLineDto {
   /** Centro de coste de la línea sin obra (Fase 19). */
   costCenterId?: string | null;
   costCenterCode?: string | null;
+  /** Reparto multi-centro de la línea (Fase 24); solo si lo tiene. */
+  reparto?: {
+    costCenterId: string;
+    costCenterCode: string;
+    importe: number;
+    pct: number | null;
+  }[];
   purchaseOrderLineId?: string | null;
   quantity?: number | null;
   unitPrice?: number | null;

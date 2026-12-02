@@ -16,6 +16,7 @@ import type {
 } from './calculo';
 import type { Transiciones } from './maquina-estados';
 import type { SegmentoRepartoDto } from './controlling-avanzado';
+import type { ResumenReciprocoDto } from './fase24';
 
 export type { TipoCicloReparto } from './calculo';
 
@@ -391,6 +392,9 @@ export interface CicloRepartoDto {
    * orden y cada uno reparte lo que le llega de los anteriores.
    */
   segmentos?: SegmentoRepartoDto[];
+  /** Ciclo recíproco (Fase 24): solo si lo es. */
+  reciproco?: boolean;
+  maxIteraciones?: number;
   version: number;
 }
 
@@ -419,6 +423,8 @@ export interface SimulacionRepartoDto {
   /** Ciclos con segmentos: total por segmento y lo que acaba en obras. */
   porSegmento?: { seq: number; total: number; sinSaldo: boolean }[];
   imputadoObras?: number;
+  /** Ciclo recíproco (Fase 24): resultado del método iterativo. */
+  reciproco?: ResumenReciprocoDto;
 }
 
 export const ESTADOS_EJECUCION_REPARTO = [
@@ -447,6 +453,8 @@ export interface EjecucionRepartoDto {
   revertidoEn: string | null;
   creadoEn: string;
   version: number;
+  /** Ciclo recíproco (Fase 24): iteraciones hasta converger. */
+  iteraciones?: number;
   lineas?: LineaRepartoDto[];
 }
 

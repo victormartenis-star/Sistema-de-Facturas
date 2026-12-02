@@ -17,6 +17,7 @@ import {
 } from 'drizzle-orm';
 import {
   contacts,
+  costCenters,
   deliveryNotes,
   goodsReceiptLines,
   goodsReceipts,
@@ -1091,6 +1092,7 @@ export class ComprasService {
         exigeConformidad?: boolean;
         requisitionLineId?: string | null;
         rfqQuoteId?: string | null;
+        costCenterId?: string | null;
       }[];
     },
   ): Promise<PurchaseOrder> {
@@ -1098,6 +1100,10 @@ export class ComprasService {
     await this.validarArticulos(
       tx,
       d.lineas.map((l) => l.articuloId),
+    );
+    await this.validarCentrosLineas(
+      tx,
+      d.lineas.map((l) => l.costCenterId),
     );
     const importes = d.lineas.map((l) =>
       importeLinea(l.cantidad, l.precioUnitario),
@@ -1127,7 +1133,9 @@ export class ComprasService {
         quantity: Number(l.cantidad).toFixed(3),
         unitPrice: Number(l.precioUnitario).toFixed(4),
         amount: centsToNumeric(importes[i]),
-        phaseId: l.phaseId ?? d.phaseId ?? null,
+        // Una línea a centro de coste (Fase 24) no va a la obra: sin partida.
+        phaseId: l.costCenterId ? null : (l.phaseId ?? d.phaseId ?? null),
+        costCenterId: l.costCenterId ?? null,
         // Con conformidad previa, lo facturable es lo aceptado en hojas de
         // servicio (cuentan como recibido): exige "recepción" por SES.
         requiresReceipt: l.exigeConformidad
@@ -1145,6 +1153,39 @@ export class ComprasService {
       newData: { ...po, lineas: d.lineas },
     });
     return po;
+  }
+
+  /**
+   * Centros de coste de líneas de pedido (Fase 24): de la empresa (404
+   * `COST_CENTER_NOT_FOUND`) y activos (422 `COST_CENTER_INACTIVE`).
+   */
+  private async validarCentrosLineas(
+    tx: Tx,
+    centros: (string | null | undefined)[],
+  ): Promise<void> {
+    const ids = [...new Set(centros.filter((c): c is string => !!c))];
+    if (ids.length === 0) return;
+    const filas = await tx
+      .select({ id: costCenters.id, activo: costCenters.isActive })
+      .from(costCenters)
+      .where(
+        and(
+          eq(costCenters.companyId, this.dbs.getCompanyId()),
+          inArray(costCenters.id, ids),
+        ),
+      );
+    if (filas.length !== ids.length) {
+      throw new NotFoundException({
+        code: 'COST_CENTER_NOT_FOUND',
+        message: 'Centro de coste no encontrado',
+      });
+    }
+    if (filas.some((f) => !f.activo)) {
+      throw new UnprocessableEntityException({
+        code: 'COST_CENTER_INACTIVE',
+        message: 'No se imputa a un centro de coste inactivo',
+      });
+    }
   }
 
   /** Pedido directo con líneas (sin solicitud previa). */
@@ -1286,6 +1327,7 @@ export class ComprasService {
           exigeRecepcion: l.requiresReceipt,
           exigeConformidad: l.requiresServiceEntry,
           conformidadPendiente: q.conformidadPendiente,
+          ...(l.costCenterId && { costCenterId: l.costCenterId }),
           ...estadoLineaPedido({
             cantidad: l.quantity,
             precioUnitario: l.unitPrice,
@@ -1583,8 +1625,14 @@ export class ComprasService {
           description: `${po.orderNumber} · ${l.description}`,
           baseAmount: fromCents(importeLinea(x.cantidad, x.precioUnitario)),
           vatPct: x.vatPct,
-          projectId: po.projectId,
-          phaseId: l.phaseId ?? po.phaseId ?? null,
+          // Línea de pedido a centro de coste (Fase 24): la factura la
+          // imputa al mismo centro, no a la obra del pedido.
+          ...(l.costCenterId
+            ? { projectId: null, phaseId: null, costCenterId: l.costCenterId }
+            : {
+                projectId: po.projectId,
+                phaseId: l.phaseId ?? po.phaseId ?? null,
+              }),
           purchaseOrderLineId: l.id,
           quantity: x.cantidad,
           unitPrice: x.precioUnitario,

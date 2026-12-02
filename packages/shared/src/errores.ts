@@ -102,6 +102,15 @@ export const TITULO_POR_CODIGO: Readonly<Record<string, string>> = {
   INVOICE_LINE_NOT_FOUND: 'Línea de factura no encontrada',
   COST_CENTER_BUDGET_DUPLICATE: 'Ya hay presupuesto para ese centro y mes',
   COST_CENTER_BUDGET_NOT_FOUND: 'Presupuesto del centro no encontrado',
+  COST_CENTER_SPLIT_INVALID: 'Reparto multi-centro de la línea no válido',
+  COST_CENTER_SPLIT_UNBALANCED:
+    'El reparto multi-centro no cuadra con la base de la línea',
+  COST_CENTER_CLASS_BUDGET_DUPLICATE:
+    'Ya hay presupuesto para ese centro, clase y mes',
+  COST_CENTER_CLASS_BUDGET_NOT_FOUND:
+    'Presupuesto por clase de coste no encontrado',
+  ALLOCATION_RECIPROCAL_NOT_CONVERGED:
+    'El ciclo de reparto recíproco no converge',
   FORECAST_SCENARIO_NOT_FOUND: 'Escenario no encontrado',
   FORECAST_CODE_DUPLICATE: 'Código de escenario duplicado',
   FORECAST_SCENARIO_INACTIVE: 'Escenario inactivo',

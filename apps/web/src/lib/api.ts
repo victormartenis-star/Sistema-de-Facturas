@@ -193,7 +193,10 @@ import type {
   PresupuestoCentroCreateInput,
   PresupuestoCentroDto,
   PresupuestoCentrosRealDto,
-  ReimputacionFacturaDto,
+  PresupuestoClaseCreateInput,
+  PresupuestoClaseDto,
+  PresupuestoClasesRealDto,
+  ReimputacionMultiCentroDto,
   ReimputarCentrosFacturaInput,
   SegmentosCicloInput,
   CosteCompletoObraDto,
@@ -4131,16 +4134,38 @@ export const controlAnaliticoApi = {
       `/control-analitico/presupuestos/${id}`,
       patchCo({ importe }, version),
     ),
+  /* Presupuesto por centro y clase de coste (Fase 24). */
+  presupuestosClase: (ejercicio: number) =>
+    request<PresupuestoClaseDto[]>(
+      `/control-analitico/presupuestos-clase${qs({ ejercicio })}`,
+    ),
+  controlPresupuestoClases: (ejercicio: number, mesHasta: number) =>
+    request<PresupuestoClasesRealDto>(
+      `/control-analitico/presupuestos-clase/control${qs({ ejercicio, mesHasta })}`,
+    ),
+  crearPresupuestoClase: (input: PresupuestoClaseCreateInput, clave: string) =>
+    request<PresupuestoClaseDto>(
+      '/control-analitico/presupuestos-clase',
+      postCo(input, clave),
+    ),
+  actualizarPresupuestoClase: (id: string, importe: number, version: number) =>
+    request<PresupuestoClaseDto>(
+      `/control-analitico/presupuestos-clase/${id}`,
+      patchCo({ importe }, version),
+    ),
 };
 
-/** Reimputación del centro de coste de líneas de una compra (Fase 19). */
+/**
+ * Reimputación del centro de coste de líneas de una compra (Fase 19), con
+ * reparto multi-centro por línea (Fase 24).
+ */
 export const reimputarCentrosFactura = (
   invoiceId: string,
   input: ReimputarCentrosFacturaInput,
   version: number,
   clave: string,
 ) =>
-  request<ReimputacionFacturaDto>(
+  request<ReimputacionMultiCentroDto>(
     `/invoices/${invoiceId}/imputacion-centros`,
     postCo(input, clave, version),
   );

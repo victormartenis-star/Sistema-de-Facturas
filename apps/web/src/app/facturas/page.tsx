@@ -108,6 +108,15 @@ function DetalleFactura({ inv, kind }: { inv: InvoiceDto; kind: InvoiceKind }) {
                       CC {l.costCenterCode}
                     </span>
                   )}
+                  {l.reparto?.map((r) => (
+                    <span
+                      key={r.costCenterId}
+                      className="ml-2 rounded bg-violet-100 px-1.5 py-0.5 font-mono text-[10px] text-violet-700"
+                      title="Reparto multi-centro"
+                    >
+                      CC {r.costCenterCode} · {formatEur(r.importe)}
+                    </span>
+                  ))}
                 </span>
                 <span className="tabular-nums">
                   {formatEur(l.baseAmount)} + {l.vatPct} %
@@ -187,11 +196,25 @@ function DetalleFactura({ inv, kind }: { inv: InvoiceDto; kind: InvoiceKind }) {
   );
 }
 
+/** `"33,5"` → 33.5; vacío o inválido → null. */
+function aNumero(texto: string): number | null {
+  const t = texto.trim().replace(',', '.');
+  if (!t) return null;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : null;
+}
+
+interface FraccionBorrador {
+  centroId: string;
+  pct: string;
+}
+
 /**
  * Reimputación del centro de coste de las líneas sin obra de una compra ya
- * aprobada (Fase 19): si está contabilizada, la API anula el asiento y lo
- * rehace con los centros nuevos. Guarda de envío único, If-Match con la
- * versión de la factura (solo si es positiva) y errores RFC 7807.
+ * aprobada (Fase 19), con reparto multi-centro por porcentaje (Fase 24): si
+ * está contabilizada, la API anula el asiento y lo rehace con los centros
+ * nuevos. Guarda de envío único, If-Match con la versión de la factura (solo
+ * si es positiva) y errores RFC 7807.
  */
 function ReimputarCentros({ inv }: { inv: InvoiceDto }) {
   const { can } = usePermisos();
@@ -200,6 +223,9 @@ function ReimputarCentros({ inv }: { inv: InvoiceDto }) {
   const avisarError = useAvisarError();
   const [abierto, setAbierto] = useState(false);
   const [cambios, setCambios] = useState<Record<string, string>>({});
+  const [repartos, setRepartos] = useState<Record<string, FraccionBorrador[]>>(
+    {},
+  );
   const [motivo, setMotivo] = useState('');
   const clave = useClaveIntento(abierto);
   const puede = can('editar', 'contabilidad');
@@ -215,10 +241,18 @@ function ReimputarCentros({ inv }: { inv: InvoiceDto }) {
       reimputarCentrosFactura(
         inv.id,
         {
-          lineas: Object.entries(cambios).map(([lineaId, c]) => ({
-            lineaId,
-            costCenterId: c || null,
-          })),
+          lineas: [
+            ...Object.entries(cambios)
+              .filter(([lineaId]) => !repartos[lineaId])
+              .map(([lineaId, c]) => ({ lineaId, costCenterId: c || null })),
+            ...Object.entries(repartos).map(([lineaId, fr]) => ({
+              lineaId,
+              reparto: fr.map((x) => ({
+                costCenterId: x.centroId,
+                pct: aNumero(x.pct),
+              })),
+            })),
+          ],
           motivo: motivo.trim(),
         },
         inv.version,
@@ -233,6 +267,7 @@ function ReimputarCentros({ inv }: { inv: InvoiceDto }) {
       );
       setAbierto(false);
       setCambios({});
+      setRepartos({});
       setMotivo('');
       void qc.invalidateQueries({ queryKey: ['invoices'] });
     },
@@ -266,30 +301,132 @@ function ReimputarCentros({ inv }: { inv: InvoiceDto }) {
       </p>
       {inv.lines
         .filter((l) => !l.projectId)
-        .map((l) => (
-          <label
-            key={l.id}
-            className="flex flex-wrap items-center justify-between gap-2 text-sm"
-          >
-            <span>
-              {l.description} · {formatEur(l.baseAmount)}
-            </span>
-            <select
-              className="rounded-md border border-gray-300 px-2 py-1 text-sm"
-              value={cambios[l.id] ?? l.costCenterId ?? ''}
-              onChange={(e) =>
-                setCambios((c) => ({ ...c, [l.id]: e.target.value }))
-              }
-            >
-              <option value="">Sin centro (el de la cuenta)</option>
-              {activos.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.codigo} · {c.nombre}
-                </option>
-              ))}
-            </select>
-          </label>
-        ))}
+        .map((l) => {
+          const fr = repartos[l.id];
+          const setFr = (n: FraccionBorrador[] | null) =>
+            setRepartos((r) => {
+              const resto = { ...r };
+              delete resto[l.id];
+              return n ? { ...resto, [l.id]: n } : resto;
+            });
+          return (
+            <div key={l.id} className="space-y-1 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  {l.description} · {formatEur(l.baseAmount)}
+                </span>
+                <span className="flex items-center gap-2">
+                  {!fr && (
+                    <select
+                      className="rounded-md border border-gray-300 px-2 py-1 text-sm"
+                      aria-label={`Centro de ${l.description}`}
+                      value={cambios[l.id] ?? l.costCenterId ?? ''}
+                      onChange={(e) =>
+                        setCambios((c) => ({ ...c, [l.id]: e.target.value }))
+                      }
+                    >
+                      <option value="">Sin centro (el de la cuenta)</option>
+                      {activos.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.codigo} · {c.nombre}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <button
+                    type="button"
+                    className="text-xs text-violet-700 hover:underline"
+                    onClick={() =>
+                      setFr(
+                        fr
+                          ? null
+                          : l.reparto?.length
+                            ? l.reparto.map((r) => ({
+                                centroId: r.costCenterId,
+                                pct: String(r.pct ?? ''),
+                              }))
+                            : [
+                                { centroId: '', pct: '' },
+                                { centroId: '', pct: '' },
+                              ],
+                      )
+                    }
+                  >
+                    {fr ? 'Centro único' : 'Repartir entre centros'}
+                  </button>
+                </span>
+              </div>
+              {fr && (
+                <div className="space-y-1 rounded-md bg-white/70 p-2">
+                  {fr.map((x, k) => (
+                    <div key={k} className="flex flex-wrap items-center gap-2">
+                      <select
+                        className="rounded-md border border-gray-300 px-2 py-1 text-sm"
+                        required
+                        aria-label={`Centro ${k + 1}`}
+                        value={x.centroId}
+                        onChange={(e) =>
+                          setFr(
+                            fr.map((y, j) =>
+                              j === k ? { ...y, centroId: e.target.value } : y,
+                            ),
+                          )
+                        }
+                      >
+                        <option value="">Centro</option>
+                        {activos.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.codigo} · {c.nombre}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        className="w-24 rounded-md border border-gray-300 px-2 py-1 text-sm"
+                        inputMode="decimal"
+                        placeholder="%"
+                        required
+                        aria-label={`Porcentaje ${k + 1}`}
+                        value={x.pct}
+                        onChange={(e) =>
+                          setFr(
+                            fr.map((y, j) =>
+                              j === k ? { ...y, pct: e.target.value } : y,
+                            ),
+                          )
+                        }
+                      />
+                      {fr.length > 2 && (
+                        <button
+                          type="button"
+                          className="text-xs text-red-700 hover:underline"
+                          onClick={() => setFr(fr.filter((_, j) => j !== k))}
+                        >
+                          Quitar
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    className="text-xs text-gray-700 hover:underline"
+                    disabled={fr.length >= 50}
+                    onClick={() => setFr([...fr, { centroId: '', pct: '' }])}
+                  >
+                    Añadir centro
+                  </button>
+                  <span className="ml-3 text-xs text-gray-500">
+                    Los porcentajes suman{' '}
+                    {Math.round(
+                      fr.reduce((t, y) => t + (aNumero(y.pct) ?? 0), 0) *
+                        10_000,
+                    ) / 10_000}{' '}
+                    % (deben sumar 100; el resto al céntimo lo cuadra la API)
+                  </span>
+                </div>
+              )}
+            </div>
+          );
+        })}
       <input
         className="w-full rounded-md border border-gray-300 px-2 py-1 text-sm"
         placeholder="Motivo de la reimputación *"
@@ -310,7 +447,10 @@ function ReimputarCentros({ inv }: { inv: InvoiceDto }) {
         <button
           type="submit"
           className={btnPrimaryCls}
-          disabled={reimputar.isPending || Object.keys(cambios).length === 0}
+          disabled={
+            reimputar.isPending ||
+            Object.keys(cambios).length + Object.keys(repartos).length === 0
+          }
         >
           {reimputar.isPending ? 'Guardando…' : 'Reimputar'}
         </button>

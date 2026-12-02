@@ -29,6 +29,7 @@ import {
   type TipoCicloReparto,
 } from './calculo';
 import { CRITERIOS_REPARTO, type CriterioReparto } from './control-analitico';
+import { repartoCentrosLineaSchema } from './invoices';
 
 type Importe = string | number;
 
@@ -80,11 +81,21 @@ export const reimputarCentrosFacturaSchema = z
   .object({
     lineas: z
       .array(
-        z.object({
-          lineaId: z.string().uuid(),
-          /** null: la línea deja de tener centro (vuelve al de la cuenta). */
-          costCenterId: z.string().uuid().nullable(),
-        }),
+        z
+          .object({
+            lineaId: z.string().uuid(),
+            /** null: la línea deja de tener centro (vuelve al de la cuenta). */
+            costCenterId: z.string().uuid().nullable().optional(),
+            /** Reparto multi-centro (Fase 24): sustituye al centro único. */
+            reparto: repartoCentrosLineaSchema.optional(),
+          })
+          .refine(
+            (l) => (l.costCenterId !== undefined) !== (l.reparto !== undefined),
+            {
+              message:
+                'Cada línea lleva un centro (o null) o un reparto multi-centro',
+            },
+          ),
       )
       .min(1)
       .max(500),
@@ -228,7 +239,14 @@ export interface SegmentoValidable {
  */
 export function erroresSegmentosReparto(
   segmentos: readonly SegmentoValidable[],
+  /**
+   * Ciclo recíproco (Fase 24): admite repartir a un centro que emite en
+   * otro segmento (anterior o posterior), nunca a los emisores del propio
+   * segmento, y exige que todo el coste llegue a un receptor final.
+   */
+  opciones: { reciproco?: boolean } = {},
 ): string[] {
+  if (opciones.reciproco) return erroresSegmentosReciprocos(segmentos);
   const errores: string[] = [];
   const emisoresVistos = new Map<string, number>();
   segmentos.forEach((s, i) => {
@@ -281,14 +299,128 @@ export function erroresSegmentosReparto(
   return errores;
 }
 
+/**
+ * Reglas de un ciclo recíproco (Fase 24, método iterativo):
+ *  - por segmento: receptor no repetido, pesos que suman 100 con
+ *    porcentaje y el resto de criterios solo a obras;
+ *  - un centro emisor está en un único segmento;
+ *  - un segmento no reparte a sus propios emisores (sí a los de otros
+ *    segmentos: esa es la relación recíproca);
+ *  - convergencia: desde cada segmento, siguiendo los centros receptores
+ *    que a su vez emiten, se llega a un receptor final (obra o centro que
+ *    no emite). Un bucle cerrado sin salida no converge nunca.
+ */
+export function erroresSegmentosReciprocos(
+  segmentos: readonly SegmentoValidable[],
+): string[] {
+  const errores: string[] = [];
+  const segmentoDe = new Map<string, number>();
+  segmentos.forEach((s, i) => {
+    for (const e of s.emisores) {
+      const previo = segmentoDe.get(e);
+      if (previo !== undefined && previo !== i + 1) {
+        errores.push(
+          `Segmento ${i + 1}: el centro emisor ya emite en el segmento ${previo}`,
+        );
+      } else segmentoDe.set(e, i + 1);
+    }
+  });
+  segmentos.forEach((s, i) => {
+    const n = i + 1;
+    const ids = s.receptores.map((r) => r.projectId ?? r.costCenterId ?? '');
+    if (new Set(ids).size !== ids.length) {
+      errores.push(`Segmento ${n}: receptor repetido`);
+    }
+    if (
+      s.receptores.some(
+        (r) => r.costCenterId && s.emisores.includes(r.costCenterId),
+      )
+    ) {
+      errores.push(`Segmento ${n}: no puede repartir a sus propios emisores`);
+    }
+    if (s.criterio === 'porcentaje') {
+      if (s.receptores.some((r) => !r.pesoPct)) {
+        errores.push(`Segmento ${n}: con porcentaje cada receptor lleva peso`);
+      } else {
+        const suma = s.receptores.reduce(
+          (t, r) => t + Math.round((r.pesoPct ?? 0) * 10_000),
+          0,
+        );
+        if (suma !== 1_000_000) {
+          errores.push(`Segmento ${n}: los porcentajes deben sumar 100`);
+        }
+      }
+    } else {
+      if (s.receptores.some((r) => r.costCenterId)) {
+        errores.push(
+          `Segmento ${n}: presupuesto, producción y horas solo reparten a obras`,
+        );
+      }
+      if (s.receptores.some((r) => r.pesoPct)) {
+        errores.push(`Segmento ${n}: el peso fijo solo va con porcentaje`);
+      }
+    }
+  });
+  // Convergencia: punto fijo de los segmentos que «drenan» a un final.
+  const drena = segmentos.map((s) =>
+    s.receptores.some(
+      (r) => r.projectId || (r.costCenterId && !segmentoDe.has(r.costCenterId)),
+    ),
+  );
+  let cambio = true;
+  while (cambio) {
+    cambio = false;
+    segmentos.forEach((s, i) => {
+      if (drena[i]) return;
+      const alcanza = s.receptores.some((r) => {
+        const t = r.costCenterId ? segmentoDe.get(r.costCenterId) : undefined;
+        return t !== undefined && drena[t - 1];
+      });
+      if (alcanza) {
+        drena[i] = true;
+        cambio = true;
+      }
+    });
+  }
+  drena.forEach((ok, i) => {
+    if (!ok) {
+      errores.push(
+        `Segmento ${i + 1}: el coste no llega a ningún receptor final (bucle recíproco cerrado)`,
+      );
+    }
+  });
+  return errores;
+}
+
 export const segmentosCicloSchema = z
   .object({
     /** Segmentos adicionales (2…n); el 1 es el propio ciclo. Vacío = simple. */
     segmentos: z.array(segmentoRepartoSchema).max(20),
+    /**
+     * Ciclo recíproco (Fase 24): los segmentos se reparten entre sí y se
+     * resuelven por iteración hasta converger al céntimo. Por defecto no.
+     */
+    reciproco: z.boolean().optional(),
+    /** Máximo de iteraciones del método iterativo (1–1000, por defecto 200). */
+    maxIteraciones: z.number().int().min(1).max(1000).optional(),
   })
   .superRefine((v, ctx) => {
-    for (const message of erroresSegmentosReparto(v.segmentos)) {
+    // En el esquema solo se validan los adicionales; el servicio vuelve a
+    // validar con el ciclo como segmento 1 (convergencia incluida).
+    const reglas = v.reciproco
+      ? erroresSegmentosReciprocos(v.segmentos).filter(
+          (m) => !m.includes('receptor final'),
+        )
+      : erroresSegmentosReparto(v.segmentos);
+    for (const message of reglas) {
       ctx.addIssue({ code: 'custom', path: ['segmentos'], message });
+    }
+    if (v.reciproco && v.segmentos.length === 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['segmentos'],
+        message: 'Un ciclo recíproco necesita al menos un segmento adicional',
+      });
     }
   });
 export type SegmentosCicloInput = z.input<typeof segmentosCicloSchema>;

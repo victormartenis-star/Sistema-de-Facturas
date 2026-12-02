@@ -34,6 +34,8 @@ interface LineState {
   categoryId: string;
   /** Centro de coste de una compra sin obra (Fase 19). */
   costCenterId: string;
+  /** Reparto multi-centro por porcentaje (Fase 24); null = centro único. */
+  reparto: { centroId: string; pct: string }[] | null;
 }
 
 const EMPTY_LINE: LineState = {
@@ -44,6 +46,7 @@ const EMPTY_LINE: LineState = {
   phaseId: '',
   categoryId: '',
   costCenterId: '',
+  reparto: null,
 };
 
 const num = (s: string) => Number(s.replace(',', '.')) || 0;
@@ -119,7 +122,7 @@ function LineRow({
             onChange({
               projectId: e.target.value,
               phaseId: '',
-              ...(e.target.value && { costCenterId: '' }),
+              ...(e.target.value && { costCenterId: '', reparto: null }),
             })
           }
         >
@@ -157,21 +160,112 @@ function LineRow({
         </select>
       </div>
       {costCenters.length > 0 && line.projectId === '' && (
-        <select
-          className={fieldCls}
-          value={line.costCenterId}
-          aria-label="Centro de coste"
-          onChange={(e) => onChange({ costCenterId: e.target.value })}
-        >
-          <option value="">
-            Sin centro de coste (el de la cuenta, si la tiene asignada)
-          </option>
-          {costCenters.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.codigo} · {c.nombre}
-            </option>
-          ))}
-        </select>
+        <div className="space-y-2">
+          {line.reparto === null ? (
+            <select
+              className={fieldCls}
+              value={line.costCenterId}
+              aria-label="Centro de coste"
+              onChange={(e) => onChange({ costCenterId: e.target.value })}
+            >
+              <option value="">
+                Sin centro de coste (el de la cuenta, si la tiene asignada)
+              </option>
+              {costCenters.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.codigo} · {c.nombre}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <div className="space-y-1 rounded-lg bg-violet-50/50 p-2">
+              {line.reparto.map((x, k) => (
+                <div key={k} className="flex gap-2">
+                  <select
+                    className={`${fieldCls} flex-1`}
+                    required
+                    aria-label={`Centro ${k + 1} del reparto`}
+                    value={x.centroId}
+                    onChange={(e) =>
+                      onChange({
+                        reparto: line.reparto!.map((y, j) =>
+                          j === k ? { ...y, centroId: e.target.value } : y,
+                        ),
+                      })
+                    }
+                  >
+                    <option value="">Centro</option>
+                    {costCenters.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.codigo} · {c.nombre}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    className={`${fieldCls} w-24 text-right`}
+                    inputMode="decimal"
+                    placeholder="%"
+                    required
+                    aria-label={`Porcentaje ${k + 1} del reparto`}
+                    value={x.pct}
+                    onChange={(e) =>
+                      onChange({
+                        reparto: line.reparto!.map((y, j) =>
+                          j === k ? { ...y, pct: e.target.value } : y,
+                        ),
+                      })
+                    }
+                  />
+                  {line.reparto!.length > 2 && (
+                    <button
+                      type="button"
+                      className="text-xs text-red-700 hover:underline"
+                      onClick={() =>
+                        onChange({
+                          reparto: line.reparto!.filter((_, j) => j !== k),
+                        })
+                      }
+                    >
+                      Quitar
+                    </button>
+                  )}
+                </div>
+              ))}
+              <button
+                type="button"
+                className="text-xs text-gray-700 hover:underline"
+                onClick={() =>
+                  onChange({
+                    reparto: [...line.reparto!, { centroId: '', pct: '' }],
+                  })
+                }
+              >
+                Añadir centro
+              </button>
+            </div>
+          )}
+          <button
+            type="button"
+            className="text-xs font-medium text-violet-700 hover:underline"
+            onClick={() =>
+              onChange(
+                line.reparto === null
+                  ? {
+                      costCenterId: '',
+                      reparto: [
+                        { centroId: '', pct: '' },
+                        { centroId: '', pct: '' },
+                      ],
+                    }
+                  : { reparto: null },
+              )
+            }
+          >
+            {line.reparto === null
+              ? 'Repartir entre varios centros (%)'
+              : 'Volver a un único centro'}
+          </button>
+        </div>
       )}
     </div>
   );
@@ -283,6 +377,12 @@ export function InvoiceFormModal({
           phaseId: l.phaseId ?? '',
           categoryId: l.categoryId ?? '',
           costCenterId: l.costCenterId ?? '',
+          reparto: l.reparto?.length
+            ? l.reparto.map((r) => ({
+                centroId: r.costCenterId,
+                pct: r.pct === null ? '' : String(r.pct),
+              }))
+            : null,
         })),
       );
       setSelectedNotes(invoice.deliveryNotes.map((n) => n.id));
@@ -353,7 +453,17 @@ export function InvoiceFormModal({
         categoryId: l.categoryId || null,
         ...(kind === 'compra' &&
           !l.projectId &&
+          !l.reparto &&
           l.costCenterId && { costCenterId: l.costCenterId }),
+        // Reparto multi-centro (Fase 24): la API cuadra al céntimo.
+        ...(kind === 'compra' &&
+          !l.projectId &&
+          l.reparto && {
+            reparto: l.reparto.map((x) => ({
+              costCenterId: x.centroId,
+              pct: num(x.pct),
+            })),
+          }),
       })),
       deliveryNoteIds: kind === 'compra' ? selectedNotes : [],
     });

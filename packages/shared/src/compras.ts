@@ -856,6 +856,11 @@ export const pedidoLineasCreateSchema = z.object({
          * aceptado en hojas de entrada de servicios (no admite recepción).
          */
         exigeConformidad: z.boolean().optional(),
+        /**
+         * Línea que no va a la obra sino a un centro de coste (Fase 24,
+         * imputación K): sin partida; la factura del pedido la hereda.
+         */
+        costCenterId: z.string().uuid().nullish(),
       }),
     )
     .min(1)
@@ -1016,6 +1021,8 @@ export interface LineaPedidoDto extends EstadoLineaPedido {
   exigeConformidad: boolean;
   /** Cantidad en hojas de servicio pendientes de conformidad. */
   conformidadPendiente: string;
+  /** Centro de coste de la línea sin obra (Fase 24); solo si lo tiene. */
+  costCenterId?: string;
 }
 
 export interface HojaServicioDto {

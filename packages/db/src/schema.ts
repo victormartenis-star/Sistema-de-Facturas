@@ -4244,6 +4244,13 @@ export const allocationCycles = pgTable(
     basis: allocationBasisEnum('basis').notNull(),
     /** Imputación (assessment): cuenta secundaria con la que se reparte. */
     assessmentAccount: varchar('assessment_account', { length: 10 }),
+    /**
+     * Ciclo recíproco (Fase 24): los segmentos pueden repartirse entre sí
+     * (Informática ↔ Administración) y se resuelven por el método iterativo
+     * hasta converger al céntimo, con un máximo de iteraciones.
+     */
+    reciprocal: boolean('reciprocal').notNull().default(false),
+    maxIterations: smallint('max_iterations').notNull().default(200),
     isActive: boolean('is_active').notNull().default(true),
     createdBy: uuid('created_by').references(() => users.id),
     version: integer('version').notNull().default(1),
@@ -4263,6 +4270,10 @@ export const allocationCycles = pgTable(
       'allocation_cycles_cuenta',
       sql`(${t.type} = 'imputacion') = (${t.assessmentAccount} IS NOT NULL)
         AND (${t.assessmentAccount} IS NULL OR ${t.assessmentAccount} ~ '^6[0-9]{2,9}$')`,
+    ),
+    check(
+      'allocation_cycles_iteraciones',
+      sql`${t.maxIterations} BETWEEN 1 AND 1000`,
     ),
   ],
 );
@@ -4353,6 +4364,8 @@ export const allocationRuns = pgTable(
     reverseReason: varchar('reverse_reason', { length: 240 }),
     reversedAt: timestamp('reversed_at', { withTimezone: true }),
     reversedBy: uuid('reversed_by').references(() => users.id),
+    /** Ciclo recíproco (Fase 24): iteraciones hasta converger. */
+    iterations: smallint('iterations'),
     createdBy: uuid('created_by').references(() => users.id),
     version: integer('version').notNull().default(1),
     createdAt: timestamp('created_at', { withTimezone: true })
@@ -4373,6 +4386,10 @@ export const allocationRuns = pgTable(
     check(
       'allocation_runs_reversion',
       sql`(${t.status} = 'revertido') = (${t.reversedAt} IS NOT NULL AND ${t.reverseReason} IS NOT NULL)`,
+    ),
+    check(
+      'allocation_runs_iteraciones',
+      sql`${t.iterations} IS NULL OR ${t.iterations} >= 1`,
     ),
   ],
 );
@@ -4527,6 +4544,110 @@ export const costCenterBudgets = pgTable(
 );
 
 export type CostCenterBudget = typeof costCenterBudgets.$inferSelect;
+
+/**
+ * Presupuesto por centro y clase de coste (Fase 24, SAP KP06 por clase de
+ * coste / Oracle Budgetary Control por cuenta): desglose opcional del
+ * presupuesto del centro por grupo de cuenta de gasto (prefijo `6…`). Mes 0
+ * = anual; 1–12 = del mes. El presupuesto general del centro (Fase 19) no
+ * cambia: este desglose se compara con él, no lo sustituye.
+ */
+export const costCenterClassBudgets = pgTable(
+  'cost_center_class_budgets',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    costCenterId: uuid('cost_center_id')
+      .notNull()
+      .references(() => costCenters.id, { onDelete: 'restrict' }),
+    year: smallint('year').notNull(),
+    month: smallint('month').notNull(),
+    /** Clase de coste: prefijo de cuenta de gasto (6, 62, 621…). */
+    accountPrefix: varchar('account_prefix', { length: 10 }).notNull(),
+    amount: numeric('amount', { precision: 14, scale: 2 }).notNull(),
+    notes: varchar('notes', { length: 240 }),
+    createdBy: uuid('created_by').references(() => users.id),
+    version: integer('version').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('cost_center_class_budgets_unique').on(
+      t.companyId,
+      t.costCenterId,
+      t.year,
+      t.month,
+      t.accountPrefix,
+    ),
+    index('cost_center_class_budgets_company_year_idx').on(
+      t.companyId,
+      t.year,
+      t.costCenterId,
+    ),
+    check(
+      'cost_center_class_budgets_valores',
+      sql`${t.month} BETWEEN 0 AND 12 AND ${t.year} BETWEEN 2000 AND 2100
+        AND ${t.accountPrefix} ~ '^6[0-9]{0,9}$' AND ${t.version} >= 1`,
+    ),
+  ],
+);
+
+export type CostCenterClassBudget = typeof costCenterClassBudgets.$inferSelect;
+
+/**
+ * Reparto multi-centro de una línea de factura de compra/gasto sin obra
+ * (Fase 24, split analítico): cada fracción va a un centro y la suma cuadra
+ * al céntimo con la base de la línea. Una línea con reparto no lleva
+ * `cost_center_id` propio (lo valida el servicio).
+ */
+export const invoiceLineCostCenterSplits = pgTable(
+  'invoice_line_cost_center_splits',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    invoiceLineId: uuid('invoice_line_id')
+      .notNull()
+      .references(() => invoiceLines.id, { onDelete: 'cascade' }),
+    costCenterId: uuid('cost_center_id')
+      .notNull()
+      .references(() => costCenters.id, { onDelete: 'restrict' }),
+    /** Fracción de la base (con el signo de la línea). */
+    amount: numeric('amount', { precision: 14, scale: 2 }).notNull(),
+    /** Porcentaje informado (4 decimales) o derivado del importe. */
+    weightPct: numeric('weight_pct', { precision: 9, scale: 4 }),
+    sortOrder: smallint('sort_order').notNull().default(0),
+    version: integer('version').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('invoice_line_cost_center_splits_unique').on(
+      t.invoiceLineId,
+      t.costCenterId,
+    ),
+    index('invoice_line_cost_center_splits_company_center_idx').on(
+      t.companyId,
+      t.costCenterId,
+    ),
+    check(
+      'invoice_line_cost_center_splits_valores',
+      sql`(${t.weightPct} IS NULL OR (${t.weightPct} > 0 AND ${t.weightPct} <= 100))
+        AND ${t.sortOrder} >= 0 AND ${t.version} >= 1`,
+    ),
+  ],
+);
+
+export type InvoiceLineCostCenterSplit =
+  typeof invoiceLineCostCenterSplits.$inferSelect;
 
 export const forecastScenarioKindEnum = pgEnum('forecast_scenario_kind', [
   'base',
@@ -7255,9 +7376,19 @@ export const purchaseOrderLines = pgTable(
       () => purchaseRequisitionLines.id,
     ),
     rfqQuoteId: uuid('rfq_quote_id').references(() => purchaseRfqQuotes.id),
+    /**
+     * Centro de coste de una línea de pedido que no va a la obra (Fase 24,
+     * imputación K): se propaga por defecto a la línea de factura.
+     */
+    costCenterId: uuid('cost_center_id').references(
+      (): AnyPgColumn => costCenters.id,
+    ),
     version: integer('version').notNull().default(1),
   },
   (t) => [
+    index('purchase_order_lines_company_cost_center_idx')
+      .on(t.companyId, t.costCenterId)
+      .where(sql`cost_center_id IS NOT NULL`),
     uniqueIndex('purchase_order_lines_order_line_unique').on(
       t.orderId,
       t.lineNo,

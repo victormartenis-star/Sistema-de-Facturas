@@ -22,6 +22,12 @@ import {
   presupuestoCentroCreateSchema,
   presupuestoCentroUpdateSchema,
   presupuestoCentrosQuerySchema,
+  presupuestoClaseCreateSchema,
+  presupuestoClasesQuerySchema,
+  presupuestoClaseUpdateSchema,
+  type PresupuestoClaseCreateInput,
+  type PresupuestoClasesQuery,
+  type PresupuestoClaseUpdateInput,
   previsionQuerySchema,
   revertirRepartoSchema,
   segmentosCicloSchema,
@@ -47,6 +53,7 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { CentrosCosteService } from './centros-coste.service';
 import { ForecastService } from './forecast.service';
 import { PresupuestosCentroService } from './presupuestos-centro.service';
+import { PresupuestosClaseService } from './presupuestos-clase.service';
 import { RepartosService } from './repartos.service';
 
 const fechaQuery = z.object({
@@ -59,6 +66,9 @@ const ejercicioQuery = z.object({
   ejercicio: z.coerce.number().int().min(2000).max(2100),
 });
 const escenarioQuery = z.object({ escenarioId: z.string().uuid().optional() });
+const ejercicioCentroQuery = ejercicioQuery.extend({
+  centroId: z.string().uuid().optional(),
+});
 
 /**
  * Control analítico (SAP CO / Oracle Cost Management y EPM). Lectura:
@@ -75,6 +85,7 @@ export class ControlAnaliticoController {
     private readonly repartos: RepartosService,
     private readonly forecast: ForecastService,
     private readonly presupuestosCentro: PresupuestosCentroService,
+    private readonly presupuestosClase: PresupuestosClaseService,
   ) {}
 
   /* ─────────────────────────── centros de coste ─────────────────────────── */
@@ -205,6 +216,49 @@ export class ControlAnaliticoController {
     @VersionEsperada({ exigible: true }) version: number | undefined,
   ) {
     return this.presupuestosCentro.actualizar(id, body, version);
+  }
+
+  /* ─────────── presupuesto por centro y clase de coste (Fase 24) ─────────── */
+
+  @Get('presupuestos-clase')
+  listarPresupuestosClase(
+    @Query(new ZodValidationPipe(ejercicioCentroQuery))
+    q: {
+      ejercicio: number;
+      centroId?: string;
+    },
+  ) {
+    return this.presupuestosClase.listar(q.ejercicio, q.centroId);
+  }
+
+  /** Real frente a presupuesto por centro y clase, con semáforo. */
+  @Get('presupuestos-clase/control')
+  controlPresupuestoClases(
+    @Query(new ZodValidationPipe(presupuestoClasesQuerySchema))
+    q: PresupuestoClasesQuery,
+  ) {
+    return this.presupuestosClase.control(q);
+  }
+
+  @Post('presupuestos-clase')
+  @Roles('admin', 'gerente')
+  @Idempotente()
+  crearPresupuestoClase(
+    @Body(new ZodValidationPipe(presupuestoClaseCreateSchema))
+    body: PresupuestoClaseCreateInput,
+  ) {
+    return this.presupuestosClase.crear(body);
+  }
+
+  @Patch('presupuestos-clase/:id')
+  @Roles('admin', 'gerente')
+  actualizarPresupuestoClase(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(presupuestoClaseUpdateSchema))
+    body: PresupuestoClaseUpdateInput,
+    @VersionEsperada({ exigible: true }) version: number | undefined,
+  ) {
+    return this.presupuestosClase.actualizar(id, body, version);
   }
 
   /** Previsualización del reparto (no escribe nada). */

@@ -28,6 +28,7 @@ import { usePermisos } from '@/lib/permisos';
 import { IconAlertTriangle, IconCalculator } from '@/components/icons';
 import { useAvisarError, useToast } from '@/components/toast';
 import { PresupuestoCentros, SegmentosReparto } from './controlling-avanzado';
+import { PresupuestoClases } from './presupuesto-clases';
 import {
   EmptyState,
   ErrorBanner,
@@ -43,7 +44,13 @@ import {
 } from '@/components/ui';
 
 type Pestana =
-  'centros' | 'repartos' | 'segmentos' | 'presupuesto' | 'coste' | 'forecast';
+  | 'centros'
+  | 'repartos'
+  | 'segmentos'
+  | 'presupuesto'
+  | 'clases'
+  | 'coste'
+  | 'forecast';
 
 const ALERTA_LABELS: Record<string, string> = {
   perdida: 'Pérdida prevista',
@@ -110,6 +117,7 @@ export default function ControlAnaliticoPage() {
     { id: 'repartos', texto: 'Ciclos de reparto' },
     { id: 'segmentos', texto: 'Segmentos de reparto' },
     { id: 'presupuesto', texto: 'Presupuesto por centro' },
+    { id: 'clases', texto: 'Presupuesto por clase de coste' },
     { id: 'coste', texto: 'Coste completo por obra' },
     { id: 'forecast', texto: 'Rolling forecast' },
   ];
@@ -165,6 +173,7 @@ export default function ControlAnaliticoPage() {
       )}
       {pestana === 'segmentos' && <SegmentosReparto gestiona={gestiona} />}
       {pestana === 'presupuesto' && <PresupuestoCentros gestiona={gestiona} />}
+      {pestana === 'clases' && <PresupuestoClases gestiona={gestiona} />}
       {pestana === 'coste' && <CosteObras />}
       {pestana === 'forecast' && <Forecast gestiona={gestiona} />}
     </div>
@@ -656,6 +665,15 @@ function Repartos({
               Cerrar
             </button>
           </div>
+          {simulacion.reciproco && (
+            <p className="mb-2 rounded-lg bg-violet-50 px-3 py-2 text-xs text-violet-800">
+              Ciclo recíproco: converge en {simulacion.reciproco.iteraciones}{' '}
+              iteraciones (máx. {simulacion.reciproco.maxIteraciones}) · coste
+              de partida {formatEur(simulacion.reciproco.costePrimario)} ·
+              residuo de redondeo cerrado{' '}
+              {formatEur(simulacion.reciproco.residuoCierre)}
+            </p>
+          )}
           <Tabla
             cabecera={
               <tr>

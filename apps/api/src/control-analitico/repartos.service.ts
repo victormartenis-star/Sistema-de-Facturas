@@ -29,7 +29,9 @@ import {
   periodoRepartoSchema,
   repartoCiclo,
   repartoMultiSegmento,
+  repartoReciprocoIterativo,
   revertirRepartoSchema,
+  type RepartoReciprocoCalculo,
   segmentosCicloSchema,
   toCents,
   type SegmentoRepartoDto,
@@ -251,6 +253,10 @@ export class RepartosService {
       emisores: x.emisores,
       receptores: x.receptores,
       ...(x.segmentos.length > 0 && { segmentos: x.segmentos }),
+      ...(x.c.reciprocal && {
+        reciproco: true,
+        maxIteraciones: x.c.maxIterations,
+      }),
       version: x.c.version,
     };
   }
@@ -498,7 +504,9 @@ export class RepartosService {
           pesoPct: r.pesoPct,
         })),
       };
-      const errores = erroresSegmentosReparto([principal, ...d.segmentos]);
+      const errores = erroresSegmentosReparto([principal, ...d.segmentos], {
+        reciproco: d.reciproco,
+      });
       if (errores.length > 0) {
         throw new UnprocessableEntityException({
           code: 'ALLOCATION_SEGMENT_INVALID',
@@ -528,17 +536,36 @@ export class RepartosService {
           })),
         );
       }
+      // Ciclo recíproco (Fase 24): la definición de segmentos fija el modo.
+      const reciproco = d.reciproco === true && d.segmentos.length > 0;
       const [nuevo] = await tx
         .update(allocationCycles)
-        .set({ version: bloqueado.version + 1, updatedAt: new Date() })
+        .set({
+          version: bloqueado.version + 1,
+          updatedAt: new Date(),
+          reciprocal: reciproco,
+          ...(d.maxIteraciones !== undefined && {
+            maxIterations: d.maxIteraciones,
+          }),
+        })
         .where(eq(allocationCycles.id, id))
         .returning();
       await this.audit.registrar(tx, {
         entityType: 'allocation_cycle',
         entityId: id,
         action: 'update',
-        oldData: { version: bloqueado.version, segmentos: actual.segmentos },
-        newData: { version: nuevo.version, segmentos: d.segmentos },
+        oldData: {
+          version: bloqueado.version,
+          segmentos: actual.segmentos,
+          reciproco: bloqueado.reciprocal,
+          maxIteraciones: bloqueado.maxIterations,
+        },
+        newData: {
+          version: nuevo.version,
+          segmentos: d.segmentos,
+          reciproco: nuevo.reciprocal,
+          maxIteraciones: nuevo.maxIterations,
+        },
       });
     });
     return this.obtener(id);
@@ -712,22 +739,37 @@ export class RepartosService {
       }
     }
     let r: ReturnType<typeof repartoMultiSegmento>;
+    let reciproco: RepartoReciprocoCalculo | null = null;
+    const entrada = {
+      tipo: x.c.type as TipoCicloReparto,
+      cuentaImputacion: x.c.assessmentAccount,
+      saldos: saldos.map((s) => ({
+        centroId: s.centroId,
+        partidas: s.porCuenta
+          .filter((c) => c.saldo !== 0)
+          .map((c) => ({ cuenta: c.cuenta, importe: c.saldo })),
+      })),
+      segmentos: entradas,
+    };
     try {
-      r = repartoMultiSegmento({
-        tipo: x.c.type as TipoCicloReparto,
-        cuentaImputacion: x.c.assessmentAccount,
-        saldos: saldos.map((s) => ({
-          centroId: s.centroId,
-          partidas: s.porCuenta
-            .filter((c) => c.saldo !== 0)
-            .map((c) => ({ cuenta: c.cuenta, importe: c.saldo })),
-        })),
-        segmentos: entradas,
-      });
+      if (x.c.reciprocal) {
+        // Fase 24: método iterativo hasta converger al céntimo.
+        reciproco = repartoReciprocoIterativo({
+          ...entrada,
+          maxIteraciones: x.c.maxIterations,
+        });
+        r = reciproco;
+      } else {
+        r = repartoMultiSegmento(entrada);
+      }
     } catch (e) {
-      if ((e as { codigo?: string }).codigo === 'ALLOCATION_NO_BASE') {
+      const codigo = (e as { codigo?: string }).codigo;
+      if (
+        codigo === 'ALLOCATION_NO_BASE' ||
+        codigo === 'ALLOCATION_RECIPROCAL_NOT_CONVERGED'
+      ) {
         throw new UnprocessableEntityException({
-          code: 'ALLOCATION_NO_BASE',
+          code: codigo,
           message: (e as Error).message,
         });
       }
@@ -780,6 +822,15 @@ export class RepartosService {
         sinSaldo,
       })),
       imputadoObras: r.imputadoObras,
+      ...(reciproco && {
+        reciproco: {
+          iteraciones: reciproco.iteraciones,
+          maxIteraciones: x.c.maxIterations,
+          residuoCierre: reciproco.residuoCierre,
+          costePrimario: reciproco.costePrimario,
+          pendienteEnCentros: reciproco.pendienteEnCentros,
+        },
+      }),
     };
   }
 
@@ -810,6 +861,7 @@ export class RepartosService {
       revertidoEn: r.reversedAt?.toISOString() ?? null,
       creadoEn: r.createdAt.toISOString(),
       version: r.version,
+      ...(r.iterations !== null && { iteraciones: r.iterations }),
       ...(lineas ? { lineas } : {}),
     };
   }
@@ -876,6 +928,7 @@ export class RepartosService {
           periodFrom: p.desde,
           periodTo: p.hasta,
           totalAmount: centsToNumeric(toCents(sim.totalRepartido)),
+          iterations: sim.reciproco?.iteraciones || null,
           createdBy: userId,
         })
         .returning();
@@ -906,6 +959,7 @@ export class RepartosService {
           hasta: p.hasta,
           total: run.totalAmount,
           lineas: sim.lineas.length,
+          ...(sim.reciproco && { reciproco: sim.reciproco }),
         },
       });
       return this.ejecucionDto(run, x.c.code, sim.lineas);

@@ -34,19 +34,26 @@ import {
   contacts,
   costCenters,
   deliveryNotes,
+  invoiceLineCostCenterSplits,
   invoiceLines,
   invoices,
   paymentMilestones,
   projectPhases,
   projects,
+  purchaseOrderLines,
   Tx,
   type DbOrTx,
 } from '@erp/db';
 import {
+  centsToNumeric,
   errorImputacionFactura,
-  planReimputacionCentros,
+  errorRepartoFactura,
+  planReimputacionMultiCentro,
+  propagarCentroPedidoAFactura,
   reimputarCentrosFacturaSchema,
-  type ReimputacionFacturaDto,
+  repartirLineaMultiCentro,
+  type FraccionRepartoEntrada,
+  type ReimputacionMultiCentroDto,
   type ReimputarCentrosFacturaInput,
   InvoiceCancelInput,
   InvoiceCreateInput,
@@ -360,29 +367,24 @@ export class InvoicesService {
       deliveryNoteIds: data.kind === 'compra' ? data.deliveryNoteIds : [],
       lineas: data.lines,
     });
-    // Centro de coste (Fase 19): compras sin obra, centro de la empresa y
-    // activo (la rectificativa admite el centro ya dado de baja).
-    await this.validarCentrosCoste(
+    // Centro de la línea de pedido sin obra → línea de factura (Fase 24).
+    const lineas = await this.propagarCentrosPedido(
       tx,
       companyId,
       data.kind,
       data.lines,
+    );
+    // Centro de coste (Fase 19) y reparto multi-centro (Fase 24): compras
+    // sin obra, centros de la empresa y activos (la rectificativa admite el
+    // centro ya dado de baja).
+    await this.validarCentrosCoste(
+      tx,
+      companyId,
+      data.kind,
+      lineas,
       Boolean(rectificacion),
     );
-    await tx.insert(invoiceLines).values(
-      data.lines.map((l, i) => ({
-        invoiceId: row.id,
-        description: l.description,
-        baseAmount: l.baseAmount.toFixed(2),
-        vatPct: l.vatPct.toFixed(2),
-        projectId: l.projectId ?? null,
-        phaseId: l.phaseId ?? null,
-        categoryId: l.categoryId ?? null,
-        costCenterId: l.costCenterId ?? null,
-        sortOrder: i,
-        ...lineaPedido(l),
-      })),
-    );
+    await this.insertarLineas(tx, companyId, row.id, lineas);
     if (data.kind === 'compra' && data.deliveryNoteIds.length > 0) {
       await this.linkDeliveryNotes(
         tx,
@@ -524,28 +526,22 @@ export class InvoicesService {
             invoice.kind === 'compra' ? (data.deliveryNoteIds ?? []) : [],
           lineas: data.lines,
         });
-        await this.validarCentrosCoste(
+        const lineas = await this.propagarCentrosPedido(
           tx,
           invoice.companyId,
           invoice.kind,
           data.lines,
+        );
+        await this.validarCentrosCoste(
+          tx,
+          invoice.companyId,
+          invoice.kind,
+          lineas,
           Boolean(invoice.rectifiesInvoiceId),
         );
+        // El reparto multi-centro de las líneas viejas cae en cascada.
         await tx.delete(invoiceLines).where(eq(invoiceLines.invoiceId, id));
-        await tx.insert(invoiceLines).values(
-          data.lines.map((l, i) => ({
-            invoiceId: id,
-            description: l.description,
-            baseAmount: l.baseAmount.toFixed(2),
-            vatPct: (l.vatPct ?? 21).toFixed(2),
-            projectId: l.projectId ?? null,
-            phaseId: l.phaseId ?? null,
-            categoryId: l.categoryId ?? null,
-            costCenterId: l.costCenterId ?? null,
-            sortOrder: i,
-            ...lineaPedido(l),
-          })),
-        );
+        await this.insertarLineas(tx, invoice.companyId, id, lineas);
       }
       if (
         invoice.kind === 'compra' &&
@@ -1187,6 +1183,13 @@ export class InvoicesService {
       .from(invoiceLines)
       .where(eq(invoiceLines.invoiceId, orig.id))
       .orderBy(asc(invoiceLines.sortOrder));
+    const repartosOrig =
+      p.clase === 'total'
+        ? await this.repartosDeLineas(
+            tx,
+            origLines.map((l) => l.id),
+          )
+        : new Map();
     const lines =
       p.clase === 'total'
         ? buildRectificationLines(
@@ -1199,6 +1202,18 @@ export class InvoicesService {
               categoryId: l.categoryId,
               // La rectificativa total devuelve el gasto al mismo centro.
               costCenterId: l.costCenterId,
+              // …y a las mismas fracciones del reparto (Fase 24), en negativo.
+              ...(repartosOrig.has(l.id) && {
+                reparto: (
+                  repartosOrig.get(l.id) as {
+                    costCenterId: string;
+                    importe: string;
+                  }[]
+                ).map((r) => ({
+                  costCenterId: r.costCenterId,
+                  importe: fromCents(-toCents(r.importe)),
+                })),
+              }),
             })),
           )
         : (p.lines ?? []);
@@ -1629,13 +1644,18 @@ export class InvoicesService {
     lines: ReadonlyArray<{
       projectId?: string | null;
       costCenterId?: string | null;
+      baseAmount?: number;
+      reparto?: readonly FraccionRepartoEntrada[] | null;
     }>,
     admiteInactivos = false,
   ): Promise<void> {
-    const error = errorImputacionFactura(
-      kind === 'venta' ? 'venta' : 'compra',
-      lines,
-    );
+    const tipo = kind === 'venta' ? 'venta' : 'compra';
+    const error =
+      errorImputacionFactura(tipo, lines) ??
+      errorRepartoFactura(
+        tipo,
+        lines.map((l) => ({ ...l, baseAmount: l.baseAmount ?? 0 })),
+      );
     if (error) {
       throw new UnprocessableEntityException({
         code: error.codigo,
@@ -1644,7 +1664,12 @@ export class InvoicesService {
     }
     const ids = [
       ...new Set(
-        lines.map((l) => l.costCenterId).filter((c): c is string => !!c),
+        lines
+          .flatMap((l) => [
+            l.costCenterId,
+            ...(l.reparto ?? []).map((r) => r.costCenterId),
+          ])
+          .filter((c): c is string => !!c),
       ),
     ];
     if (ids.length === 0) return;
@@ -1669,6 +1694,149 @@ export class InvoicesService {
   }
 
   /**
+   * Propagación Pedido → Factura (Fase 24): las líneas de compra enlazadas
+   * a una línea de pedido con centro de coste, sin obra, centro ni reparto
+   * propios, heredan el centro del pedido (lo explícito manda).
+   */
+  private async propagarCentrosPedido<
+    T extends {
+      projectId?: string | null;
+      costCenterId?: string | null;
+      reparto?: readonly unknown[] | null;
+      purchaseOrderLineId?: string | null;
+    },
+  >(ex: DbOrTx, companyId: string, kind: string, lines: T[]): Promise<T[]> {
+    if (kind !== 'compra') return lines;
+    const ids = [
+      ...new Set(
+        lines
+          .filter((l) => l.purchaseOrderLineId && !l.projectId)
+          .map((l) => l.purchaseOrderLineId!),
+      ),
+    ];
+    if (ids.length === 0) return lines;
+    const filas = await ex
+      .select({
+        id: purchaseOrderLines.id,
+        costCenterId: purchaseOrderLines.costCenterId,
+      })
+      .from(purchaseOrderLines)
+      .where(
+        and(
+          eq(purchaseOrderLines.companyId, companyId),
+          inArray(purchaseOrderLines.id, ids),
+        ),
+      );
+    return propagarCentroPedidoAFactura(
+      lines,
+      new Map(filas.map((f) => [f.id, f.costCenterId])),
+    ).lineas;
+  }
+
+  /**
+   * Inserta las líneas de una factura y, en las de reparto multi-centro
+   * (Fase 24), sus fracciones (cuadradas al céntimo con la base).
+   */
+  private async insertarLineas(
+    tx: Tx,
+    companyId: string,
+    invoiceId: string,
+    lines: ReadonlyArray<
+      InvoiceCreateData['lines'][number] & { vatPct?: number }
+    >,
+  ): Promise<void> {
+    const creadas = await tx
+      .insert(invoiceLines)
+      .values(
+        lines.map((l, i) => ({
+          invoiceId,
+          description: l.description,
+          baseAmount: l.baseAmount.toFixed(2),
+          vatPct: (l.vatPct ?? 21).toFixed(2),
+          projectId: l.projectId ?? null,
+          phaseId: l.phaseId ?? null,
+          categoryId: l.categoryId ?? null,
+          costCenterId: l.costCenterId ?? null,
+          sortOrder: i,
+          ...lineaPedido(l),
+        })),
+      )
+      .returning({ id: invoiceLines.id, sortOrder: invoiceLines.sortOrder });
+    const idDe = new Map(creadas.map((c) => [c.sortOrder, c.id]));
+    const fracciones = lines.flatMap((l, i) =>
+      l.reparto?.length
+        ? repartirLineaMultiCentro(l.baseAmount, l.reparto).map((f, k) => ({
+            companyId,
+            invoiceLineId: idDe.get(i)!,
+            costCenterId: f.costCenterId,
+            amount: centsToNumeric(toCents(f.importe)),
+            weightPct: f.pct > 0 && f.pct <= 100 ? f.pct.toFixed(4) : null,
+            sortOrder: k,
+          }))
+        : [],
+    );
+    if (fracciones.length > 0) {
+      await tx.insert(invoiceLineCostCenterSplits).values(fracciones);
+    }
+  }
+
+  /** Reparto multi-centro vigente por línea (orden estable). */
+  private async repartosDeLineas(
+    ex: DbOrTx,
+    lineIds: string[],
+  ): Promise<
+    Map<
+      string,
+      {
+        costCenterId: string;
+        costCenterCode: string;
+        importe: string;
+        pct: string | null;
+      }[]
+    >
+  > {
+    const out = new Map<
+      string,
+      {
+        costCenterId: string;
+        costCenterCode: string;
+        importe: string;
+        pct: string | null;
+      }[]
+    >();
+    if (lineIds.length === 0) return out;
+    const filas = await ex
+      .select({
+        lineId: invoiceLineCostCenterSplits.invoiceLineId,
+        costCenterId: invoiceLineCostCenterSplits.costCenterId,
+        costCenterCode: costCenters.code,
+        importe: invoiceLineCostCenterSplits.amount,
+        pct: invoiceLineCostCenterSplits.weightPct,
+      })
+      .from(invoiceLineCostCenterSplits)
+      .innerJoin(
+        costCenters,
+        eq(costCenters.id, invoiceLineCostCenterSplits.costCenterId),
+      )
+      .where(inArray(invoiceLineCostCenterSplits.invoiceLineId, lineIds))
+      .orderBy(
+        asc(invoiceLineCostCenterSplits.invoiceLineId),
+        asc(invoiceLineCostCenterSplits.sortOrder),
+      );
+    for (const f of filas) {
+      const l = out.get(f.lineId) ?? [];
+      l.push({
+        costCenterId: f.costCenterId,
+        costCenterCode: f.costCenterCode,
+        importe: f.importe,
+        pct: f.pct,
+      });
+      out.set(f.lineId, l);
+    }
+    return out;
+  }
+
+  /**
    * Reimputa el centro de coste de líneas sin obra de una factura de compra
    * (SAP KB11N / reposting de gastos). Con `If-Match` sobre la factura. Si la
    * factura ya está contabilizada, el asiento vivo se anula y se vuelve a
@@ -1680,7 +1848,7 @@ export class InvoicesService {
     id: string,
     input: ReimputarCentrosFacturaInput,
     versionEsperada?: number,
-  ): Promise<ReimputacionFacturaDto> {
+  ): Promise<ReimputacionMultiCentroDto> {
     const d = reimputarCentrosFacturaSchema.parse(input);
     const { invoice } = await this.findWithContact(id);
     verificarVersion(invoice.version, versionEsperada);
@@ -1705,13 +1873,24 @@ export class InvoicesService {
         .where(eq(invoices.id, id))
         .for('update');
       verificarVersion(bloqueada.version, versionEsperada);
-      const actuales = await tx
+      const filas = await tx
         .select()
         .from(invoiceLines)
         .where(eq(invoiceLines.invoiceId, id));
-      let plan: ReturnType<typeof planReimputacionCentros>;
+      const repartos = await this.repartosDeLineas(
+        tx,
+        filas.map((l) => l.id),
+      );
+      const actuales = filas.map((l) => ({
+        ...l,
+        reparto: (repartos.get(l.id) ?? []).map((r) => ({
+          costCenterId: r.costCenterId,
+          importe: r.importe,
+        })),
+      }));
+      let plan: ReturnType<typeof planReimputacionMultiCentro>;
       try {
-        plan = planReimputacionCentros(actuales, d.lineas);
+        plan = planReimputacionMultiCentro(actuales, d.lineas);
       } catch (e) {
         const codigo = (e as { codigo?: string }).codigo;
         if (codigo === 'INVOICE_LINE_NOT_FOUND') {
@@ -1729,7 +1908,13 @@ export class InvoicesService {
         tx,
         companyId,
         'compra',
-        d.lineas.map((l) => ({ costCenterId: l.costCenterId })),
+        d.lineas.map((l) => ({
+          costCenterId: l.costCenterId,
+          reparto: l.reparto,
+          baseAmount: Number(
+            actuales.find((a) => a.id === l.lineaId)?.baseAmount ?? 0,
+          ),
+        })),
       );
       if (plan.cambios.length === 0) {
         return {
@@ -1742,10 +1927,26 @@ export class InvoicesService {
         };
       }
       for (const c of plan.cambios) {
+        // Centro único (o ninguno) o reparto: nunca ambos en la misma línea.
         await tx
           .update(invoiceLines)
           .set({ costCenterId: c.despues })
           .where(eq(invoiceLines.id, c.lineaId));
+        await tx
+          .delete(invoiceLineCostCenterSplits)
+          .where(eq(invoiceLineCostCenterSplits.invoiceLineId, c.lineaId));
+        if (c.repartoDespues?.length) {
+          await tx.insert(invoiceLineCostCenterSplits).values(
+            c.repartoDespues.map((f, k) => ({
+              companyId,
+              invoiceLineId: c.lineaId,
+              costCenterId: f.costCenterId,
+              amount: centsToNumeric(toCents(f.importe)),
+              weightPct: f.pct > 0 && f.pct <= 100 ? f.pct.toFixed(4) : null,
+              sortOrder: k,
+            })),
+          );
+        }
       }
       const [nueva] = await tx
         .update(invoices)
@@ -1767,6 +1968,7 @@ export class InvoicesService {
           lineas: plan.cambios.map((c) => ({
             lineaId: c.lineaId,
             costCenterId: c.antes,
+            ...(c.repartoAntes && { reparto: c.repartoAntes }),
           })),
         },
         newData: {
@@ -1775,6 +1977,7 @@ export class InvoicesService {
           lineas: plan.cambios.map((c) => ({
             lineaId: c.lineaId,
             costCenterId: c.despues,
+            ...(c.repartoDespues && { reparto: c.repartoDespues }),
           })),
           traslados: plan.traslados,
           asientoId: asiento?.nuevoId ?? null,
@@ -1855,11 +2058,24 @@ export class InvoicesService {
       .leftJoin(costCenters, eq(invoiceLines.costCenterId, costCenters.id))
       .where(inArray(invoiceLines.invoiceId, invoiceIds))
       .orderBy(asc(invoiceLines.sortOrder));
+    const repartos = await this.repartosDeLineas(
+      this.dbs.db,
+      rows.map((r) => r.line.id),
+    );
     return rows.map(({ line, projectCode, phaseCode, costCenterCode }) => ({
       // Solo si la línea lleva centro (el DTO de siempre no cambia).
       ...(line.costCenterId && {
         costCenterId: line.costCenterId,
         costCenterCode,
+      }),
+      // Reparto multi-centro (Fase 24), solo si lo tiene.
+      ...(repartos.has(line.id) && {
+        reparto: repartos.get(line.id)!.map((r) => ({
+          costCenterId: r.costCenterId,
+          costCenterCode: r.costCenterCode,
+          importe: Number(r.importe),
+          pct: r.pct === null ? null : Number(r.pct),
+        })),
       }),
       invoiceId: line.invoiceId,
       id: line.id,

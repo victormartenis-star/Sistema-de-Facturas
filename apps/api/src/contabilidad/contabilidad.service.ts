@@ -24,6 +24,7 @@ import {
   costCenters,
   fiscalPeriods,
   fiscalYearClosings,
+  invoiceLineCostCenterSplits,
   invoiceLines,
   invoices,
   journalEntries,
@@ -55,6 +56,7 @@ import {
   asientoAnularSchema,
   asientoCreateSchema,
   asientoDesdeFactura,
+  destinosLineaFactura,
   asientoDesdeVencimiento,
   centsToNumeric,
   cuentaCreateSchema,
@@ -1756,8 +1758,9 @@ export class ContabilidadService {
       .where(and(eq(invoices.id, id), eq(invoices.companyId, companyId)))
       .limit(1);
     if (!f) return;
-    const lineas = await tx
+    const filas = await tx
       .select({
+        id: invoiceLines.id,
         baseAmount: invoiceLines.baseAmount,
         projectId: invoiceLines.projectId,
         costCenterId: invoiceLines.costCenterId,
@@ -1765,6 +1768,34 @@ export class ContabilidadService {
       .from(invoiceLines)
       .where(eq(invoiceLines.invoiceId, id))
       .orderBy(asc(invoiceLines.sortOrder));
+    // Reparto multi-centro (Fase 24): una fracción por centro; la suma es la
+    // base de la línea, así que el gasto no se duplica.
+    const fracciones =
+      filas.length === 0
+        ? []
+        : await tx
+            .select({
+              lineId: invoiceLineCostCenterSplits.invoiceLineId,
+              costCenterId: invoiceLineCostCenterSplits.costCenterId,
+              importe: invoiceLineCostCenterSplits.amount,
+            })
+            .from(invoiceLineCostCenterSplits)
+            .where(
+              inArray(
+                invoiceLineCostCenterSplits.invoiceLineId,
+                filas.map((l) => l.id),
+              ),
+            )
+            .orderBy(
+              asc(invoiceLineCostCenterSplits.invoiceLineId),
+              asc(invoiceLineCostCenterSplits.sortOrder),
+            );
+    const lineas = filas.flatMap((l) =>
+      destinosLineaFactura(
+        l,
+        fracciones.filter((x) => x.lineId === l.id),
+      ),
+    );
     await this.contabilizar(tx, {
       companyId,
       fecha: f.issueDate,

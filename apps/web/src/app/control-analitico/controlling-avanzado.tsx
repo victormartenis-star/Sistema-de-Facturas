@@ -129,6 +129,9 @@ export function SegmentosReparto({ gestiona }: { gestiona: boolean }) {
   const toast = useToast();
   const [cicloId, setCicloId] = useState('');
   const [borrador, setBorrador] = useState<SegmentoBorrador[] | null>(null);
+  // Ciclo recíproco (Fase 24): método iterativo con máximo de iteraciones.
+  const [reciproco, setReciproco] = useState(false);
+  const [maxIter, setMaxIter] = useState('200');
   const ciclos = useQuery({
     queryKey: ['control-analitico', 'ciclos'],
     queryFn: controlAnaliticoApi.ciclos,
@@ -145,10 +148,22 @@ export function SegmentosReparto({ gestiona }: { gestiona: boolean }) {
   const ciclo: CicloRepartoDto | undefined =
     ciclos.data?.find((c) => c.id === cicloId) ?? ciclos.data?.[0];
   const guardar = useEnvio(
-    (b: { c: CicloRepartoDto; segs: SegmentoBorrador[] }, clave) =>
+    (
+      b: {
+        c: CicloRepartoDto;
+        segs: SegmentoBorrador[];
+        reciproco: boolean;
+        maxIteraciones: number;
+      },
+      clave,
+    ) =>
       controlAnaliticoApi.definirSegmentos(
         b.c.id,
         {
+          ...(b.reciproco && {
+            reciproco: true,
+            maxIteraciones: b.maxIteraciones,
+          }),
           segmentos: b.segs.map((s) => ({
             nombre: s.nombre.trim(),
             criterio: s.criterio,
@@ -166,7 +181,7 @@ export function SegmentosReparto({ gestiona }: { gestiona: boolean }) {
     (c) => {
       toast(
         c.segmentos?.length
-          ? `Ciclo ${c.codigo}: ${c.segmentos.length + 1} segmentos`
+          ? `Ciclo ${c.codigo}: ${c.segmentos.length + 1} segmentos${c.reciproco ? ' (recíproco)' : ''}`
           : `Ciclo ${c.codigo}: vuelve a ser simple`,
       );
       setBorrador(null);
@@ -210,10 +225,19 @@ export function SegmentosReparto({ gestiona }: { gestiona: boolean }) {
           <button
             type="button"
             className={btnGhostCls}
-            onClick={() => setBorrador((ciclo.segmentos ?? []).map(aBorrador))}
+            onClick={() => {
+              setBorrador((ciclo.segmentos ?? []).map(aBorrador));
+              setReciproco(ciclo.reciproco === true);
+              setMaxIter(String(ciclo.maxIteraciones ?? 200));
+            }}
           >
             Editar segmentos
           </button>
+        )}
+        {ciclo.reciproco && (
+          <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-medium text-violet-700">
+            Recíproco · máx. {ciclo.maxIteraciones} iteraciones
+          </span>
         )}
       </div>
       <ul className="divide-y rounded-xl border bg-white shadow-sm">
@@ -239,10 +263,42 @@ export function SegmentosReparto({ gestiona }: { gestiona: boolean }) {
           onSubmit={(e) => {
             e.preventDefault();
             if (can('editar', 'control_analitico')) {
-              guardar.enviar({ c: ciclo, segs: borrador });
+              guardar.enviar({
+                c: ciclo,
+                segs: borrador,
+                reciproco,
+                maxIteraciones: Math.min(
+                  1000,
+                  Math.max(1, Math.trunc(Number(maxIter)) || 200),
+                ),
+              });
             }
           }}
         >
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-white p-3 text-sm shadow-sm">
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={reciproco}
+                onChange={(e) => setReciproco(e.target.checked)}
+              />
+              Ciclo recíproco (los segmentos se reparten entre sí; método
+              iterativo hasta converger al céntimo)
+            </label>
+            {reciproco && (
+              <label className="flex items-center gap-1 text-xs text-gray-600">
+                Máx. iteraciones
+                <input
+                  type="number"
+                  min={1}
+                  max={1000}
+                  className={`${inputCls} w-24`}
+                  value={maxIter}
+                  onChange={(e) => setMaxIter(e.target.value)}
+                />
+              </label>
+            )}
+          </div>
           {borrador.map((s, i) => (
             <div
               key={i}

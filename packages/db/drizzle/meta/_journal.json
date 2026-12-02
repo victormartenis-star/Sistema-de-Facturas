@@ -617,6 +617,13 @@
       "when": 1796214610944,
       "tag": "0087_fase23_group_reporting_completo",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1796235639058,
+      "tag": "0088_fase24_controlling_analitico",
+      "breakpoints": true
     }
   ]
 }

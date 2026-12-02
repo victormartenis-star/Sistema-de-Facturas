@@ -73,6 +73,7 @@ export const AUDIT_ENTITY_TYPES = [
   'goodwill_impairment',
   'consolidated_statements',
   'cost_center_budget',
+  'cost_center_class_budget',
   'company',
   'cost_center',
   'allocation_cycle',

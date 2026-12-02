@@ -51,6 +51,7 @@ import { registrarGrc } from './tools/grc';
 import { registrarGroupReportingAvanzado } from './tools/group-reporting-avanzado';
 import { registrarGroupReportingCompleto } from './tools/group-reporting-completo';
 import { registrarControllingAvanzado } from './tools/controlling-avanzado';
+import { registrarPresupuestoClaseCoste } from './tools/presupuesto-clase-coste';
 import { registrarLaboral } from './tools/laboral';
 import { registrarObraDocumental } from './tools/obra-documental';
 
@@ -99,6 +100,7 @@ async function main() {
   registrarGroupReportingAvanzado(server);
   registrarGroupReportingCompleto(server);
   registrarControllingAvanzado(server);
+  registrarPresupuestoClaseCoste(server);
   registrarLaboral(server);
   registrarObraDocumental(server);
 

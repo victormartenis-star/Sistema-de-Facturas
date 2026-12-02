@@ -12,7 +12,7 @@ import {
   type InvoiceDto,
   type PresupuestoCentroDto,
   type PresupuestoCentrosRealDto,
-  type ReimputacionFacturaDto,
+  type ReimputacionMultiCentroDto,
 } from '@erp/shared';
 import { ErrorApi, pedir, pedirVersionado, query } from '../api';
 import { ejecutar } from '../comun';
@@ -43,10 +43,12 @@ export function registrarControllingAvanzado(server: McpServer) {
       title: 'Reimputar el centro de coste de líneas de una compra',
       description:
         'Admin, gerente o administración. Cambia el centro de coste de líneas sin obra de una ' +
-        'factura de compra; si ya está contabilizada, anula su asiento y lo rehace con los centros ' +
-        'nuevos (el gasto total no cambia). Lee la versión y envía If-Match. Errores: ' +
-        'COST_CENTER_PROJECT_CONFLICT, COST_CENTER_INVOICE_KIND_INVALID, INVOICE_LINE_NOT_FOUND, ' +
-        'COST_CENTER_INACTIVE, FISCAL_PERIOD_CLOSED.',
+        'factura de compra (por línea, costCenterId o null, o un reparto multi-centro de 2+ ' +
+        'fracciones por importe exacto o por porcentaje, Fase 24); si ya está contabilizada, ' +
+        'anula su asiento y lo rehace (el gasto total no cambia). Lee la versión y envía ' +
+        'If-Match. Errores: COST_CENTER_PROJECT_CONFLICT, COST_CENTER_INVOICE_KIND_INVALID, ' +
+        'INVOICE_LINE_NOT_FOUND, COST_CENTER_INACTIVE, COST_CENTER_SPLIT_INVALID, ' +
+        'COST_CENTER_SPLIT_UNBALANCED, FISCAL_PERIOD_CLOSED.',
       inputSchema: {
         invoiceId: uuid,
         ...reimputarCentrosFacturaSchema.innerType().shape,
@@ -55,7 +57,7 @@ export function registrarControllingAvanzado(server: McpServer) {
     },
     async ({ invoiceId, ...body }) =>
       ejecutar(() =>
-        pedirVersionado<ReimputacionFacturaDto>(
+        pedirVersionado<ReimputacionMultiCentroDto>(
           `/invoices/${invoiceId}/imputacion-centros`,
           {
             method: 'POST',
@@ -81,20 +83,31 @@ export function registrarControllingAvanzado(server: McpServer) {
         'Admin o gerente. El ciclo es el segmento 1; estos son el 2…n y se ejecutan en orden, ' +
         'repartiendo cada uno lo que le llega de los anteriores (cascada). Lista vacía = ciclo ' +
         'simple. Reglas: un emisor en un solo segmento y sin retorno a emisores anteriores ' +
-        '(ALLOCATION_SEGMENT_INVALID). Lee la versión del ciclo y envía If-Match.',
+        '(ALLOCATION_SEGMENT_INVALID). Con reciproco=true (Fase 24) los segmentos pueden ' +
+        'repartirse entre sí (Informática ↔ Administración) y la ejecución itera hasta converger ' +
+        'al céntimo (maxIteraciones 1–1000, por defecto 200); el coste debe llegar a un receptor ' +
+        'final. Lee la versión del ciclo y envía If-Match.',
       inputSchema: {
         cicloId: uuid,
         segmentos: z.array(segmentoRepartoSchema).max(20),
+        reciproco: z.boolean().optional(),
+        maxIteraciones: z.number().int().min(1).max(1000).optional(),
       },
       annotations: { readOnlyHint: false, idempotentHint: true },
     },
-    async ({ cicloId, segmentos }) =>
+    async ({ cicloId, segmentos, reciproco, maxIteraciones }) =>
       ejecutar(() =>
         pedirVersionado<CicloRepartoDto>(
           `/control-analitico/ciclos/${cicloId}/segmentos`,
           {
             method: 'POST',
-            body: JSON.stringify(segmentosCicloSchema.parse({ segmentos })),
+            body: JSON.stringify(
+              segmentosCicloSchema.parse({
+                segmentos,
+                reciproco,
+                maxIteraciones,
+              }),
+            ),
             headers: idem(),
           },
           async () =>
