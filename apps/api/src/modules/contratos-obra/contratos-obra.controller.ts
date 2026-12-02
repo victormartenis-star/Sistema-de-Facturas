@@ -19,9 +19,17 @@ import {
   contratoObraCreateSchema,
   contratoObraUpdateSchema,
 } from '@erp/shared';
+import { Roles } from '../../auth/roles';
+import { Idempotente } from '../../common/idempotencia/idempotente.decorator';
+import { VersionEsperada } from '../../common/version';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { ContratosObraService } from './contratos-obra.service';
 
+/**
+ * Contratos de obra (cliente o subcontrata). Fase 21: un contrato es un
+ * compromiso económico, así que sus mutaciones son de admin, gerente y
+ * administración (`@Roles`); el jefe de obra los consulta en sus obras.
+ */
 @Controller('contratos-obra')
 export class ContratosObraController {
   constructor(private readonly service: ContratosObraService) {}
@@ -40,6 +48,8 @@ export class ContratosObraController {
   }
 
   @Post()
+  @Roles('admin', 'gerente', 'administracion')
+  @Idempotente()
   create(
     @Body(new ZodValidationPipe(contratoObraCreateSchema))
     body: ContratoObraCreateInput,
@@ -49,18 +59,24 @@ export class ContratosObraController {
 
   /** Actualiza el contrato; pasar `estadoFirma: 'firmado'` valida PDF + fecha + CAE. */
   @Patch(':id')
+  @Roles('admin', 'gerente', 'administracion')
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(contratoObraUpdateSchema))
     body: ContratoObraUpdateInput,
+    @VersionEsperada({ exigible: true }) version?: number,
   ) {
-    return this.service.update(id, body);
+    return this.service.update(id, body, version);
   }
 
   @Delete(':id')
+  @Roles('admin', 'gerente', 'administracion')
   @HttpCode(204)
-  remove(@Param('id', ParseUUIDPipe) id: string) {
-    return this.service.remove(id);
+  remove(
+    @Param('id', ParseUUIDPipe) id: string,
+    @VersionEsperada({ exigible: true }) version?: number,
+  ) {
+    return this.service.remove(id, version);
   }
 
   @Get(':id/anexos')
@@ -69,6 +85,8 @@ export class ContratosObraController {
   }
 
   @Post(':id/anexos')
+  @Roles('admin', 'gerente', 'administracion')
+  @Idempotente()
   addAnexo(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(contratoObraAnexoCreateSchema))

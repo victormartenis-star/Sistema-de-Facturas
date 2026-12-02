@@ -19,6 +19,9 @@ import {
   signerRechazarSchema,
 } from '@erp/shared';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
+import { Roles } from '../../auth/roles';
+import { Idempotente } from '../../common/idempotencia/idempotente.decorator';
+import { VersionEsperada } from '../../common/version';
 import { ESignatureService } from './e-signature.service';
 
 @Controller('e-signature')
@@ -40,6 +43,8 @@ export class ESignatureController {
   }
 
   @Post('requests')
+  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Idempotente()
   create(
     @Body(new ZodValidationPipe(signatureRequestCreateSchema))
     body: SignatureRequestCreateInput,
@@ -47,9 +52,14 @@ export class ESignatureController {
     return this.service.create(body);
   }
 
+  /** Fase 21: If-Match obligatorio (versión de la solicitud). */
   @Patch('requests/:id/cancelar')
-  cancelar(@Param('id', ParseUUIDPipe) id: string) {
-    return this.service.cancelar(id);
+  @Roles('admin', 'gerente', 'administracion', 'obra')
+  cancelar(
+    @Param('id', ParseUUIDPipe) id: string,
+    @VersionEsperada({ exigible: true }) version?: number,
+  ) {
+    return this.service.cancelar(id, version);
   }
 
   @Post('requests/:id/firmantes/:signerId/firmar')

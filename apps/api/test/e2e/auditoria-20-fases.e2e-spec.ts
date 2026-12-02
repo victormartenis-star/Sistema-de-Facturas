@@ -85,6 +85,7 @@ describe('Auditoría 20 fases (integración)', () => {
 
     const r = await obraApi()
       .patch(`/actas-recepcion/repasos/${repaso.body.id}`)
+      .set('If-Match', ifMatch(repaso.body.version))
       .send({ descripcion: 'Manipulado' })
       .expect(404);
     expect(r.body.errorCode).toBe('REVIEW_NOT_FOUND');
@@ -97,6 +98,7 @@ describe('Auditoría 20 fases (integración)', () => {
     );
     await api()
       .patch(`/actas-recepcion/repasos/${randomUUID()}`)
+      .set('If-Match', ifMatch(1))
       .send({ descripcion: 'x' })
       .expect(404);
   });

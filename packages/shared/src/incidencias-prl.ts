@@ -93,6 +93,8 @@ export interface IncidenciaPRLDto {
   notas: string | null;
   /** true si sigue abierta/en subsanación y el plazo ya venció. */
   fueraDePlazo: boolean;
+  /** Concurrencia optimista (If-Match), Fase 21. */
+  version: number;
   createdAt: string;
   updatedAt: string;
 }

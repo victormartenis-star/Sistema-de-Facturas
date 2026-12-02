@@ -94,6 +94,8 @@ export interface PermisoPublicoDto {
   notas: string | null;
   /** Nivel de alerta de caducidad a fecha de hoy; null si no aplica. */
   alertLevel: PermisoAlertLevel;
+  /** Concurrencia optimista (If-Match), Fase 21. */
+  version: number;
   createdAt: string;
   updatedAt: string;
 }

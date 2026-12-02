@@ -29,7 +29,7 @@ import {
   bankAccountUpdateSchema,
   setPaymentInstrumentSchema,
 } from '@erp/shared';
-import { Roles } from '../auth/roles';
+import { ROLES_ADMINISTRACION, Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
 import { VersionEsperada } from '../common/version';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
@@ -75,6 +75,7 @@ export class TreasuryController {
 
   /** Cobro o pago, total o parcial (Idempotency-Key; If-Match opcional con la versión del vencimiento). */
   @Post('milestones/:id/liquidaciones')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   settle(
     @Param('id', ParseUUIDPipe) id: string,
@@ -87,6 +88,7 @@ export class TreasuryController {
 
   /** Anula una liquidación (con motivo); el vencimiento recupera ese saldo vivo. */
   @Post('liquidaciones/:id/anular')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   cancelSettlement(
@@ -100,6 +102,7 @@ export class TreasuryController {
 
   /** Liquida todo el saldo vivo con fecha de hoy. */
   @Post('milestones/:id/pagar')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(204)
   async pay(@Param('id', ParseUUIDPipe) id: string) {
@@ -108,6 +111,7 @@ export class TreasuryController {
 
   /** Anula todas las liquidaciones vigentes del vencimiento. */
   @Post('milestones/:id/reabrir')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(204)
   async reopen(@Param('id', ParseUUIDPipe) id: string) {

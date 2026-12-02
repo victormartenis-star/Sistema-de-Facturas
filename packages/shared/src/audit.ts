@@ -135,6 +135,12 @@ export const AUDIT_ENTITY_TYPES = [
   'requisito_prl',
   'asignacion_obra',
   'cae_habilitacion',
+  'incidencia_prl',
+  'acta_recepcion',
+  'acta_repaso',
+  'contrato_obra',
+  'contrato_obra_anexo',
+  'permiso_publico',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 

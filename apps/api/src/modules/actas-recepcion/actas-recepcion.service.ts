@@ -17,12 +17,20 @@ import {
   computeActaEstadoFirma,
   computeRepasosProgreso,
 } from '@erp/shared';
+import { AuditService } from '../../audit/audit.service';
 import { DbService } from '../../db/db.service';
 import {
   exigirFilaVisible,
   exigirObraAccesible,
   filtroObrasAccesibles,
 } from '../../common/acceso-obra';
+import { exigirDocumentoDeEmpresa } from '../../common/pertenencia-empresa';
+import {
+  condicionVersion,
+  falloActualizacion,
+  incrementarVersion,
+  verificarVersion,
+} from '../../common/version';
 
 function toDto(row: ActaRecepcion): ActaRecepcionDto {
   return {
@@ -33,6 +41,7 @@ function toDto(row: ActaRecepcion): ActaRecepcionDto {
     estado: row.estado,
     documentId: row.documentId,
     notas: row.notas,
+    version: row.version,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -48,12 +57,30 @@ function toRepasoDto(row: ActaRecepcionRepaso): ActaRecepcionRepasoDto {
     estado: row.estado,
     fechaSubsanacion: row.fechaSubsanacion,
     sortOrder: row.sortOrder,
+    version: row.version,
   };
+}
+
+function actaNoEncontrada() {
+  return new NotFoundException({
+    code: 'RECEPTION_ACT_NOT_FOUND',
+    message: 'Acta de recepción no encontrada',
+  });
+}
+
+function repasoNoEncontrado() {
+  return new NotFoundException({
+    code: 'REVIEW_NOT_FOUND',
+    message: 'Repaso no encontrado',
+  });
 }
 
 @Injectable()
 export class ActasRecepcionService {
-  constructor(private readonly dbs: DbService) {}
+  constructor(
+    private readonly dbs: DbService,
+    private readonly audit: AuditService,
+  ) {}
 
   private get db() {
     return this.dbs.db;
@@ -103,13 +130,8 @@ export class ActasRecepcionService {
         ),
       )
       .limit(1);
-    const noEncontrada = () =>
-      new NotFoundException({
-        code: 'RECEPTION_ACT_NOT_FOUND',
-        message: 'Acta de recepción no encontrada',
-      });
-    if (!row) throw noEncontrada();
-    await exigirFilaVisible(this.dbs, row.projectId, noEncontrada);
+    if (!row) throw actaNoEncontrada();
+    await exigirFilaVisible(this.dbs, row.projectId, actaNoEncontrada);
     return row;
   }
 
@@ -120,6 +142,11 @@ export class ActasRecepcionService {
   async create(body: ActaRecepcionCreateInput): Promise<ActaRecepcionDto> {
     const companyId = this.getCompanyId();
     await exigirObraAccesible(this.dbs, body.projectId);
+    await exigirDocumentoDeEmpresa(
+      this.dbs,
+      body.documentId,
+      'DOCUMENT_NOT_FOUND',
+    );
     const values: NewActaRecepcion = {
       companyId,
       projectId: body.projectId,
@@ -128,38 +155,113 @@ export class ActasRecepcionService {
       documentId: body.documentId,
       notas: body.notas,
     };
-    const [row] = await this.db
-      .insert(actasRecepcion)
-      .values(values)
-      .returning();
+    const row = await this.db.transaction(async (tx) => {
+      const [row] = await tx.insert(actasRecepcion).values(values).returning();
+      await this.audit.registrar(tx, {
+        entityType: 'acta_recepcion',
+        entityId: row.id,
+        action: 'create',
+        newData: row,
+        meta: { projectId: row.projectId },
+      });
+      return row;
+    });
     return toDto(row);
   }
 
   async update(
     id: string,
     body: ActaRecepcionUpdateInput,
+    versionEsperada?: number,
   ): Promise<ActaRecepcionDto> {
-    await this.getRow(id);
-    const [row] = await this.db
-      .update(actasRecepcion)
-      .set({
-        ...(body.tipo !== undefined && { tipo: body.tipo }),
-        ...(body.fecha !== undefined && { fecha: body.fecha }),
-        ...(body.documentId !== undefined && { documentId: body.documentId }),
-        ...(body.notas !== undefined && { notas: body.notas }),
-        updatedAt: new Date(),
-      })
-      .where(eq(actasRecepcion.id, id))
-      .returning();
+    const current = await this.getRow(id);
+    verificarVersion(current.version, versionEsperada);
+    if (body.documentId !== undefined) {
+      await exigirDocumentoDeEmpresa(
+        this.dbs,
+        body.documentId,
+        'DOCUMENT_NOT_FOUND',
+      );
+    }
+    const row = await this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(actasRecepcion)
+        .set({
+          ...(body.tipo !== undefined && { tipo: body.tipo }),
+          ...(body.fecha !== undefined && { fecha: body.fecha }),
+          ...(body.documentId !== undefined && {
+            documentId: body.documentId,
+          }),
+          ...(body.notas !== undefined && { notas: body.notas }),
+          version: incrementarVersion(actasRecepcion),
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(actasRecepcion.id, id),
+            isNull(actasRecepcion.deletedAt),
+            condicionVersion(actasRecepcion, versionEsperada),
+          ),
+        )
+        .returning();
+      if (!row) {
+        return falloActualizacion(
+          tx,
+          actasRecepcion,
+          id,
+          versionEsperada,
+          actaNoEncontrada,
+        );
+      }
+      await this.audit.registrar(tx, {
+        entityType: 'acta_recepcion',
+        entityId: id,
+        action: 'update',
+        oldData: current,
+        newData: row,
+        meta: { projectId: row.projectId },
+      });
+      return row;
+    });
     return toDto(row);
   }
 
-  async remove(id: string): Promise<void> {
-    await this.getRow(id);
-    await this.db
-      .update(actasRecepcion)
-      .set({ deletedAt: new Date(), updatedAt: new Date() })
-      .where(eq(actasRecepcion.id, id));
+  async remove(id: string, versionEsperada?: number): Promise<void> {
+    const current = await this.getRow(id);
+    verificarVersion(current.version, versionEsperada);
+    await this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(actasRecepcion)
+        .set({
+          deletedAt: new Date(),
+          updatedAt: new Date(),
+          version: incrementarVersion(actasRecepcion),
+        })
+        .where(
+          and(
+            eq(actasRecepcion.id, id),
+            isNull(actasRecepcion.deletedAt),
+            condicionVersion(actasRecepcion, versionEsperada),
+          ),
+        )
+        .returning();
+      if (!row) {
+        return falloActualizacion(
+          tx,
+          actasRecepcion,
+          id,
+          versionEsperada,
+          actaNoEncontrada,
+        );
+      }
+      await this.audit.registrar(tx, {
+        entityType: 'acta_recepcion',
+        entityId: id,
+        action: 'delete',
+        oldData: current,
+        meta: { projectId: current.projectId },
+      });
+    });
   }
 
   async listRepasos(actaId: string): Promise<ActaRecepcionRepasoDto[]> {
@@ -176,64 +278,94 @@ export class ActasRecepcionService {
     actaId: string,
     body: RepasoCreateInput,
   ): Promise<ActaRecepcionRepasoDto> {
-    await this.getRow(actaId);
-    const [row] = await this.db
-      .insert(actaRecepcionRepasos)
-      .values({
-        actaId,
-        descripcion: body.descripcion,
-        responsable: body.responsable,
-        fechaLimite: body.fechaLimite,
-      })
-      .returning();
+    const acta = await this.getRow(actaId);
+    const row = await this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .insert(actaRecepcionRepasos)
+        .values({
+          actaId,
+          descripcion: body.descripcion,
+          responsable: body.responsable,
+          fechaLimite: body.fechaLimite,
+        })
+        .returning();
+      await this.audit.registrar(tx, {
+        entityType: 'acta_repaso',
+        entityId: row.id,
+        action: 'create',
+        newData: row,
+        meta: { actaId, projectId: acta.projectId },
+      });
+      return row;
+    });
     return toRepasoDto(row);
   }
 
+  /**
+   * El repaso no lleva company_id: se valida a través de su acta (empresa y
+   * obra accesible) antes de tocarlo, con If-Match sobre su propia versión.
+   */
   async updateRepaso(
     repasoId: string,
     body: RepasoUpdateInput,
+    versionEsperada?: number,
   ): Promise<ActaRecepcionRepasoDto> {
-    const noEncontrado = () =>
-      new NotFoundException({
-        code: 'REVIEW_NOT_FOUND',
-        message: 'Repaso no encontrado',
-      });
-    // El repaso no lleva company_id: se valida a través de su acta (empresa
-    // y obra accesible) antes de tocarlo — antes bastaba con conocer el id.
-    const [repaso] = await this.db
-      .select({ actaId: actaRecepcionRepasos.actaId })
+    const [current] = await this.db
+      .select()
       .from(actaRecepcionRepasos)
       .where(eq(actaRecepcionRepasos.id, repasoId))
       .limit(1);
-    if (!repaso) throw noEncontrado();
-    await this.getRow(repaso.actaId).catch(() => {
-      throw noEncontrado();
+    if (!current) throw repasoNoEncontrado();
+    const acta = await this.getRow(current.actaId).catch(() => {
+      throw repasoNoEncontrado();
     });
-    const [row] = await this.db
-      .update(actaRecepcionRepasos)
-      .set({
-        ...(body.descripcion !== undefined && {
-          descripcion: body.descripcion,
-        }),
-        ...(body.responsable !== undefined && {
-          responsable: body.responsable,
-        }),
-        ...(body.fechaLimite !== undefined && {
-          fechaLimite: body.fechaLimite,
-        }),
-        ...(body.estado !== undefined && { estado: body.estado }),
-        ...(body.fechaSubsanacion !== undefined && {
-          fechaSubsanacion: body.fechaSubsanacion,
-        }),
-        updatedAt: new Date(),
-      })
-      .where(eq(actaRecepcionRepasos.id, repasoId))
-      .returning();
-    if (!row)
-      throw new NotFoundException({
-        code: 'REVIEW_NOT_FOUND',
-        message: 'Repaso no encontrado',
+    verificarVersion(current.version, versionEsperada);
+    const row = await this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(actaRecepcionRepasos)
+        .set({
+          ...(body.descripcion !== undefined && {
+            descripcion: body.descripcion,
+          }),
+          ...(body.responsable !== undefined && {
+            responsable: body.responsable,
+          }),
+          ...(body.fechaLimite !== undefined && {
+            fechaLimite: body.fechaLimite,
+          }),
+          ...(body.estado !== undefined && { estado: body.estado }),
+          ...(body.fechaSubsanacion !== undefined && {
+            fechaSubsanacion: body.fechaSubsanacion,
+          }),
+          version: incrementarVersion(actaRecepcionRepasos),
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(actaRecepcionRepasos.id, repasoId),
+            condicionVersion(actaRecepcionRepasos, versionEsperada),
+          ),
+        )
+        .returning();
+      if (!row) {
+        return falloActualizacion(
+          tx,
+          actaRecepcionRepasos,
+          repasoId,
+          versionEsperada,
+          repasoNoEncontrado,
+        );
+      }
+      await this.audit.registrar(tx, {
+        entityType: 'acta_repaso',
+        entityId: repasoId,
+        action: 'update',
+        oldData: current,
+        newData: row,
+        meta: { actaId: current.actaId, projectId: acta.projectId },
       });
+      return row;
+    });
     return toRepasoDto(row);
   }
 
@@ -242,15 +374,48 @@ export class ActasRecepcionService {
    * pendiente, `firmada_con_reservas` en caso contrario — regla pura de
    * `computeActaEstadoFirma`, no una elección manual del usuario.
    */
-  async firmar(actaId: string): Promise<ActaRecepcionDto> {
-    await this.getRow(actaId);
+  async firmar(
+    actaId: string,
+    versionEsperada?: number,
+  ): Promise<ActaRecepcionDto> {
+    const current = await this.getRow(actaId);
+    verificarVersion(current.version, versionEsperada);
     const repasos = await this.listRepasos(actaId);
     const estado = computeActaEstadoFirma(repasos);
-    const [row] = await this.db
-      .update(actasRecepcion)
-      .set({ estado, updatedAt: new Date() })
-      .where(eq(actasRecepcion.id, actaId))
-      .returning();
+    const row = await this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(actasRecepcion)
+        .set({
+          estado,
+          version: incrementarVersion(actasRecepcion),
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(actasRecepcion.id, actaId),
+            condicionVersion(actasRecepcion, versionEsperada),
+          ),
+        )
+        .returning();
+      if (!row) {
+        return falloActualizacion(
+          tx,
+          actasRecepcion,
+          actaId,
+          versionEsperada,
+          actaNoEncontrada,
+        );
+      }
+      await this.audit.registrar(tx, {
+        entityType: 'acta_recepcion',
+        entityId: actaId,
+        action: 'update',
+        oldData: { estado: current.estado, version: current.version },
+        newData: { estado: row.estado, version: row.version },
+        meta: { operacion: 'firmar', projectId: row.projectId },
+      });
+      return row;
+    });
     return toDto(row);
   }
 

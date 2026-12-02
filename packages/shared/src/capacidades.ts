@@ -66,6 +66,10 @@ export const RECURSOS_UI = [
   'personal_obra',
   /** Habilitación CAE de subcontratas y control PRL/CAE de la obra (Fase 20): admin y gerente. */
   'cae',
+  /** Firmar un acta de recepción (recepción contractual, Fase 21): admin y gerente. */
+  'acta_firma',
+  /** Contratos de obra con cliente o subcontrata (Fase 21): admin, gerente y administración. */
+  'contrato_obra',
 ] as const;
 export type RecursoUi = (typeof RECURSOS_UI)[number];
 
@@ -89,7 +93,8 @@ export function can(
     recurso === 'cierre_ejercicio' ||
     recurso === 'control_analitico' ||
     recurso === 'tarifa_interna' ||
-    recurso === 'cae'
+    recurso === 'cae' ||
+    recurso === 'acta_firma'
   )
     return rol === 'admin' || rol === 'gerente';
   if (recurso === 'personal_obra')
@@ -106,7 +111,8 @@ export function can(
     recurso === 'retencion' ||
     recurso === 'banca' ||
     recurso === 'mantenimiento' ||
-    recurso === 'gobierno';
+    recurso === 'gobierno' ||
+    recurso === 'contrato_obra';
   if (restringida) return ROLES_RECTIFICAR.includes(rol);
   return true;
 }

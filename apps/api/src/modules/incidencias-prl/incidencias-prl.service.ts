@@ -8,12 +8,20 @@ import {
   isIncidenciaFueraDePlazo,
   todayIso,
 } from '@erp/shared';
+import { AuditService } from '../../audit/audit.service';
 import { DbService } from '../../db/db.service';
 import {
   exigirFilaVisible,
   exigirObraAccesible,
   filtroObrasAccesibles,
 } from '../../common/acceso-obra';
+import { exigirDocumentoDeEmpresa } from '../../common/pertenencia-empresa';
+import {
+  condicionVersion,
+  falloActualizacion,
+  incrementarVersion,
+  verificarVersion,
+} from '../../common/version';
 
 function toDto(row: IncidenciaPRL, today: string): IncidenciaPRLDto {
   return {
@@ -30,14 +38,25 @@ function toDto(row: IncidenciaPRL, today: string): IncidenciaPRLDto {
     documentId: row.documentId,
     notas: row.notas,
     fueraDePlazo: isIncidenciaFueraDePlazo(row, today),
+    version: row.version,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
 }
 
+function noEncontrada() {
+  return new NotFoundException({
+    code: 'INCIDENT_NOT_FOUND',
+    message: 'Incidencia no encontrada',
+  });
+}
+
 @Injectable()
 export class IncidenciasPRLService {
-  constructor(private readonly dbs: DbService) {}
+  constructor(
+    private readonly dbs: DbService,
+    private readonly audit: AuditService,
+  ) {}
 
   private get db() {
     return this.dbs.db;
@@ -94,11 +113,6 @@ export class IncidenciasPRLService {
         ),
       )
       .limit(1);
-    const noEncontrada = () =>
-      new NotFoundException({
-        code: 'INCIDENT_NOT_FOUND',
-        message: 'Incidencia no encontrada',
-      });
     if (!row) throw noEncontrada();
     await exigirFilaVisible(this.dbs, row.projectId, noEncontrada);
     return row;
@@ -111,6 +125,11 @@ export class IncidenciasPRLService {
   async create(body: IncidenciaPRLCreateInput): Promise<IncidenciaPRLDto> {
     const companyId = this.getCompanyId();
     await exigirObraAccesible(this.dbs, body.projectId);
+    await exigirDocumentoDeEmpresa(
+      this.dbs,
+      body.documentId,
+      'DOCUMENT_NOT_FOUND',
+    );
     const values: NewIncidenciaPRL = {
       companyId,
       projectId: body.projectId,
@@ -123,57 +142,132 @@ export class IncidenciasPRLService {
       documentId: body.documentId,
       notas: body.notas,
     };
-    const [row] = await this.db
-      .insert(incidenciasPRL)
-      .values(values)
-      .returning();
+    const row = await this.db.transaction(async (tx) => {
+      const [row] = await tx.insert(incidenciasPRL).values(values).returning();
+      await this.audit.registrar(tx, {
+        entityType: 'incidencia_prl',
+        entityId: row.id,
+        action: 'create',
+        newData: row,
+        meta: { projectId: row.projectId },
+      });
+      return row;
+    });
     return toDto(row, todayIso());
   }
 
   async update(
     id: string,
     body: IncidenciaPRLUpdateInput,
+    versionEsperada?: number,
   ): Promise<IncidenciaPRLDto> {
-    await this.getRow(id);
+    const current = await this.getRow(id);
+    verificarVersion(current.version, versionEsperada);
+    if (body.documentId !== undefined) {
+      await exigirDocumentoDeEmpresa(
+        this.dbs,
+        body.documentId,
+        'DOCUMENT_NOT_FOUND',
+      );
+    }
     // Cerrar la incidencia fija la fecha de cierre a hoy, salvo que venga indicada.
     const fechaCierre =
       body.estado === 'cerrada'
         ? (body.fechaCierre ?? todayIso())
         : body.fechaCierre;
 
-    const [row] = await this.db
-      .update(incidenciasPRL)
-      .set({
-        ...(body.fecha !== undefined && { fecha: body.fecha }),
-        ...(body.puntoInspeccion !== undefined && {
-          puntoInspeccion: body.puntoInspeccion,
-        }),
-        ...(body.descripcion !== undefined && {
-          descripcion: body.descripcion,
-        }),
-        ...(body.gravedad !== undefined && { gravedad: body.gravedad }),
-        ...(body.estado !== undefined && { estado: body.estado }),
-        ...(body.responsableSubsanacion !== undefined && {
-          responsableSubsanacion: body.responsableSubsanacion,
-        }),
-        ...(body.fechaLimiteSubsanacion !== undefined && {
-          fechaLimiteSubsanacion: body.fechaLimiteSubsanacion,
-        }),
-        ...(fechaCierre !== undefined && { fechaCierre }),
-        ...(body.documentId !== undefined && { documentId: body.documentId }),
-        ...(body.notas !== undefined && { notas: body.notas }),
-        updatedAt: new Date(),
-      })
-      .where(eq(incidenciasPRL.id, id))
-      .returning();
+    const row = await this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(incidenciasPRL)
+        .set({
+          ...(body.fecha !== undefined && { fecha: body.fecha }),
+          ...(body.puntoInspeccion !== undefined && {
+            puntoInspeccion: body.puntoInspeccion,
+          }),
+          ...(body.descripcion !== undefined && {
+            descripcion: body.descripcion,
+          }),
+          ...(body.gravedad !== undefined && { gravedad: body.gravedad }),
+          ...(body.estado !== undefined && { estado: body.estado }),
+          ...(body.responsableSubsanacion !== undefined && {
+            responsableSubsanacion: body.responsableSubsanacion,
+          }),
+          ...(body.fechaLimiteSubsanacion !== undefined && {
+            fechaLimiteSubsanacion: body.fechaLimiteSubsanacion,
+          }),
+          ...(fechaCierre !== undefined && { fechaCierre }),
+          ...(body.documentId !== undefined && {
+            documentId: body.documentId,
+          }),
+          ...(body.notas !== undefined && { notas: body.notas }),
+          version: incrementarVersion(incidenciasPRL),
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(incidenciasPRL.id, id),
+            isNull(incidenciasPRL.deletedAt),
+            condicionVersion(incidenciasPRL, versionEsperada),
+          ),
+        )
+        .returning();
+      if (!row) {
+        return falloActualizacion(
+          tx,
+          incidenciasPRL,
+          id,
+          versionEsperada,
+          noEncontrada,
+        );
+      }
+      await this.audit.registrar(tx, {
+        entityType: 'incidencia_prl',
+        entityId: id,
+        action: 'update',
+        oldData: current,
+        newData: row,
+        meta: { projectId: row.projectId },
+      });
+      return row;
+    });
     return toDto(row, todayIso());
   }
 
-  async remove(id: string): Promise<void> {
-    await this.getRow(id);
-    await this.db
-      .update(incidenciasPRL)
-      .set({ deletedAt: new Date(), updatedAt: new Date() })
-      .where(eq(incidenciasPRL.id, id));
+  async remove(id: string, versionEsperada?: number): Promise<void> {
+    const current = await this.getRow(id);
+    verificarVersion(current.version, versionEsperada);
+    await this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(incidenciasPRL)
+        .set({
+          deletedAt: new Date(),
+          updatedAt: new Date(),
+          version: incrementarVersion(incidenciasPRL),
+        })
+        .where(
+          and(
+            eq(incidenciasPRL.id, id),
+            isNull(incidenciasPRL.deletedAt),
+            condicionVersion(incidenciasPRL, versionEsperada),
+          ),
+        )
+        .returning();
+      if (!row) {
+        return falloActualizacion(
+          tx,
+          incidenciasPRL,
+          id,
+          versionEsperada,
+          noEncontrada,
+        );
+      }
+      await this.audit.registrar(tx, {
+        entityType: 'incidencia_prl',
+        entityId: id,
+        action: 'delete',
+        oldData: current,
+        meta: { projectId: current.projectId },
+      });
+    });
   }
 }

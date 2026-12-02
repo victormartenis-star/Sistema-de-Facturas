@@ -387,6 +387,8 @@ export const TITULO_POR_CODIGO: Readonly<Record<string, string>> = {
   PARTE_MAQUINARIA_APROBADO: 'Parte de maquinaria ya aprobado',
   PARTE_MAQUINARIA_YA_APROBADO: 'Parte de maquinaria ya aprobado',
   PROJECT_REQUIRED: 'Obra obligatoria',
+  CONTRATO_OBRA_CONTACTO_AJENO: 'El contacto no pertenece a la empresa',
+  CONTRATO_OBRA_DOCUMENTO_AJENO: 'El documento no pertenece a la empresa',
   ASIGNACION_OBRA_DUPLICADA: 'Trabajador ya asignado a la obra',
   ASIGNACION_OBRA_FINALIZADA: 'Asignación a obra ya finalizada',
   CAE_HABILITACION_DUPLICADA: 'Subcontrata ya habilitada en la obra',

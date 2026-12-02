@@ -40,7 +40,8 @@ describe('can', () => {
                 r === 'control_analitico' ||
                 r === 'tarifa_interna' ||
                 r === 'cae' ||
-                r === 'personal_obra')
+                r === 'personal_obra' ||
+                r === 'acta_firma')
             ) || a === 'exportar';
           expect(can(rol, a, r)).toBe(esperado);
         }
@@ -75,6 +76,15 @@ describe('can', () => {
     expect(can('obra', 'crear', 'cae')).toBe(false);
     expect(can('gerente', 'cambiarEstado', 'cae')).toBe(true);
     expect(can('lector', 'exportar', 'cae')).toBe(true);
+  });
+
+  it('Fase 21: firmar actas solo dirección; contratos de obra fuera del rol obra', () => {
+    expect(can('obra', 'cambiarEstado', 'acta_firma')).toBe(false);
+    expect(can('administracion', 'cambiarEstado', 'acta_firma')).toBe(false);
+    expect(can('gerente', 'cambiarEstado', 'acta_firma')).toBe(true);
+    expect(can('obra', 'crear', 'contrato_obra')).toBe(false);
+    expect(can('administracion', 'editar', 'contrato_obra')).toBe(true);
+    expect(can('lector', 'exportar', 'contrato_obra')).toBe(true);
   });
 
   it('cubre todos los roles definidos', () => {

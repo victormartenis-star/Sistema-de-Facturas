@@ -2386,6 +2386,8 @@ export const permisosPublicos = pgTable('permisos_publicos', {
   fechaVencimiento: date('fecha_vencimiento'),
   status: permisoStatusEnum('status').notNull().default('solicitado'),
   canonImporte: numeric('canon_importe', { precision: 12, scale: 2 }),
+  /** Concurrencia optimista (If-Match), Fase 21. */
+  version: integer('version').notNull().default(1),
   /** Documento adjunto (resolución, justificante de tasa…), opcional. */
   documentId: uuid('document_id').references(() => documents.id),
   notas: text('notas'),
@@ -2448,6 +2450,8 @@ export const contratosObra = pgTable('contratos_obra', {
     .default('5.00'),
   /** Cláusulas de abonos/pagos a cuenta, en texto libre (no estructurado). */
   condicionesAbono: text('condiciones_abono'),
+  /** Concurrencia optimista (If-Match), Fase 21. */
+  version: integer('version').notNull().default(1),
   notas: text('notas'),
   deletedAt: timestamp('deleted_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true })
@@ -2510,6 +2514,8 @@ export const actasRecepcion = pgTable('actas_recepcion', {
     .default('pendiente_firma'),
   /** Acta firmada escaneada, opcional. */
   documentId: uuid('document_id').references(() => documents.id),
+  /** Concurrencia optimista (If-Match), Fase 21. */
+  version: integer('version').notNull().default(1),
   notas: text('notas'),
   deletedAt: timestamp('deleted_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true })
@@ -2540,6 +2546,8 @@ export const actaRecepcionRepasos = pgTable('acta_recepcion_repasos', {
   estado: repasoEstadoEnum('estado').notNull().default('pendiente'),
   fechaSubsanacion: date('fecha_subsanacion'),
   sortOrder: integer('sort_order').notNull().default(0),
+  /** Concurrencia optimista (If-Match), Fase 21. */
+  version: integer('version').notNull().default(1),
   createdAt: timestamp('created_at', { withTimezone: true })
     .notNull()
     .defaultNow(),
@@ -2589,6 +2597,8 @@ export const incidenciasPRL = pgTable('incidencias_prl', {
   fechaCierre: date('fecha_cierre'),
   /** Foto/evidencia adjunta, opcional. */
   documentId: uuid('document_id').references(() => documents.id),
+  /** Concurrencia optimista (If-Match), Fase 21. */
+  version: integer('version').notNull().default(1),
   notas: text('notas'),
   deletedAt: timestamp('deleted_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true })
@@ -2978,6 +2988,8 @@ export const signatureRequests = pgTable('signature_requests', {
     .references(() => users.id),
   fechaLimite: date('fecha_limite'),
   completedAt: timestamp('completed_at', { withTimezone: true }),
+  /** Concurrencia optimista (If-Match), Fase 21. */
+  version: integer('version').notNull().default(1),
   deletedAt: timestamp('deleted_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true })
     .notNull()

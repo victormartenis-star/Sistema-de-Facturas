@@ -23,6 +23,7 @@ import {
   proveedorUpdateSchema,
 } from '@erp/shared';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
+import { ROLES_ADMINISTRACION, Roles } from '../../auth/roles';
 import { ProveedoresService } from './proveedores.service';
 
 @Controller('proveedores')
@@ -45,6 +46,7 @@ export class ProveedoresController {
 
   /** Crea un nuevo proveedor o subcontrata. */
   @Post()
+  @Roles(...ROLES_ADMINISTRACION)
   create(
     @Body(new ZodValidationPipe(proveedorCreateSchema))
     body: ProveedorCreateInput,
@@ -54,6 +56,7 @@ export class ProveedoresController {
 
   /** Actualiza datos del proveedor. */
   @Patch(':id')
+  @Roles(...ROLES_ADMINISTRACION)
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(proveedorUpdateSchema))
@@ -64,6 +67,7 @@ export class ProveedoresController {
 
   /** Elimina lógicamente un proveedor (si no tiene contratos activos). */
   @Delete(':id')
+  @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(204)
   remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.service.remove(id);
@@ -77,6 +81,7 @@ export class ProveedoresController {
 
   /** Crea un contrato de subcontrata para el proveedor. */
   @Post(':id/contratos')
+  @Roles(...ROLES_ADMINISTRACION)
   createContrato(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(contratoSubcontrataCreateSchema))
@@ -87,6 +92,7 @@ export class ProveedoresController {
 
   /** Actualiza un contrato de subcontrata. */
   @Patch('contratos/:contratoId')
+  @Roles(...ROLES_ADMINISTRACION)
   updateContrato(
     @Param('contratoId', ParseUUIDPipe) contratoId: string,
     @Body(new ZodValidationPipe(contratoSubcontrataUpdateSchema))
@@ -103,6 +109,7 @@ export class ProveedoresController {
 
   /** Sube documentación PRL para un proveedor. */
   @Post(':id/documentos-prl')
+  @Roles(...ROLES_ADMINISTRACION)
   uploadDocumentoPRL(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(documentoPRLUploadSchema))

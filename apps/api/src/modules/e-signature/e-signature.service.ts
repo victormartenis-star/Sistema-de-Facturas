@@ -10,6 +10,13 @@ import {
   exigirObraAccesible,
   filtroObrasAccesibles,
 } from '../../common/acceso-obra';
+import { exigirDocumentoDeEmpresa } from '../../common/pertenencia-empresa';
+import {
+  condicionVersion,
+  falloActualizacion,
+  incrementarVersion,
+  verificarVersion,
+} from '../../common/version';
 import { and, asc, desc, eq, isNull } from 'drizzle-orm';
 import {
   SignatureRequest,
@@ -56,6 +63,7 @@ function toDto(
         firmadoAt: f.firmadoAt?.toISOString() ?? null,
         motivoRechazo: f.motivoRechazo,
       })),
+    version: row.version,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -120,6 +128,11 @@ export class ESignatureService {
     const companyId = await this.dbs.getCompanyId();
     const ctx = this.dbs.getContext();
     const data = signatureRequestCreateSchema.parse(input);
+    await exigirDocumentoDeEmpresa(
+      this.dbs,
+      data.documentId,
+      'DOCUMENT_NOT_FOUND',
+    );
     if (data.projectId) await exigirObraAccesible(this.dbs, data.projectId);
     else if ((await this.dbs.getObrasAccesibles()) !== null) {
       // Un rol restringido a obras no puede crear solicitudes sin obra:
@@ -216,6 +229,7 @@ export class ESignatureService {
           .set({
             estado: nuevoEstado,
             ...(nuevoEstado === 'completada' && { completedAt: new Date() }),
+            version: incrementarVersion(signatureRequests),
             updatedAt: new Date(),
           })
           .where(eq(signatureRequests.id, requestId))
@@ -279,7 +293,11 @@ export class ESignatureService {
         const nuevoEstado = nextRequestEstado(all, row.estado);
         const [updated] = await tx
           .update(signatureRequests)
-          .set({ estado: nuevoEstado, updatedAt: new Date() })
+          .set({
+            estado: nuevoEstado,
+            version: incrementarVersion(signatureRequests),
+            updatedAt: new Date(),
+          })
           .where(eq(signatureRequests.id, requestId))
           .returning();
         await this.audit.registrar(tx, {
@@ -294,19 +312,54 @@ export class ESignatureService {
     return toDto(updatedRow, firmantes);
   }
 
-  async cancelar(id: string): Promise<SignatureRequestDto> {
+  /** Cancela una solicitud pendiente (If-Match, Fase 21) y lo audita. */
+  async cancelar(
+    id: string,
+    versionEsperada?: number,
+  ): Promise<SignatureRequestDto> {
     const row = await this.find(id);
-    if (row.estado !== 'pendiente') {
-      throw new ConflictException({
+    verificarVersion(row.version, versionEsperada);
+    const cerrada = () =>
+      new ConflictException({
         code: 'SIGNATURE_REQUEST_CLOSED',
         message: 'Esta solicitud ya está cerrada',
       });
-    }
-    const [updated] = await this.dbs.db
-      .update(signatureRequests)
-      .set({ estado: 'cancelada', updatedAt: new Date() })
-      .where(eq(signatureRequests.id, id))
-      .returning();
+    if (row.estado !== 'pendiente') throw cerrada();
+    const updated = await this.dbs.db.transaction(async (tx) => {
+      const [updated] = await tx
+        .update(signatureRequests)
+        .set({
+          estado: 'cancelada',
+          version: incrementarVersion(signatureRequests),
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(signatureRequests.id, id),
+            eq(signatureRequests.estado, 'pendiente'),
+            condicionVersion(signatureRequests, versionEsperada),
+          ),
+        )
+        .returning();
+      if (!updated) {
+        return falloActualizacion(
+          tx,
+          signatureRequests,
+          id,
+          versionEsperada,
+          cerrada,
+        );
+      }
+      await this.audit.registrar(tx, {
+        entityType: 'signature_request',
+        entityId: id,
+        action: 'update',
+        oldData: { estado: row.estado, version: row.version },
+        newData: { estado: updated.estado, version: updated.version },
+        meta: { operacion: 'cancelar', projectId: row.projectId },
+      });
+      return updated;
+    });
     return this.hydrate(updated);
   }
 

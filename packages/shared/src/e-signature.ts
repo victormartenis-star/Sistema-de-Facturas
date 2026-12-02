@@ -127,6 +127,8 @@ export interface SignatureRequestDto {
   fechaLimite: string | null;
   completedAt: string | null;
   firmantes: SignatureSignerDto[];
+  /** Concurrencia optimista (If-Match), Fase 21. */
+  version: number;
   createdAt: string;
 }
 

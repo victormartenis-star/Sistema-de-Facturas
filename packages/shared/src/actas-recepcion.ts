@@ -86,6 +86,8 @@ export interface ActaRecepcionDto {
   estado: ActaRecepcionEstado;
   documentId: string | null;
   notas: string | null;
+  /** Concurrencia optimista (If-Match), Fase 21. */
+  version: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -99,6 +101,8 @@ export interface ActaRecepcionRepasoDto {
   estado: RepasoEstado;
   fechaSubsanacion: string | null;
   sortOrder: number;
+  /** Concurrencia optimista (If-Match), Fase 21. */
+  version: number;
 }
 
 /* ─────────────────────────────── lógica pura ─────────────────────────────── */

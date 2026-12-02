@@ -21,6 +21,7 @@ import {
   complianceWaiverSchema,
 } from '@erp/shared';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { ROLES_ADMINISTRACION, ROLES_DIRECCION, Roles } from '../auth/roles';
 import { ComplianceService } from './compliance.service';
 
 @Controller()
@@ -49,6 +50,7 @@ export class ComplianceController {
   }
 
   @Post('contacts/:id/cumplimiento/documentos')
+  @Roles(...ROLES_ADMINISTRACION)
   addDoc(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(complianceDocCreateSchema))
@@ -58,6 +60,7 @@ export class ComplianceController {
   }
 
   @Patch('cumplimiento/documentos/:docId')
+  @Roles(...ROLES_ADMINISTRACION)
   updateDoc(
     @Param('docId', ParseUUIDPipe) docId: string,
     @Body(new ZodValidationPipe(complianceDocUpdateSchema))
@@ -67,6 +70,7 @@ export class ComplianceController {
   }
 
   @Delete('cumplimiento/documentos/:docId')
+  @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(204)
   async removeDoc(@Param('docId', ParseUUIDPipe) docId: string) {
     await this.service.removeDoc(docId);
@@ -74,6 +78,7 @@ export class ComplianceController {
 
   /** Sujeta (o libera) al contacto del control documental de PRL. */
   @Post('contacts/:id/cumplimiento/exigir')
+  @Roles(...ROLES_ADMINISTRACION)
   setRequired(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: { required?: boolean },
@@ -82,6 +87,7 @@ export class ComplianceController {
   }
 
   @Post('contacts/:id/cumplimiento/bloquear')
+  @Roles(...ROLES_ADMINISTRACION)
   block(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(complianceBlockSchema))
@@ -91,11 +97,13 @@ export class ComplianceController {
   }
 
   @Post('contacts/:id/cumplimiento/desbloquear')
+  @Roles(...ROLES_ADMINISTRACION)
   unblock(@Param('id', ParseUUIDPipe) id: string) {
     return this.service.unblock(id);
   }
 
   @Post('contacts/:id/cumplimiento/exencion')
+  @Roles(...ROLES_DIRECCION)
   grantWaiver(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(complianceWaiverSchema))
@@ -105,6 +113,7 @@ export class ComplianceController {
   }
 
   @Delete('contacts/:id/cumplimiento/exencion')
+  @Roles(...ROLES_DIRECCION)
   @HttpCode(204)
   async revokeWaiver(@Param('id', ParseUUIDPipe) id: string) {
     await this.service.revokeWaiver(id);

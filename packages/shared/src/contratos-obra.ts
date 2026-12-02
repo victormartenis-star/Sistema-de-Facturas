@@ -102,6 +102,8 @@ export interface ContratoObraDto {
   retencionPct: number;
   condicionesAbono: string | null;
   notas: string | null;
+  /** Concurrencia optimista (If-Match), Fase 21. */
+  version: number;
   createdAt: string;
   updatedAt: string;
 }

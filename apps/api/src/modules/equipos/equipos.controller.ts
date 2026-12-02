@@ -21,6 +21,7 @@ import {
   mantenimientoUpdateSchema,
 } from '@erp/shared';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
+import { ROLES_ADMINISTRACION, Roles } from '../../auth/roles';
 import { EquiposService } from './equipos.service';
 
 @Controller('equipos')
@@ -41,6 +42,7 @@ export class EquiposController {
   }
 
   @Post()
+  @Roles(...ROLES_ADMINISTRACION)
   create(
     @Body(new ZodValidationPipe(equipoCreateSchema)) body: EquipoCreateInput,
   ) {
@@ -48,6 +50,7 @@ export class EquiposController {
   }
 
   @Patch(':id')
+  @Roles(...ROLES_ADMINISTRACION)
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(equipoUpdateSchema)) body: EquipoUpdateInput,
@@ -56,6 +59,7 @@ export class EquiposController {
   }
 
   @Delete(':id')
+  @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(204)
   async remove(@Param('id', ParseUUIDPipe) id: string) {
     await this.service.remove(id);
@@ -67,6 +71,7 @@ export class EquiposController {
   }
 
   @Post('mantenimientos')
+  @Roles(...ROLES_ADMINISTRACION)
   createMantenimiento(
     @Body(new ZodValidationPipe(mantenimientoCreateSchema))
     body: MantenimientoCreateInput,
@@ -75,6 +80,7 @@ export class EquiposController {
   }
 
   @Patch('mantenimientos/:id')
+  @Roles(...ROLES_ADMINISTRACION)
   updateMantenimiento(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(mantenimientoUpdateSchema))
@@ -84,6 +90,7 @@ export class EquiposController {
   }
 
   @Delete('mantenimientos/:id')
+  @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(204)
   async removeMantenimiento(@Param('id', ParseUUIDPipe) id: string) {
     await this.service.removeMantenimiento(id);

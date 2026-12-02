@@ -596,6 +596,13 @@
       "when": 1796145984375,
       "tag": "0084_auditoria_partes_maquinaria_version",
       "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1796206750979,
+      "tag": "0085_fase21_version_entidades_obra",
+      "breakpoints": true
     }
   ]
 }

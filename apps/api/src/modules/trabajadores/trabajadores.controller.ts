@@ -17,6 +17,7 @@ import {
   trabajadorUpdateSchema,
 } from '@erp/shared';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
+import { ROLES_ADMINISTRACION, ROLES_OBRA, Roles } from '../../auth/roles';
 import { TrabajadoresService } from './trabajadores.service';
 
 @Controller('trabajadores')
@@ -37,6 +38,7 @@ export class TrabajadoresController {
   }
 
   @Post()
+  @Roles(...ROLES_OBRA)
   create(
     @Body(new ZodValidationPipe(trabajadorCreateSchema))
     body: TrabajadorCreateInput,
@@ -45,6 +47,7 @@ export class TrabajadoresController {
   }
 
   @Patch(':id')
+  @Roles(...ROLES_OBRA)
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(trabajadorUpdateSchema))
@@ -54,6 +57,7 @@ export class TrabajadoresController {
   }
 
   @Delete(':id')
+  @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(204)
   async remove(@Param('id', ParseUUIDPipe) id: string) {
     await this.service.remove(id);
