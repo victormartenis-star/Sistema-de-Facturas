@@ -102,6 +102,7 @@ function bankAccountToDto(row: BankAccount): BankAccountDto {
     bic: row.bic,
     currentBalance: Number(row.currentBalance),
     isActive: row.isActive,
+    currency: row.currency,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -183,6 +184,7 @@ export class TreasuryService {
           bic: data.bic ? data.bic.toUpperCase() : null,
           currentBalance: data.currentBalance.toFixed(2),
           isActive: data.isActive,
+          currency: data.currency,
         })
         .returning();
       await this.audit.registrar(tx, {

@@ -3254,28 +3254,34 @@ export const bankAccountKindEnum = pgEnum('bank_account_kind', [
   'caja',
 ]);
 
-export const bankAccounts = pgTable('bank_accounts', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  companyId: uuid('company_id')
-    .notNull()
-    .references(() => companies.id),
-  name: text('name').notNull(),
-  kind: bankAccountKindEnum('kind').notNull().default('banco'),
-  iban: text('iban'),
-  /** BIC del banco para los ficheros SEPA (0069). */
-  bic: varchar('bic', { length: 11 }),
-  currentBalance: numeric('current_balance', { precision: 14, scale: 2 })
-    .notNull()
-    .default('0'),
-  isActive: boolean('is_active').notNull().default(true),
-  deletedAt: timestamp('deleted_at', { withTimezone: true }),
-  createdAt: timestamp('created_at', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  updatedAt: timestamp('updated_at', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const bankAccounts = pgTable(
+  'bank_accounts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    name: text('name').notNull(),
+    kind: bankAccountKindEnum('kind').notNull().default('banco'),
+    iban: text('iban'),
+    /** BIC del banco para los ficheros SEPA (0069). */
+    bic: varchar('bic', { length: 11 }),
+    currentBalance: numeric('current_balance', { precision: 14, scale: 2 })
+      .notNull()
+      .default('0'),
+    isActive: boolean('is_active').notNull().default(true),
+    /** Moneda de la cuenta, ISO 4217 (0089). Los saldos contables van en euros. */
+    currency: varchar('currency', { length: 3 }).notNull().default('EUR'),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [check('bank_accounts_currency', sql`${t.currency} ~ '^[A-Z]{3}$'`)],
+);
 
 export type BankAccount = typeof bankAccounts.$inferSelect;
 export type NewBankAccount = typeof bankAccounts.$inferInsert;
@@ -3824,12 +3830,41 @@ export const bankTransactions = pgTable(
       (): AnyPgColumn => journalEntries.id,
     ),
     reconciledBy: uuid('reconciled_by').references(() => users.id),
+    /** Fecha valor del apunte (camt.052/053/054, 0089). */
+    valueDate: date('value_date'),
+    /** NIF o identificador de la contraparte que trae el banco (0089). */
+    counterpartyTaxId: varchar('counterparty_tax_id', { length: 40 }),
+    /** Moneda original si no es euros (0089); `amount` es su contravalor. */
+    currency: varchar('currency', { length: 3 }),
+    originalAmount: numeric('original_amount', { precision: 14, scale: 2 }),
+    /** Unidades de divisa por 1 EUR aplicadas al importar. */
+    exchangeRate: numeric('exchange_rate', { precision: 14, scale: 6 }),
+    /** Diferencia de cambio contabilizada al conciliar: + 768, − 668. */
+    fxDifferenceAmount: numeric('fx_difference_amount', {
+      precision: 14,
+      scale: 2,
+    })
+      .notNull()
+      .default('0'),
+    fxEntryId: uuid('fx_entry_id').references(
+      (): AnyPgColumn => journalEntries.id,
+    ),
     version: integer('version').notNull().default(1),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
   },
   (t) => [
+    check(
+      'bank_transactions_divisa',
+      sql`(${t.currency} IS NULL OR ${t.currency} ~ '^[A-Z]{3}$')
+        AND (${t.originalAmount} IS NULL) = (${t.currency} IS NULL)
+        AND (${t.exchangeRate} IS NULL) = (${t.currency} IS NULL)
+        AND (${t.exchangeRate} IS NULL OR ${t.exchangeRate} > 0)`,
+    ),
+    index('bank_transactions_company_account_reference_idx')
+      .on(t.companyId, t.bankAccountId, t.bankReference)
+      .where(sql`${t.bankReference} IS NOT NULL`),
     // Deduplica una reimportación accidental del mismo extracto.
     unique('bank_transactions_dedupe_unique').on(
       t.bankAccountId,
@@ -4006,6 +4041,10 @@ export const journalEntrySourceEnum = pgEnum('journal_entry_source', [
   'conciliacion',
   /** Repuestos de almacén consumidos en una orden de trabajo (0079). */
   'consumo_mantenimiento',
+  /** Disposición, amortización, intereses o comisión de una póliza (0089). */
+  'poliza_credito',
+  /** Diferencia de cambio realizada al conciliar un apunte en divisa (0089). */
+  'diferencia_cambio',
 ]);
 
 export const journalEntryStatusEnum = pgEnum('journal_entry_status', [
@@ -7652,6 +7691,13 @@ export const checks = pgTable(
     clearingEntryId: uuid('clearing_entry_id').references(
       () => journalEntries.id,
     ),
+    /** Marca de impresión o de soporte bancario (0089): no toca 5729 → 5720. */
+    printedAt: timestamp('printed_at', { withTimezone: true }),
+    printedBy: uuid('printed_by').references(() => users.id),
+    printCount: integer('print_count').notNull().default(0),
+    printSupport: varchar('print_support', { length: 10 }),
+    printReference: varchar('print_reference', { length: 60 }),
+    printHash: varchar('print_hash', { length: 64 }),
     createdBy: uuid('created_by').references(() => users.id),
     version: integer('version').notNull().default(1),
     createdAt: timestamp('created_at', { withTimezone: true })
@@ -7662,6 +7708,13 @@ export const checks = pgTable(
       .defaultNow(),
   },
   (t) => [
+    check(
+      'checks_impresion',
+      sql`${t.printCount} >= 0
+        AND (${t.printCount} = 0) = (${t.printedAt} IS NULL)
+        AND (${t.printSupport} IS NULL OR ${t.printSupport} IN ('impresion', 'banco'))
+        AND (${t.printedAt} IS NULL OR ${t.printSupport} IS NOT NULL)`,
+    ),
     uniqueIndex('checks_checkbook_sequence_unique')
       .on(t.checkbookId, t.sequence)
       .where(sql`checkbook_id IS NOT NULL`),
@@ -8172,6 +8225,128 @@ export const creditLines = pgTable(
 );
 
 export type CreditLine = typeof creditLines.$inferSelect;
+
+/* ───────────── Fase 25: tesorería y banca en tiempo real (0089) ───────────── */
+
+/**
+ * Movimiento contabilizado de una póliza de crédito: disposición (5720 a
+ * 5201), amortización (5201 a 5720), liquidación de intereses (6623 a 5720,
+ * con su período) o comisión (6260 a 5720). Anular genera el contraasiento y
+ * revierte el dispuesto; una liquidación de intereses no se repite por período.
+ */
+export const creditLineMovements = pgTable(
+  'credit_line_movements',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    creditLineId: uuid('credit_line_id')
+      .notNull()
+      .references(() => creditLines.id),
+    kind: varchar('kind', { length: 12 }).notNull(),
+    movementDate: date('movement_date').notNull(),
+    amount: numeric('amount', { precision: 14, scale: 2 }).notNull(),
+    periodFrom: date('period_from'),
+    periodTo: date('period_to'),
+    concept: varchar('concept', { length: 240 }).notNull(),
+    entryId: uuid('entry_id').references(() => journalEntries.id),
+    /** Dispuesto de la póliza tras el movimiento (traza). */
+    drawnAfter: numeric('drawn_after', { precision: 14, scale: 2 }).notNull(),
+    status: varchar('status', { length: 10 }).notNull().default('vigente'),
+    cancelledOn: date('cancelled_on'),
+    cancelReason: varchar('cancel_reason', { length: 240 }),
+    createdBy: uuid('created_by').references(() => users.id),
+    version: integer('version').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index('credit_line_movements_company_line_date_idx').on(
+      t.companyId,
+      t.creditLineId,
+      t.movementDate,
+    ),
+    uniqueIndex('credit_line_movements_interest_period_unique')
+      .on(t.companyId, t.creditLineId, t.periodFrom, t.periodTo)
+      .where(sql`${t.kind} = 'intereses' AND ${t.status} = 'vigente'`),
+    check(
+      'credit_line_movements_valores',
+      sql`${t.amount} > 0 AND ${t.drawnAfter} >= 0
+        AND ${t.kind} IN ('disposicion', 'amortizacion', 'intereses', 'comision')
+        AND ${t.status} IN ('vigente', 'anulado')
+        AND ((${t.kind} = 'intereses') = (${t.periodFrom} IS NOT NULL AND ${t.periodTo} IS NOT NULL))
+        AND (${t.periodTo} IS NULL OR ${t.periodTo} > ${t.periodFrom})
+        AND (${t.status} = 'vigente' OR (${t.cancelledOn} IS NOT NULL AND ${t.cancelReason} IS NOT NULL))`,
+    ),
+  ],
+);
+
+export type CreditLineMovement = typeof creditLineMovements.$inferSelect;
+
+/**
+ * Regla de conciliación bancaria automática (por empresa o por cuenta):
+ * prioridad, tolerancia de importe (comisión), ventana de fechas, puntuación
+ * mínima, referencia y NIF/tercero obligatorios y tipos de documento.
+ */
+export const bankReconciliationRules = pgTable(
+  'bank_reconciliation_rules',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    bankAccountId: uuid('bank_account_id').references(() => bankAccounts.id),
+    name: varchar('name', { length: 80 }).notNull(),
+    priority: integer('priority').notNull().default(100),
+    amountTolerance: numeric('amount_tolerance', { precision: 14, scale: 2 })
+      .notNull()
+      .default('0'),
+    dateWindowDays: integer('date_window_days').notNull().default(7),
+    minScore: integer('min_score').notNull().default(75),
+    requireReference: boolean('require_reference').notNull().default(false),
+    requireCounterparty: boolean('require_counterparty')
+      .notNull()
+      .default(false),
+    kinds: text('kinds').array().notNull(),
+    isActive: boolean('is_active').notNull().default(true),
+    createdBy: uuid('created_by').references(() => users.id),
+    version: integer('version').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('bank_reconciliation_rules_company_name_unique').on(
+      t.companyId,
+      t.name,
+    ),
+    index('bank_reconciliation_rules_company_active_idx').on(
+      t.companyId,
+      t.isActive,
+      t.priority,
+    ),
+    check(
+      'bank_reconciliation_rules_valores',
+      sql`${t.priority} BETWEEN 1 AND 999
+        AND ${t.amountTolerance} BETWEEN 0 AND 1000
+        AND ${t.dateWindowDays} BETWEEN 0 AND 90
+        AND ${t.minScore} BETWEEN 40 AND 100
+        AND cardinality(${t.kinds}) >= 1
+        AND ${t.kinds} <@ ARRAY['vencimiento', 'liquidacion', 'remesa', 'devolucion', 'talon']::text[]`,
+    ),
+  ],
+);
+
+export type BankReconciliationRule =
+  typeof bankReconciliationRules.$inferSelect;
 
 /** Supuestos de la previsión de liquidez por empresa (horizontes, plazos y escenarios). */
 export const liquiditySettings = pgTable(

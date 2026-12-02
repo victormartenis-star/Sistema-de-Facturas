@@ -246,9 +246,18 @@ export const bankAccountCreateSchema = z.object({
     .max(999_999_999_999.99)
     .default(0),
   isActive: z.boolean().default(true),
+  /** Moneda de la cuenta (ISO 4217, Fase 25). Solo al crearla. */
+  currency: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z]{3}$/, 'Moneda ISO 4217 de tres letras')
+    .default('EUR'),
 });
 
-export const bankAccountUpdateSchema = bankAccountCreateSchema.partial();
+export const bankAccountUpdateSchema = bankAccountCreateSchema
+  .omit({ currency: true })
+  .partial();
 
 export type BankAccountCreateInput = z.input<typeof bankAccountCreateSchema>;
 export type BankAccountUpdateInput = z.input<typeof bankAccountUpdateSchema>;
@@ -261,6 +270,8 @@ export interface BankAccountDto {
   bic?: string | null;
   currentBalance: number;
   isActive: boolean;
+  /** Moneda de la cuenta (Fase 25); EUR por defecto. */
+  currency?: string;
   createdAt: string;
   updatedAt: string;
 }

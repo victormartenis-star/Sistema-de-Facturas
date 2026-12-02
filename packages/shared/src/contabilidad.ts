@@ -63,6 +63,8 @@ export const ORIGENES_ASIENTO = [
   'talon',
   'conciliacion',
   'consumo_mantenimiento',
+  'poliza_credito',
+  'diferencia_cambio',
 ] as const;
 export type OrigenAsiento = (typeof ORIGENES_ASIENTO)[number];
 
@@ -90,6 +92,8 @@ export const ORIGEN_ASIENTO_LABELS: Record<OrigenAsiento, string> = {
   talon: 'Compensación de talón',
   conciliacion: 'Comisión bancaria (conciliación)',
   consumo_mantenimiento: 'Repuestos de almacén en orden de trabajo',
+  poliza_credito: 'Póliza de crédito (dispuesto, intereses o comisión)',
+  diferencia_cambio: 'Diferencia de cambio (conciliación en divisa)',
 };
 
 export const ESTADOS_ASIENTO = ['contabilizado', 'anulado'] as const;
@@ -169,6 +173,7 @@ export function planContableBase(): CuentaPlan[] {
     c('1700', 'Préstamos a largo plazo', 'pasivo'),
     c('520', 'Deudas a corto plazo con entidades de crédito', 'pasivo'),
     c('5200', 'Préstamos a corto plazo de entidades de crédito', 'pasivo'),
+    c('5201', 'Deudas a corto plazo por crédito dispuesto', 'pasivo'),
     c('526', 'Dividendo activo a pagar', 'pasivo'),
     c('5260', 'Dividendo activo a pagar', 'pasivo'),
     c('410', 'Acreedores por prestaciones de servicios', 'pasivo'),
@@ -248,6 +253,10 @@ export function planContableBase(): CuentaPlan[] {
     c('6400', 'Sueldos y salarios', 'gasto'),
     c('642', 'Seguridad Social a cargo de la empresa', 'gasto'),
     c('6420', 'Seguridad Social a cargo de la empresa', 'gasto'),
+    c('662', 'Intereses de deudas', 'gasto'),
+    c('6623', 'Intereses de deudas con entidades de crédito', 'gasto'),
+    c('668', 'Diferencias negativas de cambio', 'gasto'),
+    c('6680', 'Diferencias negativas de cambio', 'gasto'),
     c('671', 'Pérdidas procedentes del inmovilizado material', 'gasto'),
     c('6710', 'Pérdidas procedentes del inmovilizado material', 'gasto'),
     c('678', 'Gastos excepcionales', 'gasto'),
@@ -258,6 +267,8 @@ export function planContableBase(): CuentaPlan[] {
     c('7000', 'Ventas de mercaderías', 'ingreso'),
     c('705', 'Prestaciones de servicios', 'ingreso'),
     c('7050', 'Ejecución de obra', 'ingreso'),
+    c('768', 'Diferencias positivas de cambio', 'ingreso'),
+    c('7680', 'Diferencias positivas de cambio', 'ingreso'),
     c('771', 'Beneficios procedentes del inmovilizado material', 'ingreso'),
     c('7710', 'Beneficios procedentes del inmovilizado material', 'ingreso'),
     c('778', 'Ingresos excepcionales', 'ingreso'),

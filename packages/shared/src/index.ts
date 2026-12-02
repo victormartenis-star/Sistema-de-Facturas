@@ -86,3 +86,4 @@ export * from './laboral';
 export * from './fase22';
 export * from './fase23';
 export * from './fase24';
+export * from './fase25';

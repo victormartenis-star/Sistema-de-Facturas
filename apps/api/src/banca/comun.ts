@@ -18,6 +18,9 @@ const CONFLICTOS = new Set([
   'CREDIT_LINE_DUPLICATE',
   'CREDIT_LINE_CANCELLED',
   'CREDIT_LINE_DRAWN',
+  'CREDIT_INTEREST_ALREADY_SETTLED',
+  'CREDIT_MOVEMENT_CANCELLED',
+  'BANK_RECON_RULE_DUPLICATE',
 ]);
 
 /** Rechazo de una regla pura de banca → RFC 7807 con `errorCode`. */

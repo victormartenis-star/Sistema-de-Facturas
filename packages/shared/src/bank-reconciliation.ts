@@ -39,6 +39,15 @@ export interface BankTransactionDto extends ParsedBankTransaction {
   feeAmount?: number;
   statementId?: string | null;
   version?: number;
+  /** Fase 25 (0089): fecha valor, NIF de la contraparte y divisa original. */
+  valueDate?: string | null;
+  counterpartyTaxId?: string | null;
+  /** Moneda original del apunte (null: euros). `amount` es su contravalor. */
+  currency?: string | null;
+  originalAmount?: number | null;
+  exchangeRate?: number | null;
+  /** Diferencia de cambio contabilizada al conciliar (+ 768 / − 668). */
+  fxDifferenceAmount?: number;
 }
 
 export interface BankImportSummaryDto {

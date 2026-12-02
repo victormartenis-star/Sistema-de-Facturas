@@ -6,9 +6,13 @@ import {
   CATEGORIAS_LIQUIDEZ,
   CATEGORIA_LIQUIDEZ_LABELS,
   ESCENARIO_LIQUIDEZ_LABELS,
+  TIPOS_MOVIMIENTO_POLIZA,
+  TIPO_MOVIMIENTO_POLIZA_LABELS,
   type ConfiguracionLiquidezDto,
   type LineaCreditoDto,
   type LiquidezDto,
+  type MovimientoPolizaDto,
+  type TipoMovimientoPoliza,
 } from '@erp/shared';
 import {
   bancaApi,
@@ -665,7 +669,288 @@ function Polizas({ cuentas }: { cuentas: { id: string; name: string }[] }) {
           </tbody>
         </table>
       </div>
+      <MovimientosPoliza polizas={(lista.data ?? []).filter((p) => p.activa)} />
     </section>
+  );
+}
+
+/**
+ * Movimientos contabilizados de una póliza (Fase 25): disposición (5720 a
+ * 5201), amortización, intereses del período (6623; sin importe se calculan)
+ * y comisiones (6260), con anulación por contraasiento.
+ */
+function MovimientosPoliza({ polizas }: { polizas: LineaCreditoDto[] }) {
+  const [polizaId, setPolizaId] = useState('');
+  const [tipo, setTipo] = useState<TipoMovimientoPoliza>('disposicion');
+  const [fecha, setFecha] = useState(hoy);
+  const [importe, setImporte] = useState('');
+  const [desde, setDesde] = useState('');
+  const [hasta, setHasta] = useState(hoy);
+  const [motivo, setMotivo] = useState('');
+  const clave = useRef(nuevoUuid());
+  const [guarda] = useState(crearGuardaEnvio);
+  const { can } = usePermisos();
+  const toast = useToast();
+  const avisarError = useAvisarError();
+  const refrescar = useRefrescar();
+  const qc = useQueryClient();
+  const poliza = polizas.find((p) => p.id === polizaId) ?? null;
+  const movimientos = useQuery({
+    queryKey: ['tesoreria', 'polizas', polizaId, 'movimientos'],
+    queryFn: () => bancaApi.movimientosPoliza(polizaId),
+    enabled: polizaId !== '',
+  });
+  const periodoValido =
+    /^\d{4}-\d{2}-\d{2}$/.test(desde) && /^\d{4}-\d{2}-\d{2}$/.test(hasta)
+      ? hasta > desde
+      : false;
+  const propuesta = useQuery({
+    queryKey: ['tesoreria', 'polizas', polizaId, 'intereses', desde, hasta],
+    queryFn: () => bancaApi.interesesPoliza(polizaId, desde, hasta),
+    enabled: polizaId !== '' && tipo === 'intereses' && periodoValido,
+    retry: false,
+  });
+  const tras = () => {
+    refrescar();
+    void qc.invalidateQueries({
+      queryKey: ['tesoreria', 'polizas', polizaId, 'movimientos'],
+    });
+  };
+  const registrar = useMutation({
+    mutationFn: () =>
+      bancaApi.registrarMovimientoPoliza(
+        polizaId,
+        {
+          tipo,
+          fecha,
+          ...(importe.trim() ? { importe: num(importe) } : {}),
+          ...(tipo === 'intereses'
+            ? { periodoDesde: desde, periodoHasta: hasta }
+            : {}),
+        },
+        poliza?.version,
+        clave.current,
+      ),
+    onSuccess: (r) => {
+      clave.current = nuevoUuid();
+      setImporte('');
+      toast(
+        `${TIPO_MOVIMIENTO_POLIZA_LABELS[r.movimiento.tipo]} de ${formatEur(r.movimiento.importe)}: dispuesto ${formatEur(r.poliza.dispuesto)}`,
+      );
+      tras();
+    },
+    onError: (e) => {
+      clave.current = nuevoUuid();
+      avisarError(e, tras);
+    },
+  });
+  const anular = useMutation({
+    mutationFn: (m: MovimientoPolizaDto) =>
+      bancaApi.anularMovimientoPoliza(
+        polizaId,
+        m.id,
+        { motivo: motivo.trim() },
+        m.version,
+        nuevoUuid(),
+      ),
+    onSuccess: () => {
+      setMotivo('');
+      toast('Movimiento anulado con su contraasiento');
+      tras();
+    },
+    onError: (e) => avisarError(e, tras),
+  });
+  const ocupado = registrar.isPending || anular.isPending;
+  useEffect(() => {
+    if (!ocupado) guarda.liberar();
+  }, [ocupado, guarda]);
+  const valido =
+    poliza !== null &&
+    /^\d{4}-\d{2}-\d{2}$/.test(fecha) &&
+    (tipo === 'intereses'
+      ? periodoValido && (!importe.trim() || num(importe) > 0)
+      : num(importe) > 0);
+
+  if (polizas.length === 0) return null;
+  return (
+    <div className="mt-4">
+      <h3 className="mb-2 text-xs font-semibold text-gray-700">
+        Movimientos contabilizados
+      </h3>
+      <div className="mb-2 flex flex-wrap items-end gap-2 rounded-lg bg-gray-50 p-3">
+        <select
+          className={selectCls}
+          value={polizaId}
+          onChange={(e) => setPolizaId(e.target.value)}
+          aria-label="Póliza"
+        >
+          <option value="">Póliza…</option>
+          {polizas.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.entidad} · {p.referencia}
+            </option>
+          ))}
+        </select>
+        <Autorizado accion="crear" recurso="banca">
+          <select
+            className={selectCls}
+            value={tipo}
+            onChange={(e) => setTipo(e.target.value as TipoMovimientoPoliza)}
+            aria-label="Tipo de movimiento"
+          >
+            {TIPOS_MOVIMIENTO_POLIZA.map((t) => (
+              <option key={t} value={t}>
+                {TIPO_MOVIMIENTO_POLIZA_LABELS[t]}
+              </option>
+            ))}
+          </select>
+          <input
+            type="date"
+            className={inputCls}
+            value={fecha}
+            max={hoy()}
+            onChange={(e) => setFecha(e.target.value)}
+            aria-label="Fecha del movimiento"
+          />
+          {tipo === 'intereses' && (
+            <>
+              <input
+                type="date"
+                className={inputCls}
+                value={desde}
+                onChange={(e) => setDesde(e.target.value)}
+                aria-label="Período desde"
+              />
+              <input
+                type="date"
+                className={inputCls}
+                value={hasta}
+                onChange={(e) => setHasta(e.target.value)}
+                aria-label="Período hasta (excluido)"
+              />
+            </>
+          )}
+          <input
+            className={`${inputCls} w-28`}
+            placeholder={
+              tipo === 'intereses' && propuesta.data
+                ? String(propuesta.data.intereses)
+                : 'Importe'
+            }
+            inputMode="decimal"
+            value={importe}
+            onChange={(e) => setImporte(e.target.value)}
+            aria-label="Importe del movimiento"
+          />
+          <button
+            type="button"
+            className={btnPrimaryCls}
+            disabled={!valido || ocupado}
+            onClick={() => {
+              if (
+                !can('crear', 'banca') ||
+                !valido ||
+                ocupado ||
+                !guarda.intentar()
+              )
+                return;
+              registrar.mutate();
+            }}
+          >
+            Contabilizar
+          </button>
+          {tipo === 'intereses' && propuesta.data && (
+            <span className="text-xs text-gray-600">
+              Propuesta: {formatEur(propuesta.data.intereses)} (
+              {propuesta.data.dias} días, base {propuesta.data.base})
+            </span>
+          )}
+          {tipo === 'intereses' && propuesta.isError && (
+            <span className="text-xs text-red-700">
+              {(propuesta.error as Error).message}
+            </span>
+          )}
+        </Autorizado>
+      </div>
+      {movimientos.isError && (
+        <ErrorBanner message={(movimientos.error as Error).message} />
+      )}
+      {polizaId !== '' && (
+        <>
+          <Autorizado accion="anular" recurso="banca">
+            <input
+              className={`${inputCls} mb-2 w-full`}
+              placeholder="Motivo para anular un movimiento"
+              value={motivo}
+              onChange={(e) => setMotivo(e.target.value)}
+              aria-label="Motivo de anulación del movimiento"
+            />
+          </Autorizado>
+          <table className="w-full text-sm">
+            <thead className="bg-gray-50 text-left text-xs text-gray-500">
+              <tr>
+                <th className="px-3 py-2">Fecha</th>
+                <th className="px-3 py-2">Movimiento</th>
+                <th className="px-3 py-2 text-right">Importe</th>
+                <th className="px-3 py-2 text-right">Dispuesto tras</th>
+                <th className="px-3 py-2" />
+              </tr>
+            </thead>
+            <tbody>
+              {(movimientos.data ?? []).map((m) => (
+                <tr key={m.id} className="border-t border-gray-100">
+                  <td className="px-3 py-1.5 text-xs">{formatDate(m.fecha)}</td>
+                  <td className="px-3 py-1.5">
+                    {TIPO_MOVIMIENTO_POLIZA_LABELS[m.tipo]}
+                    {m.periodoDesde && m.periodoHasta && (
+                      <span className="block text-[11px] text-gray-500">
+                        {formatDate(m.periodoDesde)} –{' '}
+                        {formatDate(m.periodoHasta)}
+                      </span>
+                    )}
+                    {m.estado === 'anulado' && (
+                      <span className="block text-xs text-red-700">
+                        anulado: {m.motivoAnulacion}
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-3 py-1.5 text-right tabular-nums">
+                    {formatEur(m.importe)}
+                  </td>
+                  <td className="px-3 py-1.5 text-right tabular-nums">
+                    {formatEur(m.dispuestoTras)}
+                  </td>
+                  <td className="px-3 py-1.5 text-right">
+                    {m.estado === 'vigente' && (
+                      <Autorizado accion="anular" recurso="banca">
+                        <button
+                          type="button"
+                          className={btnGhostCls}
+                          disabled={ocupado || motivo.trim().length < 3}
+                          title="Escribe el motivo arriba"
+                          onClick={() => {
+                            if (
+                              !can('anular', 'banca') ||
+                              ocupado ||
+                              motivo.trim().length < 3 ||
+                              !guarda.intentar()
+                            )
+                              return;
+                            anular.mutate(m);
+                          }}
+                        >
+                          Anular
+                        </button>
+                      </Autorizado>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+    </div>
   );
 }
 

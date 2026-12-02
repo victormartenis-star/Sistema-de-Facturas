@@ -19,6 +19,8 @@ import {
   type TalonCreateInput,
   type TalonarioCreateInput,
   type TalonesQuery,
+  marcarImpresionTalonesSchema,
+  type MarcarImpresionTalonesInput,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
@@ -74,6 +76,22 @@ export class TalonesController {
     q: SoporteTalonesQuery,
   ) {
     return this.service.soporte(q);
+  }
+
+  /**
+   * Marca los talones del soporte como impresos o entregados al banco
+   * (Fase 25): misma huella que el soporte, sin tocar estado ni asientos.
+   * Versión de cada talón en el cuerpo; reimpresión con motivo.
+   */
+  @Post('soporte-talones/marcar')
+  @Roles('admin', 'gerente', 'administracion')
+  @Idempotente()
+  @HttpCode(200)
+  marcarImpresion(
+    @Body(new ZodValidationPipe(marcarImpresionTalonesSchema))
+    body: MarcarImpresionTalonesInput,
+  ) {
+    return this.service.marcarImpresion(body);
   }
 
   @Get('talones/:id')

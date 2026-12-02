@@ -6,6 +6,7 @@ import {
   HttpCode,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   UploadedFile,
@@ -23,16 +24,94 @@ import {
   type ConciliacionInput,
   type DesconciliacionInput,
   type ImportarCamtInput,
+  conciliacionAutomaticaSchema,
+  importarCamtIsoSchema,
+  posicionDivisasQuerySchema,
+  reglaConciliacionCreateSchema,
+  reglaConciliacionUpdateSchema,
+  type ConciliacionAutomaticaInput,
+  type ImportarCamtIsoInput,
+  type PosicionDivisasQuery,
+  type ReglaConciliacionCreateInput,
+  type ReglaConciliacionUpdateInput,
 } from '@erp/shared';
 import { Roles } from '../../auth/roles';
 import { Idempotente } from '../../common/idempotencia/idempotente.decorator';
 import { VersionEsperada } from '../../common/version';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { BankReconciliationService } from './bank-reconciliation.service';
+import { ConciliacionAutomaticaService } from './conciliacion-automatica.service';
 
 @Controller('bank-reconciliation')
 export class BankReconciliationController {
-  constructor(private readonly service: BankReconciliationService) {}
+  constructor(
+    private readonly service: BankReconciliationService,
+    private readonly automatica: ConciliacionAutomaticaService,
+  ) {}
+
+  /**
+   * Extracto ISO 20022 intradía (camt.052), de cierre (camt.053) o aviso de
+   * abono/adeudo (camt.054) en la moneda de la cuenta (Fase 25). En divisa
+   * exige `tipoCambio` (divisa por 1 EUR). Deduplica fichero y apuntes.
+   */
+  @Post('importar-camt')
+  @Roles('admin', 'gerente', 'administracion')
+  @Idempotente()
+  importarCamtIso(
+    @Body(new ZodValidationPipe(importarCamtIsoSchema))
+    body: ImportarCamtIsoInput,
+  ) {
+    return this.service.importarCamtIso(body);
+  }
+
+  /* ───── Conciliación automática por reglas (Fase 25) ───── */
+
+  @Get('reglas')
+  reglas(@Query('bankAccountId') bankAccountId?: string) {
+    return this.automatica.listarReglas(bankAccountId || undefined);
+  }
+
+  @Post('reglas')
+  @Roles('admin', 'gerente', 'administracion')
+  @Idempotente()
+  crearRegla(
+    @Body(new ZodValidationPipe(reglaConciliacionCreateSchema))
+    body: ReglaConciliacionCreateInput,
+  ) {
+    return this.automatica.crearRegla(body);
+  }
+
+  @Patch('reglas/:id')
+  @Roles('admin', 'gerente', 'administracion')
+  actualizarRegla(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(reglaConciliacionUpdateSchema))
+    body: ReglaConciliacionUpdateInput,
+    @VersionEsperada({ exigible: true }) version: number | undefined,
+  ) {
+    return this.automatica.actualizarRegla(id, body, version);
+  }
+
+  /** Ejecuta o simula (`simular: true`) la conciliación automática de la cuenta. */
+  @Post('automatica')
+  @Roles('admin', 'gerente', 'administracion')
+  @Idempotente()
+  @HttpCode(200)
+  conciliacionAutomatica(
+    @Body(new ZodValidationPipe(conciliacionAutomaticaSchema))
+    body: ConciliacionAutomaticaInput,
+  ) {
+    return this.automatica.ejecutar(body);
+  }
+
+  /** Saldos en divisa, contravalor y diferencia latente (`?tipos=USD:1.08,GBP:0.85`). */
+  @Get('posicion-divisas')
+  posicionDivisas(
+    @Query(new ZodValidationPipe(posicionDivisasQuerySchema))
+    q: PosicionDivisasQuery,
+  ) {
+    return this.automatica.posicionDivisas(q);
+  }
 
   /** Multipart: `file` (el extracto), `bankAccountId`, `format` (`csv`|`norma43`|`camt053`). */
   @Post('importar')

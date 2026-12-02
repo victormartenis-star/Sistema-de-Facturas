@@ -716,4 +716,9 @@ export interface TalonDto {
   /** Vencimientos que liquida (uno o varios). */
   vencimientos: TalonVencimientoDto[];
   version: number;
+  /** Marca de impresión o soporte bancario (Fase 25, 0089). */
+  impresoEl?: string | null;
+  impresiones?: number;
+  soporteImpresion?: 'impresion' | 'banco' | null;
+  referenciaSoporte?: string | null;
 }

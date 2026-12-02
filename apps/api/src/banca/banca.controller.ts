@@ -30,6 +30,12 @@ import {
   type LiquidezQuery,
   type RemesaCreateInput,
   type RemesasQuery,
+  anularMovimientoPolizaSchema,
+  interesesPolizaQuerySchema,
+  movimientoPolizaSchema,
+  type AnularMovimientoPolizaInput,
+  type InteresesPolizaQuery,
+  type MovimientoPolizaInput,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
@@ -213,5 +219,54 @@ export class BancaController {
     @VersionEsperada({ exigible: true }) version: number | undefined,
   ) {
     return this.credito.actualizar(id, body, version);
+  }
+
+  /* ───── Movimientos contabilizados de la póliza (Fase 25) ───── */
+
+  @Get('polizas/:id/movimientos')
+  movimientosPoliza(@Param('id', ParseUUIDPipe) id: string) {
+    return this.credito.movimientos(id);
+  }
+
+  /** Propuesta de liquidación de intereses (`?desde&hasta&base=360|365`). */
+  @Get('polizas/:id/intereses')
+  interesesPoliza(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query(new ZodValidationPipe(interesesPolizaQuerySchema))
+    q: InteresesPolizaQuery,
+  ) {
+    return this.credito.intereses(id, q);
+  }
+
+  /**
+   * Disposición (5720 a 5201), amortización (5201 a 5720), intereses (6623 a
+   * 5720) o comisión (6260 a 5720), contabilizados a su fecha. `If-Match`
+   * con la versión de la póliza.
+   */
+  @Post('polizas/:id/movimientos')
+  @Roles('admin', 'gerente', 'administracion')
+  @Idempotente()
+  registrarMovimientoPoliza(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(movimientoPolizaSchema))
+    body: MovimientoPolizaInput,
+    @VersionEsperada() version: number | undefined,
+  ) {
+    return this.credito.registrarMovimiento(id, body, version);
+  }
+
+  /** Anula un movimiento (contraasiento y dispuesto revertido); `If-Match` del movimiento. */
+  @Post('polizas/:id/movimientos/:movimientoId/anular')
+  @Roles('admin', 'gerente', 'administracion')
+  @Idempotente()
+  @HttpCode(200)
+  anularMovimientoPoliza(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('movimientoId', ParseUUIDPipe) movimientoId: string,
+    @Body(new ZodValidationPipe(anularMovimientoPolizaSchema))
+    body: AnularMovimientoPolizaInput,
+    @VersionEsperada() version: number | undefined,
+  ) {
+    return this.credito.anularMovimiento(id, movimientoId, body, version);
   }
 }

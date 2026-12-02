@@ -1,33 +1,72 @@
 import { Injectable } from '@nestjs/common';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import {
   bankAccounts,
+  creditLineMovements,
   creditLines,
   liquiditySettings,
   type CreditLine,
+  type CreditLineMovement,
   type DbOrTx,
   type LiquiditySettings,
+  type Tx,
 } from '@erp/db';
 import {
   CONFIGURACION_LIQUIDEZ_DEFECTO,
+  TIPO_MOVIMIENTO_POLIZA_LABELS,
+  anularMovimientoPolizaSchema,
+  asientoMovimientoPoliza,
   centsToNumeric,
   diferenciasAuditoria,
+  dispuestoTras,
   fromCents,
+  interesesPolizaQuerySchema,
   lineaCreditoCreateSchema,
   lineaCreditoUpdateSchema,
+  liquidacionInteresesPoliza,
+  movimientoPolizaSchema,
   toCents,
+  todayIso,
   validarConfiguracionLiquidez,
+  type AnularMovimientoPolizaInput,
   type ConfiguracionLiquidezDto,
   type ConfiguracionLiquidezInput,
+  type InteresesPolizaDto,
+  type InteresesPolizaQuery,
   type LineaCreditoCreateInput,
   type LineaCreditoDto,
   type LineaCreditoUpdateInput,
+  type MovimientoPolizaDto,
+  type MovimientoPolizaInput,
+  type TipoMovimientoPoliza,
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
+import { cambiarEstado } from '../common/cambiar-estado';
 import { usuarioPersistible } from '../common/request-context';
 import { conflictoVersion, verificarVersion } from '../common/version';
+import { ContabilidadService } from '../contabilidad/contabilidad.service';
 import { DbService } from '../db/db.service';
 import { errorBanca, reglaBanca } from './comun';
+
+function movimientoDto(m: CreditLineMovement): MovimientoPolizaDto {
+  return {
+    id: m.id,
+    creditLineId: m.creditLineId,
+    tipo: m.kind as TipoMovimientoPoliza,
+    fecha: m.movementDate,
+    importe: Number(m.amount),
+    periodoDesde: m.periodFrom,
+    periodoHasta: m.periodTo,
+    concepto: m.concept,
+    asientoId: m.entryId,
+    estado: m.status as MovimientoPolizaDto['estado'],
+    anuladoEl: m.cancelledOn,
+    motivoAnulacion: m.cancelReason,
+    dispuestoTras: Number(m.drawnAfter),
+    version: m.version,
+    creadoEl: m.createdAt.toISOString(),
+  };
+}
 
 const pct = (v: string | null): number | null =>
   v === null ? null : Number(v);
@@ -45,6 +84,7 @@ export class CreditoService {
   constructor(
     private readonly dbs: DbService,
     private readonly audit: AuditService,
+    private readonly contabilidad: ContabilidadService,
   ) {}
 
   dto(l: CreditLine): LineaCreditoDto {
@@ -250,6 +290,384 @@ export class CreditoService {
       return nuevo;
     });
     return this.dto(fila);
+  }
+
+  /* ──────────── movimientos contabilizados de la póliza (Fase 25) ──────────── */
+
+  private async poliza(ex: DbOrTx, id: string, bloquear = false) {
+    const q = ex
+      .select()
+      .from(creditLines)
+      .where(
+        and(
+          eq(creditLines.id, id),
+          eq(creditLines.companyId, this.dbs.getCompanyId()),
+        ),
+      );
+    const [l] = bloquear ? await q.for('update') : await q;
+    if (!l) {
+      throw errorBanca(
+        'CREDIT_LINE_NOT_FOUND',
+        'Póliza de crédito no encontrada',
+      );
+    }
+    return l;
+  }
+
+  async movimientos(id: string): Promise<MovimientoPolizaDto[]> {
+    await this.poliza(this.dbs.db, id);
+    const filas = await this.dbs.db
+      .select()
+      .from(creditLineMovements)
+      .where(
+        and(
+          eq(creditLineMovements.companyId, this.dbs.getCompanyId()),
+          eq(creditLineMovements.creditLineId, id),
+        ),
+      )
+      .orderBy(
+        desc(creditLineMovements.movementDate),
+        desc(creditLineMovements.createdAt),
+      );
+    return filas.map(movimientoDto);
+  }
+
+  /** Movimientos vigentes que mueven el dispuesto (para reconstruir el saldo diario). */
+  private async movimientosDispuesto(ex: DbOrTx, id: string) {
+    return ex
+      .select({
+        fecha: creditLineMovements.movementDate,
+        tipo: creditLineMovements.kind,
+        importe: creditLineMovements.amount,
+      })
+      .from(creditLineMovements)
+      .where(
+        and(
+          eq(creditLineMovements.companyId, this.dbs.getCompanyId()),
+          eq(creditLineMovements.creditLineId, id),
+          eq(creditLineMovements.status, 'vigente'),
+          inArray(creditLineMovements.kind, ['disposicion', 'amortizacion']),
+        ),
+      );
+  }
+
+  private calcularIntereses(
+    l: CreditLine,
+    movs: { fecha: string; tipo: string; importe: string }[],
+    desde: string,
+    hasta: string,
+    base: 360 | 365 | undefined,
+  ): InteresesPolizaDto {
+    if (l.interestRatePct === null) {
+      throw errorBanca(
+        'CREDIT_INTEREST_RATE_MISSING',
+        'La póliza no tiene tipo de interés: indícalo o informa el importe',
+      );
+    }
+    return reglaBanca(() =>
+      liquidacionInteresesPoliza({
+        dispuestoActual: l.drawnAmount,
+        movimientos: movs.map((m) => ({
+          fecha: m.fecha,
+          tipo: m.tipo as TipoMovimientoPoliza,
+          importe: m.importe,
+        })),
+        desde,
+        hasta,
+        tipoInteresPct: l.interestRatePct!,
+        base,
+      }),
+    );
+  }
+
+  /** Propuesta de liquidación de intereses del período (sin contabilizar). */
+  async intereses(
+    id: string,
+    q: InteresesPolizaQuery,
+  ): Promise<InteresesPolizaDto> {
+    const d = interesesPolizaQuerySchema.parse(q);
+    const l = await this.poliza(this.dbs.db, id);
+    return this.calcularIntereses(
+      l,
+      await this.movimientosDispuesto(this.dbs.db, id),
+      d.desde,
+      d.hasta,
+      d.base as 360 | 365 | undefined,
+    );
+  }
+
+  private fechaValida(
+    l: CreditLine,
+    tipo: TipoMovimientoPoliza,
+    fecha: string,
+  ) {
+    if (fecha > todayIso()) {
+      throw errorBanca(
+        'CREDIT_MOVEMENT_DATE_INVALID',
+        'La fecha del movimiento no puede ser futura',
+      );
+    }
+    if (fecha < l.startDate) {
+      throw errorBanca(
+        'CREDIT_MOVEMENT_DATE_INVALID',
+        `La póliza empieza el ${l.startDate}`,
+      );
+    }
+    if (tipo === 'disposicion' && fecha >= l.maturityDate) {
+      throw errorBanca(
+        'CREDIT_MOVEMENT_DATE_INVALID',
+        `La póliza venció el ${l.maturityDate}: no admite disposiciones`,
+      );
+    }
+  }
+
+  /**
+   * Registra y contabiliza un movimiento de la póliza (5720 ↔ 5201, 6623 o
+   * 6260) a su fecha (período cerrado → FISCAL_PERIOD_CLOSED) y actualiza el
+   * dispuesto sin superar el límite. Los intereses sin importe se calculan
+   * sobre el dispuesto diario del período; un período ya liquidado → 409.
+   * `If-Match` con la versión de la póliza.
+   */
+  async registrarMovimiento(
+    id: string,
+    input: MovimientoPolizaInput,
+    version: number | undefined,
+  ): Promise<{ poliza: LineaCreditoDto; movimiento: MovimientoPolizaDto }> {
+    const d = movimientoPolizaSchema.parse(input);
+    const companyId = this.dbs.getCompanyId();
+    try {
+      return await this.dbs.db.transaction(async (tx) => {
+        const l = await this.poliza(tx, id, true);
+        verificarVersion(l.version, version);
+        if (!l.isActive) {
+          throw errorBanca('CREDIT_LINE_CANCELLED', 'La póliza está cancelada');
+        }
+        this.fechaValida(l, d.tipo, d.fecha);
+        let importe: bigint;
+        let calculo: InteresesPolizaDto | null = null;
+        if (d.importe !== undefined) {
+          importe = toCents(d.importe);
+        } else {
+          calculo = this.calcularIntereses(
+            l,
+            await this.movimientosDispuesto(tx, id),
+            d.periodoDesde!,
+            d.periodoHasta!,
+            d.base,
+          );
+          importe = toCents(calculo.intereses);
+          if (importe <= 0n) {
+            throw errorBanca(
+              'CREDIT_MOVEMENT_INVALID',
+              'No hay intereses que liquidar en el período',
+            );
+          }
+        }
+        const dispuesto = reglaBanca(() =>
+          dispuestoTras({
+            limite: l.limitAmount,
+            dispuesto: l.drawnAmount,
+            tipo: d.tipo,
+            importe: centsToNumeric(importe),
+          }),
+        );
+        const concepto = [
+          `${TIPO_MOVIMIENTO_POLIZA_LABELS[d.tipo]} póliza ${l.reference}`,
+          d.periodoDesde ? `${d.periodoDesde} a ${d.periodoHasta}` : null,
+          d.concepto || null,
+        ]
+          .filter(Boolean)
+          .join(' · ')
+          .slice(0, 240);
+        const [mov] = await tx
+          .insert(creditLineMovements)
+          .values({
+            companyId,
+            creditLineId: l.id,
+            kind: d.tipo,
+            movementDate: d.fecha,
+            amount: centsToNumeric(importe),
+            periodFrom: d.periodoDesde ?? null,
+            periodTo: d.periodoHasta ?? null,
+            concept: concepto,
+            drawnAfter: centsToNumeric(dispuesto),
+            createdBy: usuarioPersistible(),
+          })
+          .returning();
+        const asiento = await this.contabilidad.contabilizarEnTx(tx, {
+          companyId,
+          fecha: d.fecha,
+          concepto,
+          origen: 'poliza_credito',
+          origenId: mov.id,
+          lineas: reglaBanca(() =>
+            asientoMovimientoPoliza(d.tipo, centsToNumeric(importe), concepto),
+          ),
+        });
+        const [conAsiento] = await tx
+          .update(creditLineMovements)
+          .set({ entryId: asiento.id })
+          .where(eq(creditLineMovements.id, mov.id))
+          .returning();
+        const poliza = await this.moverDispuesto(tx, l, dispuesto, {
+          movimiento: mov.id,
+          tipo: d.tipo,
+        });
+        await this.audit.registrar(tx, {
+          entityType: 'credit_line_movement',
+          entityId: mov.id,
+          action: 'create',
+          newData: {
+            ...conAsiento,
+            calculoIntereses: calculo && {
+              tramos: calculo.tramos,
+              numeros: calculo.numeros,
+              base: calculo.base,
+              tipoInteresPct: calculo.tipoInteresPct,
+            },
+          },
+        });
+        return {
+          poliza: this.dto(poliza),
+          movimiento: movimientoDto(conAsiento),
+        };
+      });
+    } catch (e) {
+      if ((e as { code?: string }).code === '23505') {
+        throw errorBanca(
+          'CREDIT_INTEREST_ALREADY_SETTLED',
+          `Los intereses del ${d.periodoDesde} al ${d.periodoHasta} ya están liquidados`,
+        );
+      }
+      throw e;
+    }
+  }
+
+  /** Nuevo dispuesto de la póliza (versión + 1) con su auditoría; sin cambio, la deja igual. */
+  private async moverDispuesto(
+    tx: Tx,
+    l: CreditLine,
+    dispuesto: bigint,
+    meta: Record<string, unknown>,
+  ): Promise<CreditLine> {
+    if (dispuesto === toCents(l.drawnAmount)) return l;
+    const [nueva] = await tx
+      .update(creditLines)
+      .set({
+        drawnAmount: centsToNumeric(dispuesto),
+        version: l.version + 1,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(creditLines.id, l.id), eq(creditLines.version, l.version)))
+      .returning();
+    if (!nueva) throw conflictoVersion(l.version);
+    await this.audit.registrar(tx, {
+      entityType: 'credit_line',
+      entityId: l.id,
+      action: 'update',
+      oldData: { drawnAmount: l.drawnAmount },
+      newData: { drawnAmount: nueva.drawnAmount },
+      meta,
+    });
+    return nueva;
+  }
+
+  /**
+   * Anula un movimiento: contraasiento a la fecha indicada (o la del
+   * movimiento; período cerrado → 409) y revierte su efecto en el dispuesto.
+   * `If-Match` con la versión del movimiento.
+   */
+  async anularMovimiento(
+    id: string,
+    movimientoId: string,
+    input: AnularMovimientoPolizaInput,
+    version: number | undefined,
+  ): Promise<{ poliza: LineaCreditoDto; movimiento: MovimientoPolizaDto }> {
+    const d = anularMovimientoPolizaSchema.parse(input);
+    const companyId = this.dbs.getCompanyId();
+    return this.dbs.db.transaction(async (tx) => {
+      const l = await this.poliza(tx, id, true);
+      const [mov] = await tx
+        .select()
+        .from(creditLineMovements)
+        .where(
+          and(
+            eq(creditLineMovements.id, movimientoId),
+            eq(creditLineMovements.creditLineId, l.id),
+            eq(creditLineMovements.companyId, companyId),
+          ),
+        )
+        .for('update');
+      if (!mov) {
+        throw errorBanca(
+          'CREDIT_MOVEMENT_NOT_FOUND',
+          'Movimiento de póliza no encontrado',
+        );
+      }
+      verificarVersion(mov.version, version);
+      if (mov.status !== 'vigente') {
+        throw errorBanca(
+          'CREDIT_MOVEMENT_CANCELLED',
+          'El movimiento ya está anulado',
+        );
+      }
+      const fecha = d.fecha ?? mov.movementDate;
+      if (fecha < mov.movementDate || fecha > todayIso()) {
+        throw errorBanca(
+          'CREDIT_MOVEMENT_DATE_INVALID',
+          'La anulación va entre la fecha del movimiento y hoy',
+        );
+      }
+      const tipo = mov.kind as TipoMovimientoPoliza;
+      if (!l.isActive && tipo === 'amortizacion') {
+        throw errorBanca('CREDIT_LINE_CANCELLED', 'La póliza está cancelada');
+      }
+      const dispuesto = reglaBanca(() =>
+        dispuestoTras({
+          limite: l.limitAmount,
+          dispuesto: l.drawnAmount,
+          tipo,
+          importe: mov.amount,
+          anular: true,
+        }),
+      );
+      const motivo = `Anulación: ${d.motivo}`.slice(0, 240);
+      if (mov.entryId) {
+        await this.contabilidad.anularEnTx(
+          tx,
+          companyId,
+          mov.entryId,
+          motivo,
+          fecha,
+        );
+      }
+      const anulado = await cambiarEstado(
+        tx,
+        creditLineMovements,
+        'credit_line_movement',
+        mov.id,
+        'vigente',
+        'anulado',
+        { cancelledOn: fecha, cancelReason: d.motivo },
+        mov.version,
+      );
+      const poliza = await this.moverDispuesto(tx, l, dispuesto, {
+        anulacion: mov.id,
+        tipo,
+      });
+      await this.audit.registrar(tx, {
+        entityType: 'credit_line_movement',
+        entityId: mov.id,
+        action: 'update',
+        oldData: { status: mov.status, cancelledOn: null, cancelReason: null },
+        newData: {
+          status: anulado.status,
+          cancelledOn: anulado.cancelledOn,
+          cancelReason: anulado.cancelReason,
+        },
+      });
+      return { poliza: this.dto(poliza), movimiento: movimientoDto(anulado) };
+    });
   }
 
   /* ───────────────────── supuestos de la previsión ───────────────────── */

@@ -624,6 +624,13 @@
       "when": 1796235639058,
       "tag": "0088_fase24_controlling_analitico",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1796249203758,
+      "tag": "0089_fase25_tesoreria_tiempo_real",
+      "breakpoints": true
     }
   ]
 }

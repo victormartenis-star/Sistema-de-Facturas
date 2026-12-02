@@ -166,6 +166,8 @@ export interface EstadoPorEntidad {
   goodwill_impairment: EstadoDeterioroFondoComercio;
   /** Ajuste de partidas en tránsito intragrupo (Fase 23): aplicado → anulado. */
   intercompany_transit_adjustment: EstadoAjusteTransito;
+  /** Movimiento contabilizado de una póliza de crédito (Fase 25): vigente → anulado. */
+  credit_line_movement: EstadoDocumentoCartera;
 }
 
 export type EntidadConEstado = keyof EstadoPorEntidad;
@@ -267,6 +269,8 @@ function tablaDe(entidad: EntidadConEstado): Record<string, readonly string[]> {
       return DETERIORO_FONDO_COMERCIO_TRANSITIONS;
     case 'intercompany_transit_adjustment':
       return AJUSTE_TRANSITO_TRANSITIONS;
+    case 'credit_line_movement':
+      return DOCUMENTO_CARTERA_TRANSITIONS;
   }
 }
 

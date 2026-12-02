@@ -367,8 +367,45 @@ function Talones() {
     },
     onError: (e) => avisarError(e, refrescar),
   });
+  /** Marca de impresión / entrega al banco (Fase 25): no cambia estado ni asientos. */
+  const [soporteMarca, setSoporteMarca] = useState<'impresion' | 'banco'>(
+    'impresion',
+  );
+  const claveMarca = useRef(nuevoUuid());
+  const marcar = useMutation({
+    mutationFn: () => {
+      const elegidos = (lista.data ?? []).filter((t) =>
+        seleccionVigente.includes(t.id),
+      );
+      const reimpresion = elegidos.some((t) => (t.impresiones ?? 0) > 0);
+      return talonesApi.marcarImpresion(
+        {
+          talones: elegidos.map((t) => ({ id: t.id, version: t.version })),
+          soporte: soporteMarca,
+          reimpresion,
+          ...(reimpresion
+            ? { motivo: motivo.trim() || 'Reimpresión desde la web' }
+            : {}),
+        },
+        claveMarca.current,
+      );
+    },
+    onSuccess: (r) => {
+      claveMarca.current = nuevoUuid();
+      setSeleccion([]);
+      toast(`${r.talones.length} talón(es) marcados (${soporteMarca})`);
+      refrescar();
+    },
+    onError: (e) => {
+      claveMarca.current = nuevoUuid();
+      avisarError(e, refrescar);
+    },
+  });
   const ocupado =
-    emitir.isPending || accion.isPending || generarSoporte.isPending;
+    emitir.isPending ||
+    accion.isPending ||
+    generarSoporte.isPending ||
+    marcar.isPending;
   useEffect(() => {
     if (!ocupado) guarda.liberar();
   }, [ocupado, guarda]);
@@ -598,6 +635,38 @@ function Talones() {
           >
             Soporte de impresión / remesa ({seleccionVigente.length})
           </button>
+          {can('cambiarEstado', 'talon') && (
+            <>
+              <select
+                className={selectCls}
+                value={soporteMarca}
+                onChange={(e) =>
+                  setSoporteMarca(e.target.value as 'impresion' | 'banco')
+                }
+                aria-label="Soporte de la marca"
+              >
+                <option value="impresion">Impresos</option>
+                <option value="banco">Entregados al banco</option>
+              </select>
+              <button
+                type="button"
+                className={btnGhostCls}
+                disabled={seleccionVigente.length === 0 || ocupado}
+                onClick={() => {
+                  if (
+                    !can('cambiarEstado', 'talon') ||
+                    seleccionVigente.length === 0 ||
+                    ocupado ||
+                    !guarda.intentar()
+                  )
+                    return;
+                  marcar.mutate();
+                }}
+              >
+                Marcar ({seleccionVigente.length})
+              </button>
+            </>
+          )}
           {soporte && (
             <span className="text-gray-600">
               {soporte.formato} · {soporte.cuenta.nombre}
@@ -669,6 +738,8 @@ function Talones() {
                     ` · pago ${formatDate(t.fechaVencimiento)}`}
                   {t.fechaCobro && ` · cobrado ${formatDate(t.fechaCobro)}`}
                   {t.fechaBaja && ` · baja ${formatDate(t.fechaBaja)}`}
+                  {t.impresoEl &&
+                    ` · ${t.soporteImpresion === 'banco' ? 'al banco' : 'impreso'} ${formatDate(t.impresoEl)} (×${t.impresiones ?? 1})`}
                 </td>
                 <td className="px-3 py-1.5 text-xs">
                   {ESTADO_TALON_LABELS[t.estado]}

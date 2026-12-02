@@ -44,6 +44,7 @@ import { registrarCompras } from './tools/compras';
 import { registrarTalonesProyecto } from './tools/talones-proyecto';
 import { registrarBanca } from './tools/banca';
 import { registrarBancaElectronica } from './tools/banca-electronica';
+import { registrarTesoreriaTiempoReal } from './tools/tesoreria-tiempo-real';
 import { registrarEam } from './tools/eam';
 import { registrarEamAvanzado } from './tools/eam-avanzado';
 import { registrarGrcExtendido } from './tools/grc-extendido';
@@ -93,6 +94,7 @@ async function main() {
   registrarTalonesProyecto(server);
   registrarBanca(server);
   registrarBancaElectronica(server);
+  registrarTesoreriaTiempoReal(server);
   registrarEam(server);
   registrarEamAvanzado(server);
   registrarGrcExtendido(server);

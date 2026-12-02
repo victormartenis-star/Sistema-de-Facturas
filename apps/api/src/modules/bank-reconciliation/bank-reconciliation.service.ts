@@ -38,9 +38,18 @@ import {
   BankTransactionDto,
   MatchCandidate,
   MilestoneForMatching,
+  MONEDA_FUNCIONAL,
   asientoComisionBancaria,
+  asientoDiferenciaCambio,
   centsToNumeric,
   conciliacionSchema,
+  contravalorEur,
+  importarCamtIsoSchema,
+  parseCamtIso,
+  planDiferenciaCambio,
+  type CandidatoAutoEntrada,
+  type ImportacionCamtIsoDto,
+  type ImportarCamtIsoInput,
   desconciliacionSchema,
   diferenciasAuditoria,
   fromCents,
@@ -93,6 +102,13 @@ function toDto(row: BankTransaction): BankTransactionDto {
     feeAmount: Number(row.feeAmount),
     statementId: row.statementId,
     version: row.version,
+    valueDate: row.valueDate,
+    counterpartyTaxId: row.counterpartyTaxId,
+    currency: row.currency,
+    originalAmount:
+      row.originalAmount === null ? null : Number(row.originalAmount),
+    exchangeRate: row.exchangeRate === null ? null : Number(row.exchangeRate),
+    fxDifferenceAmount: Number(row.fxDifferenceAmount),
   };
 }
 
@@ -113,6 +129,8 @@ const SIN_CONCILIAR = {
   reconciledBy: null,
   feeAmount: '0',
   feeEntryId: null,
+  fxDifferenceAmount: '0',
+  fxEntryId: null,
 } as const;
 
 function enlace(row: BankTransaction) {
@@ -124,8 +142,13 @@ function enlace(row: BankTransaction) {
     reconciledRemittanceItemId: row.reconciledRemittanceItemId,
     reconciledCheckId: row.reconciledCheckId,
     feeAmount: row.feeAmount,
+    fxDifferenceAmount: row.fxDifferenceAmount,
   };
 }
+
+/** Apunte en divisa (la cuenta no opera en euros). */
+const enDivisa = (row: BankTransaction) =>
+  !!row.currency && row.currency !== MONEDA_FUNCIONAL;
 
 /**
  * Conciliación bancaria asistida (SAP Electronic Bank Statement / Oracle
@@ -175,7 +198,7 @@ export class BankReconciliationService {
         statementId: r.statementId,
       };
     }
-    await this.findBankAccount(bankAccountId);
+    this.soloEuros(await this.findBankAccount(bankAccountId));
     const companyId = this.dbs.getCompanyId();
 
     let parsed;
@@ -294,7 +317,7 @@ export class BankReconciliationService {
     bankAccountId: string,
     xml: string,
   ): Promise<ImportacionCamtDto> {
-    const cuenta = await this.findBankAccount(bankAccountId);
+    const cuenta = this.soloEuros(await this.findBankAccount(bankAccountId));
     const companyId = this.dbs.getCompanyId();
     const camt = reglaBanca(() => parseCamt053(xml));
     const iban = normalizarIban(cuenta.iban);
@@ -440,6 +463,193 @@ export class BankReconciliationService {
     });
   }
 
+  /**
+   * Extracto intradía camt.052, de cierre camt.053 o aviso camt.054 (Fase
+   * 25) en la moneda de la cuenta. En divisa, cada apunte guarda su importe
+   * original, la moneda y el tipo (divisa por 1 EUR) y `amount` es su
+   * contravalor en euros. Deduplicación: el mismo fichero (huella SHA-256)
+   * no se vuelve a registrar; un apunte ya importado (misma referencia del
+   * banco o misma fecha, importe y concepto, p. ej. el intradía que luego
+   * llega en el extracto de cierre) se salta. No contabiliza nada.
+   */
+  async importarCamtIso(
+    input: ImportarCamtIsoInput,
+  ): Promise<ImportacionCamtIsoDto> {
+    const d = importarCamtIsoSchema.parse(input);
+    const cuenta = await this.findBankAccount(d.bankAccountId);
+    const companyId = this.dbs.getCompanyId();
+    const camt = reglaBanca(() => parseCamtIso(d.xml, { tipo: d.tipo }));
+    const iban = normalizarIban(cuenta.iban);
+    const ajeno = camt.bloques.find((b) => b.iban && iban && b.iban !== iban);
+    if (ajeno) {
+      throw errorBanca(
+        'BANK_STATEMENT_ACCOUNT_MISMATCH',
+        `El bloque ${ajeno.id} es de la cuenta ${ajeno.iban}, no de ${iban}`,
+      );
+    }
+    const moneda = cuenta.currency;
+    const otra = camt.bloques.find((b) => b.moneda !== moneda);
+    if (otra) {
+      throw errorBanca(
+        'BANK_STATEMENT_CURRENCY_MISMATCH',
+        `El fichero está en ${otra.moneda} y la cuenta opera en ${moneda}`,
+      );
+    }
+    const divisa = moneda !== MONEDA_FUNCIONAL;
+    const tipoCambio = divisa ? (d.tipoCambio ?? null) : null;
+    // Contravalores calculados antes de abrir la transacción (falta de tipo → 422).
+    const movimientos = camt.bloques.flatMap((b) =>
+      b.movimientos.map((m) => ({
+        ...m,
+        eur: reglaBanca(() => contravalorEur(m.importe, moneda, tipoCambio)),
+      })),
+    );
+    const omitidos = camt.bloques.reduce((s, b) => s + b.omitidos, 0);
+    const ultimo = camt.bloques[camt.bloques.length - 1];
+    const saldoCierreEur =
+      ultimo?.saldoCierre === null || ultimo?.saldoCierre === undefined
+        ? null
+        : reglaBanca(() =>
+            contravalorEur(ultimo.saldoCierre!, moneda, tipoCambio),
+          );
+    const fileHash = createHash('sha256').update(d.xml, 'utf8').digest('hex');
+    const bankAccountId = cuenta.id;
+    return this.dbs.db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtext(${`extracto:${bankAccountId}`}))`,
+      );
+      const resumen = {
+        tipo: camt.tipo,
+        mensajeId: camt.mensajeId,
+        moneda,
+        tipoCambio: tipoCambio === null ? null : Number(tipoCambio),
+        bloques: camt.bloques.length,
+        total: movimientos.length,
+        duplicadosEnFichero: camt.duplicadosEnFichero,
+        omitidos,
+        saldoCierre: saldoCierreEur === null ? null : fromCents(saldoCierreEur),
+      };
+      const [previo] = await tx
+        .select({ id: bankStatements.id })
+        .from(bankStatements)
+        .where(
+          and(
+            eq(bankStatements.companyId, companyId),
+            eq(bankStatements.bankAccountId, bankAccountId),
+            eq(bankStatements.fileHash, fileHash),
+          ),
+        );
+      if (previo) {
+        return {
+          ...resumen,
+          statementId: previo.id,
+          duplicado: true,
+          imported: 0,
+          duplicates: movimientos.length,
+        };
+      }
+      const fechas = movimientos.map((m) => m.transactionDate).sort();
+      const [st] = await tx
+        .insert(bankStatements)
+        .values({
+          companyId,
+          bankAccountId,
+          format: camt.tipo,
+          fileHash,
+          fromDate: fechas[0] ?? null,
+          toDate: ultimo?.fechaSaldo ?? fechas[fechas.length - 1] ?? null,
+          lineCount: movimientos.length,
+          importedCount: 0,
+          closingBalance:
+            saldoCierreEur === null ? null : centsToNumeric(saldoCierreEur),
+          createdBy: getRequestContext()?.userId ?? null,
+        })
+        .returning({ id: bankStatements.id });
+      let imported = 0;
+      let duplicates = 0;
+      for (const m of movimientos) {
+        const importe = centsToNumeric(m.eur);
+        const mismaFila = and(
+          eq(bankTransactions.transactionDate, m.transactionDate),
+          eq(bankTransactions.amount, importe),
+          eq(bankTransactions.concept, m.concept),
+        );
+        const [existente] = await tx
+          .select({ id: bankTransactions.id })
+          .from(bankTransactions)
+          .where(
+            and(
+              eq(bankTransactions.companyId, companyId),
+              eq(bankTransactions.bankAccountId, bankAccountId),
+              m.bankReference
+                ? or(
+                    eq(bankTransactions.bankReference, m.bankReference),
+                    mismaFila,
+                  )
+                : mismaFila,
+            ),
+          )
+          .limit(1);
+        if (existente) {
+          duplicates++;
+          continue;
+        }
+        await tx.insert(bankTransactions).values({
+          companyId,
+          bankAccountId,
+          statementId: st.id,
+          transactionDate: m.transactionDate,
+          valueDate: m.valueDate,
+          amount: importe,
+          concept: m.concept,
+          balanceAfter: null,
+          bankReference: m.bankReference,
+          counterpartyTaxId: m.nifContraparte?.slice(0, 40) ?? null,
+          currency: divisa ? moneda : null,
+          originalAmount: divisa ? m.importe : null,
+          exchangeRate: divisa ? Number(tipoCambio).toFixed(6) : null,
+        });
+        imported++;
+      }
+      await tx
+        .update(bankStatements)
+        .set({ importedCount: imported })
+        .where(eq(bankStatements.id, st.id));
+      await this.audit.registrar(tx, {
+        entityType: 'bank_statement',
+        entityId: st.id,
+        action: 'create',
+        newData: {
+          bankAccountId,
+          format: camt.tipo,
+          fileHash,
+          mensajeId: camt.mensajeId,
+          moneda,
+          tipoCambio,
+          bloques: camt.bloques.map((b) => ({
+            id: b.id,
+            saldoApertura: b.saldoApertura,
+            saldoCierre: b.saldoCierre,
+            fechaSaldo: b.fechaSaldo,
+            movimientos: b.movimientos.length,
+            omitidos: b.omitidos,
+          })),
+          lineas: movimientos.length,
+          importados: imported,
+          duplicados: duplicates,
+          duplicadosEnFichero: camt.duplicadosEnFichero,
+        },
+      });
+      return {
+        ...resumen,
+        statementId: st.id,
+        duplicado: false,
+        imported,
+        duplicates,
+      };
+    });
+  }
+
   async list(
     bankAccountId?: string,
     reconciled?: boolean,
@@ -506,13 +716,11 @@ export class BankReconciliationService {
       .orderBy(desc(bankTransactions.transactionDate));
   }
 
-  /** Documentos que aún puede conciliar un movimiento de la cuenta. */
-  private async candidatos(
-    bankAccountId: string,
-  ): Promise<CandidatoConciliacion[]> {
+  /** Documentos que aún puede conciliar un movimiento de la cuenta (con el NIF del tercero). */
+  async candidatos(bankAccountId: string): Promise<CandidatoAutoEntrada[]> {
     const companyId = this.dbs.getCompanyId();
     const db = this.dbs.db;
-    const salida: CandidatoConciliacion[] = [];
+    const salida: CandidatoAutoEntrada[] = [];
 
     // 1. Vencimientos vivos de facturas aprobadas, fuera de remesas vivas.
     const vencimientos = await db
@@ -520,6 +728,7 @@ export class BankReconciliationService {
         m: paymentMilestones,
         numero: invoices.invoiceNumber,
         tercero: contacts.legalName,
+        nif: contacts.taxId,
       })
       .from(paymentMilestones)
       .innerJoin(invoices, eq(invoices.id, paymentMilestones.invoiceId))
@@ -555,6 +764,7 @@ export class BankReconciliationService {
         fecha: v.m.dueDate,
         referencias: [v.numero],
         tercero: v.tercero,
+        nif: v.nif,
         descripcion: `${v.m.direction === 'cobro' ? 'Cobro' : 'Pago'} ${v.numero} · ${v.tercero}`,
       });
     }
@@ -566,6 +776,7 @@ export class BankReconciliationService {
         direccion: paymentMilestones.direction,
         numero: invoices.invoiceNumber,
         tercero: contacts.legalName,
+        nif: contacts.taxId,
       })
       .from(paymentSettlements)
       .innerJoin(
@@ -607,6 +818,7 @@ export class BankReconciliationService {
         fecha: l.s.settledOn,
         referencias: [l.numero, ...(l.s.reference ? [l.s.reference] : [])],
         tercero: l.tercero,
+        nif: l.nif,
         descripcion: `${l.direccion === 'cobro' ? 'Cobro' : 'Pago'} ya registrado ${l.numero} · ${l.tercero}`,
       });
     }
@@ -684,7 +896,7 @@ export class BankReconciliationService {
 
     // 5. Talones de la cuenta pendientes de compensar o compensados sin conciliar.
     const talones = await db
-      .select({ c: checks, tercero: contacts.legalName })
+      .select({ c: checks, tercero: contacts.legalName, nif: contacts.taxId })
       .from(checks)
       .leftJoin(contacts, eq(contacts.id, checks.contactId))
       .where(
@@ -709,6 +921,7 @@ export class BankReconciliationService {
         fecha: t.c.clearedOn ?? t.c.dueDate ?? t.c.issueDate,
         referencias: [t.c.number],
         tercero: t.tercero,
+        nif: t.nif,
         descripcion: `Talón ${t.c.number}${t.tercero ? ` · ${t.tercero}` : ''} (${t.c.status})`,
       });
     }
@@ -722,7 +935,10 @@ export class BankReconciliationService {
     await this.findBankAccount(bankAccountId);
     const pendientes = await this.pendientes(bankAccountId);
     if (pendientes.length === 0) return [];
-    const candidatos = await this.candidatos(bankAccountId);
+    // El NIF solo lo usa la conciliación automática: la respuesta asistida no cambia.
+    const candidatos: CandidatoConciliacion[] = (
+      await this.candidatos(bankAccountId)
+    ).map(({ nif: _nif, ...c }) => c);
     return pendientes.map((tx) => ({
       transactionId: tx.id,
       importe: Number(tx.amount),
@@ -786,6 +1002,17 @@ export class BankReconciliationService {
           >
         > = {};
         let comision = 0n;
+        let diferenciaCambio = 0n;
+        /** Apunte en divisa contra un documento en euros: diferencia de cambio. */
+        const planDivisa = (signo: 1 | -1, objetivo: string | number) =>
+          reglaBanca(() =>
+            planDiferenciaCambio({
+              movimientoEur: mov.amount,
+              signoEsperado: signo,
+              objetivo,
+              comision: d.comision ?? 0,
+            }),
+          );
         const plan = (
           signo: 1 | -1,
           objetivo: string | number,
@@ -819,8 +1046,12 @@ export class BankReconciliationService {
           const pendiente = Math.abs(
             resumenLiquidacion(m.amount, m.settledAmount).pendiente,
           );
-          const p = plan(m.direction === 'cobro' ? 1 : -1, pendiente, false);
+          const signo = m.direction === 'cobro' ? 1 : -1;
+          const p = enDivisa(mov)
+            ? planDivisa(signo, pendiente)
+            : { ...plan(signo, pendiente, false), diferencia: 0n };
           comision = p.comision;
+          diferenciaCambio = p.diferencia;
           const liq = await registrarLiquidacion(this.contexto(tx), m.id, {
             cantidad: fromCents(p.bruto),
             fecha: mov.transactionDate,
@@ -878,11 +1109,15 @@ export class BankReconciliationService {
                 : 'La liquidación es de un talón: concilia el talón',
             );
           }
-          comision = plan(
-            s.direccion === 'cobro' ? 1 : -1,
-            Math.abs(Number(s.s.amount)),
-            true,
-          ).comision;
+          const signo = s.direccion === 'cobro' ? 1 : -1;
+          const objetivo = Math.abs(Number(s.s.amount));
+          if (enDivisa(mov)) {
+            const p = planDivisa(signo, objetivo);
+            comision = p.comision;
+            diferenciaCambio = p.diferencia;
+          } else {
+            comision = plan(signo, objetivo, true).comision;
+          }
           enlaces.reconciledMilestoneId = s.s.milestoneId;
           enlaces.reconciledSettlementId = s.s.id;
         } else if (d.tipo === 'remesa') {
@@ -1013,6 +1248,26 @@ export class BankReconciliationService {
           });
           feeEntryId = asiento.id;
         }
+        let fxEntryId: string | null = null;
+        if (diferenciaCambio !== 0n) {
+          const concepto =
+            `Diferencia de cambio ${mov.currency ?? ''}: ${mov.concept}`.slice(
+              0,
+              240,
+            );
+          const asiento = await this.contabilidad.contabilizarEnTx(tx, {
+            companyId,
+            fecha: mov.transactionDate,
+            concepto,
+            origen: 'diferencia_cambio',
+            origenId: mov.id,
+            lineas: asientoDiferenciaCambio(
+              centsToNumeric(diferenciaCambio),
+              concepto,
+            ),
+          });
+          fxEntryId = asiento.id;
+        }
         const nuevo = {
           ...enlaces,
           reconciliationKind: d.tipo,
@@ -1020,6 +1275,8 @@ export class BankReconciliationService {
           reconciledBy: getRequestContext()?.userId ?? null,
           feeAmount: centsToNumeric(comision),
           feeEntryId,
+          fxDifferenceAmount: centsToNumeric(diferenciaCambio),
+          fxEntryId,
         };
         const [act] = await tx
           .update(bankTransactions)
@@ -1074,11 +1331,12 @@ export class BankReconciliationService {
         0,
         240,
       );
-      if (mov.feeEntryId) {
+      for (const asientoId of [mov.feeEntryId, mov.fxEntryId]) {
+        if (!asientoId) continue;
         await this.contabilidad.anularEnTx(
           tx,
           companyId,
-          mov.feeEntryId,
+          asientoId,
           motivo,
           mov.transactionDate,
         );
@@ -1169,7 +1427,18 @@ export class BankReconciliationService {
     return row;
   }
 
-  private async findBankAccount(id: string): Promise<BankAccount> {
+  /** CSV, Norma 43 y camt.053 clásico solo en cuentas en euros (la divisa va por `importar-camt`). */
+  private soloEuros(cuenta: BankAccount): BankAccount {
+    if (cuenta.currency !== MONEDA_FUNCIONAL) {
+      throw errorBanca(
+        'BANK_STATEMENT_CURRENCY_MISMATCH',
+        `La cuenta opera en ${cuenta.currency}: importa el extracto ISO 20022 con su tipo de cambio`,
+      );
+    }
+    return cuenta;
+  }
+
+  async findBankAccount(id: string): Promise<BankAccount> {
     const companyId = this.dbs.getCompanyId();
     const [row] = await this.dbs.db
       .select()

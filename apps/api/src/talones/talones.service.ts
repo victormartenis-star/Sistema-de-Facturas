@@ -52,6 +52,11 @@ import {
   type TalonarioCreateInput,
   type TalonarioDto,
   type TalonesQuery,
+  SOPORTE_TALON_LABELS,
+  marcarImpresionTalonesSchema,
+  type MarcaImpresionTalonesDto,
+  type MarcarImpresionTalonesInput,
+  type SoporteTalon,
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
 import { cambiarEstado } from '../common/cambiar-estado';
@@ -342,6 +347,10 @@ export class TalonesService {
       asientoCompensacionId: c.clearingEntryId,
       vencimientos,
       version: c.version,
+      impresoEl: c.printedAt?.toISOString() ?? null,
+      impresiones: c.printCount,
+      soporteImpresion: (c.printSupport as SoporteTalon | null) ?? null,
+      referenciaSoporte: c.printReference,
     };
   }
 
@@ -814,6 +823,116 @@ export class TalonesService {
       ...contenido,
       bankAccountId: cuentaId,
       huella: createHash('sha256').update(contenido.csv, 'utf8').digest('hex'),
+    };
+  }
+
+  /**
+   * Marca de impresión o de entrega al banco en soporte (Fase 25): los
+   * talones del soporte (mismas validaciones y huella que
+   * `GET /tesoreria/soporte-talones`) quedan con fecha, usuario, número de
+   * impresiones, tipo de soporte, referencia y huella. No toca su estado ni
+   * la contabilidad (5729 → 5720 sigue al compensar). Volver a marcar uno ya
+   * impreso exige `reimpresion` con motivo (409 CHECK_ALREADY_PRINTED).
+   * Control optimista con la versión de cada talón.
+   */
+  async marcarImpresion(
+    input: MarcarImpresionTalonesInput,
+  ): Promise<MarcaImpresionTalonesDto> {
+    const d = marcarImpresionTalonesSchema.parse(input);
+    const ids = d.talones.map((t) => t.id);
+    const { huella, bankAccountId } = await this.soporte({ ids });
+    const companyId = this.dbs.getCompanyId();
+    const ahora = new Date();
+    const filas = await this.dbs.db.transaction(async (tx) => {
+      const actuales = await tx
+        .select()
+        .from(checks)
+        .where(and(inArray(checks.id, ids), eq(checks.companyId, companyId)))
+        .orderBy(asc(checks.number))
+        .for('update');
+      const salida: Check[] = [];
+      for (const c of actuales) {
+        verificarVersion(
+          c.version,
+          d.talones.find((t) => t.id === c.id)?.version,
+        );
+        if (
+          c.direction !== 'emitido' ||
+          !ESTADOS_TALON_IMPRIMIBLES.includes(c.status as EstadoTalon)
+        ) {
+          throw new UnprocessableEntityException({
+            code: 'CHECK_PRINT_INVALID',
+            message: `El talón ${c.number} ya no es imprimible`,
+          });
+        }
+        if (c.printCount > 0 && !d.reimpresion) {
+          throw new ConflictException({
+            code: 'CHECK_ALREADY_PRINTED',
+            message: `El talón ${c.number} ya está ${SOPORTE_TALON_LABELS[(c.printSupport as SoporteTalon) ?? 'impresion'].toLowerCase()}: marca la reimpresión con su motivo`,
+          });
+        }
+        const antes = {
+          printedAt: c.printedAt?.toISOString() ?? null,
+          printCount: c.printCount,
+          printSupport: c.printSupport,
+          printReference: c.printReference,
+          printHash: c.printHash,
+        };
+        const [nuevo] = await tx
+          .update(checks)
+          .set({
+            printedAt: ahora,
+            printedBy: usuarioPersistible(),
+            printCount: c.printCount + 1,
+            printSupport: d.soporte,
+            printReference: d.referencia ?? null,
+            printHash: huella,
+            version: c.version + 1,
+            updatedAt: ahora,
+          })
+          .where(and(eq(checks.id, c.id), eq(checks.version, c.version)))
+          .returning();
+        if (!nuevo) {
+          throw new ConflictException({
+            code: 'VERSION_CONFLICT',
+            message: `El talón ${c.number} ha cambiado: recarga e inténtalo de nuevo`,
+          });
+        }
+        await this.audit.registrar(tx, {
+          entityType: 'check',
+          entityId: c.id,
+          action: 'update',
+          oldData: antes,
+          newData: diferenciasAuditoria(antes, {
+            printedAt: ahora.toISOString(),
+            printCount: nuevo.printCount,
+            printSupport: nuevo.printSupport,
+            printReference: nuevo.printReference,
+            printHash: nuevo.printHash,
+          }),
+          meta: {
+            marcaImpresion: true,
+            reimpresion: d.reimpresion,
+            motivo: d.motivo ?? null,
+          },
+        });
+        salida.push(nuevo);
+      }
+      return salida;
+    });
+    return {
+      bankAccountId,
+      soporte: d.soporte,
+      huella,
+      talones: filas.map((c) => ({
+        id: c.id,
+        numero: c.number,
+        impresoEl: c.printedAt!.toISOString(),
+        impresiones: c.printCount,
+        soporte: c.printSupport as SoporteTalon,
+        referencia: c.printReference,
+        version: c.version,
+      })),
     };
   }
 }

@@ -1,5 +1,21 @@
 import { DOCUMENT_MAX_SIZE_MB } from '@erp/shared';
 import type {
+  AnularMovimientoPolizaInput,
+  ConciliacionAutomaticaInput,
+  ImportacionCamtIsoDto,
+  ImportarCamtIsoInput,
+  InteresesPolizaDto,
+  MarcaImpresionTalonesDto,
+  MarcarImpresionTalonesInput,
+  MovimientoPolizaDto,
+  MovimientoPolizaInput,
+  PosicionDivisasDto,
+  ReglaConciliacionCreateInput,
+  ReglaConciliacionDto,
+  ReglaConciliacionUpdateInput,
+  ResultadoConciliacionAutomaticaDto,
+} from '@erp/shared';
+import type {
   ConflictoSod,
   DelegacionCreateInput,
   DelegacionDto,
@@ -2776,6 +2792,13 @@ export const talonesApi = {
     request<SoporteTalonesDto>(
       `/tesoreria/soporte-talones${qs({ ids: ids.join(',') })}`,
     ),
+  /** Marca de impresión o soporte bancario (Fase 25); versión de cada talón en el cuerpo. */
+  marcarImpresion: (input: MarcarImpresionTalonesInput, clave: string) =>
+    request<MarcaImpresionTalonesDto>('/tesoreria/soporte-talones/marcar', {
+      method: 'POST',
+      body: JSON.stringify(input),
+      headers: idempotencyKey(clave),
+    }),
 };
 
 /** EAM de maquinaria: ficha, contadores, asignaciones, planes, órdenes y explotación. */
@@ -3035,6 +3058,84 @@ export const bancaApi = {
       body: JSON.stringify(input),
       headers: siVersion(version),
     }),
+  /* ── Fase 25: camt.052/054, divisa, conciliación automática y pólizas ── */
+  importarCamtIso: (input: ImportarCamtIsoInput, clave: string) =>
+    request<ImportacionCamtIsoDto>('/bank-reconciliation/importar-camt', {
+      method: 'POST',
+      body: JSON.stringify(input),
+      headers: idempotencyKey(clave),
+    }),
+  reglasConciliacion: (bankAccountId?: string) =>
+    request<ReglaConciliacionDto[]>(
+      `/bank-reconciliation/reglas${qs({ bankAccountId })}`,
+    ),
+  crearReglaConciliacion: (
+    input: ReglaConciliacionCreateInput,
+    clave: string,
+  ) =>
+    request<ReglaConciliacionDto>('/bank-reconciliation/reglas', {
+      method: 'POST',
+      body: JSON.stringify(input),
+      headers: idempotencyKey(clave),
+    }),
+  actualizarReglaConciliacion: (
+    id: string,
+    input: ReglaConciliacionUpdateInput,
+    version: number | undefined,
+  ) =>
+    request<ReglaConciliacionDto>(`/bank-reconciliation/reglas/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+      headers: siVersion(version),
+    }),
+  conciliacionAutomatica: (input: ConciliacionAutomaticaInput, clave: string) =>
+    request<ResultadoConciliacionAutomaticaDto>(
+      '/bank-reconciliation/automatica',
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+        headers: idempotencyKey(clave),
+      },
+    ),
+  posicionDivisas: (tipos?: string) =>
+    request<PosicionDivisasDto>(
+      `/bank-reconciliation/posicion-divisas${qs({ tipos })}`,
+    ),
+  movimientosPoliza: (id: string) =>
+    request<MovimientoPolizaDto[]>(`/tesoreria/polizas/${id}/movimientos`),
+  interesesPoliza: (id: string, desde: string, hasta: string) =>
+    request<InteresesPolizaDto>(
+      `/tesoreria/polizas/${id}/intereses${qs({ desde, hasta })}`,
+    ),
+  registrarMovimientoPoliza: (
+    id: string,
+    input: MovimientoPolizaInput,
+    version: number | undefined,
+    clave: string,
+  ) =>
+    request<{ poliza: LineaCreditoDto; movimiento: MovimientoPolizaDto }>(
+      `/tesoreria/polizas/${id}/movimientos`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+        headers: { ...idempotencyKey(clave), ...siVersion(version) },
+      },
+    ),
+  anularMovimientoPoliza: (
+    id: string,
+    movimientoId: string,
+    input: AnularMovimientoPolizaInput,
+    version: number | undefined,
+    clave: string,
+  ) =>
+    request<{ poliza: LineaCreditoDto; movimiento: MovimientoPolizaDto }>(
+      `/tesoreria/polizas/${id}/movimientos/${movimientoId}/anular`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+        headers: { ...idempotencyKey(clave), ...siVersion(version) },
+      },
+    ),
 };
 
 /** Descarga el fichero SEPA XML guardado de una remesa. */
