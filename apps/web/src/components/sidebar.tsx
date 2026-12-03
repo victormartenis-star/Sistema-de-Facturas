@@ -77,6 +77,11 @@ const GESTION: NavItem[] = [
   { href: '/pedidos', label: 'Pedidos', icon: IconClipboard },
   { href: '/aprobaciones', label: 'Aprobaciones', icon: IconCheck },
   { href: '/facturas', label: 'Facturas', icon: IconReceipt },
+  {
+    href: '/facturacion-electronica',
+    label: 'E-factura y SII / VeriFactu',
+    icon: IconReceipt,
+  },
   { href: '/albaranes', label: 'Albaranes', icon: IconInbox },
   { href: '/tesoreria', label: 'Tesorería', icon: IconWallet },
   {
@@ -94,6 +99,11 @@ const GESTION: NavItem[] = [
   {
     href: '/tesoreria/liquidez',
     label: 'Previsión de liquidez',
+    icon: IconWallet,
+  },
+  {
+    href: '/tesoreria/liquidacion-automatica',
+    label: 'Cobros y pagos automáticos',
     icon: IconWallet,
   },
   { href: '/avales', label: 'Avales y garantías', icon: IconShield },

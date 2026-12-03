@@ -476,6 +476,24 @@ import type {
   ValidationItemDto,
   ValidationResultDto,
 } from '@erp/shared';
+import type {
+  EFacturaAcuseInput,
+  EFacturaAnularInput,
+  EFacturaDto,
+  EFacturaEnvioInput,
+  EFacturasQuery,
+  EjecucionLiquidacionAutoDto,
+  RegistroFiscalCreateInput,
+  RegistroFiscalDto,
+  RegistroFiscalRespuestaInput,
+  RegistrosFiscalesQuery,
+  ReglaLiquidacionAutoCreateInput,
+  ReglaLiquidacionAutoDto,
+  ReglaLiquidacionAutoUpdateInput,
+  SimulacionLiquidacionAutoDto,
+  ValidacionEFacturaDto,
+  VerificacionCadenaFiscalDto,
+} from '@erp/shared';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 
@@ -4453,5 +4471,150 @@ export const cierreApi = {
     request<CockpitCierreDto>(
       `/cierre/${ejercicio}/${mes}/cerrar`,
       postCo({}, clave),
+    ),
+};
+
+/* ──────────── Fase 28: e-factura, registro fiscal y liquidación automática ──────────── */
+
+/**
+ * E-factura Facturae y libro de registros SII / VeriFactu. Las acciones
+ * llevan `Idempotency-Key`; `If-Match` solo con versión entera positiva.
+ */
+export const facturacionElectronicaApi = {
+  validar: (invoiceId: string) =>
+    request<ValidacionEFacturaDto>(
+      `/invoices/${invoiceId}/efactura/validacion`,
+    ),
+  generar: (invoiceId: string, clave: string) =>
+    request<EFacturaDto>(`/invoices/${invoiceId}/efactura`, postCo({}, clave)),
+  efacturas: (q: EFacturasQuery = {}) =>
+    request<EFacturaDto[]>(
+      `/efacturas${qs({ estado: q.estado, invoiceId: q.invoiceId })}`,
+    ),
+  enviar: (
+    id: string,
+    input: EFacturaEnvioInput,
+    version: number,
+    clave: string,
+  ) =>
+    request<EFacturaDto>(
+      `/efacturas/${id}/envio`,
+      postCo(input, clave, version),
+    ),
+  acuse: (
+    id: string,
+    input: EFacturaAcuseInput,
+    version: number,
+    clave: string,
+  ) =>
+    request<EFacturaDto>(
+      `/efacturas/${id}/acuse`,
+      postCo(input, clave, version),
+    ),
+  anular: (
+    id: string,
+    input: EFacturaAnularInput,
+    version: number,
+    clave: string,
+  ) =>
+    request<EFacturaDto>(
+      `/efacturas/${id}/anular`,
+      postCo(input, clave, version),
+    ),
+  registros: (q: RegistrosFiscalesQuery = {}) =>
+    request<RegistroFiscalDto[]>(
+      `/registros-fiscales${qs({
+        sistema: q.sistema,
+        estado: q.estado,
+        invoiceId: q.invoiceId,
+      })}`,
+    ),
+  registrar: (input: RegistroFiscalCreateInput, clave: string) =>
+    request<RegistroFiscalDto>('/registros-fiscales', postCo(input, clave)),
+  remitir: (id: string, version: number, clave: string) =>
+    request<RegistroFiscalDto>(
+      `/registros-fiscales/${id}/remitir`,
+      postCo({}, clave, version),
+    ),
+  respuesta: (
+    id: string,
+    input: RegistroFiscalRespuestaInput,
+    version: number,
+    clave: string,
+  ) =>
+    request<RegistroFiscalDto>(
+      `/registros-fiscales/${id}/respuesta`,
+      postCo(input, clave, version),
+    ),
+  subsanar: (id: string, version: number, clave: string) =>
+    request<RegistroFiscalDto>(
+      `/registros-fiscales/${id}/subsanar`,
+      postCo({}, clave, version),
+    ),
+  verificar: () =>
+    request<VerificacionCadenaFiscalDto>('/registros-fiscales/verificar'),
+};
+
+/** Descarga el XML Facturae guardado de una e-factura. */
+export async function descargarEFacturaXml(id: string): Promise<void> {
+  const session = readStoredSession();
+  const res = await fetch(`${API_URL}/efacturas/${id}/xml`, {
+    headers: session?.accessToken
+      ? { Authorization: `Bearer ${session.accessToken}` }
+      : {},
+  });
+  if (!res.ok) {
+    let body: unknown = null;
+    try {
+      body = await res.json();
+    } catch {
+      // sin cuerpo JSON
+    }
+    throw errorDeRespuesta(res.status, body);
+  }
+  const nombre =
+    /filename="([^"]+)"/.exec(
+      res.headers.get('Content-Disposition') ?? '',
+    )?.[1] ?? `efactura-${id}.xml`;
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nombre;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/** Cobros y pagos automatizados de vencimientos por reglas explícitas. */
+export const liquidacionAutomaticaApi = {
+  reglas: () =>
+    request<ReglaLiquidacionAutoDto[]>(
+      '/treasury/liquidacion-automatica/reglas',
+    ),
+  crearRegla: (input: ReglaLiquidacionAutoCreateInput, clave: string) =>
+    request<ReglaLiquidacionAutoDto>(
+      '/treasury/liquidacion-automatica/reglas',
+      postCo(input, clave),
+    ),
+  actualizarRegla: (
+    id: string,
+    input: ReglaLiquidacionAutoUpdateInput,
+    version: number,
+  ) =>
+    request<ReglaLiquidacionAutoDto>(
+      `/treasury/liquidacion-automatica/reglas/${id}`,
+      patchCo(input, version),
+    ),
+  simular: (id: string, fecha: string) =>
+    request<SimulacionLiquidacionAutoDto>(
+      `/treasury/liquidacion-automatica/reglas/${id}/simulacion${qs({ fecha })}`,
+    ),
+  ejecutar: (id: string, fecha: string, version: number, clave: string) =>
+    request<EjecucionLiquidacionAutoDto>(
+      `/treasury/liquidacion-automatica/reglas/${id}/ejecutar`,
+      postCo({ fecha }, clave, version),
+    ),
+  ejecuciones: (reglaId?: string) =>
+    request<EjecucionLiquidacionAutoDto[]>(
+      `/treasury/liquidacion-automatica/ejecuciones${qs({ reglaId })}`,
     ),
 };
