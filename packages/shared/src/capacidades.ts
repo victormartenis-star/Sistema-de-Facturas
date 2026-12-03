@@ -70,6 +70,12 @@ export const RECURSOS_UI = [
   'acta_firma',
   /** Contratos de obra con cliente o subcontrata (Fase 21): admin, gerente y administración. */
   'contrato_obra',
+  /** E-factura (Facturae) y registro fiscal SII/VeriFactu (Fase 28): admin, gerente y administración. */
+  'factura_electronica',
+  /** Ejecutar la liquidación automática de vencimientos (Fase 28): admin, gerente y administración. */
+  'liquidacion_automatica',
+  /** Reglas de liquidación automática (Fase 28): admin y gerente. */
+  'regla_liquidacion',
 ] as const;
 export type RecursoUi = (typeof RECURSOS_UI)[number];
 
@@ -94,7 +100,8 @@ export function can(
     recurso === 'control_analitico' ||
     recurso === 'tarifa_interna' ||
     recurso === 'cae' ||
-    recurso === 'acta_firma'
+    recurso === 'acta_firma' ||
+    recurso === 'regla_liquidacion'
   )
     return rol === 'admin' || rol === 'gerente';
   if (recurso === 'personal_obra')
@@ -112,7 +119,9 @@ export function can(
     recurso === 'banca' ||
     recurso === 'mantenimiento' ||
     recurso === 'gobierno' ||
-    recurso === 'contrato_obra';
+    recurso === 'contrato_obra' ||
+    recurso === 'factura_electronica' ||
+    recurso === 'liquidacion_automatica';
   if (restringida) return ROLES_RECTIFICAR.includes(rol);
   return true;
 }

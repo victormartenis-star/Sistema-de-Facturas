@@ -421,6 +421,28 @@ export const TITULO_POR_CODIGO: Readonly<Record<string, string>> = {
   PRL_CAE_ALERTA_YA_REVISADA: 'Alerta PRL/CAE ya revisada',
   PRL_CAE_ALERTA_NO_ENCONTRADA: 'Alerta PRL/CAE no encontrada',
   PRL_CAE_CONFIG_INVALIDA: 'Configuración PRL/CAE no válida',
+  EFACTURA_NO_VALIDA: 'La factura no supera la validación de e-factura',
+  EFACTURA_NO_ENCONTRADA: 'E-factura no encontrada',
+  EFACTURA_TRANSICION_INVALIDA: 'Cambio de estado de e-factura no permitido',
+  REGISTRO_FISCAL_NO_ENCONTRADO: 'Registro fiscal no encontrado',
+  REGISTRO_FISCAL_DUPLICADO: 'La factura ya tiene un registro fiscal vivo',
+  REGISTRO_FISCAL_TRANSICION_INVALIDA:
+    'Cambio de estado del registro fiscal no permitido',
+  REGISTRO_FISCAL_FACTURA_NO_EMITIDA:
+    'Solo se registran facturas aprobadas, pagadas o rectificadas',
+  REGISTRO_FISCAL_SISTEMA_INVALIDO:
+    'Sistema fiscal no aplicable a este tipo de factura',
+  REGISTRO_FISCAL_NIF_REQUERIDO: 'Falta el NIF obligatorio del registro',
+  REGISTRO_FISCAL_RECTIFICATIVA_SIN_MOTIVO:
+    'La rectificativa no tiene motivo R1-R4',
+  REGISTRO_FISCAL_CADENA_ROTA: 'La cadena de huellas está rota',
+  LIQ_AUTO_REGLA_NO_ENCONTRADA: 'Regla de liquidación automática no encontrada',
+  LIQ_AUTO_REGLA_INACTIVA: 'Regla de liquidación automática inactiva',
+  LIQ_AUTO_REGLA_DUPLICADA: 'Ya existe una regla con ese nombre',
+  LIQ_AUTO_YA_EJECUTADA: 'La regla ya se ejecutó en esa fecha',
+  LIQ_AUTO_FECHA_FUTURA: 'No se cobra ni se paga con fecha futura',
+  LIQ_AUTO_EJECUCION_NO_ENCONTRADA: 'Ejecución de liquidación no encontrada',
+  LIQ_AUTO_CUENTA_INVALIDA: 'Cuenta bancaria no válida para la regla',
   PS_RELEASE_INVOICE_RECTIFIED:
     'La factura de la retención liberada ya está rectificada',
   BAD_REQUEST: 'Petición incorrecta',

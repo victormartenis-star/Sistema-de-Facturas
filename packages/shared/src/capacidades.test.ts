@@ -41,7 +41,8 @@ describe('can', () => {
                 r === 'tarifa_interna' ||
                 r === 'cae' ||
                 r === 'personal_obra' ||
-                r === 'acta_firma')
+                r === 'acta_firma' ||
+                r === 'regla_liquidacion')
             ) || a === 'exportar';
           expect(can(rol, a, r)).toBe(esperado);
         }
@@ -85,6 +86,20 @@ describe('can', () => {
     expect(can('obra', 'crear', 'contrato_obra')).toBe(false);
     expect(can('administracion', 'editar', 'contrato_obra')).toBe(true);
     expect(can('lector', 'exportar', 'contrato_obra')).toBe(true);
+  });
+
+  it('Fase 28: e-factura y liquidación automática fuera del rol obra; reglas solo dirección', () => {
+    expect(can('obra', 'crear', 'factura_electronica')).toBe(false);
+    expect(can('administracion', 'cambiarEstado', 'factura_electronica')).toBe(
+      true,
+    );
+    expect(can('obra', 'cambiarEstado', 'liquidacion_automatica')).toBe(false);
+    expect(
+      can('administracion', 'cambiarEstado', 'liquidacion_automatica'),
+    ).toBe(true);
+    expect(can('administracion', 'crear', 'regla_liquidacion')).toBe(false);
+    expect(can('gerente', 'editar', 'regla_liquidacion')).toBe(true);
+    expect(can('lector', 'exportar', 'factura_electronica')).toBe(true);
   });
 
   it('cubre todos los roles definidos', () => {

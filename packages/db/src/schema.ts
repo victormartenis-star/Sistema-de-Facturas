@@ -2326,6 +2326,310 @@ export const prlCaeAlertas = pgTable(
 export type PrlCaeConfiguracion = typeof prlCaeConfiguracion.$inferSelect;
 export type PrlCaeAlerta = typeof prlCaeAlertas.$inferSelect;
 
+/* ─────────── Fase 28: e-factura, registro fiscal y liquidación automática ─────────── */
+
+/**
+ * Emisión electrónica (Facturae) de una factura de venta: XML generado y
+ * validado, con su huella SHA-256 y el estado de envío y acuse. Una sola
+ * e-factura viva por factura; tras un rechazo o una anulación se emite otra.
+ */
+export const efacturas = pgTable(
+  'efacturas',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    invoiceId: uuid('invoice_id')
+      .notNull()
+      .references(() => invoices.id),
+    formato: text('formato').notNull().default('facturae_3_2_2'),
+    numeroEmision: integer('numero_emision').notNull(),
+    estado: text('estado').notNull().default('generada'),
+    xml: text('xml').notNull(),
+    xmlSha256: varchar('xml_sha256', { length: 64 }).notNull(),
+    firmada: boolean('firmada').notNull().default(false),
+    xsdValida: boolean('xsd_valida'),
+    avisos: jsonb('avisos').notNull().default([]),
+    canal: text('canal'),
+    referenciaEnvio: text('referencia_envio'),
+    enviadaAt: timestamp('enviada_at', { withTimezone: true }),
+    referenciaAcuse: text('referencia_acuse'),
+    acuseAt: timestamp('acuse_at', { withTimezone: true }),
+    motivo: text('motivo'),
+    createdBy: uuid('created_by').references(() => users.id),
+    version: integer('version').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check(
+      'efacturas_estado_check',
+      sql`${t.estado} IN ('generada', 'enviada', 'aceptada', 'rechazada', 'anulada')`,
+    ),
+    check('efacturas_formato_check', sql`${t.formato} = 'facturae_3_2_2'`),
+    check(
+      'efacturas_canal_check',
+      sql`${t.canal} IS NULL OR ${t.canal} IN ('face', 'email', 'portal', 'otro')`,
+    ),
+    check(
+      'efacturas_envio_check',
+      sql`${t.estado} IN ('generada', 'anulada') OR (${t.canal} IS NOT NULL AND ${t.referenciaEnvio} IS NOT NULL AND ${t.enviadaAt} IS NOT NULL)`,
+    ),
+    check(
+      'efacturas_acuse_check',
+      sql`${t.estado} NOT IN ('aceptada', 'rechazada') OR ${t.acuseAt} IS NOT NULL`,
+    ),
+    check(
+      'efacturas_motivo_check',
+      sql`${t.estado} NOT IN ('rechazada', 'anulada') OR ${t.motivo} IS NOT NULL`,
+    ),
+    check('efacturas_sha_check', sql`${t.xmlSha256} ~ '^[0-9a-f]{64}$'`),
+    check('efacturas_emision_check', sql`${t.numeroEmision} >= 1`),
+    check('efacturas_version_check', sql`${t.version} >= 1`),
+    uniqueIndex('efacturas_invoice_viva_unique')
+      .on(t.companyId, t.invoiceId)
+      .where(sql`estado IN ('generada', 'enviada', 'aceptada')`),
+    uniqueIndex('efacturas_invoice_emision_unique').on(
+      t.companyId,
+      t.invoiceId,
+      t.numeroEmision,
+    ),
+    index('efacturas_company_estado_idx').on(
+      t.companyId,
+      t.estado,
+      t.createdAt,
+    ),
+  ],
+);
+
+/**
+ * Libro de registros fiscales SII / VeriFactu. VeriFactu se encadena por
+ * `secuencia` (orden de registro) con huella SHA-256; el SII no lleva
+ * huella. Nunca se borra ni se recalcula: un rechazo se subsana con un
+ * registro nuevo al final de la cadena.
+ */
+export const registrosFiscales = pgTable(
+  'registros_fiscales',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    invoiceId: uuid('invoice_id')
+      .notNull()
+      .references(() => invoices.id),
+    sistema: text('sistema').notNull(),
+    libro: text('libro').notNull(),
+    tipoRegistro: text('tipo_registro').notNull().default('alta'),
+    tipoFactura: text('tipo_factura').notNull(),
+    secuencia: integer('secuencia').notNull(),
+    huella: varchar('huella', { length: 64 }),
+    huellaAnterior: varchar('huella_anterior', { length: 64 }),
+    fechaHoraHuso: text('fecha_hora_huso').notNull(),
+    nifEmisor: text('nif_emisor').notNull(),
+    nifContraparte: text('nif_contraparte'),
+    fechaExpedicion: date('fecha_expedicion').notNull(),
+    base: numeric('base', { precision: 14, scale: 2 }).notNull(),
+    cuota: numeric('cuota', { precision: 14, scale: 2 }).notNull(),
+    importeTotal: numeric('importe_total', {
+      precision: 14,
+      scale: 2,
+    }).notNull(),
+    estado: text('estado').notNull().default('pendiente'),
+    intentos: integer('intentos').notNull().default(0),
+    codigoRespuesta: text('codigo_respuesta'),
+    descripcionRespuesta: text('descripcion_respuesta'),
+    csv: text('csv'),
+    remitidoAt: timestamp('remitido_at', { withTimezone: true }),
+    respuestaAt: timestamp('respuesta_at', { withTimezone: true }),
+    subsanaId: uuid('subsana_id').references(
+      (): AnyPgColumn => registrosFiscales.id,
+    ),
+    createdBy: uuid('created_by').references(() => users.id),
+    version: integer('version').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check(
+      'registros_fiscales_sistema_check',
+      sql`(${t.sistema} = 'verifactu' AND ${t.libro} = 'emitidas' AND ${t.huella} IS NOT NULL AND ${t.huellaAnterior} IS NOT NULL) OR (${t.sistema} = 'sii' AND ${t.libro} IN ('emitidas', 'recibidas') AND ${t.huella} IS NULL AND ${t.huellaAnterior} IS NULL)`,
+    ),
+    check(
+      'registros_fiscales_huella_check',
+      sql`${t.huella} IS NULL OR ${t.huella} ~ '^[0-9A-F]{64}$'`,
+    ),
+    check(
+      'registros_fiscales_tipo_check',
+      sql`${t.tipoFactura} IN ('F1', 'R1', 'R2', 'R3', 'R4')`,
+    ),
+    check(
+      'registros_fiscales_subsanacion_check',
+      sql`(${t.tipoRegistro} = 'alta' AND ${t.subsanaId} IS NULL) OR (${t.tipoRegistro} = 'subsanacion' AND ${t.subsanaId} IS NOT NULL)`,
+    ),
+    check(
+      'registros_fiscales_estado_check',
+      sql`${t.estado} IN ('pendiente', 'remitido', 'aceptado', 'aceptado_con_errores', 'rechazado', 'error_envio', 'subsanado')`,
+    ),
+    check(
+      'registros_fiscales_respuesta_check',
+      sql`${t.estado} NOT IN ('rechazado', 'aceptado_con_errores', 'error_envio') OR ${t.descripcionRespuesta} IS NOT NULL`,
+    ),
+    check(
+      'registros_fiscales_importe_check',
+      sql`${t.importeTotal} = ${t.base} + ${t.cuota}`,
+    ),
+    check(
+      'registros_fiscales_contadores_check',
+      sql`${t.secuencia} >= 1 AND ${t.intentos} >= 0 AND ${t.version} >= 1`,
+    ),
+    uniqueIndex('registros_fiscales_secuencia_unique').on(
+      t.companyId,
+      t.sistema,
+      t.secuencia,
+    ),
+    uniqueIndex('registros_fiscales_invoice_vivo_unique')
+      .on(t.companyId, t.sistema, t.invoiceId)
+      .where(sql`estado <> 'subsanado'`),
+    index('registros_fiscales_company_estado_idx').on(
+      t.companyId,
+      t.sistema,
+      t.estado,
+    ),
+    index('registros_fiscales_company_invoice_idx').on(
+      t.companyId,
+      t.invoiceId,
+    ),
+  ],
+);
+
+/** Regla de cobro o pago automático de vencimientos (Fase 28). */
+export const reglasLiquidacionAuto = pgTable(
+  'reglas_liquidacion_auto',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    nombre: text('nombre').notNull(),
+    direccion: text('direccion').notNull(),
+    paymentInstrument: text('payment_instrument'),
+    bankAccountId: uuid('bank_account_id')
+      .notNull()
+      .references(() => bankAccounts.id),
+    projectId: uuid('project_id').references(() => projects.id),
+    importeMaximo: numeric('importe_maximo', { precision: 14, scale: 2 }),
+    horizonteDias: integer('horizonte_dias').notNull().default(0),
+    incluirRetenciones: boolean('incluir_retenciones').notNull().default(false),
+    activa: boolean('activa').notNull().default(true),
+    createdBy: uuid('created_by').references(() => users.id),
+    version: integer('version').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check(
+      'reglas_liquidacion_auto_direccion_check',
+      sql`${t.direccion} IN ('cobro', 'pago')`,
+    ),
+    check(
+      'reglas_liquidacion_auto_instrumento_check',
+      sql`${t.paymentInstrument} IS NULL OR ${t.paymentInstrument} IN ('transferencia', 'confirming', 'pagare', 'efectivo', 'domiciliacion', 'talon')`,
+    ),
+    check(
+      'reglas_liquidacion_auto_importe_check',
+      sql`${t.importeMaximo} IS NULL OR ${t.importeMaximo} > 0`,
+    ),
+    check(
+      'reglas_liquidacion_auto_horizonte_check',
+      sql`${t.horizonteDias} BETWEEN 0 AND 90`,
+    ),
+    check('reglas_liquidacion_auto_version_check', sql`${t.version} >= 1`),
+    uniqueIndex('reglas_liquidacion_auto_nombre_unique').on(
+      t.companyId,
+      t.nombre,
+    ),
+    index('reglas_liquidacion_auto_company_activa_idx').on(
+      t.companyId,
+      t.activa,
+    ),
+  ],
+);
+
+/** Ejecución de una regla en una fecha (única por regla y fecha). */
+export const ejecucionesLiquidacionAuto = pgTable(
+  'ejecuciones_liquidacion_auto',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    reglaId: uuid('regla_id')
+      .notNull()
+      .references(() => reglasLiquidacionAuto.id),
+    fecha: date('fecha').notNull(),
+    estado: text('estado').notNull().default('en_curso'),
+    liquidadas: integer('liquidadas').notNull().default(0),
+    omitidas: integer('omitidas').notNull().default(0),
+    importeTotal: numeric('importe_total', { precision: 14, scale: 2 })
+      .notNull()
+      .default('0'),
+    partidas: jsonb('partidas').notNull().default([]),
+    omitidos: jsonb('omitidos').notNull().default([]),
+    createdBy: uuid('created_by').references(() => users.id),
+    finalizadaAt: timestamp('finalizada_at', { withTimezone: true }),
+    version: integer('version').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check(
+      'ejecuciones_liquidacion_auto_estado_check',
+      sql`${t.estado} IN ('en_curso', 'completada', 'con_omisiones')`,
+    ),
+    check(
+      'ejecuciones_liquidacion_auto_cierre_check',
+      sql`${t.estado} = 'en_curso' OR ${t.finalizadaAt} IS NOT NULL`,
+    ),
+    check(
+      'ejecuciones_liquidacion_auto_contadores_check',
+      sql`${t.liquidadas} >= 0 AND ${t.omitidas} >= 0 AND ${t.importeTotal} >= 0 AND ${t.version} >= 1`,
+    ),
+    uniqueIndex('ejecuciones_liquidacion_auto_regla_fecha_unique').on(
+      t.companyId,
+      t.reglaId,
+      t.fecha,
+    ),
+    index('ejecuciones_liquidacion_auto_company_fecha_idx').on(
+      t.companyId,
+      t.fecha,
+    ),
+  ],
+);
+
+export type EFactura = typeof efacturas.$inferSelect;
+export type RegistroFiscal = typeof registrosFiscales.$inferSelect;
+export type ReglaLiquidacionAutoRow = typeof reglasLiquidacionAuto.$inferSelect;
+export type EjecucionLiquidacionAuto =
+  typeof ejecucionesLiquidacionAuto.$inferSelect;
+
 export type TrabajadorRequisitoPrl =
   typeof trabajadorRequisitosPrl.$inferSelect;
 export type ObraAsignacionTrabajador =

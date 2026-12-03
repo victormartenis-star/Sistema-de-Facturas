@@ -645,6 +645,13 @@
       "when": 1796297841598,
       "tag": "0091_fase27_laboral_prl_cae_subcontratas",
       "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1796311233138,
+      "tag": "0092_fase28_efactura_registro_fiscal_liquidacion_auto",
+      "breakpoints": true
     }
   ]
 }
