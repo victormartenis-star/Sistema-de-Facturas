@@ -494,6 +494,15 @@ import type {
   ValidacionEFacturaDto,
   VerificacionCadenaFiscalDto,
 } from '@erp/shared';
+import type {
+  CuadroEjecutivoDto,
+  CuadroEjecutivoQuery,
+  EscenarioWhatIfCreateInput,
+  EscenarioWhatIfDto,
+  EscenarioWhatIfUpdateInput,
+  EvmObraDto,
+  VerificacionWhatIfDto,
+} from '@erp/shared';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 
@@ -4617,4 +4626,54 @@ export const liquidacionAutomaticaApi = {
     request<EjecucionLiquidacionAutoDto[]>(
       `/treasury/liquidacion-automatica/ejecuciones${qs({ reglaId })}`,
     ),
+};
+
+/* ──────────── Fase 29: analítica ejecutiva, EVM y escenarios what-if ──────────── */
+
+/** EVM por obra, cuadro ejecutivo multiempresa y simulador what-if. */
+export const analiticaEjecutivaApi = {
+  evm: (projectId: string, periodo?: string) =>
+    request<EvmObraDto>(`/projects/${projectId}/evm${qs({ periodo })}`),
+  cuadro: (q: CuadroEjecutivoQuery = {}) =>
+    request<CuadroEjecutivoDto>(
+      `/analitica-ejecutiva/cuadro${qs({
+        hasta: q.hasta,
+        sociedades: q.sociedades,
+        q: q.q,
+        estado: q.estado,
+        soloAlertas: q.soloAlertas,
+      })}`,
+    ),
+  escenarios: () =>
+    request<EscenarioWhatIfDto[]>('/analitica-ejecutiva/escenarios'),
+  escenario: (id: string) =>
+    request<EscenarioWhatIfDto>(`/analitica-ejecutiva/escenarios/${id}`),
+  crear: (input: EscenarioWhatIfCreateInput, clave: string) =>
+    request<EscenarioWhatIfDto>(
+      '/analitica-ejecutiva/escenarios',
+      postCo(input, clave),
+    ),
+  actualizar: (
+    id: string,
+    input: EscenarioWhatIfUpdateInput,
+    version: number,
+  ) =>
+    request<EscenarioWhatIfDto>(
+      `/analitica-ejecutiva/escenarios/${id}`,
+      patchCo(input, version),
+    ),
+  calcular: (id: string, version: number, clave: string) =>
+    request<EscenarioWhatIfDto>(
+      `/analitica-ejecutiva/escenarios/${id}/calcular`,
+      postCo({}, clave, version),
+    ),
+  verificar: (id: string) =>
+    request<VerificacionWhatIfDto>(
+      `/analitica-ejecutiva/escenarios/${id}/verificar`,
+    ),
+  eliminar: (id: string, version: number) =>
+    request<void>(`/analitica-ejecutiva/escenarios/${id}`, {
+      method: 'DELETE',
+      headers: ifMatch(version),
+    }),
 };

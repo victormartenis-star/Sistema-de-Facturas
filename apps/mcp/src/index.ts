@@ -58,6 +58,7 @@ import { registrarLaboral } from './tools/laboral';
 import { registrarLaboralSubcontratas } from './tools/laboral-subcontratas';
 import { registrarObraDocumental } from './tools/obra-documental';
 import { registrarFacturacionElectronica } from './tools/facturacion-electronica';
+import { registrarAnaliticaEjecutiva } from './tools/analitica-ejecutiva';
 
 async function main() {
   const server = new McpServer({
@@ -111,6 +112,7 @@ async function main() {
   registrarLaboralSubcontratas(server);
   registrarObraDocumental(server);
   registrarFacturacionElectronica(server);
+  registrarAnaliticaEjecutiva(server);
 
   await server.connect(new StdioServerTransport());
   console.error(`[erp-mcp] conectado. API: ${BASE_URL}`);

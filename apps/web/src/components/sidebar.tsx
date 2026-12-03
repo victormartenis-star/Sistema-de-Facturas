@@ -113,6 +113,11 @@ const GESTION: NavItem[] = [
     icon: IconShield,
   },
   { href: '/margenes', label: 'Márgenes y presupuesto', icon: IconTrendingUp },
+  {
+    href: '/analitica-ejecutiva',
+    label: 'Analítica ejecutiva (EVM)',
+    icon: IconTrendingUp,
+  },
   { href: '/contabilidad', label: 'Contabilidad', icon: IconCalculator },
   { href: '/cierre-mensual', label: 'Cierre mensual', icon: IconCalculator },
   {
