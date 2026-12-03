@@ -210,6 +210,8 @@ function DocumentosPRLList({
               itinerario_formativo: 'Itinerario Formativo',
               epi: 'EPI',
               otro: 'Otro',
+              tc1: 'TC1 / RLC',
+              tc2: 'TC2 / RNT',
             };
 
             const estadoDoc: Record<string, string> = {

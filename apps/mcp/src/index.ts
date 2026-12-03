@@ -55,6 +55,7 @@ import { registrarGroupReportingCompleto } from './tools/group-reporting-complet
 import { registrarControllingAvanzado } from './tools/controlling-avanzado';
 import { registrarPresupuestoClaseCoste } from './tools/presupuesto-clase-coste';
 import { registrarLaboral } from './tools/laboral';
+import { registrarLaboralSubcontratas } from './tools/laboral-subcontratas';
 import { registrarObraDocumental } from './tools/obra-documental';
 
 async function main() {
@@ -106,6 +107,7 @@ async function main() {
   registrarControllingAvanzado(server);
   registrarPresupuestoClaseCoste(server);
   registrarLaboral(server);
+  registrarLaboralSubcontratas(server);
   registrarObraDocumental(server);
 
   await server.connect(new StdioServerTransport());

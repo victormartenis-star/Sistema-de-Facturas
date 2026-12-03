@@ -1,6 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import Link from 'next/link';
 import { useRef, useState } from 'react';
 import {
   ESTADO_CONTROL_PRL_CAE_LABELS,
@@ -226,6 +227,12 @@ export default function LaboralPage() {
         title="Gestión laboral de obra · PRL / CAE"
         subtitle="Asignación de personal, documentación PRL por trabajador, habilitación CAE de subcontratas y coste laboral imputado."
       />
+      <Link
+        href="/laboral/control"
+        className="text-sm text-blue-700 hover:underline"
+      >
+        Control PRL/CAE configurable, alertas e imputación laboral →
+      </Link>
 
       <div className="flex flex-wrap items-end gap-3">
         <label className="text-sm">

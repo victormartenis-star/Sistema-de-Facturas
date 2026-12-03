@@ -101,7 +101,9 @@ export interface DocumentoPRL {
     | 'certificado_ss'
     | 'itinerario_formativo'
     | 'epi'
-    | 'otro';
+    | 'otro'
+    | 'tc1'
+    | 'tc2';
   numeroExpediente: string;
   fechaEmision: string;
   fechaVencimiento: string;

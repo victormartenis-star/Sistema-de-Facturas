@@ -17,7 +17,7 @@ import {
   type CertSubcontrataDto,
   type ContratoSubcontrataResumenDto,
 } from '@erp/shared';
-import { formatDate, formatEur, subcontratasApi } from '@/lib/api';
+import { formatDate, formatEur, laboralApi, subcontratasApi } from '@/lib/api';
 import { nuevoUuid } from '@/lib/api-error';
 import { useAuth } from '@/lib/auth';
 import { textoDeError } from '@/lib/errores';
@@ -452,6 +452,58 @@ type Dialogo =
   | { tipo: 'devolver' }
   | null;
 
+/**
+ * Fase 27: horas del personal de la subcontrata frente a lo certificado
+ * (vinculadas o candidatas), pendientes, precio hora implícito y PRL/CAE.
+ * Solo lectura: el coste de esos partes no se suma a la obra.
+ */
+function ActividadLaboral({ certId }: { certId: string }) {
+  const q = useQuery({
+    queryKey: ['subcontratas', 'actividad-laboral', certId],
+    queryFn: () => laboralApi.actividadCertificacion(certId),
+  });
+  if (q.isLoading) return <TableSkeleton rows={2} />;
+  if (q.isError) return <ErrorBanner message={textoDeError(q.error)} />;
+  const a = q.data;
+  if (!a) return null;
+  return (
+    <div className="mt-4 rounded-xl border border-gray-200 p-4 text-sm">
+      <p className="mb-2 font-semibold">
+        Actividad laboral del periodo {formatDate(a.periodoDesde)} –{' '}
+        {formatDate(a.periodoHasta)}
+      </p>
+      <p>
+        {a.estadoCertificacion === 'borrador'
+          ? `${a.partesCandidatos} partes aprobados a certificar`
+          : `${a.partesVinculados} partes certificados`}{' '}
+        · {a.horasAprobadas} h · coste informativo{' '}
+        {formatEur(a.costeInformativo)}
+        {a.precioHoraImplicito !== null &&
+          ` · ${formatEur(a.precioHoraImplicito)}/h implícito`}
+      </p>
+      <p className="text-xs text-gray-500">
+        Pendientes de aprobar: {a.partesPendientes} ({a.horasPendientes} h) ·
+        PRL/CAE: {a.control.estado}
+        {a.modoControl !== 'ninguno' && ` (modo ${a.modoControl})`}
+      </p>
+      {[...a.control.bloqueos, ...a.avisos].map((i, n) => (
+        <p key={n} className="text-xs text-amber-700">
+          {i.mensaje}
+        </p>
+      ))}
+      {a.trabajadores.length > 0 && (
+        <ul className="mt-2 text-xs text-gray-600">
+          {a.trabajadores.map((t) => (
+            <li key={t.trabajadorId}>
+              {t.nombre ?? '—'}: {t.horas} h
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function DetalleContrato({
   contrato,
 }: {
@@ -466,6 +518,7 @@ function DetalleContrato({
   const avisarError = useAvisarError();
   const [dialogo, setDialogo] = useState<Dialogo>(null);
   const [importeDevolucion, setImporteDevolucion] = useState('');
+  const [actividadDe, setActividadDe] = useState<string | null>(null);
 
   const certs = useQuery({
     queryKey: ['subcontratas', 'certificaciones', contrato.id],
@@ -587,6 +640,15 @@ function DetalleContrato({
                       )}
                     </td>
                     <td className="py-2 text-right whitespace-nowrap">
+                      <button
+                        className={btnGhostCls}
+                        onClick={() =>
+                          setActividadDe((a) => (a === c.id ? null : c.id))
+                        }
+                        title="Horas del personal de la subcontrata en el periodo (Fase 27)"
+                      >
+                        Horas
+                      </button>
                       {acciones.includes('facturar') && (
                         <button
                           className={btnGhostCls}
@@ -653,6 +715,8 @@ function DetalleContrato({
           </table>
         </div>
       )}
+
+      {actividadDe && <ActividadLaboral certId={actividadDe} />}
 
       <div className="mt-5 rounded-xl bg-gray-50 p-4">
         <div className="flex flex-wrap items-center gap-6">

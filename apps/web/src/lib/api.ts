@@ -83,6 +83,11 @@ import type {
   RequisitoPrlDto,
   RequisitoPrlUpdateInput,
   ResultadoControlPrlCae,
+  ActividadLaboralCertDto,
+  AlertaPrlCaeDto,
+  ConfigPrlCaeUpdateInput,
+  ConfiguracionPrlCaeDto,
+  ImputacionLaboralObraDto,
 } from '@erp/shared';
 import type {
   AsientoCreateInput,
@@ -1033,6 +1038,44 @@ export const laboralApi = {
   estado: (projectId: string, fecha?: string) =>
     request<EstadoPrlCaeObraDto>(
       `/laboral/obras/${projectId}/estado${fecha ? `?fecha=${fecha}` : ''}`,
+    ),
+  /* ── Fase 27 ── */
+  imputacion: (projectId: string, desde?: string, hasta?: string) => {
+    const q = new URLSearchParams();
+    if (desde) q.set('desde', desde);
+    if (hasta) q.set('hasta', hasta);
+    const s = q.toString();
+    return request<ImputacionLaboralObraDto>(
+      `/laboral/obras/${projectId}/imputacion${s ? `?${s}` : ''}`,
+    );
+  },
+  configuracion: () =>
+    request<ConfiguracionPrlCaeDto>('/laboral/configuracion'),
+  configurar: (input: ConfigPrlCaeUpdateInput, version?: number) =>
+    request<ConfiguracionPrlCaeDto>('/laboral/configuracion', {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+      headers: versionValida(version) ? ifMatch(version) : {},
+    }),
+  alertas: (filtro: { projectId?: string; estado?: string } = {}) => {
+    const q = new URLSearchParams();
+    if (filtro.projectId) q.set('projectId', filtro.projectId);
+    if (filtro.estado) q.set('estado', filtro.estado);
+    const s = q.toString();
+    return request<AlertaPrlCaeDto[]>(`/laboral/alertas${s ? `?${s}` : ''}`);
+  },
+  revisarAlerta: (id: string, nota: string, version?: number, clave?: string) =>
+    request<AlertaPrlCaeDto>(`/laboral/alertas/${id}/revisar`, {
+      method: 'POST',
+      body: JSON.stringify({ nota }),
+      headers: {
+        ...(versionValida(version) ? ifMatch(version) : {}),
+        ...idempotencyKey(clave ?? nuevoUuid()),
+      },
+    }),
+  actividadCertificacion: (certId: string) =>
+    request<ActividadLaboralCertDto>(
+      `/subcontratas/certificaciones/${certId}/actividad-laboral`,
     ),
 };
 
