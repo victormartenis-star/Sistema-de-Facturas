@@ -30,6 +30,9 @@ export const DOCUMENTO_PRL_TYPES = [
   'itinerario_formativo',
   'epi',
   'otro',
+  /** Fase 27: relación nominal y liquidación de cotizaciones (TC2/RNT y TC1/RLC). */
+  'tc1',
+  'tc2',
 ] as const;
 export type DocumentoPRLType = (typeof DOCUMENTO_PRL_TYPES)[number];
 

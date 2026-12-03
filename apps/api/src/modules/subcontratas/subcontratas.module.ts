@@ -3,6 +3,7 @@ import { AprobacionesModule } from '../../aprobaciones/aprobaciones.module';
 import { ComplianceModule } from '../../compliance/compliance.module';
 import { DbService } from '../../db/db.service';
 import { InvoicesModule } from '../../invoices/invoices.module';
+import { LaboralModule } from '../laboral/laboral.module';
 import { ProveedoresModule } from '../proveedores/proveedores.module';
 import { SubcontratasController } from './subcontratas.controller';
 import { SubcontratasService } from './subcontratas.service';
@@ -14,6 +15,7 @@ import { SubcontratasService } from './subcontratas.service';
     InvoicesModule,
     ComplianceModule,
     AprobacionesModule,
+    LaboralModule,
   ],
   controllers: [SubcontratasController],
   providers: [SubcontratasService, DbService],

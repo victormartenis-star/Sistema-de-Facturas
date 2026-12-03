@@ -26,6 +26,14 @@ import {
   estadoPrlCaeQuerySchema,
   requisitoPrlCreateSchema,
   requisitoPrlUpdateSchema,
+  type AlertaPrlCaeRevisarInput,
+  type AlertasPrlCaeQuery,
+  type ConfigPrlCaeUpdateInput,
+  type ImputacionLaboralQuery,
+  alertaPrlCaeRevisarSchema,
+  alertasPrlCaeQuerySchema,
+  configPrlCaeUpdateSchema,
+  imputacionLaboralQuerySchema,
 } from '@erp/shared';
 import { Roles } from '../../auth/roles';
 import { Idempotente } from '../../common/idempotencia/idempotente.decorator';
@@ -167,5 +175,54 @@ export class LaboralController {
     q: { fecha?: string },
   ) {
     return this.service.estadoObra(projectId, q.fecha);
+  }
+
+  /* ── Fase 27: imputación laboral, configuración y alertas ── */
+
+  /** Horas y coste por aprobación, origen, partida y subcontrata. */
+  @Get('obras/:projectId/imputacion')
+  imputacion(
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Query(new ZodValidationPipe(imputacionLaboralQuerySchema))
+    q: ImputacionLaboralQuery,
+  ) {
+    return this.service.imputacionObra(projectId, q);
+  }
+
+  @Get('configuracion')
+  getConfiguracion() {
+    return this.service.getConfiguracion();
+  }
+
+  /** Modo de bloqueo PRL/CAE por acción: admin/gerente; If-Match si ya existe. */
+  @Patch('configuracion')
+  @Roles('admin', 'gerente')
+  updateConfiguracion(
+    @Body(new ZodValidationPipe(configPrlCaeUpdateSchema))
+    body: ConfigPrlCaeUpdateInput,
+    @VersionEsperada() version?: number,
+  ) {
+    return this.service.updateConfiguracion(body, version);
+  }
+
+  @Get('alertas')
+  listAlertas(
+    @Query(new ZodValidationPipe(alertasPrlCaeQuerySchema))
+    q: AlertasPrlCaeQuery,
+  ) {
+    return this.service.listAlertas(q);
+  }
+
+  @Post('alertas/:id/revisar')
+  @Roles('admin', 'gerente')
+  @Idempotente()
+  @HttpCode(200)
+  revisarAlerta(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(alertaPrlCaeRevisarSchema))
+    body: AlertaPrlCaeRevisarInput,
+    @VersionEsperada() version?: number,
+  ) {
+    return this.service.revisarAlerta(id, body, version);
   }
 }

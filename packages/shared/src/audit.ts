@@ -141,6 +141,8 @@ export const AUDIT_ENTITY_TYPES = [
   'requisito_prl',
   'asignacion_obra',
   'cae_habilitacion',
+  'prl_cae_configuracion',
+  'prl_cae_alerta',
   'incidencia_prl',
   'acta_recepcion',
   'acta_repaso',

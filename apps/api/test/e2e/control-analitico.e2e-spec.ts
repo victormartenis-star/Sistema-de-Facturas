@@ -304,13 +304,33 @@ describe('Control analítico: centros de coste, repartos y rolling forecast (int
     });
     await gasto('2026-03-10', '6220', 900);
     const fase = await createPhase(app, token, p2);
+    const parte = (
+      await A()
+        .post('/partes-diarios/personal')
+        .send({
+          projectId: p2,
+          phaseId: fase.id,
+          workerName: 'Operario',
+          workDate: '2026-03-11',
+          ordinaryHours: 8,
+          overtimeHours: 0,
+          ordinaryRate: 20,
+          overtimeRate: 0,
+        })
+        .expect(201)
+    ).body;
+    // Fase 27: el reparto por horas solo pesa partes APROBADOS; el parte
+    // pendiente de la obra 1 no le da base.
+    await A()
+      .post(`/partes-diarios/personal/${parte.id}/aprobar`)
+      .set('If-Match', `"${parte.version}"`)
+      .expect(201);
     await A()
       .post('/partes-diarios/personal')
       .send({
-        projectId: p2,
-        phaseId: fase.id,
-        workerName: 'Operario',
-        workDate: '2026-03-11',
+        projectId: p1,
+        workerName: 'Pendiente',
+        workDate: '2026-03-12',
         ordinaryHours: 8,
         overtimeHours: 0,
         ordinaryRate: 20,

@@ -90,6 +90,12 @@ export class SubcontratasController {
     return this.service.getCertificacion(id);
   }
 
+  /** Fase 27: horas del personal de la subcontrata frente a lo certificado. */
+  @Get('certificaciones/:id/actividad-laboral')
+  actividadLaboral(@Param('id', ParseUUIDPipe) id: string) {
+    return this.service.actividadLaboral(id);
+  }
+
   @Patch('certificaciones/:id')
   @Roles(...ROLES_MEDICION)
   update(

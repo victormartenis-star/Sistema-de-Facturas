@@ -80,6 +80,10 @@ export interface PartePersonalDto {
   approvedAt: string | null;
   /** Fase 22: solo un parte aprobado es coste imputado a la obra. */
   estadoAprobacion?: 'aprobado' | 'pendiente';
+  /** Fase 27: el coste lo absorbe la obra o la certificación de subcontrata. */
+  imputacionCoste?: 'obra' | 'certificacion_subcontrata';
+  /** Fase 27: certificación de subcontrata que certificó estas horas. */
+  certSubcontrataId?: string | null;
   /** Concurrencia optimista (If-Match) desde la Fase 20. */
   version: number;
   createdAt: string;

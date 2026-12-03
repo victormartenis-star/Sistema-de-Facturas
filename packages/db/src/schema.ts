@@ -1606,8 +1606,29 @@ export const partesPersonal = pgTable(
       .defaultNow(),
     /** Concurrencia optimista (If-Match), Fase 20. */
     version: integer('version').notNull().default(1),
+    /**
+     * Fase 27: quién absorbe el coste al aprobar. `certificacion_subcontrata`
+     * = personal de una subcontrata con contrato en la obra (solo horas).
+     */
+    imputacionCoste: text('imputacion_coste').notNull().default('obra'),
+    /** Fase 27: certificación de subcontrata que certificó estas horas. */
+    certSubcontrataId: uuid('cert_subcontrata_id').references(
+      () => certificacionesSubcontrata.id,
+    ),
   },
   (t) => [
+    check(
+      'partes_personal_imputacion_coste_check',
+      sql`${t.imputacionCoste} IN ('obra', 'certificacion_subcontrata')`,
+    ),
+    check(
+      'partes_personal_cert_subcontrata_check',
+      sql`${t.certSubcontrataId} IS NULL OR (${t.imputacionCoste} = 'certificacion_subcontrata' AND ${t.approvedAt} IS NOT NULL)`,
+    ),
+    index('partes_personal_company_cert_idx').on(
+      t.companyId,
+      t.certSubcontrataId,
+    ),
     index('partes_personal_project_date_idx').on(t.projectId, t.workDate),
     // Fase 20: horas del trabajador por día (control de 24 h entre obras)
     index('partes_personal_company_trabajador_date_idx').on(
@@ -2002,6 +2023,8 @@ export const documentoPRLTypeEnum = pgEnum('documento_prl_type', [
   'itinerario_formativo',
   'epi',
   'otro',
+  'tc1',
+  'tc2',
 ]);
 
 export const documentoPRLStatusEnum = pgEnum('documento_prl_status', [
@@ -2200,6 +2223,108 @@ export const caeHabilitaciones = pgTable(
       .where(sql`deleted_at IS NULL`),
   ],
 );
+
+/* ─────────── Fase 27: control PRL/CAE configurable y alertas trazables ─────────── */
+
+/** Configuración PRL/CAE de la empresa (una fila; sin fila = Fase 20). */
+export const prlCaeConfiguracion = pgTable(
+  'prl_cae_configuracion',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    modoPartes: text('modo_partes').notNull().default('obra'),
+    modoAsignaciones: text('modo_asignaciones').notNull().default('obra'),
+    modoCertificaciones: text('modo_certificaciones').notNull().default('obra'),
+    exigirTc: boolean('exigir_tc').notNull().default(false),
+    diasAviso: integer('dias_aviso').notNull().default(30),
+    updatedBy: uuid('updated_by').references(() => users.id),
+    version: integer('version').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check(
+      'prl_cae_configuracion_modos_check',
+      sql`${t.modoPartes} IN ('obra', 'aviso', 'bloqueo') AND ${t.modoAsignaciones} IN ('obra', 'aviso', 'bloqueo') AND ${t.modoCertificaciones} IN ('obra', 'aviso', 'bloqueo')`,
+    ),
+    check(
+      'prl_cae_configuracion_dias_check',
+      sql`${t.diasAviso} BETWEEN 0 AND 365`,
+    ),
+    check('prl_cae_configuracion_version_check', sql`${t.version} >= 1`),
+    uniqueIndex('prl_cae_configuracion_company_unique').on(t.companyId),
+  ],
+);
+
+/** Alerta trazable de un control PRL/CAE no conforme (bloqueado o con aviso). */
+export const prlCaeAlertas = pgTable(
+  'prl_cae_alertas',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id),
+    accion: text('accion').notNull(),
+    /** Parte, asignación o certificación afectada (nula si se bloqueó el alta). */
+    entidadId: uuid('entidad_id'),
+    trabajadorId: uuid('trabajador_id').references(() => trabajadores.id),
+    proveedorId: uuid('proveedor_id').references(() => proveedores.id),
+    fecha: date('fecha').notNull(),
+    modo: text('modo').notNull(),
+    resultado: text('resultado').notNull(),
+    estado: text('estado').notNull().default('abierta'),
+    incidencias: jsonb('incidencias').notNull().default([]),
+    nota: text('nota'),
+    createdBy: uuid('created_by').references(() => users.id),
+    revisadaBy: uuid('revisada_by').references(() => users.id),
+    revisadaAt: timestamp('revisada_at', { withTimezone: true }),
+    version: integer('version').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check(
+      'prl_cae_alertas_accion_check',
+      sql`${t.accion} IN ('parte_personal', 'aprobacion_parte', 'asignacion', 'certificacion_subcontrata')`,
+    ),
+    check('prl_cae_alertas_modo_check', sql`${t.modo} IN ('aviso', 'bloqueo')`),
+    check(
+      'prl_cae_alertas_resultado_check',
+      sql`${t.resultado} IN ('bloqueado', 'permitido_con_aviso')`,
+    ),
+    check(
+      'prl_cae_alertas_estado_check',
+      sql`${t.estado} IN ('abierta', 'revisada')`,
+    ),
+    check(
+      'prl_cae_alertas_revision_check',
+      sql`${t.estado} = 'abierta' OR (${t.revisadaAt} IS NOT NULL AND ${t.nota} IS NOT NULL)`,
+    ),
+    check('prl_cae_alertas_version_check', sql`${t.version} >= 1`),
+    index('prl_cae_alertas_company_project_idx').on(
+      t.companyId,
+      t.projectId,
+      t.createdAt,
+    ),
+    index('prl_cae_alertas_company_estado_idx').on(t.companyId, t.estado),
+  ],
+);
+
+export type PrlCaeConfiguracion = typeof prlCaeConfiguracion.$inferSelect;
+export type PrlCaeAlerta = typeof prlCaeAlertas.$inferSelect;
 
 export type TrabajadorRequisitoPrl =
   typeof trabajadorRequisitosPrl.$inferSelect;

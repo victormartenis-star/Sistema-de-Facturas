@@ -52,7 +52,7 @@ import {
   toCents,
   validarHorasDia,
 } from '@erp/shared';
-import { AuditService } from '../../audit/audit.service';
+import { AuditService, type EntradaAuditoria } from '../../audit/audit.service';
 import { ContabilidadService } from '../../contabilidad/contabilidad.service';
 import { DbService } from '../../db/db.service';
 import {
@@ -61,7 +61,10 @@ import {
   incrementarVersion,
   verificarVersion,
 } from '../../common/version';
-import { LaboralService } from '../laboral/laboral.service';
+import {
+  LaboralService,
+  type AlertaPrlCaePendiente,
+} from '../laboral/laboral.service';
 
 function personalToDto(
   row: PartePersonal,
@@ -87,6 +90,8 @@ function personalToDto(
     approvedBy: row.approvedBy,
     approvedAt: row.approvedAt?.toISOString() ?? null,
     estadoAprobacion: row.approvedAt ? 'aprobado' : 'pendiente',
+    imputacionCoste: row.imputacionCoste as PartePersonalDto['imputacionCoste'],
+    certSubcontrataId: row.certSubcontrataId,
     version: row.version,
     createdAt: row.createdAt.toISOString(),
   };
@@ -167,16 +172,18 @@ export class PartesDiariosService {
       workDate: string;
       centesimas: bigint;
     },
-  ): Promise<void> {
+  ): Promise<AlertaPrlCaePendiente | null> {
     await this.contabilidad.exigirPeriodoAbiertoEnTx(tx, companyId, p.workDate);
-    await this.laboral.exigirImputacionPermitida(
+    const alerta = await this.laboral.exigirImputacionPermitida(
       tx,
       companyId,
       p.projectId,
       p.trabajadorId,
       p.workDate,
+      'parte_personal',
+      p.id ?? null,
     );
-    if (!p.trabajadorId) return;
+    if (!p.trabajadorId) return alerta;
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtext(${`parte-dia:${p.trabajadorId}:${p.workDate}`}))`,
     );
@@ -208,6 +215,21 @@ export class PartesDiariosService {
         message: `El trabajador sumaría ${centesimasAHoras(r.totalCentesimas)} h el ${p.workDate} entre todas las obras (máximo 24 h)`,
       });
     }
+    return alerta;
+  }
+
+  /** Entradas de auditoría del parte más la de su alerta PRL/CAE (si la hay). */
+  private async conAlerta(
+    tx: Tx,
+    entrada: EntradaAuditoria,
+    alerta: AlertaPrlCaePendiente | null,
+    entidadId: string,
+  ): Promise<EntradaAuditoria[]> {
+    if (!alerta) return [entrada];
+    return [
+      entrada,
+      await this.laboral.insertarAlerta(tx, { ...alerta, entidadId }),
+    ];
   }
 
   /* ────────────────────── personal ────────────────────── */
@@ -263,7 +285,7 @@ export class PartesDiariosService {
     const totalCost = costeParteCentimos(data);
 
     const row = await this.dbs.db.transaction(async (tx) => {
-      await this.validarImputacion(tx, companyId, {
+      const alerta = await this.validarImputacion(tx, companyId, {
         projectId: data.projectId,
         trabajadorId: data.trabajadorId ?? null,
         workDate: data.workDate,
@@ -271,6 +293,12 @@ export class PartesDiariosService {
           horasACentesimas(data.ordinaryHours) +
           horasACentesimas(data.overtimeHours),
       });
+      const imputacionCoste = await this.laboral.imputacionCosteParte(
+        tx,
+        companyId,
+        data.projectId,
+        data.trabajadorId ?? null,
+      );
       const [row] = await tx
         .insert(partesPersonal)
         .values({
@@ -287,14 +315,23 @@ export class PartesDiariosService {
           overtimeRate: data.overtimeRate.toFixed(2),
           totalCost: centsToNumeric(totalCost),
           notes: data.notes ?? null,
+          imputacionCoste,
         })
         .returning();
-      await this.audit.registrar(tx, {
-        entityType: 'parte_personal',
-        entityId: row.id,
-        action: 'create',
-        newData: row,
-      });
+      await this.audit.registrar(
+        tx,
+        await this.conAlerta(
+          tx,
+          {
+            entityType: 'parte_personal',
+            entityId: row.id,
+            action: 'create',
+            newData: row,
+          },
+          alerta,
+          row.id,
+        ),
+      );
       return row;
     });
     return personalToDto(row, phase?.code ?? null, trabajador?.nombre ?? null);
@@ -342,7 +379,7 @@ export class PartesDiariosService {
           existing.workDate,
         );
       }
-      await this.validarImputacion(tx, companyId, {
+      const alerta = await this.validarImputacion(tx, companyId, {
         id,
         projectId: existing.projectId,
         trabajadorId,
@@ -351,9 +388,16 @@ export class PartesDiariosService {
           horasACentesimas(merged.ordinaryHours) +
           horasACentesimas(merged.overtimeHours),
       });
+      const imputacionCoste = await this.laboral.imputacionCosteParte(
+        tx,
+        companyId,
+        existing.projectId,
+        trabajadorId,
+      );
       const [row] = await tx
         .update(partesPersonal)
         .set({
+          imputacionCoste,
           ...(data.phaseId !== undefined && { phaseId: data.phaseId ?? null }),
           ...(data.workerName !== undefined && {
             workerName: data.workerName,
@@ -390,13 +434,21 @@ export class PartesDiariosService {
           parteAprobado,
         );
       }
-      await this.audit.registrar(tx, {
-        entityType: 'parte_personal',
-        entityId: id,
-        action: 'update',
-        oldData: existing,
-        newData: row,
-      });
+      await this.audit.registrar(
+        tx,
+        await this.conAlerta(
+          tx,
+          {
+            entityType: 'parte_personal',
+            entityId: id,
+            action: 'update',
+            oldData: existing,
+            newData: row,
+          },
+          alerta,
+          id,
+        ),
+      );
       return row;
     });
 
@@ -478,16 +530,26 @@ export class PartesDiariosService {
         companyId,
         existing.workDate,
       );
-      await this.laboral.exigirImputacionPermitida(
+      const alerta = await this.laboral.exigirImputacionPermitida(
         tx,
         companyId,
         existing.projectId,
         existing.trabajadorId,
         existing.workDate,
+        'aprobacion_parte',
+        id,
+      );
+      // Fase 27: se reclasifica al aprobar (el contrato pudo nacer después del alta).
+      const imputacionCoste = await this.laboral.imputacionCosteParte(
+        tx,
+        companyId,
+        existing.projectId,
+        existing.trabajadorId,
       );
       const [row] = await tx
         .update(partesPersonal)
         .set({
+          imputacionCoste,
           approvedBy: userId,
           approvedAt: new Date(),
           version: incrementarVersion(partesPersonal),
@@ -511,23 +573,33 @@ export class PartesDiariosService {
           yaAprobado,
         );
       }
-      await this.audit.registrar(tx, {
-        entityType: 'parte_personal',
-        entityId: id,
-        action: 'update',
-        oldData: {
-          approvedBy: null,
-          approvedAt: null,
-          version: existing.version,
-        },
-        newData: {
-          approvedBy: row.approvedBy,
-          approvedAt: row.approvedAt,
-          version: row.version,
-          totalCost: row.totalCost,
-        },
-        meta: { operacion: 'aprobar' },
-      });
+      await this.audit.registrar(
+        tx,
+        await this.conAlerta(
+          tx,
+          {
+            entityType: 'parte_personal',
+            entityId: id,
+            action: 'update',
+            oldData: {
+              approvedBy: null,
+              approvedAt: null,
+              imputacionCoste: existing.imputacionCoste,
+              version: existing.version,
+            },
+            newData: {
+              approvedBy: row.approvedBy,
+              approvedAt: row.approvedAt,
+              imputacionCoste: row.imputacionCoste,
+              version: row.version,
+              totalCost: row.totalCost,
+            },
+            meta: { operacion: 'aprobar' },
+          },
+          alerta,
+          id,
+        ),
+      );
       return row;
     });
     const phase = existing.phaseId

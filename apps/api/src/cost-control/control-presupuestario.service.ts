@@ -81,6 +81,7 @@ import {
   costeAmortizacion,
   costeAvales,
   parteAprobado,
+  partePersonalImputable,
 } from './costes-imputados';
 
 /** Estados de pedido que aún comprometen coste. */
@@ -330,7 +331,7 @@ export class ControlPresupuestarioService {
           and(
             inArray(partesPersonal.projectId, ids),
             isNull(partesPersonal.deletedAt),
-            parteAprobado(partesPersonal),
+            partePersonalImputable(),
             ...enRango(partesPersonal.workDate, rango),
           ),
         )

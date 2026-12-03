@@ -54,9 +54,19 @@ import {
   motivoNoFacturableCertSubcontrata,
   RETENCION_MAXIMA_FACTURA_PCT,
   resumenRetencionGarantia,
+  type ActividadLaboralCertDto,
+  type ParteImputable,
+  centesimasAHoras,
+  centesimasParte,
+  fechasControlCertificacion,
+  fromCents,
+  seleccionarPartesCertificables,
+  toCents,
+  validarActividadCertificacion,
 } from '@erp/shared';
 import { AprobacionesService } from '../../aprobaciones/aprobaciones.service';
-import { AuditService } from '../../audit/audit.service';
+import { AuditService, type EntradaAuditoria } from '../../audit/audit.service';
+import { LaboralService } from '../laboral/laboral.service';
 import { cambiarEstado } from '../../common/cambiar-estado';
 import {
   condicionVersion,
@@ -169,6 +179,7 @@ export class SubcontratasService {
     private readonly invoices: InvoicesService,
     private readonly compliance: ComplianceService,
     private readonly aprobaciones: AprobacionesService,
+    private readonly laboral: LaboralService,
   ) {}
 
   /* ─────────────────────────── contratos ─────────────────────────── */
@@ -476,6 +487,14 @@ export class SubcontratasService {
         });
       }
       await this.exigirAptaPrl(contrato, 'aprobar la certificación');
+      // Fase 27: control PRL/CAE configurable en la ejecución y al certificar.
+      const ctl = await this.laboral.controlCertificacion(tx, {
+        companyId: contrato.companyId,
+        projectId: contrato.proyectoId,
+        proveedorId: contrato.proveedorId,
+        fechas: fechasControlCertificacion(cert),
+        certId: id,
+      });
       await this.aprobaciones.exigir(tx, 'certificacion_subcontrata', id);
       const previas = await this.certsDelContrato(tx, cert.contratoId);
       const { pctEjecutado, ...columnas } = calcular(
@@ -499,14 +518,37 @@ export class SubcontratasService {
         columnas.importeOrigen,
         pctEjecutado,
       );
-      await this.audit.registrar(tx, {
-        entityType: 'cert_subcontrata',
-        entityId: id,
-        action: 'update',
-        oldData: instantanea(cert),
-        newData: instantanea(aprobada),
-        meta: { accion: 'aprobar' },
+      // Fase 27: las horas aprobadas del período quedan certificadas.
+      const vinculo = await this.laboral.vincularPartesCertificacion(tx, {
+        companyId: contrato.companyId,
+        projectId: contrato.proyectoId,
+        proveedorId: contrato.proveedorId,
+        periodoDesde: cert.periodoDesde,
+        periodoHasta: cert.periodoHasta,
+        certId: id,
       });
+      const entradas: EntradaAuditoria[] = [
+        {
+          entityType: 'cert_subcontrata',
+          entityId: id,
+          action: 'update',
+          oldData: instantanea(cert),
+          newData: instantanea(aprobada),
+          meta: {
+            accion: 'aprobar',
+            // Fase 27: solo si hubo control o vínculo (el meta histórico no cambia).
+            ...((ctl.modo !== 'ninguno' || vinculo.ids.length > 0) && {
+              controlPrlCae: ctl.control.estado,
+              modoControlPrlCae: ctl.modo,
+              partesVinculados: vinculo.ids.length,
+            }),
+          },
+        },
+        ...vinculo.entradas,
+      ];
+      if (ctl.alerta)
+        entradas.push(await this.laboral.insertarAlerta(tx, ctl.alerta));
+      await this.audit.registrar(tx, entradas);
       return this.dto(tx, aprobada);
     });
   }
@@ -623,16 +665,119 @@ export class SubcontratasService {
           total > 0 ? Math.round((origen / total) * 10000) / 100 : 0,
         );
       }
-      await this.audit.registrar(tx, {
-        entityType: 'cert_subcontrata',
-        entityId: id,
-        action: 'update',
-        oldData: { status: de },
-        newData: { status: 'anulada' },
-        meta: { accion: 'anular', motivo },
-      });
+      // Fase 27: las horas vuelven a quedar pendientes de certificar.
+      const desvinculados = await this.laboral.desvincularPartesCertificacion(
+        tx,
+        contrato.companyId,
+        id,
+      );
+      await this.audit.registrar(tx, [
+        {
+          entityType: 'cert_subcontrata',
+          entityId: id,
+          action: 'update',
+          oldData: { status: de },
+          newData: { status: 'anulada' },
+          meta: {
+            accion: 'anular',
+            motivo,
+            ...(desvinculados.length > 0 && {
+              partesDesvinculados: desvinculados.length,
+            }),
+          },
+        },
+        ...desvinculados,
+      ]);
       return this.dto(tx, anulada);
     });
+  }
+
+  /* ─────────────── Fase 27: actividad laboral ─────────────── */
+
+  /**
+   * Contraste de la certificación con las horas del personal de la
+   * subcontrata en su período: vinculadas (aprobada/pagada) o candidatas
+   * (borrador), pendientes de aprobar, coste informativo (no se suma a la
+   * obra), precio hora implícito y estado PRL/CAE en las fechas de control.
+   * Solo lectura: no muta nada.
+   */
+  async actividadLaboral(id: string): Promise<ActividadLaboralCertDto> {
+    const cert = await this.cert(this.dbs.db, id);
+    const contrato = await this.contrato(this.dbs.db, cert.contratoId);
+    const companyId = contrato.companyId;
+    const partes = await this.laboral.partesImputables(this.dbs.db, companyId, {
+      projectId: contrato.proyectoId,
+      proveedorId: contrato.proveedorId,
+      desde: cert.periodoDesde,
+      hasta: cert.periodoHasta,
+    });
+    const vinculados = partes.filter((p) => p.certSubcontrataId === id);
+    const candidatos = seleccionarPartesCertificables(partes, {
+      proveedorId: contrato.proveedorId,
+      periodoDesde: cert.periodoDesde,
+      periodoHasta: cert.periodoHasta,
+    });
+    const base = cert.status === 'borrador' ? candidatos : vinculados;
+    const pendientes = partes.filter((p) => !p.aprobado);
+    const sumaH = (xs: readonly ParteImputable[]) =>
+      xs.reduce((a, p) => a + centesimasParte(p), 0n);
+    const sumaC = (xs: readonly ParteImputable[]) =>
+      xs.reduce((a, p) => a + toCents(p.totalCost), 0n);
+    const horas = sumaH(base);
+    const coste = sumaC(base);
+    const importePeriodo = toCents(cert.importePeriodo);
+    const validacion = validarActividadCertificacion({
+      importePeriodoCentimos: importePeriodo,
+      centesimasAprobadas: horas,
+      costePartesCentimos: coste,
+      partesPendientes: pendientes.length,
+    });
+    const porTrabajador = new Map<
+      string,
+      { nombre: string | null; c: bigint }
+    >();
+    for (const p of base) {
+      const k = p.trabajadorId ?? p.id;
+      const prev = porTrabajador.get(k) ?? {
+        nombre: p.trabajadorNombre ?? null,
+        c: 0n,
+      };
+      porTrabajador.set(k, { ...prev, c: prev.c + centesimasParte(p) });
+    }
+    const ctl = await this.laboral.evaluacionCertificacion(this.dbs.db, {
+      companyId,
+      projectId: contrato.proyectoId,
+      proveedorId: contrato.proveedorId,
+      fechas: fechasControlCertificacion(cert),
+    });
+    return {
+      certificacionId: id,
+      contratoId: contrato.id,
+      projectId: contrato.proyectoId,
+      proveedorId: contrato.proveedorId,
+      periodoDesde: cert.periodoDesde,
+      periodoHasta: cert.periodoHasta,
+      estadoCertificacion: cert.status,
+      importePeriodo: fromCents(importePeriodo),
+      partesVinculados: vinculados.length,
+      partesCandidatos: candidatos.length,
+      horasAprobadas: centesimasAHoras(horas),
+      horasPendientes: centesimasAHoras(sumaH(pendientes)),
+      partesPendientes: pendientes.length,
+      costeInformativo: fromCents(coste),
+      precioHoraImplicito:
+        validacion.precioHoraImplicitoCentimos === null
+          ? null
+          : fromCents(validacion.precioHoraImplicitoCentimos),
+      trabajadores: [...porTrabajador.entries()].map(([k, v]) => ({
+        trabajadorId: k,
+        nombre: v.nombre,
+        horas: centesimasAHoras(v.c),
+      })),
+      modoControl: ctl.modo,
+      control: ctl.control,
+      avisos: validacion.avisos,
+    };
   }
 
   /* ─────────────────── factura de compra ─────────────────── */

@@ -203,6 +203,16 @@ export const parteAprobado = (
   t: typeof partesPersonal | typeof partesMaquinaria,
 ) => isNotNull(t.approvedAt);
 
+/**
+ * Fase 27: el parte de personal de una subcontrata con contrato en la obra
+ * no es coste de la obra (lo absorbe la certificación): sin duplicar.
+ */
+export const costeDeObra = () => eq(partesPersonal.imputacionCoste, 'obra');
+
+/** Parte de personal que suma al coste real (AC): aprobado y de obra. */
+export const partePersonalImputable = () =>
+  and(parteAprobado(partesPersonal), costeDeObra());
+
 /** Coste y número de partes pendientes de aprobar por obra (céntimos). */
 export async function partesPendientesPorObra(
   db: DbOrTx,
@@ -211,7 +221,10 @@ export async function partesPendientesPorObra(
   const out = new Map<string, PartesPendientesDto>();
   if (ids.length === 0) return out;
   // Aprobado y pendiente por obra; la separación la hace la regla pura.
-  const consulta = (t: typeof partesPersonal | typeof partesMaquinaria) =>
+  const consulta = (
+    t: typeof partesPersonal | typeof partesMaquinaria,
+    extra?: SQL,
+  ) =>
     db
       .select({
         projectId: t.projectId,
@@ -220,10 +233,10 @@ export async function partesPendientesPorObra(
         n: sql<string>`count(*)`,
       })
       .from(t)
-      .where(and(inArray(t.projectId, ids), isNull(t.deletedAt)))
+      .where(and(inArray(t.projectId, ids), isNull(t.deletedAt), extra))
       .groupBy(t.projectId, sql`${t.approvedAt} is not null`);
   const [personal, maquinaria] = await Promise.all([
-    consulta(partesPersonal),
+    consulta(partesPersonal, costeDeObra()),
     consulta(partesMaquinaria),
   ]);
   const pendientes = (filas: typeof personal, id: string) => {

@@ -48,6 +48,7 @@ import {
   costeAmortizacion,
   costeAvales,
   parteAprobado,
+  partePersonalImputable,
   partesPendientesPorObra,
 } from './costes-imputados';
 
@@ -306,7 +307,7 @@ export class CostControlService {
         and(
           eq(partesPersonal.projectId, projectId),
           isNull(partesPersonal.deletedAt),
-          parteAprobado(partesPersonal),
+          partePersonalImputable(),
         ),
       )
       .groupBy(partesPersonal.phaseId);
@@ -605,7 +606,7 @@ export class CostControlService {
         and(
           inArray(partesPersonal.projectId, ids),
           isNull(partesPersonal.deletedAt),
-          parteAprobado(partesPersonal),
+          partePersonalImputable(),
         ),
       )
       .groupBy(partesPersonal.projectId, partesPersonal.phaseId);
@@ -837,7 +838,7 @@ export class CostControlService {
         and(
           eq(partesPersonal.projectId, projectId),
           isNull(partesPersonal.deletedAt),
-          parteAprobado(partesPersonal),
+          partePersonalImputable(),
         ),
       );
     const maquinariaRows = await this.dbs.db

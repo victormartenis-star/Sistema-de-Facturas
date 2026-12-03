@@ -416,6 +416,11 @@ export const TITULO_POR_CODIGO: Readonly<Record<string, string>> = {
     'Propiedad del parte distinta de la del equipo',
   PARTE_MAQUINARIA_EQUIPO_BAJA: 'Equipo dado de baja',
   PARTE_MAQUINARIA_EQUIPO_EN_OTRA_OBRA: 'Equipo asignado a otra obra ese día',
+  CERT_SUBCONTRATA_PRL_CAE_NO_CONFORME:
+    'Subcontrata no conforme PRL/CAE para certificar',
+  PRL_CAE_ALERTA_YA_REVISADA: 'Alerta PRL/CAE ya revisada',
+  PRL_CAE_ALERTA_NO_ENCONTRADA: 'Alerta PRL/CAE no encontrada',
+  PRL_CAE_CONFIG_INVALIDA: 'Configuración PRL/CAE no válida',
   PS_RELEASE_INVOICE_RECTIFIED:
     'La factura de la retención liberada ya está rectificada',
   BAD_REQUEST: 'Petición incorrecta',

@@ -492,6 +492,8 @@ export function evaluarCaeSubcontrata(e: {
   documentos: readonly DocumentoEmpresaEvaluable[];
   fecha: string;
   diasAviso?: number;
+  /** Fase 27: documentos exigidos (por defecto, los de la Fase 20). */
+  obligatorios?: readonly DocumentoPRLType[];
 }): ResultadoControlPrlCae {
   const diasAviso = e.diasAviso ?? PRL_CAE_DIAS_AVISO;
   const bloqueos: IncidenciaPrlCae[] = [];
@@ -518,7 +520,7 @@ export function evaluarCaeSubcontrata(e: {
       mensaje: `La habilitación CAE vence el ${h.fechaHasta}`,
     });
   }
-  for (const tipo of DOCUMENTOS_CAE_EMPRESA_OBLIGATORIOS) {
+  for (const tipo of e.obligatorios ?? DOCUMENTOS_CAE_EMPRESA_OBLIGATORIOS) {
     const vigentes = e.documentos.filter(
       (d) =>
         d.docType === tipo &&

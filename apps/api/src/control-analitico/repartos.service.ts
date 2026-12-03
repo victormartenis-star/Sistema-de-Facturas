@@ -604,6 +604,7 @@ export class RepartosService {
                 coalesce(sum(pp.ordinary_hours + coalesce(pp.overtime_hours, 0)), 0)::text as peso
               from partes_personal pp
               where pp.project_id in (${ids}) and pp.deleted_at is null
+                and pp.approved_at is not null
                 and pp.work_date between ${p.desde} and ${p.hasta}
               group by pp.project_id`;
     const r = await ex.execute(consulta);
