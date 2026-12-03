@@ -443,6 +443,11 @@ export const TITULO_POR_CODIGO: Readonly<Record<string, string>> = {
   LIQ_AUTO_FECHA_FUTURA: 'No se cobra ni se paga con fecha futura',
   LIQ_AUTO_EJECUCION_NO_ENCONTRADA: 'Ejecución de liquidación no encontrada',
   LIQ_AUTO_CUENTA_INVALIDA: 'Cuenta bancaria no válida para la regla',
+  EVM_PERIODO_INVALIDO: 'Periodo de corte EVM no válido',
+  WHAT_IF_ESCENARIO_NO_ENCONTRADO: 'Escenario what-if no encontrado',
+  WHAT_IF_ESCENARIO_DUPLICADO: 'Ya existe un escenario con ese nombre',
+  WHAT_IF_OBRA_NO_ACCESIBLE: 'Obra no accesible para el escenario',
+  WHAT_IF_SIN_CALCULAR: 'El escenario aún no se ha calculado',
   PS_RELEASE_INVOICE_RECTIFIED:
     'La factura de la retención liberada ya está rectificada',
   BAD_REQUEST: 'Petición incorrecta',

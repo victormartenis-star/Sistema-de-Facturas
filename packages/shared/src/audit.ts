@@ -147,6 +147,7 @@ export const AUDIT_ENTITY_TYPES = [
   'registro_fiscal',
   'regla_liquidacion_auto',
   'ejecucion_liquidacion_auto',
+  'escenario_what_if',
   'incidencia_prl',
   'acta_recepcion',
   'acta_repaso',

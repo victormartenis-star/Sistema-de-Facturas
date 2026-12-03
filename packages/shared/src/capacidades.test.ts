@@ -102,6 +102,13 @@ describe('can', () => {
     expect(can('lector', 'exportar', 'factura_electronica')).toBe(true);
   });
 
+  it('Fase 29: escenarios what-if de administración, nunca del rol obra ni del lector', () => {
+    expect(can('obra', 'crear', 'escenario_what_if')).toBe(false);
+    expect(can('lector', 'crear', 'escenario_what_if')).toBe(false);
+    expect(can('administracion', 'crear', 'escenario_what_if')).toBe(true);
+    expect(can('gerente', 'editar', 'escenario_what_if')).toBe(true);
+  });
+
   it('cubre todos los roles definidos', () => {
     for (const rol of USER_ROLES) {
       expect(typeof can(rol, 'crear')).toBe('boolean');

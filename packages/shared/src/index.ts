@@ -90,3 +90,4 @@ export * from './fase25';
 export * from './fase26';
 export * from './fase27';
 export * from './fase28';
+export * from './fase29';

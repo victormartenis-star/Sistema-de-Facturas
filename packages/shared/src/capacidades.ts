@@ -76,6 +76,8 @@ export const RECURSOS_UI = [
   'liquidacion_automatica',
   /** Reglas de liquidación automática (Fase 28): admin y gerente. */
   'regla_liquidacion',
+  /** Escenarios what-if de la analítica ejecutiva (Fase 29): admin, gerente y administración. */
+  'escenario_what_if',
 ] as const;
 export type RecursoUi = (typeof RECURSOS_UI)[number];
 
@@ -121,7 +123,8 @@ export function can(
     recurso === 'gobierno' ||
     recurso === 'contrato_obra' ||
     recurso === 'factura_electronica' ||
-    recurso === 'liquidacion_automatica';
+    recurso === 'liquidacion_automatica' ||
+    recurso === 'escenario_what_if';
   if (restringida) return ROLES_RECTIFICAR.includes(rol);
   return true;
 }

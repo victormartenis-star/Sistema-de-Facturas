@@ -2624,6 +2624,62 @@ export const ejecucionesLiquidacionAuto = pgTable(
   ],
 );
 
+/**
+ * Fase 29: escenario what-if de analítica ejecutiva. Nunca toca datos reales:
+ * guarda los parámetros y, al calcular, la foto de partida (`base`), el
+ * resultado y su huella SHA-256 para que el cálculo sea reproducible.
+ */
+export const escenariosWhatIf = pgTable(
+  'escenarios_what_if',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    nombre: text('nombre').notNull(),
+    descripcion: text('descripcion'),
+    alcance: text('alcance').notNull(),
+    projectIds: jsonb('project_ids').notNull().default([]),
+    parametros: jsonb('parametros').notNull().default({}),
+    estado: text('estado').notNull().default('borrador'),
+    base: jsonb('base'),
+    resultado: jsonb('resultado'),
+    huella: text('huella'),
+    calculadoAt: timestamp('calculado_at', { withTimezone: true }),
+    createdBy: uuid('created_by').references(() => users.id),
+    version: integer('version').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check(
+      'escenarios_what_if_alcance_check',
+      sql`${t.alcance} IN ('obra', 'cartera')`,
+    ),
+    check(
+      'escenarios_what_if_estado_check',
+      sql`${t.estado} IN ('borrador', 'calculado')`,
+    ),
+    check(
+      'escenarios_what_if_calculo_check',
+      sql`${t.estado} = 'borrador' OR (${t.huella} IS NOT NULL AND ${t.resultado} IS NOT NULL AND ${t.calculadoAt} IS NOT NULL)`,
+    ),
+    check('escenarios_what_if_version_check', sql`${t.version} >= 1`),
+    uniqueIndex('escenarios_what_if_nombre_unique').on(t.companyId, t.nombre),
+    index('escenarios_what_if_company_estado_idx').on(
+      t.companyId,
+      t.estado,
+      t.updatedAt,
+    ),
+  ],
+);
+
+export type EscenarioWhatIfRow = typeof escenariosWhatIf.$inferSelect;
+
 export type EFactura = typeof efacturas.$inferSelect;
 export type RegistroFiscal = typeof registrosFiscales.$inferSelect;
 export type ReglaLiquidacionAutoRow = typeof reglasLiquidacionAuto.$inferSelect;
