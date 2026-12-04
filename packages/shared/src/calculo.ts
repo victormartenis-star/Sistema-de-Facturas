@@ -13,13 +13,101 @@
 /* ───────────────────────────── importes ───────────────────────────── */
 
 /**
- * Redondeo a dos decimales.
+ * Desplaza la coma decimal `k` posiciones operando sobre la representación
+ * en texto (`1.005` → `"1.005e2"` → `100.5`), no multiplicando: `1.005 * 100`
+ * da `100.49999999999999` y arrastra el error binario al redondeo.
+ */
+function shiftDecimal(n: number, k: number): number {
+  const [mantissa, exp = '0'] = String(n).split('e');
+  return Number(`${mantissa}e${Number(exp) + k}`);
+}
+
+/**
+ * Redondeo a dos decimales, medio céntimo alejándose de cero (half-up
+ * simétrico, el criterio habitual en facturación: `-0,125` → `-0,13`).
  *
  * El dinero se guarda en `numeric` de PostgreSQL, pero el cálculo intermedio
- * ocurre en coma flotante; sin este redondeo aparecen totales como 121.00000000000001.
+ * ocurre en coma flotante; sin este redondeo aparecen totales como
+ * 121.00000000000001. `toPrecision(15)` descarta el ruido binario antes de
+ * redondear (1.00499999999999989 → 1.005): 15 cifras significativas cubren
+ * cualquier importe hasta la precisión de `numeric(14, 2)`.
  */
 export function round2(n: number): number {
-  return Math.round(n * 100) / 100;
+  if (!Number.isFinite(n)) return n;
+  const clean = Math.abs(Number(n.toPrecision(15)));
+  const rounded = shiftDecimal(Math.round(shiftDecimal(clean, 2)), -2);
+  return n < 0 && rounded !== 0 ? -rounded : rounded;
+}
+
+/** Importe con dos decimales → céntimos enteros exactos. */
+function toCents(amount: number): bigint {
+  return BigInt(Math.round(shiftDecimal(round2(amount), 2)));
+}
+
+/**
+ * Porcentaje con hasta dos decimales → centésimas de punto enteras
+ * (21 → 2100, 2,5 → 250).
+ */
+function toBasisPoints(pct: number): bigint {
+  return BigInt(Math.round(shiftDecimal(round2(pct), 2)));
+}
+
+/**
+ * División entera de dos `bigint` con redondeo half-up simétrico: la
+ * división de `bigint` trunca hacia cero, así que se suma medio divisor
+ * en la dirección del signo antes de truncar.
+ */
+function divRoundHalfUp(numerator: bigint, divisor: bigint): bigint {
+  const half = divisor / 2n;
+  return numerator >= 0n
+    ? (numerator + half) / divisor
+    : (numerator - half) / divisor;
+}
+
+function centsToAmount(cents: bigint): number {
+  // Un entero dividido por 100 da el double más cercano al decimal exacto,
+  // que es el que se imprime (12345n → 123.45).
+  return Number(cents) / 100;
+}
+
+/**
+ * `pct` % de `amount`, redondeado al céntimo **sin pasar por coma flotante**:
+ * céntimos × centésimas de punto en enteros, y un único redondeo final.
+ * Con `round2(amount * pct / 100)` el 10 % de 1,45 € daba 0,14 € (0,145 se
+ * representa como 0,14499…), un fallo de cada ~175 bases al 10 %.
+ */
+export function percentOf(amount: number, pct: number): number {
+  return centsToAmount(
+    divRoundHalfUp(toCents(amount) * toBasisPoints(pct), 10_000n),
+  );
+}
+
+/**
+ * Entero escalado con `decimales` cifras (half-up simétrico): 50,875 con 4
+ * decimales → 508750n. Misma limpieza de ruido binario que `round2`.
+ */
+function toScaled(n: number, decimales: number): bigint {
+  const clean = Number(n.toPrecision(15));
+  const abs = Math.round(shiftDecimal(Math.abs(clean), decimales));
+  return BigInt(clean < 0 ? -abs : abs);
+}
+
+/**
+ * Importe de una línea: precio unitario × medición, al céntimo, sin coma
+ * flotante. Precio y medición admiten 4 decimales (como `numeric(14, 4)` de
+ * las partidas y el formato BC3); el producto exacto tiene 8 y se redondea
+ * una sola vez. Con `round2(precio * medicion)` 358,52 € × 50,875 m³ daba
+ * 18.239,70 € en lugar de 18.239,71 €.
+ */
+export function importeLinea(precio: number, medicion: number): number {
+  return centsToAmount(
+    divRoundHalfUp(toScaled(precio, 4) * toScaled(medicion, 4), 1_000_000n),
+  );
+}
+
+/** Suma exacta de importes de dos decimales (sin acumular ruido de coma flotante). */
+export function sumAmounts(amounts: readonly number[]): number {
+  return centsToAmount(amounts.reduce((s, a) => s + toCents(a), 0n));
 }
 
 /** Tolerancia de cuadre entre importes: un céntimo de redondeo. */
@@ -37,6 +125,40 @@ export function amountsMatch(
 export interface InvoiceLineAmount {
   baseAmount: number;
   vatPct: number;
+}
+
+export interface VatGroupAmount {
+  vatPct: number;
+  baseAmount: number;
+  vatAmount: number;
+}
+
+/**
+ * Desglose de IVA por tipo impositivo: una base y una cuota por cada tipo
+ * distinto, ordenado de menor a mayor. La cuota se calcula sobre la base
+ * agregada del tipo y se redondea **una vez por tipo**, no línea a línea
+ * (así la suma de cuotas cuadra con las bases) ni una sola vez para toda la
+ * factura (Facturae y VeriFactu exigen una cuota redondeada por tipo, y el
+ * total de la factura tiene que ser la suma de esas cuotas).
+ */
+export function vatBreakdown(lines: InvoiceLineAmount[]): VatGroupAmount[] {
+  const basesPorTipo = new Map<number, bigint>();
+  for (const l of lines) {
+    const pct = round2(l.vatPct);
+    basesPorTipo.set(
+      pct,
+      (basesPorTipo.get(pct) ?? 0n) + toCents(l.baseAmount),
+    );
+  }
+  return [...basesPorTipo.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([vatPct, base]) => ({
+      vatPct,
+      baseAmount: centsToAmount(base),
+      vatAmount: centsToAmount(
+        divRoundHalfUp(base * toBasisPoints(vatPct), 10_000n),
+      ),
+    }));
 }
 
 export interface InvoiceAmounts {
@@ -63,15 +185,16 @@ export function computeInvoiceAmounts(
   isp: boolean,
   retentionPct: number,
 ): InvoiceAmounts {
-  const baseAmount = round2(lines.reduce((s, l) => s + l.baseAmount, 0));
-  const vatAmount = isp
-    ? 0
-    : round2(lines.reduce((s, l) => s + (l.baseAmount * l.vatPct) / 100, 0));
+  const baseCents = lines.reduce((s, l) => s + toCents(l.baseAmount), 0n);
+  const vatCents = isp
+    ? 0n
+    : vatBreakdown(lines).reduce((s, g) => s + toCents(g.vatAmount), 0n);
+  const baseAmount = centsToAmount(baseCents);
   return {
     baseAmount,
-    vatAmount,
-    totalAmount: round2(baseAmount + vatAmount),
-    retentionAmount: round2((baseAmount * retentionPct) / 100),
+    vatAmount: centsToAmount(vatCents),
+    totalAmount: centsToAmount(baseCents + vatCents),
+    retentionAmount: percentOf(baseAmount, retentionPct),
   };
 }
 
@@ -80,7 +203,7 @@ export function payableAmount(
   totalAmount: number,
   retentionAmount: number,
 ): number {
-  return round2(totalAmount - retentionAmount);
+  return centsToAmount(toCents(totalAmount) - toCents(retentionAmount));
 }
 
 /* ─────────────────────────────── fechas ─────────────────────────────── */
@@ -218,12 +341,14 @@ export function computeCertification(
   previousCumulativeAmount: number,
   retentionPct: number,
 ): CertificationAmounts {
-  const cumulativeAmount = round2((contractAmount * cumulativePct) / 100);
-  const periodAmount = round2(cumulativeAmount - previousCumulativeAmount);
+  const cumulativeAmount = percentOf(contractAmount, cumulativePct);
+  const periodAmount = centsToAmount(
+    toCents(cumulativeAmount) - toCents(previousCumulativeAmount),
+  );
   return {
     cumulativeAmount,
     periodAmount,
-    retentionAmount: round2((periodAmount * retentionPct) / 100),
+    retentionAmount: percentOf(periodAmount, retentionPct),
   };
 }
 

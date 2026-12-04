@@ -27,6 +27,25 @@ export const ACCION_KEY = 'accion';
 export const Roles = (...roles: UserRole[]) => SetMetadata(ROLES_KEY, roles);
 
 /**
+ * Roles que pueden comprometer o mover dinero. El jefe de obra (`obra`) es
+ * EDITOR —crea pedidos, valida la recepción de albaranes, mide— pero no
+ * aprueba el gasto que él mismo ha generado ni registra cobros y pagos:
+ * segregación de funciones, el control interno básico de cualquier compra.
+ */
+export const ROLES_FINANCIEROS: readonly UserRole[] = [
+  'admin',
+  'gerente',
+  'administracion',
+];
+
+/**
+ * Marca un handler como operación financiera: aprobar o anular una factura,
+ * registrar un pago o cobro, facturar una certificación. Solo
+ * `ROLES_FINANCIEROS`; el resto recibe un 403.
+ */
+export const OperacionFinanciera = () => Roles(...ROLES_FINANCIEROS);
+
+/**
  * Declara qué acción RBAC realiza un handler cuando su método HTTP no la
  * refleja. Por defecto `RolesGuard` la deduce del método (GET → leer,
  * POST → crear, PUT/PATCH → editar, DELETE → eliminar). Ejemplos:
@@ -93,19 +112,50 @@ export class RolesGuard implements CanActivate {
         targets,
       ) ?? accionPorMetodo(req.method);
 
+    const nivel = nivelDeRol(user.role);
     if (!puede(user.role, accion)) {
-      const nivel = NIVEL_LABELS[nivelDeRol(user.role)];
-      throw new ForbiddenException(
-        `Tu perfil (${nivel}) no permite ${ACCION_LABELS[accion]}`,
+      throw denegado(
+        `Tu perfil (${NIVEL_LABELS[nivel]}) no permite ${ACCION_LABELS[accion]}`,
+        { motivo: 'nivel', accion, nivel, rol: user.role },
       );
     }
 
     if (!required || required.length === 0) return true;
     if (!required.includes(rolParaRoles(user.role, accion))) {
-      throw new ForbiddenException('No tienes permiso para esta operación');
+      throw denegado('No tienes permiso para esta operación', {
+        motivo: 'rol',
+        accion,
+        nivel,
+        rol: user.role,
+        rolesPermitidos: required,
+      });
     }
     return true;
   }
+}
+
+/**
+ * 403 con detalle legible por máquina: el filtro global
+ * (`GlobalExceptionFilter`) lo devuelve tal cual con `code: PERMISO_DENEGADO`,
+ * así la web puede distinguir "tu nivel no permite escribir" de "esta
+ * operación es solo de administración" sin interpretar el texto.
+ */
+function denegado(
+  message: string,
+  detalle: {
+    motivo: 'nivel' | 'rol';
+    accion: AccionRbac;
+    nivel: string;
+    rol: UserRole;
+    rolesPermitidos?: readonly UserRole[];
+  },
+): ForbiddenException {
+  return new ForbiddenException({
+    message,
+    error: 'Forbidden',
+    code: 'PERMISO_DENEGADO',
+    ...detalle,
+  });
 }
 
 /**

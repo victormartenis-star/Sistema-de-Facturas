@@ -8,8 +8,10 @@ import { addMonths, round2 } from './calculo';
  * en el ERP:
  *   - BAC (Budget at Completion) = presupuesto activo de la obra (o el
  *     importe de contrato si no hay presupuesto importado).
- *   - AC (Actual Cost) = coste real imputado: facturas de compra no
- *     anuladas + partes de personal + partes de maquinaria.
+ *   - AC (Actual Cost) = coste real imputado: facturas de compra
+ *     aprobadas o pagadas + albaranes validados aún sin facturar
+ *     (devengado) + partes de personal + partes de maquinaria. Un borrador
+ *     de factura (p. ej. recién leído por OCR) no es coste todavía.
  *   - EV (Earned Value) = producción certificada acumulada (lo que el
  *     cliente reconoce que se ha ejecutado, vía [[Módulo Certificaciones]]).
  *
@@ -50,7 +52,10 @@ export interface CostControlResult {
 
 /** Desglose del Coste Real Imputado por origen. */
 export interface CostControlAcBreakdownDto {
+  /** Facturas de compra aprobadas o pagadas. */
   facturasCompra: number;
+  /** Albaranes validados pendientes de facturar: material ya en obra. */
+  albaranesDevengados: number;
   partesPersonal: number;
   partesMaquinaria: number;
 }

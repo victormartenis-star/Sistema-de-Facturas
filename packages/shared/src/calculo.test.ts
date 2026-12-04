@@ -8,11 +8,14 @@ import {
   computeIrr,
   computeNpv,
   daysBetween,
+  importeLinea,
   payableAmount,
+  percentOf,
   planMilestones,
   round2,
   startOfMonth,
   startOfWeek,
+  vatBreakdown,
 } from './calculo';
 
 describe('round2', () => {
@@ -30,13 +33,92 @@ describe('round2', () => {
     expect(round2(1234.56)).toBe(1234.56);
   });
 
-  it('limitación conocida: no todo medio céntimo sube', () => {
-    // 1.005 no es representable en binario: vale 1.00499999999999989, así que
-    // redondea a 1.00 y no a 1.01. Es inherente a la coma flotante y solo se
-    // evita calculando en céntimos enteros o con decimal.js. Se documenta
-    // aquí en lugar de fingir que no ocurre; el desvío máximo es de un
-    // céntimo por operación y el cuadre con albaranes ya lo tolera.
-    expect(round2(1.005)).toBe(1);
+  it('sube el medio céntimo aunque no sea representable en binario', () => {
+    // 1.005 vale 1.00499999999999989 en coma flotante: con
+    // Math.round(n * 100) / 100 se quedaba en 1.00.
+    expect(round2(1.005)).toBe(1.01);
+    expect(round2(1.115)).toBe(1.12);
+    expect(round2(10.235)).toBe(10.24);
+  });
+
+  it('redondea los negativos de forma simétrica (abonos y rectificativas)', () => {
+    // Math.round(-12.5) es -12: el medio céntimo negativo iba hacia cero.
+    expect(round2(-0.125)).toBe(-0.13);
+    expect(round2(-1.005)).toBe(-1.01);
+    expect(round2(-2.675)).toBe(-2.68);
+  });
+
+  it('nunca devuelve -0', () => {
+    expect(Object.is(round2(-0.001), 0)).toBe(true);
+  });
+
+  it('acepta importes en notación exponencial sin dar NaN', () => {
+    expect(round2(1e-7)).toBe(0);
+    expect(round2(5e-3)).toBe(0.01);
+  });
+});
+
+describe('importeLinea (precio × medición)', () => {
+  it('casos reales que la coma flotante redondeaba mal', () => {
+    // 358,52 €/m³ × 50,875 m³ = 18.239,705 → 18.239,71 (antes 18.239,70)
+    expect(importeLinea(358.52, 50.875)).toBe(18_239.71);
+    // 899,375 € × 78,008 = 70.158,445 → 70.158,45
+    expect(importeLinea(899.375, 78.008)).toBe(70_158.45);
+    expect(importeLinea(857, 84.945)).toBe(72_797.87);
+  });
+
+  it('precio y medición con 4 decimales, como en las partidas BC3', () => {
+    expect(importeLinea(12.3456, 7.8912)).toBe(97.42); // 97,42…
+    expect(importeLinea(0.0001, 0.0001)).toBe(0);
+  });
+
+  it('mediciones negativas (deducciones) redondean de forma simétrica', () => {
+    expect(importeLinea(358.52, -50.875)).toBe(-18_239.71);
+  });
+
+  it('obras grandes sin perder precisión', () => {
+    expect(importeLinea(1_234_567.8912, 1_000)).toBe(1_234_567_891.2);
+  });
+});
+
+describe('percentOf', () => {
+  /** Referencia exacta en enteros: céntimos × % ÷ 100, medio céntimo hacia arriba. */
+  function referencia(cents: number, pct: number): number {
+    const x = cents * pct;
+    const q = Math.floor(x / 100);
+    return (x % 100 >= 50 ? q + 1 : q) / 100;
+  }
+
+  it('casos que la coma flotante redondeaba mal', () => {
+    expect(percentOf(21.5, 21)).toBe(4.52); // 4.515
+    expect(percentOf(1.45, 10)).toBe(0.15); // 0.145
+    expect(percentOf(2.9, 5)).toBe(0.15); // 0.145
+  });
+
+  it.each([21, 10, 5, 4])(
+    'al %i por ciento coincide con la referencia entera en todas las bases de 0,01 € a 1.000 €',
+    (pct) => {
+      const fallos: number[] = [];
+      for (let c = 1; c <= 100_000; c++) {
+        if (percentOf(c / 100, pct) !== referencia(c, pct)) fallos.push(c);
+      }
+      expect(fallos).toEqual([]);
+    },
+  );
+
+  it('es exacto en importes del orden de cientos de millones', () => {
+    // 999.999.999,99 × 21 % = 209.999.999,9979 → 210.000.000,00
+    expect(percentOf(999_999_999.99, 21)).toBe(210_000_000);
+    expect(percentOf(123_456_789.01, 5)).toBe(6_172_839.45); // …,4505
+  });
+
+  it('admite porcentajes con decimales (p. ej. 2,5 % de retención)', () => {
+    expect(percentOf(1000, 2.5)).toBe(25);
+    expect(percentOf(33.33, 2.5)).toBe(0.83); // 0.83325
+  });
+
+  it('es simétrico con importes negativos', () => {
+    expect(percentOf(-21.5, 21)).toBe(-4.52);
   });
 });
 
@@ -116,6 +198,54 @@ describe('computeInvoiceAmounts', () => {
     );
     expect(amounts.vatAmount).toBe(7); // 6.9993
     expect(amounts.totalAmount).toBe(40.33);
+  });
+
+  it('el medio céntimo de IVA y retención sube (antes se perdía)', () => {
+    const amounts = computeInvoiceAmounts(
+      [{ baseAmount: 21.5, vatPct: 21 }],
+      false,
+      5,
+    );
+    expect(amounts.vatAmount).toBe(4.52); // 4.515
+    expect(amounts.totalAmount).toBe(26.02);
+    expect(amounts.retentionAmount).toBe(1.08); // 1.075
+  });
+
+  it('suma la cuota exacta de todas las líneas y redondea una sola vez', () => {
+    // 0,145 + 0,145 = 0,29 exacto; redondeando por línea saldrían 0,30.
+    const amounts = computeInvoiceAmounts(
+      [
+        { baseAmount: 1.45, vatPct: 10 },
+        { baseAmount: 1.45, vatPct: 10 },
+      ],
+      false,
+      0,
+    );
+    expect(amounts.vatAmount).toBe(0.29);
+  });
+
+  it('con varios tipos, el IVA es la suma de las cuotas redondeadas por tipo', () => {
+    const lines = [
+      { baseAmount: 1.45, vatPct: 10 }, // 0,145 → 0,15
+      { baseAmount: 21.5, vatPct: 21 }, // 4,515 → 4,52
+    ];
+    // Redondeando una sola vez el total saldría 4,66 (0,145 + 4,515);
+    // Facturae declara 0,15 + 4,52 y el total tiene que cuadrar con eso.
+    expect(computeInvoiceAmounts(lines, false, 0).vatAmount).toBe(4.67);
+    expect(vatBreakdown(lines)).toEqual([
+      { vatPct: 10, baseAmount: 1.45, vatAmount: 0.15 },
+      { vatPct: 21, baseAmount: 21.5, vatAmount: 4.52 },
+    ]);
+  });
+
+  it('no acumula ruido al sumar muchas líneas', () => {
+    const lines = Array.from({ length: 1000 }, () => ({
+      baseAmount: 0.1,
+      vatPct: 21,
+    }));
+    const amounts = computeInvoiceAmounts(lines, false, 0);
+    expect(amounts.baseAmount).toBe(100);
+    expect(amounts.vatAmount).toBe(21);
   });
 });
 
@@ -225,6 +355,15 @@ describe('computeCertification', () => {
     const c = computeCertification(500_000, 30, 175_000, 5);
     expect(c.periodAmount).toBe(-25_000);
     expect(c.retentionAmount).toBe(-1_250);
+  });
+
+  it('acumulado y retención redondean el medio céntimo hacia arriba', () => {
+    // 1.000,10 × 12,25 % = 122,51225 → 122,51 ; contrato 2.150 × 0,5 % = 10,75
+    const c = computeCertification(1_000.1, 12.25, 0, 5);
+    expect(c.cumulativeAmount).toBe(122.51);
+    expect(c.retentionAmount).toBe(6.13); // 6,1255
+    const d = computeCertification(2.9, 100, 0, 5);
+    expect(d.retentionAmount).toBe(0.15); // 0,145
   });
 
   it('al 100 % el acumulado es el importe de contrato', () => {

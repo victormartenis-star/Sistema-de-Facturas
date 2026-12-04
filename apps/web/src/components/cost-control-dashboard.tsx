@@ -100,11 +100,17 @@ export function CostControlDashboard({ projectId }: { projectId: string }) {
         <p className="mb-1 text-[11px] font-semibold tracking-wide text-gray-500 uppercase">
           Desglose del coste real imputado
         </p>
-        <div className="mt-2 grid grid-cols-3 gap-3 text-sm">
+        <div className="mt-2 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
           <div>
-            <p className="text-gray-500">Facturas de compra</p>
+            <p className="text-gray-500">Facturas de compra aprobadas</p>
             <p className="font-semibold tabular-nums">
               {formatEur(cc.acBreakdown.facturasCompra)}
+            </p>
+          </div>
+          <div>
+            <p className="text-gray-500">Albaranes sin facturar</p>
+            <p className="font-semibold tabular-nums">
+              {formatEur(cc.acBreakdown.albaranesDevengados)}
             </p>
           </div>
           <div>

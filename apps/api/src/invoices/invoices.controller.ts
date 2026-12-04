@@ -21,8 +21,14 @@ import {
   InvoiceUpdateInput,
   invoiceCreateSchema,
   invoiceUpdateSchema,
+  InvoiceRectifyInput,
+  invoiceRectifySchema,
+  ResumenFiscalQuery,
+  csvResumenFiscal,
+  resumenFiscalQuerySchema,
 } from '@erp/shared';
-import { Roles } from '../auth/roles';
+import { OperacionFinanciera, ROLES_FINANCIEROS, Roles } from '../auth/roles';
+import { enviarArchivo } from '../common/archivos';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { FacturaeService } from './facturae.service';
 import { InvoicesService } from './invoices.service';
@@ -49,6 +55,36 @@ export class InvoicesController {
       ? (status as InvoiceStatus)
       : undefined;
     return this.service.list(validKind, validStatus, search);
+  }
+
+  /**
+   * Desglose de IVA (repercutido, soportado, autoliquidación ISP) y
+   * retenciones de un periodo: la base del modelo 303. Solo facturas
+   * emitidas/conformadas. Datos de toda la empresa: solo roles financieros.
+   */
+  @Get('resumen-fiscal')
+  @Roles(...ROLES_FINANCIEROS)
+  resumenFiscal(
+    @Query(new ZodValidationPipe(resumenFiscalQuerySchema))
+    query: ResumenFiscalQuery,
+  ) {
+    return this.service.resumenFiscal(query);
+  }
+
+  @Get('resumen-fiscal/csv')
+  @Roles(...ROLES_FINANCIEROS)
+  async resumenFiscalCsv(
+    @Query(new ZodValidationPipe(resumenFiscalQuerySchema))
+    query: ResumenFiscalQuery,
+    @Res() res: Response,
+  ) {
+    const resumen = await this.service.resumenFiscal(query);
+    enviarArchivo(
+      res,
+      `resumen-fiscal_${query.desde}_${query.hasta}.csv`,
+      'text/csv',
+      csvResumenFiscal(resumen),
+    );
   }
 
   @Get(':id')
@@ -104,20 +140,37 @@ export class InvoicesController {
 
   /** Aprueba la factura (con matching de albaranes si es de compra). */
   @Post(':id/aprobar')
+  @OperacionFinanciera()
   approve(@Param('id', ParseUUIDPipe) id: string) {
     return this.service.approve(id);
   }
 
   /** Marca como pagada/cobrada y liquida sus vencimientos. */
   @Post(':id/pagar')
+  @OperacionFinanciera()
   markPaid(@Param('id', ParseUUIDPipe) id: string) {
     return this.service.markPaid(id);
   }
 
   /** Anula la factura, libera albaranes y borra vencimientos previstos. */
   @Post(':id/anular')
+  @OperacionFinanciera()
   cancel(@Param('id', ParseUUIDPipe) id: string) {
     return this.service.cancel(id);
+  }
+
+  /**
+   * Rectificativa total de una venta emitida (serie R). Es la única forma de
+   * corregir una factura de venta ya aprobada: no se anula ni se edita.
+   */
+  @Post(':id/rectificar')
+  @OperacionFinanciera()
+  rectify(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(invoiceRectifySchema))
+    body: InvoiceRectifyInput,
+  ) {
+    return this.service.rectify(id, body);
   }
 
   @Delete(':id')

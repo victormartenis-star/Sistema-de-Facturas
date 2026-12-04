@@ -8,7 +8,7 @@ import {
   AuditQuery,
   auditQuerySchema,
 } from '@erp/shared';
-import { DbService } from '../db/db.service';
+import { DbOrTx, DbService } from '../db/db.service';
 
 function toDto(row: AuditLogEntry): AuditLogDto {
   return {
@@ -35,19 +35,30 @@ export class AuditService {
 
   /**
    * Registra un evento de auditoría. Diseñado para llamarse desde otros servicios.
-   * No lanza errores: falla silenciosamente para no interrumpir el flujo principal.
+   *
+   * - **Con `tx`** (operaciones financieras): el apunte se escribe dentro de
+   *   la misma transacción y **sí lanza** si falla. O quedan el cambio y su
+   *   rastro, o no queda ninguno: una factura aprobada sin registro de quién
+   *   la aprobó no es aceptable. Además, tras un error de SQL Postgres
+   *   aborta la transacción, así que tragarse la excepción aquí solo
+   *   aplazaría el fallo al siguiente `await tx…`.
+   * - **Sin `tx`**: comportamiento histórico, falla en silencio para no
+   *   interrumpir el flujo principal.
    */
-  async log(params: {
-    entityType: AuditEntityType | string;
-    entityId: string;
-    action: AuditAction;
-    oldData?: unknown;
-    newData?: unknown;
-    meta?: unknown;
-  }): Promise<void> {
-    try {
+  async log(
+    params: {
+      entityType: AuditEntityType | string;
+      entityId: string;
+      action: AuditAction;
+      oldData?: unknown;
+      newData?: unknown;
+      meta?: unknown;
+    },
+    tx?: DbOrTx,
+  ): Promise<void> {
+    const insert = async (db: DbOrTx) => {
       const ctx = this.dbs.getContext();
-      await this.db.insert(auditLog).values({
+      await db.insert(auditLog).values({
         userId: ctx.userId,
         companyId: ctx.companyId,
         entityType: params.entityType,
@@ -57,6 +68,13 @@ export class AuditService {
         newData: (params.newData as Record<string, unknown>) ?? null,
         meta: (params.meta as Record<string, unknown>) ?? null,
       });
+    };
+    if (tx) {
+      await insert(tx);
+      return;
+    }
+    try {
+      await insert(this.db);
     } catch {
       // Auditoría no debe interrumpir el flujo principal
     }

@@ -197,6 +197,20 @@
       "when": 1794506950556,
       "tag": "0027_rbac_rol_lector",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1794508533909,
+      "tag": "0028_blindaje_integridad",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1794558484089,
+      "tag": "0029_series_rectificativas",
+      "breakpoints": true
     }
   ]
 }

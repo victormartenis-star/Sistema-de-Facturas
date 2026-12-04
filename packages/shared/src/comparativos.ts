@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { round2 } from './calculo';
+import { importeLinea, round2 } from './calculo';
 
 /**
  * Comparativos de ofertas y adjudicación de subcontratas (Fase 10).
@@ -184,7 +184,7 @@ export interface ComparativoMatrizDto {
 
 /** Importe de una línea de oferta: precio unitario × medición. */
 export function computeLineTotal(unitPrice: number, quantity: number): number {
-  return round2(unitPrice * quantity);
+  return importeLinea(unitPrice, quantity);
 }
 
 /** Importe total de una oferta: suma de sus líneas. */

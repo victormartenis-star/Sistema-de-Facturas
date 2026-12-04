@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { round2 } from './calculo';
+import { importeLinea, sumAmounts } from './calculo';
 
 /**
  * Partes de trabajo diario: personal y maquinaria (Fase 10).
@@ -161,10 +161,10 @@ export function computePartePersonalCost(input: {
   ordinaryRate: number;
   overtimeRate: number;
 }): number {
-  return round2(
-    input.ordinaryHours * input.ordinaryRate +
-      input.overtimeHours * input.overtimeRate,
-  );
+  return sumAmounts([
+    importeLinea(input.ordinaryRate, input.ordinaryHours),
+    importeLinea(input.overtimeRate, input.overtimeHours),
+  ]);
 }
 
 /** Coste de un parte de maquinaria: horas de uso × tarifa horaria. */
@@ -172,5 +172,5 @@ export function computeParteMaquinariaCost(input: {
   hoursUsed: number;
   hourlyRate: number;
 }): number {
-  return round2(input.hoursUsed * input.hourlyRate);
+  return importeLinea(input.hourlyRate, input.hoursUsed);
 }

@@ -1,9 +1,10 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { and, eq, isNull, ne, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
   budgetItems,
   budgets,
   certifications,
+  deliveryNotes,
   invoiceLines,
   invoices,
   partesMaquinaria,
@@ -19,8 +20,17 @@ import {
   buildPlannedByPeriod,
   computeCostControl,
   computeSobrecostePorPartida,
+  InvoiceStatus,
+  sumAmounts,
 } from '@erp/shared';
+import { esPartidaHoja } from '../budgets/partidas-hoja';
 import { DbService } from '../db/db.service';
+
+/**
+ * Estados de una factura de compra que ya son coste. Un borrador no: puede
+ * estar mal leído, duplicado o imputado a otra obra hasta que se aprueba.
+ */
+const ESTADOS_COSTE: InvoiceStatus[] = ['aprobada', 'pagada'];
 
 @Injectable()
 export class CostControlService {
@@ -58,7 +68,7 @@ export class CostControlService {
       const rows = await this.dbs.db
         .select({
           phaseId: budgetItems.phaseId,
-          total: sql<string>`coalesce(sum(${budgetItems.totalAmount}), 0)`,
+          total: sql<string>`coalesce(sum(${budgetItems.totalAmount}) filter (where ${esPartidaHoja()}), 0)`,
         })
         .from(budgetItems)
         .where(eq(budgetItems.budgetId, activeBudget.id))
@@ -88,11 +98,27 @@ export class CostControlService {
         and(
           eq(invoiceLines.projectId, projectId),
           eq(invoices.kind, 'compra'),
-          ne(invoices.status, 'anulada'),
+          inArray(invoices.status, ESTADOS_COSTE),
           isNull(invoices.deletedAt),
         ),
       )
       .groupBy(invoiceLines.phaseId);
+
+    // Devengado: albaranes validados que aún no tienen factura
+    const devengadoRows = await this.dbs.db
+      .select({
+        phaseId: deliveryNotes.phaseId,
+        total: sql<string>`coalesce(sum(${deliveryNotes.amount}), 0)`,
+      })
+      .from(deliveryNotes)
+      .where(
+        and(
+          eq(deliveryNotes.projectId, projectId),
+          eq(deliveryNotes.status, 'validado'),
+          isNull(deliveryNotes.deletedAt),
+        ),
+      )
+      .groupBy(deliveryNotes.phaseId);
 
     const personalRows = await this.dbs.db
       .select({
@@ -122,20 +148,23 @@ export class CostControlService {
       )
       .groupBy(partesMaquinaria.phaseId);
 
-    const facturasCompra = invoiceRows.reduce((s, r) => s + Number(r.total), 0);
-    const partesPersonalTotal = personalRows.reduce(
-      (s, r) => s + Number(r.total),
-      0,
-    );
-    const partesMaquinariaTotal = maquinariaRows.reduce(
-      (s, r) => s + Number(r.total),
-      0,
-    );
-    const ac = facturasCompra + partesPersonalTotal + partesMaquinariaTotal;
+    const sumar = (rows: { total: string }[]) =>
+      sumAmounts(rows.map((r) => Number(r.total)));
+    const facturasCompra = sumar(invoiceRows);
+    const albaranesDevengados = sumar(devengadoRows);
+    const partesPersonalTotal = sumar(personalRows);
+    const partesMaquinariaTotal = sumar(maquinariaRows);
+    const ac = sumAmounts([
+      facturasCompra,
+      albaranesDevengados,
+      partesPersonalTotal,
+      partesMaquinariaTotal,
+    ]);
 
     const actualByPhase = new Map<string, number>();
     for (const [phaseId, total] of [
       ...invoiceRows.map((r) => [r.phaseId, Number(r.total)] as const),
+      ...devengadoRows.map((r) => [r.phaseId, Number(r.total)] as const),
       ...personalRows.map((r) => [r.phaseId, Number(r.total)] as const),
       ...maquinariaRows.map((r) => [r.phaseId, Number(r.total)] as const),
     ]) {
@@ -188,9 +217,10 @@ export class CostControlService {
       projectId,
       ...result,
       acBreakdown: {
-        facturasCompra: Math.round(facturasCompra * 100) / 100,
-        partesPersonal: Math.round(partesPersonalTotal * 100) / 100,
-        partesMaquinaria: Math.round(partesMaquinariaTotal * 100) / 100,
+        facturasCompra,
+        albaranesDevengados,
+        partesPersonal: partesPersonalTotal,
+        partesMaquinaria: partesMaquinariaTotal,
       },
       sobrecostePorPartida,
       curvaS,
@@ -216,8 +246,18 @@ export class CostControlService {
         and(
           eq(invoiceLines.projectId, projectId),
           eq(invoices.kind, 'compra'),
-          ne(invoices.status, 'anulada'),
+          inArray(invoices.status, ESTADOS_COSTE),
           isNull(invoices.deletedAt),
+        ),
+      );
+    const devengadoRows = await this.dbs.db
+      .select({ date: deliveryNotes.noteDate, amount: deliveryNotes.amount })
+      .from(deliveryNotes)
+      .where(
+        and(
+          eq(deliveryNotes.projectId, projectId),
+          eq(deliveryNotes.status, 'validado'),
+          isNull(deliveryNotes.deletedAt),
         ),
       );
     const personalRows = await this.dbs.db
@@ -258,7 +298,12 @@ export class CostControlService {
       );
 
     const actualByPeriod = new Map<string, number>();
-    for (const row of [...invoiceRows, ...personalRows, ...maquinariaRows]) {
+    for (const row of [
+      ...invoiceRows,
+      ...devengadoRows,
+      ...personalRows,
+      ...maquinariaRows,
+    ]) {
       const period = row.date.slice(0, 7);
       actualByPeriod.set(
         period,

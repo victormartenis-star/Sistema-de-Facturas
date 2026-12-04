@@ -39,7 +39,7 @@ import {
   todayIso,
   traceabilityReading,
 } from '@erp/shared';
-import { DbService } from '../db/db.service';
+import { DbOrTx, DbService } from '../db/db.service';
 import { ProveedoresService } from '../modules/proveedores/proveedores.service';
 
 /** Importes servidos y facturados de un pedido, sacados de sus albaranes. */
@@ -284,22 +284,27 @@ export class PurchaseOrdersService {
    * Recalcula el estado del pedido a partir de sus albaranes. Lo llama el
    * módulo de albaranes cada vez que uno se crea, se imputa o se factura.
    */
-  async refreshStatus(id: string): Promise<void> {
-    const [order] = await this.dbs.db
+  /**
+   * Recalcula el estado del pedido (emitido → servido parcial → servido) a
+   * partir de lo recibido. Con `db` se ejecuta dentro de la transacción de
+   * quien valida el albarán, para que albarán y pedido cambien juntos.
+   */
+  async refreshStatus(id: string, db: DbOrTx = this.dbs.db): Promise<void> {
+    const [order] = await db
       .select()
       .from(purchaseOrders)
       .where(and(eq(purchaseOrders.id, id), isNull(purchaseOrders.deletedAt)))
       .limit(1);
     if (!order) return;
 
-    const delivered = (await this.deliveredByOrder([id])).get(id);
+    const delivered = (await this.deliveredByOrder([id], db)).get(id);
     const next = deriveOrderStatus(
       order.status as PurchaseOrderStatus,
       Number(order.amount),
       delivered?.deliveredAmount ?? 0,
     );
     if (next !== order.status) {
-      await this.dbs.db
+      await db
         .update(purchaseOrders)
         .set({ status: next, updatedAt: new Date() })
         .where(eq(purchaseOrders.id, id));
@@ -356,11 +361,12 @@ export class PurchaseOrdersService {
   /** Suma de albaranes por pedido, en una sola consulta (sin N+1). */
   private async deliveredByOrder(
     orderIds: string[],
+    db: DbOrTx = this.dbs.db,
   ): Promise<Map<string, Delivered>> {
     const map = new Map<string, Delivered>();
     if (orderIds.length === 0) return map;
 
-    const rows = await this.dbs.db
+    const rows = await db
       .select({
         orderId: deliveryNotes.orderId,
         delivered: sql<string>`coalesce(sum(${deliveryNotes.amount}), 0)`,

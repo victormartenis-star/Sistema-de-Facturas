@@ -3,6 +3,7 @@ import { Pool } from 'pg';
 import * as schema from './schema';
 
 export * from './schema';
+export { currentActorId, setActorResolver } from './actor';
 export { schema };
 
 export type Db = NodePgDatabase<typeof schema>;

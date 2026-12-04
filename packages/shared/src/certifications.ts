@@ -41,11 +41,24 @@ export type CertificationCreateInput = z.input<
 export const certificationInvoiceSchema = z.object({
   /** Cliente al que se emite la factura. */
   contactId: z.string().uuid('Cliente no válido'),
+  /** Opcional: sin él, la factura toma el siguiente número de la serie F. */
   invoiceNumber: z
     .string()
     .trim()
     .min(1, 'El número de factura es obligatorio')
-    .max(60, 'Máximo 60 caracteres'),
+    .max(60, 'Máximo 60 caracteres')
+    .optional(),
+  /**
+   * Tipo de IVA de la certificación. 21 % general; 10 % en obras de
+   * renovación o reparación de vivienda (art. 91.Uno.2.10º LIVA). Con ISP
+   * no se repercute cuota, pero el tipo consta para la autoliquidación del
+   * cliente.
+   */
+  vatPct: z
+    .number({ invalid_type_error: 'Debe ser un número' })
+    .min(0)
+    .max(21)
+    .default(21),
   issueDate: isoDate,
   dueDate: isoDate.nullish(),
   /** En construcción entre empresas lo habitual es facturar con ISP. */
