@@ -5,6 +5,7 @@ import { registrarSubcontratas } from './subcontratas';
 type Resultado = {
   content: Array<{ type: 'text'; text: string }>;
   isError?: boolean;
+  structuredContent?: unknown;
 };
 type Manejador = (args: Record<string, unknown>) => Promise<Resultado>;
 
@@ -38,13 +39,20 @@ describe('herramientas MCP de subcontratas', () => {
 
   it('no expone pagar ni devolver garantía (salidas de dinero)', () => {
     expect([...herramientas().keys()].sort()).toEqual([
+      'acopios_subcontrata',
+      'anular_acopio_subcontrata',
       'aprobar_certificacion_subcontrata',
       'consultar_certificacion_subcontrata',
       'consultar_retencion_garantia',
       'crear_certificacion_subcontrata',
+      'crear_medicion_subcontrata',
+      'detalle_medicion_subcontrata',
       'generar_factura_compra_subcontrata',
       'listar_certificaciones_subcontrata',
       'listar_contratos_subcontrata',
+      'origenes_medicion_subcontrata',
+      'registrar_acopio_subcontrata',
+      'revertir_medicion_subcontrata',
     ]);
   });
 
@@ -75,6 +83,24 @@ describe('herramientas MCP de subcontratas', () => {
       issueDate: '2026-11-30',
       isp: true,
     });
+  });
+
+  it('crea una medición validada con clave idempotente y respuesta estructurada', async () => {
+    const expediente = { certId: CERT, base: '20.00' };
+    fetchMock.mockResolvedValue(json(expediente, 201));
+    const r = await herramientas().get('crear_medicion_subcontrata')!({
+      contratoId: CONTRATO,
+      datos: {
+        fecha: '2026-11-30',
+        periodoDesde: '2026-11-01',
+        periodoHasta: '2026-11-30',
+        altasAcopio: [CERT],
+      },
+    });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toMatch('/contratos/' + CONTRATO + '/mediciones');
+    expect((init as RequestInit).headers).toHaveProperty('Idempotency-Key');
+    expect(r.structuredContent).toEqual(expediente);
   });
 
   it('listar contratos pasa los filtros en la query', async () => {

@@ -18,6 +18,8 @@ import {
 } from 'drizzle-orm';
 import {
   certifications,
+  certificacionesSubcontrata,
+  medicionesSubcontrata,
   invoiceLines,
   invoices,
   projects,
@@ -206,10 +208,35 @@ export class WipService {
         ),
       );
     const coste = await this.control.costeRealHasta(ex, projectId, fecha);
+    // El coste devengado de una medición se añade hasta que lo representa su factura.
+    const [devengado] = await ex
+      .select({
+        importe: sql<string>`coalesce(sum(${medicionesSubcontrata.obraCentimos}), 0)::text`,
+      })
+      .from(medicionesSubcontrata)
+      .innerJoin(
+        certificacionesSubcontrata,
+        eq(certificacionesSubcontrata.id, medicionesSubcontrata.certId),
+      )
+      .where(
+        and(
+          eq(medicionesSubcontrata.companyId, this.dbs.getCompanyId()),
+          eq(medicionesSubcontrata.projectId, projectId),
+          inArray(certificacionesSubcontrata.status, ['aprobada', 'pagada']),
+          isNull(certificacionesSubcontrata.deletedAt),
+          lte(certificacionesSubcontrata.fecha, fecha),
+          sql`not exists (select 1 from ${invoices}
+          where ${invoices.companyId} = ${medicionesSubcontrata.companyId}
+            and ${invoices.certSubcontrataId} = ${medicionesSubcontrata.certId}
+            and ${invoices.deletedAt} is null
+            and ${invoices.status} in ('aprobada', 'pagada')
+            and ${invoices.issueDate} <= ${fecha})`,
+        ),
+      );
     return {
       produccion,
       facturado: centsToNumeric(toCents(fact?.total ?? '0')),
-      coste,
+      coste: centsToNumeric(toCents(coste) + BigInt(devengado.importe)),
     };
   }
 

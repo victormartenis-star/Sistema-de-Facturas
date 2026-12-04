@@ -17,7 +17,14 @@ import {
   type CertSubcontrataDto,
   type ContratoSubcontrataResumenDto,
 } from '@erp/shared';
-import { formatDate, formatEur, laboralApi, subcontratasApi } from '@/lib/api';
+import {
+  avalesApi,
+  formatDate,
+  formatEur,
+  laboralApi,
+  subcontratasApi,
+} from '@/lib/api';
+import { DetalleMedicion, PanelMediciones } from './mediciones-panel';
 import { nuevoUuid } from '@/lib/api-error';
 import { useAuth } from '@/lib/auth';
 import { textoDeError } from '@/lib/errores';
@@ -305,13 +312,18 @@ function ModalCampo({
  */
 function ModalFacturaCompra({
   cert,
+  projectId,
   onClose,
   onHecho,
 }: {
   cert: CertSubcontrataDto;
+  projectId: string;
   onClose: () => void;
   onHecho: () => void;
 }) {
+  const { user } = useAuth();
+  const { can } = usePermisos();
+  const autorizado = can('crear') && puedeGestionarDinero(user?.role);
   const toast = useToast();
   const avisarError = useAvisarError();
   const [clave] = useState(nuevoUuid);
@@ -320,6 +332,24 @@ function ModalFacturaCompra({
     issueDate: hoy(),
     isp: true,
     vatPct: '21',
+    autofactura: false,
+    acuerdo: '',
+    fechaAcuerdo: '',
+    aceptacion: '',
+    remisionCopia: '',
+    avalId: '',
+    motivoAval: '',
+  });
+  const avales = useQuery({
+    queryKey: ['subcontratas', 'avales', projectId],
+    queryFn: () =>
+      avalesApi.listar({
+        projectId,
+        direccion: 'recibido',
+        tipo: 'retencion_garantia',
+        vivos: 'true',
+      }),
+    enabled: autorizado && Boolean(cert.medida && cert.retencionImporte > 0),
   });
   const iva = form.isp ? 0 : Number(form.vatPct) || 0;
   const total = cert.importePeriodo * (1 + iva / 100);
@@ -333,6 +363,17 @@ function ModalFacturaCompra({
           issueDate: form.issueDate,
           isp: form.isp,
           vatPct: Number(form.vatPct) || 0,
+          ...(form.autofactura && {
+            autofactura: {
+              acuerdo: form.acuerdo,
+              fechaAcuerdo: form.fechaAcuerdo,
+              aceptacion: form.aceptacion,
+              remisionCopia: form.remisionCopia,
+            },
+          }),
+          ...(form.avalId && {
+            aval: { avalId: form.avalId, motivo: form.motivoAval },
+          }),
         },
         cert.version,
         clave,
@@ -356,6 +397,13 @@ function ModalFacturaCompra({
         className="space-y-3"
         onSubmit={(e) => {
           e.preventDefault();
+          if (
+            !autorizado ||
+            facturar.isPending ||
+            !Number.isInteger(cert.version) ||
+            cert.version <= 0
+          )
+            return;
           facturar.mutate();
         }}
       >
@@ -420,6 +468,106 @@ function ModalFacturaCompra({
             />
           </div>
         )}
+        {cert.medida && (
+          <fieldset className="space-y-2 rounded border border-gray-200 p-3">
+            <legend className="text-sm font-medium">
+              Cierre de la medición
+            </legend>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={form.autofactura}
+                onChange={(e) =>
+                  setForm({ ...form, autofactura: e.target.checked })
+                }
+              />{' '}
+              Facturación por el destinatario
+            </label>
+            {form.autofactura && (
+              <div className="grid gap-2 sm:grid-cols-2">
+                <label className={labelCls}>
+                  Referencia del acuerdo
+                  <input
+                    className={fieldCls}
+                    required
+                    minLength={3}
+                    value={form.acuerdo}
+                    onChange={(e) =>
+                      setForm({ ...form, acuerdo: e.target.value })
+                    }
+                  />
+                </label>
+                <label className={labelCls}>
+                  Fecha del acuerdo
+                  <input
+                    className={fieldCls}
+                    type="date"
+                    required
+                    value={form.fechaAcuerdo}
+                    onChange={(e) =>
+                      setForm({ ...form, fechaAcuerdo: e.target.value })
+                    }
+                  />
+                </label>
+                <label className={labelCls}>
+                  Evidencia de aceptación
+                  <input
+                    className={fieldCls}
+                    required
+                    minLength={3}
+                    value={form.aceptacion}
+                    onChange={(e) =>
+                      setForm({ ...form, aceptacion: e.target.value })
+                    }
+                  />
+                </label>
+                <label className={labelCls}>
+                  Evidencia de remisión de copia
+                  <input
+                    className={fieldCls}
+                    required
+                    minLength={3}
+                    value={form.remisionCopia}
+                    onChange={(e) =>
+                      setForm({ ...form, remisionCopia: e.target.value })
+                    }
+                  />
+                </label>
+              </div>
+            )}
+            {cert.retencionImporte > 0 && (
+              <label className={labelCls}>
+                Sustitución por aval
+                <select
+                  className={fieldCls}
+                  value={form.avalId}
+                  onChange={(e) => setForm({ ...form, avalId: e.target.value })}
+                >
+                  <option value="">Mantener la retención</option>
+                  {(avales.data ?? []).map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.referencia}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {form.avalId && (
+              <label className={labelCls}>
+                Motivo de la sustitución
+                <input
+                  className={fieldCls}
+                  required
+                  minLength={3}
+                  value={form.motivoAval}
+                  onChange={(e) =>
+                    setForm({ ...form, motivoAval: e.target.value })
+                  }
+                />
+              </label>
+            )}
+          </fieldset>
+        )}
         <p className="text-xs text-gray-500">
           La factura se imputa a la obra del contrato y queda aprobada, con sus
           vencimientos de pago (ordinario y retención). La certificación hace de
@@ -432,7 +580,9 @@ function ModalFacturaCompra({
           <button
             type="submit"
             className={btnPrimaryCls}
-            disabled={facturar.isPending || !form.invoiceNumber.trim()}
+            disabled={
+              !autorizado || facturar.isPending || !form.invoiceNumber.trim()
+            }
           >
             Generar y aprobar
           </button>
@@ -519,6 +669,7 @@ function DetalleContrato({
   const [dialogo, setDialogo] = useState<Dialogo>(null);
   const [importeDevolucion, setImporteDevolucion] = useState('');
   const [actividadDe, setActividadDe] = useState<string | null>(null);
+  const [medicionDe, setMedicionDe] = useState<string | null>(null);
 
   const certs = useQuery({
     queryKey: ['subcontratas', 'certificaciones', contrato.id],
@@ -574,6 +725,8 @@ function DetalleContrato({
         </div>
       </div>
 
+      <PanelMediciones key={contrato.id} contrato={contrato} />
+      {medicionDe && <DetalleMedicion key={medicionDe} id={medicionDe} />}
       {certs.isLoading ? (
         <TableSkeleton rows={3} />
       ) : certs.isError ? (
@@ -640,6 +793,17 @@ function DetalleContrato({
                       )}
                     </td>
                     <td className="py-2 text-right whitespace-nowrap">
+                      {c.medida && (
+                        <button
+                          type="button"
+                          className={btnGhostCls}
+                          onClick={() =>
+                            setMedicionDe((m) => (m === c.id ? null : c.id))
+                          }
+                        >
+                          Ver medición
+                        </button>
+                      )}
                       <button
                         className={btnGhostCls}
                         onClick={() =>
@@ -812,6 +976,7 @@ function DetalleContrato({
       {dialogo?.tipo === 'facturar' && (
         <ModalFacturaCompra
           cert={dialogo.cert}
+          projectId={contrato.proyectoId}
           onClose={() => setDialogo(null)}
           onHecho={() => {
             recargar();

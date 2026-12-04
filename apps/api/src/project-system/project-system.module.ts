@@ -12,5 +12,6 @@ import { ProjectSystemService } from './project-system.service';
   imports: [ContabilidadModule, AprobacionesModule],
   controllers: [ProjectSystemController],
   providers: [ProjectSystemService],
+  exports: [ProjectSystemService],
 })
 export class ProjectSystemModule {}

@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  HttpException,
   Injectable,
   NotFoundException,
   UnprocessableEntityException,
@@ -18,6 +19,9 @@ import {
   type CertificacionSubcontrata,
   type ContratoSubcontrata,
   type DbOrTx,
+  type Tx,
+  medicionesSubcontrata,
+  paymentMilestones,
   certificacionesSubcontrata,
   contratosSubcontrata,
   devolucionesGarantiaSubcontrata,
@@ -31,7 +35,12 @@ import {
   CertSubcontrataInvalidaError,
   type CertSubcontrataAnularInput,
   type CertSubcontrataCreateInput,
-  type CertSubcontrataFacturarInput,
+  type FacturarCertificacionMedidaInput,
+  type AcopioSubcontrataInput,
+  type MedicionSubcontrataInput,
+  medicionSubcontrataSchema,
+  facturarCertificacionMedidaSchema,
+  todayIso,
   type CertSubcontrataDto,
   type CertSubcontrataPagarInput,
   type CertSubcontrataStatus,
@@ -44,7 +53,6 @@ import {
   type RetencionGarantiaDto,
   certSubcontrataAnularSchema,
   certSubcontrataCreateSchema,
-  certSubcontrataFacturarSchema,
   certSubcontrataPagarSchema,
   certSubcontrataUpdateSchema,
   computeCertSubcontrata,
@@ -78,6 +86,20 @@ import { ComplianceService } from '../../compliance/compliance.service';
 import { DbService } from '../../db/db.service';
 import { InvoicesService } from '../../invoices/invoices.service';
 import { ProveedoresService } from '../proveedores/proveedores.service';
+import { ContabilidadService } from '../../contabilidad/contabilidad.service';
+import { ProjectSystemService } from '../../project-system/project-system.service';
+import { SubcontratasMedicionService } from './subcontratas-medicion.service';
+
+function exigirVersionMedida(version?: number): void {
+  if (version === undefined)
+    throw new HttpException(
+      {
+        code: 'PRECONDITION_REQUIRED',
+        message: 'La certificación medida exige una versión en If-Match',
+      },
+      428,
+    );
+}
 
 function aDto(
   c: CertificacionSubcontrata,
@@ -180,6 +202,9 @@ export class SubcontratasService {
     private readonly compliance: ComplianceService,
     private readonly aprobaciones: AprobacionesService,
     private readonly laboral: LaboralService,
+    private readonly medicion: SubcontratasMedicionService,
+    private readonly contabilidad: ContabilidadService,
+    private readonly projectSystem: ProjectSystemService,
   ) {}
 
   /* ─────────────────────────── contratos ─────────────────────────── */
@@ -304,60 +329,174 @@ export class SubcontratasService {
     return this.dto(this.dbs.db, cert);
   }
 
+  async catalogoMedicion(contratoId: string) {
+    const contrato = await this.contrato(this.dbs.db, contratoId);
+    return this.medicion.catalogo(this.dbs.db, contrato);
+  }
+
+  async listarAcopios(contratoId: string) {
+    const contrato = await this.contrato(this.dbs.db, contratoId);
+    return this.medicion.listarAcopios(this.dbs.db, contrato);
+  }
+
+  registrarAcopio(contratoId: string, input: AcopioSubcontrataInput) {
+    return this.dbs.db.transaction(async (tx) => {
+      const contrato = await this.contrato(tx, contratoId, true);
+      this.exigirContratoActivo(contrato);
+      await this.contabilidad.exigirPeriodoAbiertoEnTx(
+        tx,
+        contrato.companyId,
+        input.fecha,
+      );
+      return this.medicion.registrarAcopio(tx, contrato, input);
+    });
+  }
+
+  anularAcopio(
+    contratoId: string,
+    id: string,
+    motivo: string,
+    version?: number,
+  ) {
+    exigirVersionMedida(version);
+    return this.dbs.db.transaction(async (tx) => {
+      const contrato = await this.contrato(tx, contratoId, true);
+      return this.medicion.anularAcopio(tx, contrato, id, motivo, version);
+    });
+  }
+
+  async obtenerMedicion(id: string) {
+    const cert = await this.cert(this.dbs.db, id);
+    const contrato = await this.contrato(this.dbs.db, cert.contratoId);
+    const dto = await this.medicion.dto(this.dbs.db, contrato.companyId, id);
+    if (!dto)
+      throw new NotFoundException({
+        code: 'SUB_MEASUREMENT_NOT_FOUND',
+        message: 'Medición no encontrada',
+      });
+    return { ...dto, certificacion: await this.dto(this.dbs.db, cert) };
+  }
+
+  crearMedicion(contratoId: string, input: MedicionSubcontrataInput) {
+    const data = medicionSubcontrataSchema.parse(input);
+    return this.dbs.db.transaction(async (tx) => {
+      const contrato = await this.contrato(tx, contratoId, true);
+      const previas = await this.exigirPuedeCrear(tx, contrato);
+      const previa = previas
+        .filter((c) =>
+          esCertSubcontrataVigente(c.status as CertSubcontrataStatus),
+        )
+        .at(-1);
+      if (
+        data.periodoDesde < contrato.fechaInicio ||
+        data.fecha > todayIso() ||
+        (previa && data.periodoDesde <= previa.periodoHasta)
+      ) {
+        throw new UnprocessableEntityException({
+          code: 'SUB_MEASUREMENT_PERIOD_INVALID',
+          message:
+            'El periodo debe estar dentro de la ejecución y ser posterior al último certificado',
+        });
+      }
+      await this.contabilidad.exigirPeriodoAbiertoEnTx(
+        tx,
+        contrato.companyId,
+        data.periodoHasta,
+      );
+      const medida = await this.medicion.preparar(tx, contrato, data);
+      const importeOrigen = fromCents(
+        toCents(this.anteriorAOrigen(previas)) + medida.base,
+      );
+      const cert = await this.crearCertificacion(
+        tx,
+        contrato,
+        { ...data, importeOrigen },
+        previas,
+      );
+      await this.medicion.guardar(tx, contrato, cert.id, medida);
+      return {
+        ...(await this.medicion.dto(tx, contrato.companyId, cert.id))!,
+        certificacion: await this.dto(tx, cert),
+      };
+    });
+  }
+
   async create(
     contratoId: string,
     input: CertSubcontrataCreateInput,
   ): Promise<CertSubcontrataDto> {
     const data = certSubcontrataCreateSchema.parse(input);
-    const companyId = this.dbs.getCompanyId();
     return this.dbs.db.transaction(async (tx) => {
       const contrato = await this.contrato(tx, contratoId, true);
-      if (contrato.status !== 'activo') {
-        throw new ConflictException({
-          code: 'SUBCONTRACT_NOT_ACTIVE',
-          message: 'Solo se certifica sobre contratos de subcontrata activos',
-        });
-      }
-      const previas = await this.certsDelContrato(tx, contratoId);
-      if (previas.some((c) => c.status === 'borrador')) {
-        throw new ConflictException({
-          code: 'SUBCONTRACT_CERT_DRAFT_EXISTS',
-          message:
-            'El contrato ya tiene una certificación en borrador: apruébala o elimínala antes de crear otra',
-        });
-      }
-      const importes = calcular(
-        contrato,
-        data.importeOrigen,
-        this.anteriorAOrigen(previas),
+      const previas = await this.exigirPuedeCrear(tx, contrato);
+      return this.dto(
+        tx,
+        await this.crearCertificacion(tx, contrato, data, previas),
       );
-      const numero = previas.reduce((m, c) => Math.max(m, c.numero), 0) + 1;
-      const [creada] = await tx
-        .insert(certificacionesSubcontrata)
-        .values({
-          companyId,
-          contratoId,
-          numero,
-          fecha: data.fecha,
-          periodoDesde: data.periodoDesde,
-          periodoHasta: data.periodoHasta,
-          importeOrigen: importes.importeOrigen,
-          importeAnterior: importes.importeAnterior,
-          importePeriodo: importes.importePeriodo,
-          retencionPct: importes.retencionPct,
-          retencionImporte: importes.retencionImporte,
-          importeLiquido: importes.importeLiquido,
-          notas: data.notas ?? null,
-        })
-        .returning();
-      await this.audit.registrar(tx, {
-        entityType: 'cert_subcontrata',
-        entityId: creada.id,
-        action: 'create',
-        newData: instantanea(creada),
-      });
-      return this.dto(tx, creada);
     });
+  }
+
+  private exigirContratoActivo(contrato: ContratoSubcontrata) {
+    if (contrato.status !== 'activo') {
+      throw new ConflictException({
+        code: 'SUBCONTRACT_NOT_ACTIVE',
+        message: 'Solo se certifica sobre contratos de subcontrata activos',
+      });
+    }
+  }
+
+  private async exigirPuedeCrear(tx: Tx, contrato: ContratoSubcontrata) {
+    this.exigirContratoActivo(contrato);
+    const previas = await this.certsDelContrato(tx, contrato.id);
+    if (previas.some((c) => c.status === 'borrador')) {
+      throw new ConflictException({
+        code: 'SUBCONTRACT_CERT_DRAFT_EXISTS',
+        message:
+          'El contrato ya tiene una certificación en borrador: apruébala o elimínala antes de crear otra',
+      });
+    }
+    return previas;
+  }
+
+  private async crearCertificacion(
+    tx: Tx,
+    contrato: ContratoSubcontrata,
+    data: CertSubcontrataCreateInput,
+    previas: CertificacionSubcontrata[],
+  ) {
+    const companyId = contrato.companyId;
+    const contratoId = contrato.id;
+    const importes = calcular(
+      contrato,
+      data.importeOrigen,
+      this.anteriorAOrigen(previas),
+    );
+    const numero = previas.reduce((m, c) => Math.max(m, c.numero), 0) + 1;
+    const [creada] = await tx
+      .insert(certificacionesSubcontrata)
+      .values({
+        companyId,
+        contratoId,
+        numero,
+        fecha: data.fecha,
+        periodoDesde: data.periodoDesde,
+        periodoHasta: data.periodoHasta,
+        importeOrigen: importes.importeOrigen,
+        importeAnterior: importes.importeAnterior,
+        importePeriodo: importes.importePeriodo,
+        retencionPct: importes.retencionPct,
+        retencionImporte: importes.retencionImporte,
+        importeLiquido: importes.importeLiquido,
+        notas: data.notas ?? null,
+      })
+      .returning();
+    await this.audit.registrar(tx, {
+      entityType: 'cert_subcontrata',
+      entityId: creada.id,
+      action: 'create',
+      newData: instantanea(creada),
+    });
+    return creada;
   }
 
   async update(
@@ -369,6 +508,12 @@ export class SubcontratasService {
     return this.dbs.db.transaction(async (tx) => {
       const { contrato, cert } = await this.bloquear(tx, id);
       verificarVersion(cert.version, versionEsperada);
+      if (await this.medicion.fila(tx, contrato.companyId, id)) {
+        throw new ConflictException({
+          code: 'SUB_MEASUREMENT_IMMUTABLE',
+          message: 'Anula el borrador medido y vuelve a medir para corregirlo',
+        });
+      }
       if (cert.status !== 'borrador') {
         throw new ConflictException({
           code: 'SUBCONTRACT_CERT_NOT_DRAFT',
@@ -479,6 +624,8 @@ export class SubcontratasService {
   ): Promise<CertSubcontrataDto> {
     return this.dbs.db.transaction(async (tx) => {
       const { contrato, cert } = await this.bloquear(tx, id);
+      const medida = await this.medicion.fila(tx, contrato.companyId, id);
+      if (medida) exigirVersionMedida(versionEsperada);
       verificarVersion(cert.version, versionEsperada);
       if (cert.status !== 'borrador') {
         throw new ConflictException({
@@ -496,6 +643,21 @@ export class SubcontratasService {
         certId: id,
       });
       await this.aprobaciones.exigir(tx, 'certificacion_subcontrata', id);
+      if (medida) {
+        this.exigirContratoActivo(contrato);
+        await this.contabilidad.exigirPeriodoAbiertoEnTx(
+          tx,
+          contrato.companyId,
+          cert.periodoHasta,
+        );
+        await this.contabilidad.exigirPeriodoAbiertoEnTx(
+          tx,
+          contrato.companyId,
+          cert.fecha,
+        );
+        await this.medicion.validarFuentes(tx, contrato, id);
+        await this.medicion.aplicarAcopios(tx, contrato, id);
+      }
       const previas = await this.certsDelContrato(tx, cert.contratoId);
       const { pctEjecutado, ...columnas } = calcular(
         contrato,
@@ -563,6 +725,15 @@ export class SubcontratasService {
     return this.dbs.db.transaction(async (tx) => {
       const { contrato, cert } = await this.bloquear(tx, id);
       verificarVersion(cert.version, versionEsperada);
+      if (await this.medicion.fila(tx, contrato.companyId, id)) {
+        exigirVersionMedida(versionEsperada);
+        const factura = await this.facturaActiva(tx, id);
+        if (!factura || factura.status !== 'pagada')
+          throw new ConflictException({
+            code: 'SUB_MEASUREMENT_PAYMENT_PENDING',
+            message: 'Liquida la factura y su retención desde tesorería',
+          });
+      }
       if (fechaPago < cert.fecha) {
         throw new UnprocessableEntityException({
           code: 'SUBCONTRACT_PAYMENT_DATE_INVALID',
@@ -607,13 +778,15 @@ export class SubcontratasService {
     const { motivo } = certSubcontrataAnularSchema.parse(input);
     return this.dbs.db.transaction(async (tx) => {
       const { contrato, cert } = await this.bloquear(tx, id);
+      const medida = await this.medicion.fila(tx, contrato.companyId, id);
+      if (medida) exigirVersionMedida(versionEsperada);
       verificarVersion(cert.version, versionEsperada);
       const de = cert.status as CertSubcontrataStatus;
       const resto = (await this.certsDelContrato(tx, cert.contratoId)).filter(
         (c) => c.id !== id,
       );
       const factura = await this.facturaActiva(tx, id);
-      if (factura) {
+      if (factura && !medida) {
         throw new ConflictException({
           code: 'SUBCONTRACT_CERT_HAS_INVOICE',
           message: `La certificación tiene la factura de compra ${factura.invoiceNumber}: anúlala o rectifícala antes de anular la certificación`,
@@ -644,6 +817,26 @@ export class SubcontratasService {
               'No se puede anular: ya se ha devuelto más garantía de la que quedaría retenida',
           });
         }
+      }
+      if (medida && de === 'aprobada') {
+        await this.contabilidad.exigirPeriodoAbiertoEnTx(
+          tx,
+          contrato.companyId,
+          cert.periodoHasta,
+        );
+        await this.contabilidad.exigirPeriodoAbiertoEnTx(
+          tx,
+          contrato.companyId,
+          cert.fecha,
+        );
+        if (factura)
+          await this.invoices.anularMedidaEnTx(
+            tx,
+            contrato.companyId,
+            factura.id,
+            motivo,
+          );
+        await this.medicion.aplicarAcopios(tx, contrato, id, true);
       }
       const anulada = await cambiarEstado(
         tx,
@@ -798,11 +991,32 @@ export class SubcontratasService {
    */
   async facturar(
     id: string,
-    input: CertSubcontrataFacturarInput,
+    input: FacturarCertificacionMedidaInput,
     versionEsperada?: number,
   ): Promise<CertSubcontrataDto> {
-    const data = certSubcontrataFacturarSchema.parse(input);
+    const data = facturarCertificacionMedidaSchema.parse(input);
     const previa = await this.cert(this.dbs.db, id);
+    const medida = await this.medicion.fila(this.dbs.db, previa.companyId, id);
+    if (medida) exigirVersionMedida(versionEsperada);
+    if (!medida && (data.autofactura || data.aval))
+      throw new UnprocessableEntityException({
+        code: 'SUB_MEASUREMENT_REQUIRED',
+        message:
+          'La autofactura o el aval integrado requieren una certificación medida',
+      });
+    if (
+      medida &&
+      (data.issueDate < previa.fecha ||
+        data.issueDate > todayIso() ||
+        (data.autofactura &&
+          data.autofactura.fechaAcuerdo >= previa.periodoDesde))
+    ) {
+      throw new UnprocessableEntityException({
+        code: 'SUB_MEASUREMENT_INVOICE_DATE_INVALID',
+        message:
+          'La factura debe fecharse desde la certificación y el acuerdo de autofactura debe preceder al periodo',
+      });
+    }
     verificarVersion(previa.version, versionEsperada);
     const contrato = await this.contrato(this.dbs.db, previa.contratoId);
     this.exigirFacturable(previa, await this.facturaActiva(this.dbs.db, id));
@@ -833,6 +1047,13 @@ export class SubcontratasService {
       .select({ code: projects.code })
       .from(projects)
       .where(eq(projects.id, contrato.proyectoId));
+    const lineasMedidas = await this.medicion.lineasFactura(
+      this.dbs.db,
+      contrato.companyId,
+      id,
+      contrato.proyectoId,
+      data.vatPct,
+    );
     const prep = await this.invoices.prepararCreacion({
       kind: 'compra',
       contactId: proveedor.contactId,
@@ -842,8 +1063,8 @@ export class SubcontratasService {
       isp: data.isp,
       retentionPct: Number(previa.retencionPct),
       retentionReleaseDate: data.retentionReleaseDate ?? null,
-      notes: `Generada desde la certificación de subcontrata nº ${previa.numero} del contrato ${contrato.numeroContrato}`,
-      lines: [
+      notes: `${data.autofactura ? 'Facturación por el destinatario. ' : ''}Generada desde la certificación de subcontrata nº ${previa.numero} del contrato ${contrato.numeroContrato}`,
+      lines: lineasMedidas ?? [
         {
           description:
             `Certificación nº ${previa.numero} — contrato ${contrato.numeroContrato}` +
@@ -884,6 +1105,68 @@ export class SubcontratasService {
         { certSubcontrataId: id },
       );
       await this.invoices.aprobarEnTx(tx, factura, prep.contact);
+      if (medida) {
+        const asiento = await this.contabilidad.contabilizarFacturaMedidaEnTx(
+          tx,
+          contrato.companyId,
+          factura.id,
+        );
+        let liberacionId: string | null = null;
+        if (data.aval) {
+          const retenciones = await tx
+            .select({ id: paymentMilestones.id })
+            .from(paymentMilestones)
+            .where(
+              and(
+                eq(paymentMilestones.companyId, contrato.companyId),
+                eq(paymentMilestones.invoiceId, factura.id),
+                eq(paymentMilestones.kind, 'retencion'),
+              ),
+            );
+          if (!retenciones.length)
+            throw new UnprocessableEntityException({
+              code: 'SUB_MEASUREMENT_NO_RETENTION',
+              message: 'La factura no tiene retención sustituible por aval',
+            });
+          liberacionId = await this.projectSystem.liberarEnTx(
+            tx,
+            contrato.proyectoId,
+            {
+              tipo: 'aval',
+              avalId: data.aval.avalId,
+              motivo: data.aval.motivo,
+              fecha: data.issueDate,
+              vencimientoIds: retenciones.map((r) => r.id),
+            },
+          );
+        }
+        const cierre = {
+          facturaId: factura.id,
+          asientoId: asiento.id,
+          liberacionId,
+          autofactura: data.autofactura ?? null,
+        };
+        await tx
+          .update(medicionesSubcontrata)
+          .set(cierre)
+          .where(
+            and(
+              eq(medicionesSubcontrata.certId, id),
+              eq(medicionesSubcontrata.companyId, contrato.companyId),
+            ),
+          );
+        await this.audit.registrar(tx, {
+          entityType: 'medicion_subcontrata',
+          entityId: id,
+          action: 'update',
+          oldData: {
+            facturaId: medida.facturaId,
+            asientoId: medida.asientoId,
+            liberacionId: medida.liberacionId,
+          },
+          newData: cierre,
+        });
+      }
       const [actualizada] = await tx
         .update(certificacionesSubcontrata)
         .set({
@@ -1183,11 +1466,23 @@ export class SubcontratasService {
     db: DbOrTx,
     filas: CertificacionSubcontrata[],
   ): Promise<CertSubcontrataDto[]> {
-    const facturas = await this.facturasActivas(
-      db,
-      filas.map((f) => f.id),
-    );
-    return filas.map((f) => aDto(f, facturas.get(f.id) ?? null));
+    if (!filas.length) return [];
+    const ids = filas.map((f) => f.id);
+    const facturas = await this.facturasActivas(db, ids);
+    const medidas = await db
+      .select({ id: medicionesSubcontrata.certId })
+      .from(medicionesSubcontrata)
+      .where(
+        and(
+          eq(medicionesSubcontrata.companyId, this.dbs.getCompanyId()),
+          inArray(medicionesSubcontrata.certId, ids),
+        ),
+      );
+    const idsMedidos = new Set(medidas.map((m) => m.id));
+    return filas.map((f) => ({
+      ...aDto(f, facturas.get(f.id) ?? null),
+      ...(idsMedidos.has(f.id) && { medida: true as const }),
+    }));
   }
 
   private async dto(

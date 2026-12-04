@@ -1,4 +1,7 @@
 import { Module } from '@nestjs/common';
+import { ContabilidadModule } from '../../contabilidad/contabilidad.module';
+import { ProjectSystemModule } from '../../project-system/project-system.module';
+import { SubcontratasMedicionService } from './subcontratas-medicion.service';
 import { AprobacionesModule } from '../../aprobaciones/aprobaciones.module';
 import { ComplianceModule } from '../../compliance/compliance.module';
 import { DbService } from '../../db/db.service';
@@ -12,12 +15,14 @@ import { SubcontratasService } from './subcontratas.service';
 @Module({
   imports: [
     ProveedoresModule,
+    ContabilidadModule,
+    ProjectSystemModule,
     InvoicesModule,
     ComplianceModule,
     AprobacionesModule,
     LaboralModule,
   ],
   controllers: [SubcontratasController],
-  providers: [SubcontratasService, DbService],
+  providers: [SubcontratasService, SubcontratasMedicionService, DbService],
 })
 export class SubcontratasModule {}

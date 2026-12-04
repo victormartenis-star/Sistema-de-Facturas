@@ -5107,3 +5107,93 @@ export function limitesPeriodo(
         : { ejercicio, mes: mes - 1 },
   };
 }
+
+/* ─────────────────── Fase 31: medición y acopios de subcontrata ─────────────────── */
+
+export class MedicionSubcontrataError extends Error {
+  constructor(
+    readonly code: string,
+    mensaje: string,
+  ) {
+    super(mensaje);
+  }
+}
+
+/** Cantidades y precios de catálogo en diezmilésimas. */
+export function unidadesMedicion(valor: string): bigint {
+  const [entero, decimales = ''] = valor.split('.');
+  return BigInt(entero) * 10_000n + BigInt(decimales.padEnd(4, '0'));
+}
+
+export function unidadesMedicionTexto(valor: bigint): string {
+  return `${valor / 10_000n}.${String(valor % 10_000n).padStart(4, '0')}`;
+}
+
+export function valorarMedicion(
+  origen: bigint,
+  anterior: bigint,
+  limite: bigint,
+  precio: bigint,
+  importeAnterior: bigint,
+) {
+  if (origen <= anterior || anterior < 0n || precio <= 0n) {
+    throw new MedicionSubcontrataError(
+      'SUB_MEASUREMENT_INVALID',
+      'La cantidad a origen debe superar la ya certificada, con precio positivo',
+    );
+  }
+  if (origen > limite) {
+    throw new MedicionSubcontrataError(
+      'SUB_MEASUREMENT_EXCESS',
+      'El exceso requiere una línea aprobada que cubra sus unidades',
+    );
+  }
+  const importeOrigen = mulDivRound(origen, precio, 1_000_000n);
+  const importePeriodo = importeOrigen - importeAnterior;
+  if (importePeriodo < 0n) {
+    throw new MedicionSubcontrataError(
+      'SUB_MEASUREMENT_PRICE_CHANGED',
+      'La valoración de la partida quedó por debajo de lo certificado',
+    );
+  }
+  return { cantidadPeriodo: origen - anterior, importeOrigen, importePeriodo };
+}
+
+export function amortizarAcopio(
+  saldo: bigint,
+  produccion: bigint,
+  regla: { importe: bigint } | { puntosBase: number },
+): bigint {
+  const importe =
+    'importe' in regla
+      ? regla.importe
+      : mulDivRound(produccion, BigInt(regla.puntosBase), 10_000n);
+  if (saldo <= 0n || importe <= 0n || importe > saldo || importe > produccion) {
+    throw new MedicionSubcontrataError(
+      'SUB_STOCK_AMORTIZATION_INVALID',
+      'La amortización debe ser positiva y caber en el saldo y la producción del periodo',
+    );
+  }
+  return importe;
+}
+
+export function baseCertificacionMedida(
+  obra: bigint,
+  altas: bigint,
+  amortizado: bigint,
+) {
+  const base = obra + altas - amortizado;
+  if (
+    obra < 0n ||
+    altas < 0n ||
+    amortizado < 0n ||
+    amortizado > obra ||
+    base <= 0n
+  ) {
+    throw new MedicionSubcontrataError(
+      'SUB_MEASUREMENT_BASE_INVALID',
+      'La certificación requiere una base positiva y la amortización total no puede superar la producción',
+    );
+  }
+  return base;
+}

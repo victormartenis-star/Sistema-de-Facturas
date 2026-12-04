@@ -36,6 +36,7 @@ import {
   deliveryNotes,
   invoiceLineCostCenterSplits,
   invoiceLines,
+  medicionesSubcontrata,
   invoices,
   paymentMilestones,
   projectPhases,
@@ -1032,20 +1033,20 @@ export class InvoicesService {
         estado: l.estado,
       });
     }
-    const otras = await Promise.all([
-      tx
+    const otras = [
+      await tx
         .select({ id: checks.milestoneId })
         .from(checks)
         .where(inArray(checks.milestoneId, ids)),
-      tx
+      await tx
         .select({ id: sepaRemittanceItems.milestoneId })
         .from(sepaRemittanceItems)
         .where(inArray(sepaRemittanceItems.milestoneId, ids)),
-      tx
+      await tx
         .select({ id: bankTransactions.reconciledMilestoneId })
         .from(bankTransactions)
         .where(inArray(bankTransactions.reconciledMilestoneId, ids)),
-    ]);
+    ];
     for (const filas of otras) for (const f of filas) if (f.id) out.add(f.id);
     return { ids: out, liberaciones: [...liberaciones.values()] };
   }
@@ -1057,6 +1058,7 @@ export class InvoicesService {
   ): Promise<InvoiceDto> {
     const data = invoiceRectifySchema.parse(input);
     const { invoice } = await this.findWithContact(id);
+    await this.exigirReversionMedida(invoice);
     verificarVersion(invoice.version, versionEsperada);
     const allowed = await this.dbs.getObrasAccesibles();
     if (
@@ -1356,6 +1358,7 @@ export class InvoicesService {
   ): Promise<InvoiceDto> {
     const data = invoiceCancelSchema.parse(input ?? {});
     const { invoice } = await this.findWithContact(id);
+    await this.exigirReversionMedida(invoice);
     verificarVersion(invoice.version, versionEsperada);
     if (invoice.status === 'anulada') {
       return this.get(id);
@@ -1448,6 +1451,154 @@ export class InvoicesService {
       });
     });
     return this.get(id);
+  }
+
+  private async exigirReversionMedida(invoice: Invoice) {
+    if (!invoice.certSubcontrataId) return;
+    const [medida] = await this.dbs.db
+      .select({ id: medicionesSubcontrata.certId })
+      .from(medicionesSubcontrata)
+      .where(
+        and(
+          eq(medicionesSubcontrata.companyId, invoice.companyId),
+          eq(medicionesSubcontrata.certId, invoice.certSubcontrataId),
+        ),
+      );
+    if (medida)
+      throw new ConflictException({
+        code: 'SUB_MEASUREMENT_REVERSE_FROM_CERT',
+        message:
+          'Revierte la factura y los acopios desde la certificación medida',
+      });
+  }
+
+  /** Reversión de una factura medida sin pagos, ya bajo el bloqueo del contrato y de la certificación. */
+  async anularMedidaEnTx(
+    tx: Tx,
+    companyId: string,
+    id: string,
+    motivo: string,
+  ) {
+    const [factura] = await tx
+      .select()
+      .from(invoices)
+      .where(and(eq(invoices.id, id), eq(invoices.companyId, companyId)))
+      .for('update');
+    if (
+      !factura ||
+      factura.kind !== 'compra' ||
+      factura.status !== 'aprobada' ||
+      !factura.certSubcontrataId
+    ) {
+      throw new ConflictException({
+        code: 'SUB_MEASUREMENT_INVOICE_NOT_REVERSIBLE',
+        message: 'La factura medida debe estar aprobada y sin pagos',
+      });
+    }
+    await this.contabilidad.exigirPeriodoAbiertoEnTx(
+      tx,
+      companyId,
+      factura.issueDate,
+    );
+    const hitos = await tx
+      .select()
+      .from(paymentMilestones)
+      .where(
+        and(
+          eq(paymentMilestones.companyId, companyId),
+          eq(paymentMilestones.invoiceId, id),
+        ),
+      )
+      .orderBy(paymentMilestones.id)
+      .for('update');
+    if (hitos.some((h) => toCents(h.settledAmount) !== 0n)) {
+      throw new ConflictException({
+        code: 'SUB_MEASUREMENT_INVOICE_HAS_PAYMENTS',
+        message: 'Revierte primero los pagos de la factura medida',
+      });
+    }
+    const ids = hitos.map((h) => h.id);
+    const refs = await this.vencimientosReferenciados(tx, ids);
+    if (refs.liberaciones.some((l) => l.estado === 'vigente')) {
+      throw new ConflictException({
+        code: 'SUB_MEASUREMENT_RETENTION_RELEASE_ACTIVE',
+        message: 'Anula primero la liberación o sustitución de la retención',
+      });
+    }
+    if (ids.length > 0) {
+      const [talon] = await tx
+        .select({ id: checks.id })
+        .from(checks)
+        .where(
+          and(
+            eq(checks.companyId, companyId),
+            inArray(checks.milestoneId, ids),
+          ),
+        )
+        .limit(1);
+      const [remesa] = await tx
+        .select({ id: sepaRemittanceItems.id })
+        .from(sepaRemittanceItems)
+        .where(
+          and(
+            eq(sepaRemittanceItems.companyId, companyId),
+            inArray(sepaRemittanceItems.milestoneId, ids),
+          ),
+        )
+        .limit(1);
+      if (talon || remesa)
+        throw new ConflictException({
+          code: 'SUB_MEASUREMENT_PAYMENT_INSTRUMENT',
+          message: 'Hay talones o remesas vinculados a los vencimientos',
+        });
+    }
+    const fecha = todayIso();
+    const asientoReversionId = await this.contabilidad.anularDeOrigenEnTx(
+      tx,
+      companyId,
+      ['factura_compra'],
+      id,
+      motivo,
+      factura.issueDate,
+    );
+    for (const h of hitos) {
+      if (h.status === 'previsto')
+        await cambiarEstado(
+          tx,
+          paymentMilestones,
+          'milestone',
+          h.id,
+          'previsto',
+          'pagado',
+          { amount: '0.00', paidAt: fecha },
+          h.version,
+        );
+    }
+    await cambiarEstado(
+      tx,
+      invoices,
+      'invoice',
+      id,
+      'aprobada',
+      'anulada',
+      { cancelReason: motivo },
+      factura.version,
+    );
+    await this.audit.registrar(tx, {
+      entityType: 'invoice',
+      entityId: id,
+      action: 'update',
+      oldData: {
+        status: factura.status,
+        vencimientos: hitos.map((h) => ({
+          id: h.id,
+          status: h.status,
+          importe: h.amount,
+        })),
+      },
+      newData: { status: 'anulada', asientoReversionId, cancelReason: motivo },
+      meta: { certSubcontrataId: factura.certSubcontrataId },
+    });
   }
 
   /** Borrado lógico; solo borradores (lo demás se anula, no se borra). */

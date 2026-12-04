@@ -13,14 +13,19 @@ import {
 import {
   type CertSubcontrataAnularInput,
   type CertSubcontrataCreateInput,
-  type CertSubcontrataFacturarInput,
+  type FacturarCertificacionMedidaInput,
+  type AcopioSubcontrataInput,
+  type MedicionSubcontrataInput,
+  acopioSubcontrataSchema,
+  medicionSubcontrataSchema,
+  motivoFase31Schema,
   type CertSubcontrataPagarInput,
   type CertSubcontrataUpdateInput,
   type ContratosSubcontrataQuery,
   type DevolucionGarantiaCreateInput,
   certSubcontrataAnularSchema,
   certSubcontrataCreateSchema,
-  certSubcontrataFacturarSchema,
+  facturarCertificacionMedidaSchema,
   certSubcontrataPagarSchema,
   certSubcontrataUpdateSchema,
   contratosSubcontrataQuerySchema,
@@ -51,6 +56,55 @@ export class SubcontratasController {
     query: ContratosSubcontrataQuery,
   ) {
     return this.service.listContratos(query);
+  }
+
+  @Get('contratos/:contratoId/origenes-medicion')
+  catalogoMedicion(@Param('contratoId', ParseUUIDPipe) id: string) {
+    return this.service.catalogoMedicion(id);
+  }
+
+  @Get('contratos/:contratoId/acopios')
+  listarAcopios(@Param('contratoId', ParseUUIDPipe) id: string) {
+    return this.service.listarAcopios(id);
+  }
+
+  @Post('contratos/:contratoId/acopios')
+  @Roles(...ROLES_MEDICION)
+  @Idempotente()
+  registrarAcopio(
+    @Param('contratoId', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(acopioSubcontrataSchema))
+    data: AcopioSubcontrataInput,
+  ) {
+    return this.service.registrarAcopio(id, data);
+  }
+
+  @Post('contratos/:contratoId/acopios/:id/anular')
+  @Roles(...ROLES_FINANZAS)
+  @Idempotente()
+  anularAcopio(
+    @Param('contratoId', ParseUUIDPipe) contratoId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(motivoFase31Schema)) data: { motivo: string },
+    @VersionEsperada({ exigible: true }) version?: number,
+  ) {
+    return this.service.anularAcopio(contratoId, id, data.motivo, version);
+  }
+
+  @Post('contratos/:contratoId/mediciones')
+  @Roles(...ROLES_MEDICION)
+  @Idempotente()
+  crearMedicion(
+    @Param('contratoId', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(medicionSubcontrataSchema))
+    data: MedicionSubcontrataInput,
+  ) {
+    return this.service.crearMedicion(id, data);
+  }
+
+  @Get('certificaciones/:id/medicion')
+  obtenerMedicion(@Param('id', ParseUUIDPipe) id: string) {
+    return this.service.obtenerMedicion(id);
   }
 
   @Get('contratos/:contratoId/certificaciones')
@@ -149,8 +203,8 @@ export class SubcontratasController {
   @Idempotente()
   facturar(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body(new ZodValidationPipe(certSubcontrataFacturarSchema))
-    body: CertSubcontrataFacturarInput,
+    @Body(new ZodValidationPipe(facturarCertificacionMedidaSchema))
+    body: FacturarCertificacionMedidaInput,
     @VersionEsperada() version?: number,
   ) {
     return this.service.facturar(id, body, version);

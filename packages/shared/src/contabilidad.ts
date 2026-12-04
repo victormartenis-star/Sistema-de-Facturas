@@ -501,6 +501,8 @@ export interface FacturaContable {
   retentionAmount: string;
   /** Factura de compra que nace de una certificación de subcontrata. */
   esSubcontrata: boolean;
+  /** En la certificación medida, el neto de acopios va a 4070. */
+  esSubcontrataMedida?: boolean;
   lineas: {
     baseAmount: string;
     projectId: string | null;
@@ -543,13 +545,19 @@ export function asientoDesdeFactura(f: FacturaContable): LineaPropuesta[] {
     if (d) d.cents += cents;
     else porDestino.set(clave, { projectId, costCenterId, cents });
   };
+  let netoAcopios = 0n;
   for (const l of f.lineas) {
+    if (f.kind === 'compra' && f.esSubcontrataMedida && !l.projectId) {
+      netoAcopios += toCents(l.baseAmount);
+      continue;
+    }
     const centro =
       f.kind === 'compra' && !l.projectId ? (l.costCenterId ?? null) : null;
     sumar(l.projectId, centro, toCents(l.baseAmount));
   }
   const sumaLineas = sumCents([...porDestino.values()].map((d) => d.cents));
-  if (sumaLineas !== base) sumar(null, null, base - sumaLineas);
+  if (sumaLineas + netoAcopios !== base)
+    sumar(null, null, base - sumaLineas - netoAcopios);
 
   const out: LineaPropuesta[] = [];
   if (f.kind === 'venta') {
@@ -566,6 +574,13 @@ export function asientoDesdeFactura(f: FacturaContable): LineaPropuesta[] {
     for (const { projectId, costCenterId, cents } of porDestino.values()) {
       apunte(out, 'debe', gasto, cents, concepto, projectId, costCenterId);
     }
+    apunte(
+      out,
+      'debe',
+      C.anticiposProveedores,
+      netoAcopios,
+      `${concepto} (acopio)`,
+    );
     apunte(out, 'debe', C.ivaSoportado, iva, `${concepto} (IVA)`);
     apunte(out, 'haber', C.proveedores, total - ret, concepto);
     apunte(

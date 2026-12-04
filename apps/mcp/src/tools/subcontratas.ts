@@ -1,8 +1,15 @@
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import {
   certSubcontrataCreateSchema,
-  certSubcontrataFacturarSchema,
+  facturarCertificacionMedidaSchema,
+  acopioSubcontrataSchema,
+  medicionSubcontrataSchema,
+  motivoFase31Schema,
+  type AcopioSubcontrataDto,
+  type ExpedienteSubcontrataDto,
+  type OrigenMedicionDto,
   contratosSubcontrataQuerySchema,
   type CertSubcontrataDto,
   type ContratoSubcontrataResumenDto,
@@ -20,6 +27,129 @@ import { ejecutar } from '../comun';
  * compra que emite el subcontratista (un apunte de gasto, no un pago).
  */
 export function registrarSubcontratas(server: McpServer) {
+  const uuid = z.string().uuid();
+  const contrato = (id: string) => '/subcontratas/contratos/' + id;
+  const cert = (id: string) => '/subcontratas/certificaciones/' + id;
+  const post = (body: unknown) => ({
+    method: 'POST',
+    body: JSON.stringify(body),
+    headers: { 'Idempotency-Key': randomUUID() },
+  });
+
+  server.registerTool(
+    'origenes_medicion_subcontrata',
+    {
+      description:
+        'Partidas del presupuesto activo y líneas de cambios aprobados de la obra del contrato.',
+      inputSchema: { contratoId: uuid },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ contratoId }) =>
+      ejecutar(() =>
+        pedir<OrigenMedicionDto[]>(contrato(contratoId) + '/origenes-medicion'),
+      ),
+  );
+  server.registerTool(
+    'acopios_subcontrata',
+    {
+      description:
+        'Acopios del contrato, reconocimiento, amortización y saldo pendiente.',
+      inputSchema: { contratoId: uuid },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ contratoId }) =>
+      ejecutar(() =>
+        pedir<AcopioSubcontrataDto[]>(contrato(contratoId) + '/acopios'),
+      ),
+  );
+  server.registerTool(
+    'registrar_acopio_subcontrata',
+    {
+      description:
+        'Registra un acopio pendiente de certificar en el contrato de subcontrata.',
+      inputSchema: { contratoId: uuid, datos: acopioSubcontrataSchema },
+    },
+    async ({ contratoId, datos }) =>
+      ejecutar(() =>
+        pedir<AcopioSubcontrataDto>(
+          contrato(contratoId) + '/acopios',
+          post(acopioSubcontrataSchema.parse(datos)),
+        ),
+      ),
+  );
+  server.registerTool(
+    'anular_acopio_subcontrata',
+    {
+      description:
+        'Anula un acopio pendiente de certificar con la versión leída.',
+      inputSchema: {
+        contratoId: uuid,
+        acopioId: uuid,
+        version: z.number().int().positive(),
+        ...motivoFase31Schema.shape,
+      },
+      annotations: { destructiveHint: true },
+    },
+    async ({ contratoId, acopioId, version, motivo }) =>
+      ejecutar(() =>
+        pedirVersionado<AcopioSubcontrataDto>(
+          contrato(contratoId) + '/acopios/' + acopioId + '/anular',
+          post({ motivo }),
+          async () => version,
+          'acopio',
+        ),
+      ),
+  );
+  server.registerTool(
+    'crear_medicion_subcontrata',
+    {
+      description:
+        'Crea la certificación medida en borrador a partir de cantidades a origen y acopios.',
+      inputSchema: { contratoId: uuid, datos: medicionSubcontrataSchema },
+    },
+    async ({ contratoId, datos }) =>
+      ejecutar(() =>
+        pedir<ExpedienteSubcontrataDto>(
+          contrato(contratoId) + '/mediciones',
+          post(medicionSubcontrataSchema.parse(datos)),
+        ),
+      ),
+  );
+  server.registerTool(
+    'detalle_medicion_subcontrata',
+    {
+      description:
+        'Medición, acopios, certificación y referencias de factura, asiento y garantía.',
+      inputSchema: { certId: uuid },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ certId }) =>
+      ejecutar(() =>
+        pedir<ExpedienteSubcontrataDto>(cert(certId) + '/medicion'),
+      ),
+  );
+  server.registerTool(
+    'revertir_medicion_subcontrata',
+    {
+      description:
+        'Revierte la última certificación medida, sus acopios y su factura impagada. Exige deshacer primero las liberaciones vigentes.',
+      inputSchema: {
+        certId: uuid,
+        version: z.number().int().positive(),
+        ...motivoFase31Schema.shape,
+      },
+      annotations: { destructiveHint: true },
+    },
+    async ({ certId, version, motivo }) =>
+      ejecutar(() =>
+        pedirVersionado<CertSubcontrataDto>(
+          cert(certId) + '/anular',
+          post({ motivo }),
+          async () => version,
+          'certificación medida',
+        ),
+      ),
+  );
   server.registerTool(
     'consultar_certificacion_subcontrata',
     {
@@ -56,15 +186,16 @@ export function registrarSubcontratas(server: McpServer) {
         'retención supera el 20 %. Requiere rol admin, gerente o administración.',
       inputSchema: {
         id: z.string().uuid().describe('Certificación de subcontrata'),
-        ...certSubcontrataFacturarSchema.shape,
+        ...facturarCertificacionMedidaSchema.shape,
       },
       annotations: { readOnlyHint: false, idempotentHint: false },
     },
     async ({ id, ...cuerpo }) =>
-      ejecutar(() =>
-        pedirVersionado<CertSubcontrataDto>(
+      ejecutar(() => {
+        facturarCertificacionMedidaSchema.parse(cuerpo);
+        return pedirVersionado<CertSubcontrataDto>(
           `/subcontratas/certificaciones/${id}/factura-compra`,
-          { method: 'POST', body: JSON.stringify(cuerpo) },
+          post(cuerpo),
           async () =>
             (
               await pedir<CertSubcontrataDto>(
@@ -72,8 +203,8 @@ export function registrarSubcontratas(server: McpServer) {
               )
             ).version,
           'certificación de subcontrata',
-        ),
-      ),
+        );
+      }),
   );
 
   server.registerTool(
@@ -164,7 +295,7 @@ export function registrarSubcontratas(server: McpServer) {
       ejecutar(() =>
         pedirVersionado<CertSubcontrataDto>(
           `/subcontratas/certificaciones/${id}/aprobar`,
-          { method: 'POST' },
+          { method: 'POST', headers: { 'Idempotency-Key': randomUUID() } },
           async () =>
             (
               await pedir<CertSubcontrataDto>(

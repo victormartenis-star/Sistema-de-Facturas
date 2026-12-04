@@ -40,6 +40,7 @@ export type AccionCert =
 export function accionesCert(
   cert: Pick<CertSubcontrataDto, 'id' | 'numero' | 'status'> & {
     facturaCompra?: CertSubcontrataDto['facturaCompra'];
+    medida?: true;
   },
   todas: readonly Pick<CertSubcontrataDto, 'numero' | 'status'>[],
   rol: UserRole | null | undefined,
@@ -49,18 +50,21 @@ export function accionesCert(
   const dinero = puedeGestionarDinero(rol);
   const conFactura = !!cert.facturaCompra;
   if (cert.status === 'borrador') {
-    if (medir) acciones.push('editar', 'eliminar');
+    if (medir && !cert.medida) acciones.push('editar');
+    if (medir) acciones.push('eliminar');
+    if (dinero && cert.medida) acciones.push('anular');
     if (dinero) acciones.push('aprobar');
   }
   if ((cert.status === 'aprobada' || cert.status === 'pagada') && dinero) {
     if (!conFactura) acciones.push('facturar');
   }
   if (cert.status === 'aprobada' && dinero) {
-    acciones.push('pagar');
+    if (!cert.medida || cert.facturaCompra?.status === 'pagada')
+      acciones.push('pagar');
     const esUltima = !todas.some(
       (c) => c.numero > cert.numero && c.status !== 'anulada',
     );
-    if (esUltima && !conFactura) acciones.push('anular');
+    if (esUltima && (!conFactura || cert.medida)) acciones.push('anular');
   }
   return acciones;
 }

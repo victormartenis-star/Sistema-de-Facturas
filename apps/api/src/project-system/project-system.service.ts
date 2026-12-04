@@ -358,42 +358,51 @@ export class ProjectSystemService {
     projectId: string,
     input: LiberacionRetencionInput,
   ): Promise<LiberacionRetencionDto> {
-    const d = liberacionRetencionSchema.parse(input);
-    fechaNoFutura(d.fecha);
-    const id = await this.dbs.db.transaction(async (tx) => {
-      const prep = await this.prepararLiberacion(tx, projectId, d);
-      // Fase 17: por encima de un umbral no se libera directamente; se
-      // propone y pasa por el circuito multinivel (`liberacion_retencion`).
-      const total = centsToNumeric(toCents(prep.plan.total));
-      if (
-        await this.aprobaciones.umbralAlcanzado(
-          tx,
-          'liberacion_retencion',
-          total,
-          projectId,
-        )
-      ) {
-        throw new ConflictException({
-          code: 'PS_RELEASE_APPROVAL_REQUIRED',
-          message: `La liberación de ${total} € alcanza un umbral de aprobación: crea una propuesta (POST /project-system/obras/${projectId}/liberaciones/propuestas)`,
-          importe: Number(total),
-          operacion: 'liberacion_retencion',
-        });
-      }
-      const { relId, auditoria } = await this.aplicarLiberacion(
-        tx,
-        projectId,
-        d,
-        prep,
-      );
-      await this.audit.registrar(tx, auditoria);
-      return relId;
-    });
+    const id = await this.dbs.db.transaction((tx) =>
+      this.liberarEnTx(tx, projectId, input),
+    );
     const [r] = await this.dbs.db
       .select()
       .from(retentionReleases)
       .where(eq(retentionReleases.id, id));
     return this.liberacionDto(this.dbs.db, r);
+  }
+
+  /** Permite incluir la sustitución en el cierre atómico de la certificación. */
+  async liberarEnTx(
+    tx: Tx,
+    projectId: string,
+    input: LiberacionRetencionInput,
+  ): Promise<string> {
+    const d = liberacionRetencionSchema.parse(input);
+    fechaNoFutura(d.fecha);
+    const prep = await this.prepararLiberacion(tx, projectId, d);
+    // Fase 17: por encima de un umbral no se libera directamente; se
+    // propone y pasa por el circuito multinivel (`liberacion_retencion`).
+    const total = centsToNumeric(toCents(prep.plan.total));
+    if (
+      await this.aprobaciones.umbralAlcanzado(
+        tx,
+        'liberacion_retencion',
+        total,
+        projectId,
+      )
+    ) {
+      throw new ConflictException({
+        code: 'PS_RELEASE_APPROVAL_REQUIRED',
+        message: `La liberación de ${total} € alcanza un umbral de aprobación: crea una propuesta (POST /project-system/obras/${projectId}/liberaciones/propuestas)`,
+        importe: Number(total),
+        operacion: 'liberacion_retencion',
+      });
+    }
+    const { relId, auditoria } = await this.aplicarLiberacion(
+      tx,
+      projectId,
+      d,
+      prep,
+    );
+    await this.audit.registrar(tx, auditoria);
+    return relId;
   }
 
   /**

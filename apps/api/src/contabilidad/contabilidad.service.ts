@@ -28,6 +28,7 @@ import {
   invoiceLines,
   invoices,
   journalEntries,
+  medicionesSubcontrata,
   journalEntryLines,
   ledgerAccounts,
   paymentMilestones,
@@ -1750,6 +1751,22 @@ export class ContabilidadService {
     }
   }
 
+  /** Cierre FI de una factura de medición ya validada en la misma transacción. */
+  async contabilizarFacturaMedidaEnTx(
+    tx: Tx,
+    companyId: string,
+    id: string,
+  ): Promise<JournalEntry> {
+    await this.asegurarPlan(tx, companyId);
+    const asiento = await this.contabilizarFactura(tx, companyId, id);
+    if (!asiento)
+      throw new NotFoundException({
+        code: 'INVOICE_NOT_FOUND',
+        message: 'Factura de certificación no encontrada',
+      });
+    return asiento;
+  }
+
   private async contabilizarFactura(tx: Tx, companyId: string, id: string) {
     const [f] = await tx
       .select({
@@ -1808,7 +1825,18 @@ export class ContabilidadService {
         fracciones.filter((x) => x.lineId === l.id),
       ),
     );
-    await this.contabilizar(tx, {
+    const [medida] = f.certSubcontrataId
+      ? await tx
+          .select({ id: medicionesSubcontrata.certId })
+          .from(medicionesSubcontrata)
+          .where(
+            and(
+              eq(medicionesSubcontrata.certId, f.certSubcontrataId),
+              eq(medicionesSubcontrata.companyId, companyId),
+            ),
+          )
+      : [];
+    return this.contabilizar(tx, {
       companyId,
       fecha: f.issueDate,
       concepto: `${f.kind === 'venta' ? 'Factura emitida' : 'Factura recibida'} ${f.invoiceNumber} · ${f.contactName}`,
@@ -1824,6 +1852,7 @@ export class ContabilidadService {
         totalAmount: f.totalAmount,
         retentionAmount: f.retentionAmount,
         esSubcontrata: f.certSubcontrataId !== null,
+        esSubcontrataMedida: Boolean(medida),
         lineas,
       }),
     });

@@ -9586,3 +9586,166 @@ export type ApprovalRuleLevel = typeof approvalRuleLevels.$inferSelect;
 export type ApprovalStep = typeof approvalSteps.$inferSelect;
 export type ApprovalDelegation = typeof approvalDelegations.$inferSelect;
 export type SodPolicy = typeof sodPolicies.$inferSelect;
+
+/* Fase 31: evidencia de medición, acopios y trazabilidad del cierre de subcontrata. */
+export const medicionesSubcontrata = pgTable(
+  'mediciones_subcontrata',
+  {
+    certId: uuid('cert_id')
+      .primaryKey()
+      .references(() => certificacionesSubcontrata.id),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    contractId: uuid('contract_id')
+      .notNull()
+      .references(() => contratosSubcontrata.id),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id),
+    obraCentimos: bigint('obra_centimos', { mode: 'bigint' }).notNull(),
+    altasCentimos: bigint('altas_centimos', { mode: 'bigint' }).notNull(),
+    amortizadoCentimos: bigint('amortizado_centimos', {
+      mode: 'bigint',
+    }).notNull(),
+    facturaId: uuid('factura_id').references(() => invoices.id),
+    asientoId: uuid('asiento_id').references(() => journalEntries.id),
+    liberacionId: uuid('liberacion_id').references(() => retentionReleases.id),
+    autofactura: jsonb('autofactura'),
+  },
+  (t) => [
+    index('medicion_sub_company_contrato_idx').on(
+      t.companyId,
+      t.contractId,
+      t.certId,
+    ),
+    index('medicion_sub_company_obra_idx').on(
+      t.companyId,
+      t.projectId,
+      t.certId,
+    ),
+    check(
+      'medicion_sub_importes_check',
+      sql`${t.obraCentimos} >= ${t.amortizadoCentimos} AND ${t.amortizadoCentimos} >= 0 AND ${t.altasCentimos} >= 0 AND ${t.obraCentimos} + ${t.altasCentimos} > ${t.amortizadoCentimos}`,
+    ),
+  ],
+);
+
+export const medicionesSubcontrataLineas = pgTable(
+  'mediciones_subcontrata_lineas',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    certId: uuid('cert_id')
+      .notNull()
+      .references(() => medicionesSubcontrata.certId),
+    origenId: uuid('origen_id').notNull(),
+    budgetItemId: uuid('budget_item_id').references(() => budgetItems.id),
+    cambioLineaId: uuid('cambio_linea_id').references(
+      () => changeOrderLineas.id,
+    ),
+    phaseId: uuid('phase_id').references(() => projectPhases.id),
+    clase: text('clase')
+      .notNull()
+      .$type<'presupuesto' | 'contradictorio' | 'modificado'>(),
+    descripcion: text('descripcion').notNull(),
+    unidad: text('unidad').notNull(),
+    cantidadLimite: bigint('cantidad_limite', { mode: 'bigint' }).notNull(),
+    cantidadOrigen: bigint('cantidad_origen', { mode: 'bigint' }).notNull(),
+    cantidadPeriodo: bigint('cantidad_periodo', { mode: 'bigint' }).notNull(),
+    precio: bigint('precio', { mode: 'bigint' }).notNull(),
+    origenCentimos: bigint('origen_centimos', { mode: 'bigint' }).notNull(),
+    periodoCentimos: bigint('periodo_centimos', { mode: 'bigint' }).notNull(),
+  },
+  (t) => [
+    uniqueIndex('medicion_sub_lineas_cert_origen_uq').on(
+      t.companyId,
+      t.certId,
+      t.origenId,
+    ),
+    index('medicion_sub_lineas_company_origen_idx').on(t.companyId, t.origenId),
+    check(
+      'medicion_sub_lineas_origen_check',
+      sql`(${t.origenId} = ${t.budgetItemId} AND ${t.cambioLineaId} IS NULL AND ${t.clase} = 'presupuesto') OR (${t.origenId} = ${t.cambioLineaId} AND ${t.budgetItemId} IS NULL AND ${t.clase} IN ('contradictorio','modificado'))`,
+    ),
+    check(
+      'medicion_sub_lineas_importes_check',
+      sql`${t.cantidadLimite} >= ${t.cantidadOrigen} AND ${t.cantidadOrigen} >= ${t.cantidadPeriodo} AND ${t.cantidadPeriodo} > 0 AND ${t.precio} > 0 AND ${t.origenCentimos} >= ${t.periodoCentimos} AND ${t.periodoCentimos} >= 0`,
+    ),
+  ],
+);
+
+export const acopiosSubcontrata = pgTable(
+  'acopios_subcontrata',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    contractId: uuid('contract_id')
+      .notNull()
+      .references(() => contratosSubcontrata.id),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id),
+    budgetItemId: uuid('budget_item_id').references(() => budgetItems.id),
+    articleId: uuid('article_id').references(() => stockArticles.id),
+    lotId: uuid('lot_id').references(() => stockLots.id),
+    warehouseId: uuid('warehouse_id').references(() => warehouses.id),
+    certAltaId: uuid('cert_alta_id').references(
+      () => medicionesSubcontrata.certId,
+    ),
+    referencia: text('referencia').notNull(),
+    fecha: date('fecha').notNull(),
+    importeCentimos: bigint('importe_centimos', { mode: 'bigint' }).notNull(),
+    amortizadoCentimos: bigint('amortizado_centimos', { mode: 'bigint' })
+      .notNull()
+      .default(sql`0`),
+    anuladoAt: timestamp('anulado_at', { withTimezone: true }),
+    version: integer('version').notNull().default(1),
+  },
+  (t) => [
+    uniqueIndex('acopio_sub_company_contrato_ref_uq').on(
+      t.companyId,
+      t.contractId,
+      t.referencia,
+    ),
+    index('acopio_sub_company_obra_fecha_idx').on(
+      t.companyId,
+      t.projectId,
+      t.fecha,
+    ),
+    check(
+      'acopio_sub_valores_check',
+      sql`${t.version} > 0 AND ${t.importeCentimos} > 0 AND ${t.amortizadoCentimos} BETWEEN 0 AND ${t.importeCentimos} AND (${t.certAltaId} IS NOT NULL OR ${t.amortizadoCentimos} = 0) AND (${t.lotId} IS NULL OR ${t.articleId} IS NOT NULL)`,
+    ),
+  ],
+);
+
+export const acopiosSubcontrataAplicaciones = pgTable(
+  'acopios_subcontrata_aplicaciones',
+  {
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    certId: uuid('cert_id')
+      .notNull()
+      .references(() => medicionesSubcontrata.certId),
+    acopioId: uuid('acopio_id')
+      .notNull()
+      .references(() => acopiosSubcontrata.id),
+    tipo: text('tipo').notNull().$type<'alta' | 'amortizacion'>(),
+    importeCentimos: bigint('importe_centimos', { mode: 'bigint' }).notNull(),
+    versionAcopio: integer('version_acopio').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.companyId, t.certId, t.acopioId] }),
+    index('acopio_sub_aplicaciones_acopio_idx').on(t.companyId, t.acopioId),
+    check(
+      'acopio_sub_aplicaciones_valores_check',
+      sql`${t.importeCentimos} > 0 AND ${t.versionAcopio} > 0 AND ${t.tipo} IN ('alta','amortizacion')`,
+    ),
+  ],
+);

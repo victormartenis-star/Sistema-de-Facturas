@@ -221,6 +221,7 @@ export type ContratosSubcontrataQuery = z.input<
 
 export interface CertSubcontrataDto {
   id: string;
+  medida?: true;
   version: number;
   contratoId: string;
   numero: number;

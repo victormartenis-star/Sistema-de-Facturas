@@ -266,7 +266,12 @@ import type {
 } from '@erp/shared';
 import type {
   CertSubcontrataCreateInput,
-  CertSubcontrataFacturarInput,
+  FacturarCertificacionMedidaInput,
+  AcopioSubcontrataDto,
+  AcopioSubcontrataInput,
+  ExpedienteSubcontrataDto,
+  MedicionSubcontrataInput,
+  OrigenMedicionDto,
   CertSubcontrataDto,
   CertSubcontrataUpdateInput,
   ContratoSubcontrataResumenDto,
@@ -2425,6 +2430,36 @@ export const exportsApi = {
 
 /** Certificaciones de subcontrata y retención de garantía. */
 export const subcontratasApi = {
+  origenes: (id: string) =>
+    request<OrigenMedicionDto[]>(
+      `/subcontratas/contratos/${id}/origenes-medicion`,
+    ),
+  acopios: (id: string) =>
+    request<AcopioSubcontrataDto[]>(`/subcontratas/contratos/${id}/acopios`),
+  registrarAcopio: (id: string, input: AcopioSubcontrataInput, clave: string) =>
+    request<AcopioSubcontrataDto>(
+      `/subcontratas/contratos/${id}/acopios`,
+      postCo(input, clave),
+    ),
+  anularAcopio: (
+    contrato: string,
+    id: string,
+    motivo: string,
+    version: number,
+  ) =>
+    request<AcopioSubcontrataDto>(
+      `/subcontratas/contratos/${contrato}/acopios/${id}/anular`,
+      postCo({ motivo }, nuevoUuid(), version),
+    ),
+  crearMedicion: (id: string, input: MedicionSubcontrataInput, clave: string) =>
+    request<ExpedienteSubcontrataDto>(
+      `/subcontratas/contratos/${id}/mediciones`,
+      postCo(input, clave),
+    ),
+  medicion: (id: string) =>
+    request<ExpedienteSubcontrataDto>(
+      `/subcontratas/certificaciones/${id}/medicion`,
+    ),
   contratos: (filtros: ContratosSubcontrataQuery = {}) => {
     const p = new URLSearchParams();
     if (filtros.proyectoId) p.set('proyectoId', filtros.proyectoId);
@@ -2455,23 +2490,23 @@ export const subcontratasApi = {
   editar: (id: string, input: CertSubcontrataUpdateInput, version: number) =>
     request<CertSubcontrataDto>(`/subcontratas/certificaciones/${id}`, {
       method: 'PATCH',
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
       body: JSON.stringify(input),
     }),
   eliminar: (id: string, version: number) =>
     request<void>(`/subcontratas/certificaciones/${id}`, {
       method: 'DELETE',
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
     }),
   aprobar: (id: string, version: number) =>
     request<CertSubcontrataDto>(`/subcontratas/certificaciones/${id}/aprobar`, {
       method: 'POST',
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
     }),
   pagar: (id: string, fechaPago: string, version: number) =>
     request<CertSubcontrataDto>(`/subcontratas/certificaciones/${id}/pagar`, {
       method: 'POST',
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
       body: JSON.stringify({ fechaPago }),
     }),
   /**
@@ -2480,7 +2515,7 @@ export const subcontratasApi = {
    */
   facturarCompra: (
     id: string,
-    input: CertSubcontrataFacturarInput,
+    input: FacturarCertificacionMedidaInput,
     version: number,
     clave?: string,
   ) =>
@@ -2498,7 +2533,7 @@ export const subcontratasApi = {
   anular: (id: string, motivo: string, version: number) =>
     request<CertSubcontrataDto>(`/subcontratas/certificaciones/${id}/anular`, {
       method: 'POST',
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
       body: JSON.stringify({ motivo }),
     }),
   retenciones: (contratoId: string) =>

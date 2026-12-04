@@ -330,7 +330,16 @@ export class ConciliacionCierreService {
           join third_party_advances a on a.id = ps.advance_id
           where a.company_id = ${companyId} and ${anticipoEnVigorA(fecha)}
             and a.direction = ${direccion}
-            and ${liquidacionEnVigorA(fecha)} and ps.settled_on <= ${fecha}))::text as v`);
+            and ${liquidacionEnVigorA(fecha)} and ps.settled_on <= ${fecha})
+        + ${
+          direccion === 'pago'
+            ? sql`(select coalesce(sum(m.altas_centimos - m.amortizado_centimos), 0) / 100
+          from mediciones_subcontrata m
+          join invoices i on i.id = m.factura_id and i.company_id = m.company_id
+          where m.company_id = ${companyId} and i.issue_date <= ${fecha}
+            and i.status in ('aprobada', 'pagada') and i.deleted_at is null)`
+            : sql`0`
+        })::text as v`);
     return String((r.rows[0] as { v: string | null }).v ?? '0');
   }
 
