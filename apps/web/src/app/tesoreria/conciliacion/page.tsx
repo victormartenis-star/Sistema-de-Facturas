@@ -24,6 +24,8 @@ import {
   treasuryApi,
   type BankTransactionSuggestionDto,
 } from '@/lib/api';
+import { ROLES_LECTURA_BANCA } from '@erp/shared';
+import { useAuth } from '@/lib/auth';
 import { useToast } from '@/components/toast';
 import { Autorizado } from '@/components/autorizado';
 import { IconCheck, IconUpload, IconWallet, IconX } from '@/components/icons';
@@ -223,11 +225,14 @@ function ReconcileCell({
 }
 
 export default function ConciliacionPage() {
+  const { user } = useAuth();
+  const autorizado = Boolean(user && ROLES_LECTURA_BANCA.includes(user.role));
   const [bankAccountId, setBankAccountId] = useState('');
   const [onlyPending, setOnlyPending] = useState(true);
 
   const accountsQuery = useQuery({
     queryKey: ['bank-accounts'],
+    enabled: autorizado,
     queryFn: () => treasuryApi.listBankAccounts(true),
     staleTime: 60_000,
   });
@@ -241,14 +246,16 @@ export default function ConciliacionPage() {
         activeAccountId,
         onlyPending ? false : undefined,
       ),
-    enabled: Boolean(activeAccountId),
+    enabled: autorizado && Boolean(activeAccountId),
   });
   const suggestionsQuery = useQuery({
     queryKey: ['bank-suggestions', activeAccountId],
     queryFn: () => bankReconciliationApi.suggestions(activeAccountId),
-    enabled: Boolean(activeAccountId),
+    enabled: autorizado && Boolean(activeAccountId),
     staleTime: 15_000,
   });
+  if (!autorizado) return null;
+
   const suggestionsByTx = new Map(
     (suggestionsQuery.data ?? []).map((s) => [s.transactionId, s]),
   );
@@ -298,7 +305,7 @@ export default function ConciliacionPage() {
 
       {activeAccountId && (
         <>
-          <Autorizado accion="importar">
+          <Autorizado accion="importar" recurso="banca">
             <ImportPanel bankAccountId={activeAccountId} disabled={false} />
           </Autorizado>
 
@@ -348,7 +355,7 @@ export default function ConciliacionPage() {
                         {formatEur(tx.amount)}
                       </td>
                       <td className="px-4 py-3">
-                        <Autorizado accion="cambiarEstado">
+                        <Autorizado accion="cambiarEstado" recurso="banca">
                           <ReconcileCell
                             transaction={tx}
                             suggestion={suggestionsByTx.get(tx.id)}

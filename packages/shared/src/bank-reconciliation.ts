@@ -1,4 +1,28 @@
 import { z } from 'zod';
+import type { UserRole } from './auth';
+import { ventanaPagina } from './resiliencia';
+
+export const ROLES_LECTURA_BANCA: readonly UserRole[] = [
+  'admin',
+  'gerente',
+  'administracion',
+  'lector',
+];
+
+export const movimientosBancariosQuerySchema = z
+  .object({
+    bankAccountId: z.string().uuid().optional(),
+    reconciled: z
+      .enum(['true', 'false'])
+      .transform((v) => v === 'true')
+      .optional(),
+    ...ventanaPagina(200),
+  })
+  .strict();
+export type MovimientosBancariosQuery = z.output<
+  typeof movimientosBancariosQuerySchema
+>;
+
 import { daysBetween } from './calculo';
 import type { TipoConciliacion } from './banca';
 import { parseCamt053 } from './banca-electronica';

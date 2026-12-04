@@ -20,7 +20,7 @@ import {
   type PeticionOfertaDto,
   type SolicitudCompraDto,
 } from '@erp/shared';
-import { pedir, pedirVersionado, query } from '../api';
+import { ErrorApi, pedir, pedirVersionado, query } from '../api';
 import { ejecutar } from '../comun';
 
 const id = z.string().uuid();
@@ -415,7 +415,11 @@ export function registrarCompras(server: McpServer) {
             );
             const r = po.recepciones.find((x) => x.id === recepcionId);
             if (!r) {
-              throw new Error('La recepción no pertenece a ese pedido');
+              throw new ErrorApi(
+                404,
+                { errorCode: 'P2P_RECEIPT_NOT_FOUND' },
+                'La recepción no pertenece a ese pedido',
+              );
             }
             return r.version;
           },

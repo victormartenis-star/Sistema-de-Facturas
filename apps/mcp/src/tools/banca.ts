@@ -24,8 +24,6 @@ const versionMovimiento = (mid: string) => async () => {
   const m = await pedir<BankTransactionDto>(
     `/bank-reconciliation/transacciones/${mid}`,
   );
-  // Sin versión no se envía If-Match "0" (la API lo rechazaría).
-  if (!m.version) throw new Error('El movimiento no informa su versión');
   return m.version;
 };
 

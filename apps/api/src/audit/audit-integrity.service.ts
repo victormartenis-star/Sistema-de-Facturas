@@ -48,7 +48,12 @@ export class AuditIntegrityService {
           .select()
           .from(auditAnchors)
           .where(eq(auditAnchors.companyId, empresa));
-        const anclaPorSeq = new Map(anclas.map((a) => [a.sequenceNumber, a]));
+        const anclaPorSeq = new Map<number, typeof anclas>();
+        for (const ancla of anclas) {
+          const grupo = anclaPorSeq.get(ancla.sequenceNumber) ?? [];
+          grupo.push(ancla);
+          anclaPorSeq.set(ancla.sequenceNumber, grupo);
+        }
 
         let esperado = 1;
         let hashPrevio = AUDIT_GENESIS_HASH;
@@ -85,11 +90,7 @@ export class AuditIntegrityService {
                   )
                 : eq(auditLog.companyId, empresa),
             )
-            .orderBy(
-              asc(auditLog.sequenceNumber),
-              asc(auditLog.occurredAt),
-              asc(auditLog.id),
-            )
+            .orderBy(asc(auditLog.sequenceNumber), asc(auditLog.occurredAt))
             .limit(LOTE_VERIFICACION);
           if (lote.length === 0) break;
           // El cursor es solo `sequence_number`: un lote lleno no puede cortar un
@@ -157,8 +158,10 @@ export class AuditIntegrityService {
                 );
               }
             }
-            const ancla = anclaPorSeq.get(n);
-            if (!roto && ancla && ancla.entryHash !== fila.entryHash) {
+            const ancla = anclaPorSeq
+              .get(n)
+              ?.find((a) => a.entryHash !== fila.entryHash);
+            if (!roto && ancla) {
               roto = romper(
                 fila,
                 'ANCLA_NO_COINCIDE',

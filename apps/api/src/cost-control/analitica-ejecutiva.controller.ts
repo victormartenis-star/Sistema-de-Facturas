@@ -115,6 +115,7 @@ export class AnaliticaEjecutivaController {
 
   @Delete('analitica-ejecutiva/escenarios/:id')
   @Roles('admin', 'gerente', 'administracion')
+  @Idempotente()
   @HttpCode(204)
   async eliminar(
     @Param('id', ParseUUIDPipe) id: string,

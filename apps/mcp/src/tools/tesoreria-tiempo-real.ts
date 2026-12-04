@@ -21,7 +21,7 @@ import {
   type ResultadoConciliacionAutomaticaDto,
   type TalonDto,
 } from '@erp/shared';
-import { pedir, pedirVersionado, query } from '../api';
+import { ErrorApi, pedir, pedirVersionado, query } from '../api';
 import { ejecutar } from '../comun';
 
 const id = z.string().uuid();
@@ -121,8 +121,10 @@ export function registrarTesoreriaTiempoReal(server: McpServer) {
               await pedir<ReglaConciliacionDto[]>('/bank-reconciliation/reglas')
             ).find((x) => x.id === rid);
             if (!r) {
-              throw new Error(
-                'Regla no encontrada (BANK_RECON_RULE_NOT_FOUND)',
+              throw new ErrorApi(
+                404,
+                { errorCode: 'BANK_RECON_RULE_NOT_FOUND' },
+                'Regla no encontrada',
               );
             }
             return r.version;
@@ -234,7 +236,11 @@ export function registrarTesoreriaTiempoReal(server: McpServer) {
               await pedir<LineaCreditoDto[]>('/tesoreria/polizas')
             ).find((x) => x.id === pid);
             if (!p)
-              throw new Error('Póliza no encontrada (CREDIT_LINE_NOT_FOUND)');
+              throw new ErrorApi(
+                404,
+                { errorCode: 'CREDIT_LINE_NOT_FOUND' },
+                'Póliza no encontrada',
+              );
             return p.version;
           },
           'póliza',
@@ -271,8 +277,10 @@ export function registrarTesoreriaTiempoReal(server: McpServer) {
               )
             ).find((x) => x.id === movimientoId);
             if (!m) {
-              throw new Error(
-                'Movimiento no encontrado (CREDIT_MOVEMENT_NOT_FOUND)',
+              throw new ErrorApi(
+                404,
+                { errorCode: 'CREDIT_MOVEMENT_NOT_FOUND' },
+                'Movimiento no encontrado',
               );
             }
             return m.version;

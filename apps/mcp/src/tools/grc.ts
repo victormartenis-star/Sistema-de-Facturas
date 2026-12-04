@@ -11,7 +11,7 @@ import {
   type PoliticaSodDto,
   type SolicitudAprobacionDto,
 } from '@erp/shared';
-import { pedir, pedirVersionado } from '../api';
+import { ErrorApi, pedir, pedirVersionado } from '../api';
 import { ejecutar } from '../comun';
 
 const idem = () => ({ 'Idempotency-Key': randomUUID() });
@@ -143,8 +143,10 @@ export function registrarGrc(server: McpServer) {
             ).find((x) => x.id === id);
             // Sin versión no se envía If-Match "0": se informa.
             if (!s)
-              throw new Error(
-                'Solicitud pendiente no encontrada (APPROVAL_REQUEST_NOT_FOUND)',
+              throw new ErrorApi(
+                404,
+                { errorCode: 'APPROVAL_REQUEST_NOT_FOUND' },
+                'Solicitud pendiente no encontrada',
               );
             return s.version;
           },

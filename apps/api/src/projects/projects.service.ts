@@ -81,7 +81,7 @@ export class ProjectsService {
       .select()
       .from(projects)
       .where(and(...filters))
-      .orderBy(desc(projects.createdAt));
+      .orderBy(desc(projects.createdAt), desc(projects.id));
     return rows.map(toDto);
   }
 

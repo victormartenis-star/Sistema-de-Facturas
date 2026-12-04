@@ -117,11 +117,14 @@ export default function AnaliticaEjecutivaPage() {
   const { user } = useAuth();
   const { can } = usePermisos();
   const puedeEscenarios = can('crear', 'escenario_what_if');
+  const puedeCalcular = can('editar', 'escenario_what_if');
+  const puedeBorrar = can('borrar', 'escenario_what_if');
   const verEscenarios =
     user?.role === 'admin' ||
     user?.role === 'gerente' ||
     user?.role === 'administracion' ||
     user?.role === 'lector';
+  const verCuadro = verEscenarios || user?.role === 'obra';
 
   const [filtro, setFiltro] = useState<CuadroEjecutivoQuery>({
     sociedades: 'propia',
@@ -139,11 +142,12 @@ export default function AnaliticaEjecutivaPage() {
   const cuadro = useQuery({
     queryKey: ['analitica-ejecutiva', 'cuadro', filtro],
     queryFn: () => analiticaEjecutivaApi.cuadro(filtro),
+    enabled: verCuadro,
   });
   const evm = useQuery({
     queryKey: ['analitica-ejecutiva', 'evm', obraEvm, periodo],
     queryFn: () => analiticaEjecutivaApi.evm(obraEvm!, periodo || undefined),
-    enabled: Boolean(obraEvm),
+    enabled: verCuadro && Boolean(obraEvm),
   });
   const escenarios = useQuery({
     queryKey: ['analitica-ejecutiva', 'escenarios'],
@@ -194,7 +198,7 @@ export default function AnaliticaEjecutivaPage() {
   });
   const eliminar = useMutation({
     mutationFn: (e: EscenarioWhatIfDto) =>
-      analiticaEjecutivaApi.eliminar(e.id, e.version),
+      analiticaEjecutivaApi.eliminar(e.id, e.version, clave.current),
     onSuccess: () => {
       setAbierto(null);
       exito('Escenario eliminado');
@@ -202,6 +206,8 @@ export default function AnaliticaEjecutivaPage() {
     onError: fallo,
   });
   const ocupado = crear.isPending || calcular.isPending || eliminar.isPending;
+
+  if (!verCuadro) return null;
 
   const versionValida = (v: number) => Number.isInteger(v) && v > 0;
   const guardar = () => {
@@ -213,7 +219,7 @@ export default function AnaliticaEjecutivaPage() {
     crear.mutate();
   };
   const lanzarCalculo = (e: EscenarioWhatIfDto) => {
-    if (!puedeEscenarios || ocupado) return;
+    if (!puedeCalcular || ocupado) return;
     if (!versionValida(e.version)) {
       toast('Versión del escenario no válida: recarga la página');
       return;
@@ -221,7 +227,7 @@ export default function AnaliticaEjecutivaPage() {
     calcular.mutate(e);
   };
   const borrar = (e: EscenarioWhatIfDto) => {
-    if (!puedeEscenarios || ocupado) return;
+    if (!puedeBorrar || ocupado) return;
     if (!versionValida(e.version)) {
       toast('Versión del escenario no válida: recarga la página');
       return;

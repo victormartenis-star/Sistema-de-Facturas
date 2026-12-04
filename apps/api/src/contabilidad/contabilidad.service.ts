@@ -864,17 +864,29 @@ export class ContabilidadService {
       .from(journalEntryLines)
       .innerJoin(
         ledgerAccounts,
-        eq(ledgerAccounts.id, journalEntryLines.accountId),
+        and(
+          eq(ledgerAccounts.id, journalEntryLines.accountId),
+          eq(ledgerAccounts.companyId, journalEntryLines.companyId),
+        ),
       )
       .where(
-        inArray(
-          journalEntryLines.entryId,
-          cabeceras.map((c) => c.id),
+        and(
+          eq(journalEntryLines.companyId, this.dbs.getCompanyId()),
+          inArray(
+            journalEntryLines.entryId,
+            cabeceras.map((c) => c.id),
+          ),
         ),
       )
       .orderBy(asc(journalEntryLines.lineNo));
+    const porAsiento = new Map<string, typeof lineas>();
+    for (const linea of lineas) {
+      const grupo = porAsiento.get(linea.entryId) ?? [];
+      grupo.push(linea);
+      porAsiento.set(linea.entryId, grupo);
+    }
     return cabeceras.map((c) => {
-      const propias = lineas.filter((l) => l.entryId === c.id);
+      const propias = porAsiento.get(c.id) ?? [];
       return {
         id: c.id,
         numero: c.number,

@@ -14,7 +14,7 @@ import {
   type RemesaDto,
   type ResultadoEstadoRemesaDto,
 } from '@erp/shared';
-import { pedir, pedirVersionado } from '../api';
+import { ErrorApi, pedir, pedirVersionado } from '../api';
 import { ejecutar } from '../comun';
 
 const id = z.string().uuid();
@@ -150,7 +150,11 @@ export function registrarBancaElectronica(server: McpServer) {
               await pedir<LineaCreditoDto[]>('/tesoreria/polizas')
             ).find((x) => x.id === pid);
             if (!p)
-              throw new Error('Póliza no encontrada (CREDIT_LINE_NOT_FOUND)');
+              throw new ErrorApi(
+                404,
+                { errorCode: 'CREDIT_LINE_NOT_FOUND' },
+                'Póliza no encontrada',
+              );
             return p.version;
           },
           'póliza',

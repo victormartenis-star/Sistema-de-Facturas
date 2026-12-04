@@ -226,7 +226,7 @@ export function registrarAnaliticaEjecutiva(server: McpServer) {
       ejecutar(async () => {
         await pedirVersionado<void>(
           `/analitica-ejecutiva/escenarios/${escenarioId}`,
-          { method: 'DELETE' },
+          { method: 'DELETE', headers: idem() },
           versionEscenario(escenarioId),
           'escenario what-if',
         );

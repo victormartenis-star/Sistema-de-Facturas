@@ -1,3 +1,4 @@
+import type { MovimientosBancariosQuery } from '@erp/shared';
 import { createHash } from 'node:crypto';
 import {
   BadRequestException,
@@ -650,10 +651,12 @@ export class BankReconciliationService {
     });
   }
 
-  async list(
-    bankAccountId?: string,
-    reconciled?: boolean,
-  ): Promise<BankTransactionDto[]> {
+  async list({
+    bankAccountId,
+    reconciled,
+    limit,
+    offset,
+  }: MovimientosBancariosQuery): Promise<BankTransactionDto[]> {
     const companyId = this.dbs.getCompanyId();
     const filters = [eq(bankTransactions.companyId, companyId)];
     if (bankAccountId)
@@ -662,11 +665,18 @@ export class BankReconciliationService {
       filters.push(isNotNull(bankTransactions.reconciliationKind));
     else if (reconciled === false)
       filters.push(isNull(bankTransactions.reconciliationKind));
-    const rows = await this.dbs.db
+    const consulta = this.dbs.db
       .select()
       .from(bankTransactions)
       .where(and(...filters))
-      .orderBy(desc(bankTransactions.transactionDate));
+      .orderBy(
+        desc(bankTransactions.transactionDate),
+        desc(bankTransactions.id),
+      );
+    if (limit !== undefined || offset !== undefined) {
+      consulta.limit(limit ?? 50).offset(offset ?? 0);
+    }
+    const rows = await consulta;
     return rows.map(toDto);
   }
 
@@ -713,7 +723,10 @@ export class BankReconciliationService {
           isNull(bankTransactions.reconciliationKind),
         ),
       )
-      .orderBy(desc(bankTransactions.transactionDate));
+      .orderBy(
+        desc(bankTransactions.transactionDate),
+        desc(bankTransactions.id),
+      );
   }
 
   /** Documentos que aún puede conciliar un movimiento de la cuenta (con el NIF del tercero). */

@@ -1,3 +1,4 @@
+import { ZodError } from 'zod';
 import { ErrorApi, errorDeDominio, type ErrorDeDominio } from './api';
 
 /**
@@ -17,7 +18,9 @@ export function ok(datos: unknown) {
           ? (datos as Record<string, unknown>)
           : { resultado: datos };
   return {
-    content: [{ type: 'text' as const, text: JSON.stringify(datos, null, 2) }],
+    content: [
+      { type: 'text' as const, text: JSON.stringify(datos ?? null, null, 2) },
+    ],
     ...(estructurado ? { structuredContent: estructurado } : {}),
   };
 }
@@ -57,6 +60,19 @@ código: ${datos.errorCode}`
         datos,
       );
     }
-    return fallo(`Error inesperado: ${String(e)}`);
+    if (e instanceof ZodError) {
+      const detail = 'Datos no válidos';
+      return fallo(detail, {
+        status: 400,
+        errorCode: 'VALIDATION_ERROR',
+        detail,
+      });
+    }
+    const detail = 'Error inesperado de la herramienta';
+    return fallo(detail, {
+      status: 500,
+      errorCode: 'MCP_INTERNAL_ERROR',
+      detail,
+    });
   }
 }

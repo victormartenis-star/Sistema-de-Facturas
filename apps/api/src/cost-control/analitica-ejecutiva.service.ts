@@ -169,7 +169,12 @@ export class AnaliticaEjecutivaService {
     const [p] = await this.dbs.db
       .select({ code: projects.code, name: projects.name })
       .from(projects)
-      .where(eq(projects.id, projectId))
+      .where(
+        and(
+          eq(projects.id, projectId),
+          eq(projects.companyId, this.dbs.getCompanyId()),
+        ),
+      )
       .limit(1);
     const serie = serieEvm(
       cc.curvaS,
@@ -178,21 +183,6 @@ export class AnaliticaEjecutivaService {
       corte === actual && cc.origenEac === 'manual' ? toCents(cc.eac) : null,
     );
     return evmObraDto({ projectId, codigo: p!.code, nombre: p!.name }, serie);
-  }
-
-  /** Indicadores al corte de una obra (con la EAC manual solo en el mes en curso). */
-  private async evmAlCorte(
-    projectId: string,
-    corte: string,
-  ): Promise<IndicadoresEvm> {
-    const cc = await this.costes.get(projectId);
-    const actual = mesDeFechaIso(todayIso());
-    return serieEvm(
-      cc.curvaS,
-      toCents(cc.bac),
-      corte,
-      corte >= actual && cc.origenEac === 'manual' ? toCents(cc.eac) : null,
-    ).actual;
   }
 
   /* ─────────────────────── cuadro ejecutivo ─────────────────────── */
@@ -322,11 +312,12 @@ export class AnaliticaEjecutivaService {
     });
     const ids = margenes.obras.map((o) => o.projectId);
     const proveedores = await this.costePorProveedor(ids, q.hasta);
+    const evmPorObra = await this.costes.evmCartera(ids, corte);
 
     const filas: FilaEjecutivaObraDto[] = [];
     const evms: IndicadoresEvm[] = [];
     for (const o of margenes.obras) {
-      const evm = await this.evmAlCorte(o.projectId, corte);
+      const evm = evmPorObra.get(o.projectId)!;
       const conc = concentracionCostes(proveedores.get(o.projectId) ?? []);
       const { semaforo, alertas } = evaluarSemaforoObra({
         cpi: evm.cpi,

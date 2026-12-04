@@ -183,24 +183,28 @@ export class CarteraService {
     if (filtros.projectId) f.push(sql`and ${conObra([filtros.projectId])}`);
     if (accesibles !== null) {
       if (accesibles.length === 0) return [];
-      f.push(sql`and ${conObra(accesibles)}`);
+      if (filtros.projectId && !accesibles.includes(filtros.projectId))
+        return [];
+      if (!filtros.projectId) f.push(sql`and ${conObra(accesibles)}`);
     }
     const r = await ex.execute(sql`
       select pm.id, i.contact_id as "contactId", c.legal_name as "contactName",
         i.id as "invoiceId", i.invoice_number as "invoiceNumber", pm.kind,
         pm.due_date::text as vencimiento, pm.amount::text as importe,
-        coalesce((select sum(ps.amount) from payment_settlements ps
-          where ps.milestone_id = pm.id and ${liquidacionEnVigorA(fecha)}
-            and ps.settled_on <= ${fecha}), 0)::text as liquidado
+        coalesce(sum(ps.amount), 0)::text as liquidado
       from payment_milestones pm
-      join invoices i on i.id = pm.invoice_id
-      join contacts c on c.id = i.contact_id
+      join invoices i on i.id = pm.invoice_id and i.company_id = pm.company_id
+      join contacts c on c.id = i.contact_id and c.company_id = pm.company_id
+      left join payment_settlements ps on ps.milestone_id = pm.id
+        and ps.company_id = pm.company_id and ${liquidacionEnVigorA(fecha)}
+        and ps.settled_on <= ${fecha}
       where pm.company_id = ${companyId}
         and pm.direction = ${DIRECCION_CARTERA[tipo]}
         and i.kind = ${KIND_FACTURA[tipo]}
         and i.status in ${FACTURAS_CONTABLES}
         and i.deleted_at is null and i.issue_date <= ${fecha}
-        ${sql.join(f, sql` `)}`);
+        ${sql.join(f, sql` `)}
+      group by pm.id, i.id, c.id`);
     return r.rows as unknown as PartidaEntrada[];
   }
 

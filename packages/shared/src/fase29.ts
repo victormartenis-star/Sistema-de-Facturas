@@ -1,3 +1,4 @@
+import { loteUnico } from './resiliencia';
 import { z } from 'zod';
 import { fromCents, mulDivRound, repartirCents, toCents } from './dinero';
 import { sha256Hex } from './fase28';
@@ -577,6 +578,7 @@ export const variacionCosteWhatIfSchema = z
     pct: pctVariacion.default(0),
     importe: importeVariacion.default(0),
   })
+  .strict()
   .strict();
 
 export const parametrosWhatIfSchema = z
@@ -610,18 +612,14 @@ export const parametrosWhatIfSchema = z
 export type ParametrosWhatIfInput = z.input<typeof parametrosWhatIfSchema>;
 export type ParametrosWhatIf = z.output<typeof parametrosWhatIfSchema>;
 
-export const escenarioWhatIfCreateSchema = z.object({
-  nombre: z.string().trim().min(1).max(120),
-  descripcion: z.string().trim().max(500).nullable().optional(),
-  projectIds: z
-    .array(z.string().uuid())
-    .min(1)
-    .max(50)
-    .refine((v) => new Set(v).size === v.length, {
-      message: 'Obras repetidas',
-    }),
-  parametros: parametrosWhatIfSchema.default({}),
-});
+export const escenarioWhatIfCreateSchema = z
+  .object({
+    nombre: z.string().trim().min(1).max(120),
+    descripcion: z.string().trim().max(500).nullable().optional(),
+    projectIds: loteUnico(z.string().uuid(), 50),
+    parametros: parametrosWhatIfSchema.default({}),
+  })
+  .strict();
 export type EscenarioWhatIfCreateInput = z.input<
   typeof escenarioWhatIfCreateSchema
 >;
@@ -630,16 +628,10 @@ export const escenarioWhatIfUpdateSchema = z
   .object({
     nombre: z.string().trim().min(1).max(120).optional(),
     descripcion: z.string().trim().max(500).nullable().optional(),
-    projectIds: z
-      .array(z.string().uuid())
-      .min(1)
-      .max(50)
-      .refine((v) => new Set(v).size === v.length, {
-        message: 'Obras repetidas',
-      })
-      .optional(),
+    projectIds: loteUnico(z.string().uuid(), 50).optional(),
     parametros: parametrosWhatIfSchema.optional(),
   })
+  .strict()
   .refine((v) => Object.values(v).some((x) => x !== undefined), {
     message: 'Nada que actualizar',
   });
@@ -650,25 +642,31 @@ export type EscenarioWhatIfUpdateInput = z.input<
 export const ESTADOS_ESCENARIO_WHAT_IF = ['borrador', 'calculado'] as const;
 export type EstadoEscenarioWhatIf = (typeof ESTADOS_ESCENARIO_WHAT_IF)[number];
 
-export const escenariosWhatIfQuerySchema = z.object({
-  estado: z.enum(ESTADOS_ESCENARIO_WHAT_IF).optional(),
-  limite: z.coerce.number().int().min(1).max(200).default(100),
-});
+export const escenariosWhatIfQuerySchema = z
+  .object({
+    estado: z.enum(ESTADOS_ESCENARIO_WHAT_IF).optional(),
+    limite: z.coerce.number().int().min(1).max(200).default(100),
+  })
+  .strict();
 export type EscenariosWhatIfQuery = z.input<typeof escenariosWhatIfQuerySchema>;
 
-export const evmObraQuerySchema = z.object({ periodo: periodo.optional() });
+export const evmObraQuerySchema = z
+  .object({ periodo: periodo.optional() })
+  .strict();
 export type EvmObraQuery = z.input<typeof evmObraQuerySchema>;
 
-export const cuadroEjecutivoQuerySchema = z.object({
-  hasta: isoDate.optional(),
-  sociedades: z.enum(['propia', 'todas']).default('propia'),
-  q: z.string().trim().max(80).optional(),
-  estado: z.string().trim().max(20).optional(),
-  soloAlertas: z
-    .enum(['true', 'false'])
-    .transform((v) => v === 'true')
-    .optional(),
-});
+export const cuadroEjecutivoQuerySchema = z
+  .object({
+    hasta: isoDate.optional(),
+    sociedades: z.enum(['propia', 'todas']).default('propia'),
+    q: z.string().trim().max(80).optional(),
+    estado: z.string().trim().max(20).optional(),
+    soloAlertas: z
+      .enum(['true', 'false'])
+      .transform((v) => v === 'true')
+      .optional(),
+  })
+  .strict();
 export type CuadroEjecutivoQuery = z.input<typeof cuadroEjecutivoQuerySchema>;
 
 /** Foto de una obra con la que se calcula el escenario (euros). */

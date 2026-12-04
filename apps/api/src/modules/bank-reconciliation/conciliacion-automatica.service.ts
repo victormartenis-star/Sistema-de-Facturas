@@ -280,9 +280,12 @@ export class ConciliacionAutomaticaService {
         'No hay reglas de conciliación activas para esta cuenta',
       );
     }
-    const pendientes = (await this.conciliacion.list(cuenta.id, false)).filter(
-      (m) => !d.hasta || m.transactionDate <= d.hasta,
-    );
+    const pendientes = (
+      await this.conciliacion.list({
+        bankAccountId: cuenta.id,
+        reconciled: false,
+      })
+    ).filter((m) => !d.hasta || m.transactionDate <= d.hasta);
     const versiones = new Map(pendientes.map((m) => [m.id, m.version]));
     const candidatos = await this.conciliacion.candidatos(cuenta.id);
     const plan = reglaBanca(() =>

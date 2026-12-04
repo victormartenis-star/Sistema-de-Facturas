@@ -48,6 +48,19 @@ function esZodError(
   );
 }
 
+function codigoPostgres(exception: unknown): string | undefined {
+  const codigos = new Set(['55P03', '57014', '40P01', '40001']);
+  for (
+    let causa = exception, nivel = 0;
+    causa instanceof Error && nivel < 5;
+    causa = causa.cause, nivel++
+  ) {
+    const codigo = (causa as Error & { code?: string }).code;
+    if (codigo && codigos.has(codigo)) return codigo;
+  }
+  return undefined;
+}
+
 function normalizar(exception: unknown): Normalizado {
   if (exception instanceof TransicionInvalidaError) {
     return {
@@ -121,6 +134,20 @@ function normalizar(exception: unknown): Normalizado {
       interno: false,
     };
   }
+  const dbCode = codigoPostgres(exception);
+  if (dbCode) {
+    const espera = dbCode === '57014';
+    return {
+      status: 503,
+      errorCode: espera ? 'DB_STATEMENT_TIMEOUT' : 'DB_TRANSACTION_BUSY',
+      detail: espera
+        ? 'La consulta super? el tiempo disponible'
+        : 'La operaci?n encontr? contenci?n transaccional',
+      errors: [],
+      extras: {},
+      interno: false,
+    };
+  }
   // Errores de middleware de Express (body-parser: 413, JSON mal formado).
   const e = exception as {
     status?: unknown;
@@ -178,7 +205,14 @@ export class AllExceptionsFilter implements ExceptionFilter {
       method: req.method,
       instance,
     };
-    if (n.interno || n.status >= 500) {
+    if (
+      n.errorCode === 'DB_TRANSACTION_BUSY' ||
+      n.errorCode === 'DB_STATEMENT_TIMEOUT' ||
+      n.errorCode === 'AUDIT_CHAIN_BUSY'
+    ) {
+      res.setHeader('Retry-After', '1');
+    }
+    if (n.interno) {
       logger.error({ ...log, err: exception }, 'http.error');
     } else {
       logger.warn(log, 'http.error');

@@ -1,3 +1,4 @@
+import { configurarHttp } from '../../src/common/configurar-http';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -10,6 +11,7 @@ export async function createTestApp(): Promise<INestApplication> {
     imports: [TestAppModule],
   }).compile();
   const app = moduleRef.createNestApplication();
+  configurarHttp(app);
   await app.init();
   return app;
 }

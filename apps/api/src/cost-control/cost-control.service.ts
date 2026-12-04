@@ -1,5 +1,13 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
+import {
+  and,
+  eq,
+  inArray,
+  isNull,
+  ne,
+  sql,
+  type SQLWrapper,
+} from 'drizzle-orm';
 import {
   budgetItems,
   budgets,
@@ -37,6 +45,8 @@ import {
   fromCents,
   type CuadroMargenesCalculo,
   type PartesPendientesDto,
+  serieEvm,
+  mesDeFechaIso,
   sumCents,
   toCents,
   todayIso,
@@ -95,53 +105,9 @@ export class CostControlService {
   async get(projectId: string): Promise<CostControlDto> {
     const project = await this.findProject(projectId);
 
-    // BAC: partidas del presupuesto activo si existe; si no, importe de contrato.
-    const [activeBudget] = await this.dbs.db
-      .select({ id: budgets.id })
-      .from(budgets)
-      .where(
-        and(
-          eq(budgets.projectId, projectId),
-          eq(budgets.status, 'activo'),
-          isNull(budgets.deletedAt),
-        ),
-      )
-      .limit(1);
-
-    const phases = await this.dbs.db
-      .select()
-      .from(projectPhases)
-      .where(
-        and(
-          eq(projectPhases.projectId, projectId),
-          isNull(projectPhases.deletedAt),
-        ),
-      );
-
-    // Todo el núcleo EVM en céntimos BigInt: BAC, AC, EV y PV exactos.
-    const budgetByPhase = new Map<string, bigint>();
-    let bacCents = 0n;
-    if (activeBudget) {
-      const rows = await this.dbs.db
-        .select({
-          phaseId: budgetItems.phaseId,
-          total: sql<string>`coalesce(sum(${budgetItems.totalAmount}), 0)`,
-        })
-        .from(budgetItems)
-        .where(eq(budgetItems.budgetId, activeBudget.id))
-        .groupBy(budgetItems.phaseId);
-      for (const row of rows) {
-        const amount = toCents(row.total);
-        bacCents += amount;
-        if (row.phaseId) budgetByPhase.set(row.phaseId, amount);
-      }
-    } else {
-      bacCents =
-        project.contractAmount === null ? 0n : toCents(project.contractAmount);
-      for (const phase of phases) {
-        budgetByPhase.set(phase.id, toCents(phase.budgetAmount ?? 0));
-      }
-    }
+    const { bacCents, phases, budgetByPhase, plannedByPeriod } = (
+      await this.cargarPlan([project])
+    ).get(projectId)!;
 
     // AC: facturas de compra no anuladas + partes de personal + partes de maquinaria.
     const { invoiceRows, personalRows, maquinariaRows } =
@@ -206,14 +172,6 @@ export class CostControlService {
       .limit(1);
     const ev = lastCert ? lastCert.cumulativeAmount : '0';
 
-    const plannedInput: FasePlanificadaInput[] = phases
-      .filter((p) => p.plannedStartDate && p.plannedEndDate)
-      .map((p) => ({
-        budgetAmount: fromCents(budgetByPhase.get(p.id) ?? 0n),
-        plannedStartDate: p.plannedStartDate!,
-        plannedEndDate: p.plannedEndDate!,
-      }));
-    const plannedByPeriod = buildPlannedByPeriodCents(plannedInput);
     // PV a la fecha: lo planificado hasta el mes en curso (SPI = EV / PV).
     const pv = pvAcumuladoHasta(plannedByPeriod, todayIso().slice(0, 7));
 
@@ -249,7 +207,10 @@ export class CostControlService {
         (!p.plannedStartDate || !p.plannedEndDate),
     ).length;
 
-    const curvaS = await this.buildCurvaSParaObra(projectId, plannedByPeriod);
+    const { real, ganado } = (
+      await this.cargarSeriesMensuales([projectId])
+    ).get(projectId)!;
+    const curvaS = buildCurvaS(real, ganado, plannedByPeriod);
 
     return {
       projectId,
@@ -806,89 +767,222 @@ export class CostControlService {
     };
   }
 
-  /**
-   * Serie mensual: coste real acumulado (facturas de compra + partes)
-   * frente a valor ganado acumulado (importe de periodo de cada
-   * certificación) y, si hay partidas con cronograma planificado, el Valor
-   * Planificado (PV) acumulado — ver `buildPlannedByPeriod` en `@erp/shared`.
-   */
-  private async buildCurvaSParaObra(
-    projectId: string,
-    plannedByPeriod: Map<string, bigint>,
-  ): Promise<ReturnType<typeof buildCurvaS>> {
-    const invoiceRows = await this.dbs.db
-      .select({ date: invoices.issueDate, amount: invoiceLines.baseAmount })
+  /** EVM de cartera con una carga por sociedad. */
+  async evmCartera(ids: string[], corte: string) {
+    if (ids.length === 0)
+      return new Map<string, ReturnType<typeof serieEvm>['actual']>();
+    const obras = [...(await this.findProjects(ids)).values()];
+    const mismoMesOPosterior = corte >= mesDeFechaIso(todayIso());
+    const plan = await this.cargarPlan(obras);
+    const series = await this.cargarSeriesMensuales(ids);
+    const cuadros = mismoMesOPosterior
+      ? await this.control.cuadrosObras(
+          this.dbs.db,
+          obras.map((p) => ({ id: p.id, contrato: p.contractAmount })),
+        )
+      : undefined;
+    return new Map(
+      ids.map((id) => {
+        const { bacCents, plannedByPeriod } = plan.get(id)!;
+        const { real, ganado } = series.get(id)!;
+        const cuadro = cuadros?.get(id);
+        const estimacion =
+          cuadro?.origenEstimacion === 'manual'
+            ? toCents(cuadro.costeEstimadoCierre)
+            : null;
+        const curva = buildCurvaS(real, ganado, plannedByPeriod);
+        return [id, serieEvm(curva, bacCents, corte, estimacion).actual];
+      }),
+    );
+  }
+
+  private async cargarPlan(obras: (typeof projects.$inferSelect)[]) {
+    const db = this.dbs.db;
+    const ids = obras.map((p) => p.id);
+    const fases = await db
+      .select()
+      .from(projectPhases)
+      .where(
+        and(
+          inArray(projectPhases.projectId, ids),
+          isNull(projectPhases.deletedAt),
+        ),
+      );
+    const activos = await db
+      .selectDistinctOn([budgets.projectId], {
+        id: budgets.id,
+        projectId: budgets.projectId,
+      })
+      .from(budgets)
+      .where(
+        and(
+          inArray(budgets.projectId, ids),
+          eq(budgets.status, 'activo'),
+          isNull(budgets.deletedAt),
+        ),
+      )
+      .orderBy(budgets.projectId, budgets.id);
+    const obraPorPresupuesto = new Map(activos.map((a) => [a.id, a.projectId]));
+    const totales = activos.length
+      ? await db
+          .select({
+            budgetId: budgetItems.budgetId,
+            phaseId: budgetItems.phaseId,
+            total: sql<string>`sum(${budgetItems.totalAmount})`,
+          })
+          .from(budgetItems)
+          .where(
+            inArray(
+              budgetItems.budgetId,
+              activos.map((a) => a.id),
+            ),
+          )
+          .groupBy(budgetItems.budgetId, budgetItems.phaseId)
+      : [];
+
+    const activosPorObra = new Set(obraPorPresupuesto.values());
+    const datos = new Map(
+      obras.map((p) => [
+        p.id,
+        {
+          bacCents: activosPorObra.has(p.id)
+            ? 0n
+            : toCents(p.contractAmount ?? 0),
+          budgetByPhase: new Map<string, bigint>(),
+          phases: [] as (typeof projectPhases.$inferSelect)[],
+        },
+      ]),
+    );
+    for (const f of fases) {
+      const obra = datos.get(f.projectId)!;
+      obra.phases.push(f);
+      if (!activosPorObra.has(f.projectId))
+        obra.budgetByPhase.set(f.id, toCents(f.budgetAmount ?? 0));
+    }
+    for (const total of totales) {
+      const obra = datos.get(obraPorPresupuesto.get(total.budgetId)!)!;
+      const importe = toCents(total.total);
+      obra.bacCents += importe;
+      if (total.phaseId) obra.budgetByPhase.set(total.phaseId, importe);
+    }
+    return new Map(
+      [...datos].map(([id, obra]) => {
+        const plan: FasePlanificadaInput[] = obra.phases
+          .filter((f) => f.plannedStartDate && f.plannedEndDate)
+          .map((f) => ({
+            budgetAmount: fromCents(obra.budgetByPhase.get(f.id) ?? 0n),
+            plannedStartDate: f.plannedStartDate!,
+            plannedEndDate: f.plannedEndDate!,
+          }));
+        return [
+          id,
+          { ...obra, plannedByPeriod: buildPlannedByPeriodCents(plan) },
+        ];
+      }),
+    );
+  }
+
+  /** Agrega en PostgreSQL y entrega una fila por obra, origen y mes. */
+  private async cargarSeriesMensuales(ids: string[]) {
+    const db = this.dbs.db;
+    const companyId = this.dbs.getCompanyId();
+    const mes = (fecha: SQLWrapper) =>
+      sql<string>`to_char(${fecha}, 'YYYY-MM')`;
+    const compraMes = mes(invoices.issueDate);
+    const personalMes = mes(partesPersonal.workDate);
+    const maquinariaMes = mes(partesMaquinaria.workDate);
+    const certMes = mes(certifications.certDate);
+    const compras = await db
+      .select({
+        obra: invoiceLines.projectId,
+        mes: compraMes,
+        importe: sql<string>`sum(${invoiceLines.baseAmount})`,
+      })
       .from(invoiceLines)
       .innerJoin(invoices, eq(invoiceLines.invoiceId, invoices.id))
       .where(
         and(
-          eq(invoiceLines.projectId, projectId),
+          inArray(invoiceLines.projectId, ids),
+          eq(invoices.companyId, companyId),
           eq(invoices.kind, 'compra'),
           ne(invoices.status, 'anulada'),
           isNull(invoices.deletedAt),
         ),
-      );
-    const personalRows = await this.dbs.db
+      )
+      .groupBy(invoiceLines.projectId, compraMes);
+    const personal = await db
       .select({
-        date: partesPersonal.workDate,
-        amount: partesPersonal.totalCost,
+        obra: partesPersonal.projectId,
+        mes: personalMes,
+        importe: sql<string>`sum(${partesPersonal.totalCost})`,
       })
       .from(partesPersonal)
       .where(
         and(
-          eq(partesPersonal.projectId, projectId),
+          inArray(partesPersonal.projectId, ids),
           isNull(partesPersonal.deletedAt),
           partePersonalImputable(),
         ),
-      );
-    const maquinariaRows = await this.dbs.db
+      )
+      .groupBy(partesPersonal.projectId, personalMes);
+    const maquinaria = await db
       .select({
-        date: partesMaquinaria.workDate,
-        amount: partesMaquinaria.totalCost,
+        obra: partesMaquinaria.projectId,
+        mes: maquinariaMes,
+        importe: sql<string>`sum(${partesMaquinaria.totalCost})`,
       })
       .from(partesMaquinaria)
       .where(
         and(
-          eq(partesMaquinaria.projectId, projectId),
+          inArray(partesMaquinaria.projectId, ids),
           isNull(partesMaquinaria.deletedAt),
           parteAprobado(partesMaquinaria),
         ),
-      );
-    const certRows = await this.dbs.db
+      )
+      .groupBy(partesMaquinaria.projectId, maquinariaMes);
+    const certificados = await db
       .select({
-        date: certifications.certDate,
-        amount: certifications.periodAmount,
+        obra: certifications.projectId,
+        mes: certMes,
+        importe: sql<string>`sum(${certifications.periodAmount})`,
       })
       .from(certifications)
       .where(
         and(
-          eq(certifications.projectId, projectId),
+          inArray(certifications.projectId, ids),
           isNull(certifications.deletedAt),
         ),
-      );
+      )
+      .groupBy(certifications.projectId, certMes);
 
-    // Serie mensual en céntimos BigInt (sin acumular coma flotante).
-    const actualByPeriod = new Map<string, bigint>();
-    const suma = (mapa: Map<string, bigint>, period: string, v: bigint) =>
-      mapa.set(period, (mapa.get(period) ?? 0n) + v);
-    const [almacenMes, amortizacionMes, avalesMes] = await Promise.all([
-      costeAlmacen(this.dbs.db, [projectId], { porMes: true }),
-      costeAmortizacion(this.dbs.db, [projectId], { porMes: true }),
-      costeAvales(this.dbs.db, [projectId], { porMes: true }),
-    ]);
-    for (const mapa of [almacenMes, amortizacionMes, avalesMes]) {
-      for (const [clave, v] of mapa) {
-        suma(actualByPeriod, clave.slice(clave.indexOf('|') + 1), v);
+    const opciones = { porMes: true };
+    const almacen = await costeAlmacen(db, ids, opciones);
+    const amortizacion = await costeAmortizacion(db, ids, opciones);
+    const avales = await costeAvales(db, ids, opciones);
+    const series = new Map(
+      ids.map((id) => [
+        id,
+        {
+          real: new Map<string, bigint>(),
+          ganado: new Map<string, bigint>(),
+        },
+      ]),
+    );
+    const suma = (mapa: Map<string, bigint>, periodo: string, valor: bigint) =>
+      mapa.set(periodo, (mapa.get(periodo) ?? 0n) + valor);
+    for (const origen of [almacen, amortizacion, avales]) {
+      for (const [clave, importe] of origen) {
+        const [obra, periodo] = clave.split('|');
+        suma(series.get(obra)!.real, periodo, importe);
       }
     }
-    for (const row of [...invoiceRows, ...personalRows, ...maquinariaRows]) {
-      suma(actualByPeriod, row.date.slice(0, 7), toCents(row.amount ?? 0));
+    for (const fila of [...compras, ...personal, ...maquinaria]) {
+      if (fila.obra)
+        suma(series.get(fila.obra)!.real, fila.mes, toCents(fila.importe));
     }
-    const earnedByPeriod = new Map<string, bigint>();
-    for (const row of certRows) {
-      suma(earnedByPeriod, row.date.slice(0, 7), toCents(row.amount ?? 0));
-    }
-    return buildCurvaS(actualByPeriod, earnedByPeriod, plannedByPeriod);
+    for (const fila of certificados)
+      suma(series.get(fila.obra)!.ganado, fila.mes, toCents(fila.importe));
+    return series;
   }
 
   /** Como `findProject` para varias obras: 404 si alguna no existe o no es accesible. */

@@ -232,10 +232,21 @@ export function query(params: Record<string, unknown>): string {
 export async function pedirVersionado<T>(
   ruta: string,
   init: RequestInit,
-  leerVersion: () => Promise<number>,
+  leerVersion: () => Promise<number | undefined>,
   entidad: string,
 ): Promise<T> {
   const version = await leerVersion();
+  if (
+    typeof version !== 'number' ||
+    !Number.isInteger(version) ||
+    version < 1
+  ) {
+    throw new ErrorApi(
+      428,
+      { errorCode: 'PRECONDITION_REQUIRED' },
+      `No hay una versión válida para ${entidad}`,
+    );
+  }
   try {
     return await pedir<T>(ruta, {
       ...init,

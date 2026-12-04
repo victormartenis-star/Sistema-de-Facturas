@@ -3,17 +3,19 @@ import {
   CallHandler,
   ConflictException,
   ExecutionContext,
+  HttpException,
   Injectable,
   Logger,
   NestInterceptor,
 } from '@nestjs/common';
-import { and, eq, lt, sql } from 'drizzle-orm';
+import { and, eq, isNull, lt, sql } from 'drizzle-orm';
 import { createHash } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { catchError, from, mergeMap, Observable, of, throwError } from 'rxjs';
 import { getDb, idempotencyKeys } from '@erp/db';
 import { jsonCanonico } from '@erp/shared';
 import type { AuthenticatedRequest } from '../../auth/jwt-auth.guard';
+import { parsearIfMatch } from '../version';
 
 /** SHA-256 hex (64 caracteres) del JSON canónico del cuerpo. */
 export function hashCuerpo(cuerpo: unknown): string {
@@ -22,6 +24,7 @@ export function hashCuerpo(cuerpo: unknown): string {
 
 export const CODIGO_CLAVE_REUTILIZADA = 'IDEMPOTENCY_KEY_REUSED';
 export const CODIGO_EN_CURSO = 'IDEMPOTENCY_IN_PROGRESS';
+export const CODIGO_RESULTADO_INCIERTO = 'IDEMPOTENCY_OUTCOME_UNKNOWN';
 
 const MAX_LONGITUD_CLAVE = 255;
 /** Tiempo que una petición "procesando" se considera viva. */
@@ -35,29 +38,12 @@ type Adquisicion =
 /**
  * Idempotencia por cabecera `Idempotency-Key` (se aplica con `@Idempotente()`).
  *
- * Una clave repetida (misma empresa) dentro de 24 h devuelve la respuesta
- * original guardada, con su código HTTP y la cabecera `Idempotent-Replayed:
- * true`, sin reejecutar la lógica de negocio. Algoritmo:
- *  1. INSERT ... ON CONFLICT (company_id, key) DO NOTHING: quien inserta es
- *     el dueño y ejecuta el handler (2xx -> 'completada' con la respuesta;
- *     error -> se borra la fila, el reintento se reevalúa).
- *  2. Si la clave ya existe: otro método/ruta/cuerpo -> 409
- *     IDEMPOTENCY_KEY_REUSED; 'completada' -> replay; 'procesando' vigente ->
- *     409 IDEMPOTENCY_IN_PROGRESS (+ Retry-After: 1); 'procesando' caducada ->
- *     se retoma con un UPDATE condicional (solo uno gana); expires_at vencida
- *     -> se trata como inexistente.
- *
- * Limpieza: cada petición con clave borra, de forma acotada (LIMIT 50, con
- * el índice en expires_at), filas caducadas. Sin cron adicional.
- *
- * LIMITACIÓN CONOCIDA: la clave se escribe FUERA de la transacción de
- * negocio. Si el proceso muere entre el commit del negocio y el guardado de
- * la respuesta, la fila queda 'procesando' y, al caducar el bloqueo (60 s),
- * un reintento reejecuta el handler (posible duplicado). Las claves
- * naturales (número de factura, etc.) siguen protegiendo contra ello.
- *
- * Nota: los interceptores se ejecutan antes que los pipes, así que un 400 de
- * validación llega aquí como error del handler y libera la clave.
+ * La respuesta se puede repetir durante 24 h para el mismo actor y la misma
+ * petición, incluida la precondición If-Match. Si falla con un 4xx se libera
+ * la clave. Tras 60 s sin resultado se informa de un desenlace incierto
+ * hasta que termine el handler o expire la clave. La fila y el negocio se
+ * confirman por separado, así que repetir en ese intervalo podría duplicar
+ * una operación ya confirmada. La purga periódica retira filas vencidas.
  */
 @Injectable()
 export class IdempotenciaInterceptor implements NestInterceptor {
@@ -86,6 +72,11 @@ export class IdempotenciaInterceptor implements NestInterceptor {
 
     const metodo = req.method.toUpperCase();
     const ruta = (req.originalUrl ?? req.url).split('?')[0];
+    const version = parsearIfMatch(req.headers['if-match']);
+    const consulta = req.query;
+    const contexto = hashCuerpo({ version: version ?? null, consulta });
+    const contextoVacio =
+      version === undefined && Object.keys(consulta).length === 0;
     const hash = hashCuerpo(req.body);
     const db = getDb();
 
@@ -96,6 +87,8 @@ export class IdempotenciaInterceptor implements NestInterceptor {
       metodo,
       ruta,
       hash,
+      contexto,
+      contextoVacio,
       res,
     );
     if ('replay' in adq) {
@@ -104,8 +97,7 @@ export class IdempotenciaInterceptor implements NestInterceptor {
       return of(adq.replay.body);
     }
     const id = adq.id;
-    const codigoOk: number =
-      Reflect.getMetadata('__httpCode__', context.getHandler()) ?? 201;
+    const codigoOk = res.statusCode;
 
     return next.handle().pipe(
       mergeMap((cuerpo: unknown) =>
@@ -129,27 +121,30 @@ export class IdempotenciaInterceptor implements NestInterceptor {
                 .update(idempotencyKeys)
                 .set(completada)
                 .where(eq(idempotencyKeys.id, id));
-            } catch (e) {
+            } catch {
               // El negocio ya hizo commit: no se falla la respuesta por esto.
-              this.logger.error(
-                `No se pudo guardar la respuesta idempotente: ${String(e)}`,
-              );
+              this.logger.error('No se pudo guardar la respuesta idempotente');
             }
             return cuerpo;
           })(),
         ),
       ),
-      catchError((err: unknown) =>
-        from(
+      catchError((err: unknown) => {
+        // Un fallo inesperado puede haber ocurrido después del commit.
+        const rechazado =
+          err instanceof HttpException
+            ? err.getStatus() >= 400 && err.getStatus() < 500
+            : err instanceof Error && err.name === 'ZodError';
+        if (!rechazado) return throwError(() => err);
+        return from(
           db
             .delete(idempotencyKeys)
             .where(eq(idempotencyKeys.id, id))
-            .then(() => undefined)
-            .catch((e: unknown) =>
-              this.logger.error(`No se pudo liberar la clave: ${String(e)}`),
+            .catch(() =>
+              this.logger.error('No se pudo liberar la clave idempotente'),
             ),
-        ).pipe(mergeMap(() => throwError(() => err))),
-      ),
+        ).pipe(mergeMap(() => throwError(() => err)));
+      }),
     );
   }
 
@@ -161,6 +156,8 @@ export class IdempotenciaInterceptor implements NestInterceptor {
     metodo: string,
     ruta: string,
     hash: string,
+    contexto: string,
+    contextoVacio: boolean,
     res: Response,
   ): Promise<Adquisicion> {
     const db = getDb();
@@ -175,6 +172,7 @@ export class IdempotenciaInterceptor implements NestInterceptor {
           method: metodo,
           path: ruta,
           requestHash: hash,
+          requestContextHash: contexto,
           status: 'procesando',
           lockedUntil: bloqueo,
           expiresAt: sql`now() + ${VIGENCIA_HORAS} * interval '1 hour'`,
@@ -191,6 +189,8 @@ export class IdempotenciaInterceptor implements NestInterceptor {
           method: idempotencyKeys.method,
           path: idempotencyKeys.path,
           requestHash: idempotencyKeys.requestHash,
+          requestContextHash: idempotencyKeys.requestContextHash,
+          userId: idempotencyKeys.userId,
           status: idempotencyKeys.status,
           responseStatus: idempotencyKeys.responseStatus,
           responseBody: idempotencyKeys.responseBody,
@@ -221,15 +221,24 @@ export class IdempotenciaInterceptor implements NestInterceptor {
       if (
         existente.method !== metodo ||
         existente.path !== ruta ||
-        existente.requestHash !== hash
+        existente.requestHash !== hash ||
+        (existente.userId !== null && existente.userId !== userId) ||
+        (existente.requestContextHash === null
+          ? !contextoVacio
+          : existente.requestContextHash !== contexto)
       ) {
         throw new ConflictException({
           code: CODIGO_CLAVE_REUTILIZADA,
-          message:
-            'La Idempotency-Key ya se usó con otra petición (método, ruta o cuerpo distintos)',
+          message: 'La Idempotency-Key ya se usó con otra petición',
         });
       }
       if (existente.status === 'completada') {
+        if (existente.userId !== userId) {
+          throw new ConflictException({
+            code: CODIGO_CLAVE_REUTILIZADA,
+            message: 'La Idempotency-Key ya se usó con otra petición',
+          });
+        }
         return {
           replay: {
             status: existente.responseStatus ?? 200,
@@ -237,14 +246,22 @@ export class IdempotenciaInterceptor implements NestInterceptor {
           },
         };
       }
+      if (!existente.bloqueoVigente && existente.requestContextHash !== null) {
+        throw new ConflictException({
+          code: CODIGO_RESULTADO_INCIERTO,
+          message:
+            'Compruebe el resultado de la operación antes de volver a enviarla',
+        });
+      }
       if (!existente.bloqueoVigente) {
         const [tomada] = await db
           .update(idempotencyKeys)
-          .set({ lockedUntil: bloqueo })
+          .set({ lockedUntil: bloqueo, requestContextHash: contexto, userId })
           .where(
             and(
               eq(idempotencyKeys.id, existente.id),
               eq(idempotencyKeys.status, 'procesando'),
+              isNull(idempotencyKeys.requestContextHash),
               lt(idempotencyKeys.lockedUntil, sql`now()`),
             ),
           )

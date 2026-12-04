@@ -15,6 +15,9 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
   BANK_STATEMENT_FORMATS,
+  ROLES_LECTURA_BANCA,
+  movimientosBancariosQuerySchema,
+  type MovimientosBancariosQuery,
   BankStatementFormat,
   ReconcileTransactionInput,
   conciliacionSchema,
@@ -43,6 +46,7 @@ import { BankReconciliationService } from './bank-reconciliation.service';
 import { ConciliacionAutomaticaService } from './conciliacion-automatica.service';
 
 @Controller('bank-reconciliation')
+@Roles(...ROLES_LECTURA_BANCA)
 export class BankReconciliationController {
   constructor(
     private readonly service: BankReconciliationService,
@@ -155,13 +159,10 @@ export class BankReconciliationController {
 
   @Get('transacciones')
   list(
-    @Query('bankAccountId') bankAccountId?: string,
-    @Query('reconciled') reconciled?: string,
+    @Query(new ZodValidationPipe(movimientosBancariosQuerySchema))
+    query: MovimientosBancariosQuery,
   ) {
-    return this.service.list(
-      bankAccountId,
-      reconciled === undefined ? undefined : reconciled === 'true',
-    );
+    return this.service.list(query);
   }
 
   @Get('sugerencias')

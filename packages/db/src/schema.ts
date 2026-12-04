@@ -109,6 +109,9 @@ export const projects = pgTable(
   },
   // Único parcial: permite reutilizar el código de una obra borrada lógicamente
   (t) => [
+    index('projects_company_created_id_idx')
+      .on(t.companyId, t.createdAt, t.id)
+      .where(sql`deleted_at IS NULL`),
     uniqueIndex('projects_company_code_unique')
       .on(t.companyId, t.code)
       .where(sql`deleted_at IS NULL`),
@@ -868,6 +871,11 @@ export const paymentMilestones = pgTable(
   },
   (t) => [
     index('payment_milestones_invoice_id_idx').on(t.invoiceId),
+    index('payment_milestones_company_direction_due_idx').on(
+      t.companyId,
+      t.direction,
+      t.dueDate,
+    ),
     index('payment_milestones_company_status_due_idx').on(
       t.companyId,
       t.status,
@@ -1332,6 +1340,11 @@ export const auditLog = pgTable(
       t.companyId,
       t.sequenceNumber,
       t.occurredAt,
+    ),
+    index('audit_log_company_type_seq_idx').on(
+      t.companyId,
+      t.entityType,
+      t.sequenceNumber,
     ),
     index('audit_log_company_correlation_idx')
       .on(t.companyId, t.correlationId)
@@ -4400,6 +4413,17 @@ export const bankTransactions = pgTable(
       t.amount,
       t.concept,
     ),
+    index('bank_transactions_company_date_id_idx').on(
+      t.companyId,
+      t.transactionDate,
+      t.id,
+    ),
+    index('bank_transactions_company_account_date_id_idx').on(
+      t.companyId,
+      t.bankAccountId,
+      t.transactionDate,
+      t.id,
+    ),
     index('bank_transactions_company_account_kind_idx').on(
       t.companyId,
       t.bankAccountId,
@@ -4450,6 +4474,7 @@ export const idempotencyKeys = pgTable(
     path: text('path').notNull(),
     /** SHA-256 hex del JSON canónico del cuerpo. */
     requestHash: char('request_hash', { length: 64 }).notNull(),
+    requestContextHash: char('request_context_hash', { length: 64 }),
     /** 'procesando' | 'completada'. */
     status: varchar('status', { length: 12 }).notNull(),
     responseStatus: integer('response_status'),

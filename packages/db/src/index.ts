@@ -74,6 +74,8 @@ export function getDb(): Db {
       // de más tras picos y Postgres no acumula sesiones muertas.
       idleTimeoutMillis: entero('DB_POOL_IDLE_TIMEOUT_MS', 30_000),
       connectionTimeoutMillis: entero('DB_POOL_CONNECTION_TIMEOUT_MS', 5000),
+      lock_timeout: entero('DB_LOCK_TIMEOUT_MS', 5000),
+      statement_timeout: entero('DB_STATEMENT_TIMEOUT_MS', 60_000),
     });
     // Un error en un cliente inactivo (reinicio de Postgres, corte de red)
     // se emite en el Pool; sin manejador Node lo trata como excepción no

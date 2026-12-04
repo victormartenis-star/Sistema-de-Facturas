@@ -6,7 +6,7 @@ import {
   propuestaLiberacionSchema,
   type PropuestaLiberacionDto,
 } from '@erp/shared';
-import { pedir, pedirVersionado } from '../api';
+import { ErrorApi, pedir, pedirVersionado } from '../api';
 import { ejecutar } from '../comun';
 
 const id = z.string().uuid();
@@ -23,8 +23,10 @@ async function versionPropuesta(
     )
   ).find((x) => x.id === propuestaId);
   if (!p || !Number.isInteger(p.version) || p.version < 1) {
-    throw new Error(
-      'Propuesta no encontrada en esa obra (PS_PROPOSAL_NOT_FOUND)',
+    throw new ErrorApi(
+      404,
+      { errorCode: 'PS_PROPOSAL_NOT_FOUND' },
+      'Propuesta no encontrada en esa obra',
     );
   }
   return p.version;

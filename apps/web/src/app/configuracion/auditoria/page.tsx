@@ -9,6 +9,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useAuth } from '@/lib/auth';
 import {
   AUDIT_ACTIONS,
   AUDIT_ENTITY_TYPES,
@@ -141,6 +142,8 @@ const ACTION_OPTIONS = [
 const LIMIT_OPTIONS = [25, 50, 100, 200];
 
 export default function AuditoriaPage() {
+  const { user } = useAuth();
+  const puedeConsultar = user?.role === 'admin' || user?.role === 'gerente';
   const [entityType, setEntityType] = useState<AuditEntityType | ''>('');
   const [action, setAction] = useState<AuditAction | ''>('');
   const [limit, setLimit] = useState(50);
@@ -154,8 +157,11 @@ export default function AuditoriaPage() {
         limit,
         offset: 0,
       }),
+    enabled: puedeConsultar,
     staleTime: 30_000,
   });
+
+  if (!puedeConsultar) return null;
 
   const entries: AuditLogDto[] = query.data ?? [];
 

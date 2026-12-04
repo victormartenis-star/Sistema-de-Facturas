@@ -15,7 +15,7 @@ import {
   type TalonDto,
   type TalonarioDto,
 } from '@erp/shared';
-import { pedir, pedirVersionado, query } from '../api';
+import { ErrorApi, pedir, pedirVersionado, query } from '../api';
 import { ejecutar } from '../comun';
 
 const id = z.string().uuid();
@@ -221,8 +221,10 @@ export function registrarTalonesProyecto(server: McpServer) {
             ).find((x) => x.id === lid);
             // Sin versión no se envía If-Match "0" (la API lo rechaza): se informa.
             if (!l)
-              throw new Error(
-                'Liberación no encontrada en esa obra (PS_RELEASE_NOT_FOUND)',
+              throw new ErrorApi(
+                404,
+                { errorCode: 'PS_RELEASE_NOT_FOUND' },
+                'Liberación no encontrada en esa obra',
               );
             return l.version;
           },

@@ -88,11 +88,15 @@ describe('ejecutar con errores de dominio', () => {
     });
   });
 
-  it('un error que no es de la API no lleva structuredContent', async () => {
+  it('un fallo inesperado conserva el contrato y oculta el detalle interno', async () => {
     const r = await ejecutar(async () => {
       throw new Error('boom');
     });
     expect(r.isError).toBe(true);
-    expect(r.structuredContent).toBeUndefined();
+    expect(r.structuredContent).toMatchObject({
+      status: 500,
+      errorCode: 'MCP_INTERNAL_ERROR',
+    });
+    expect(r.content[0].text).not.toContain('boom');
   });
 });

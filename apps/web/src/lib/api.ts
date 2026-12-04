@@ -4671,9 +4671,9 @@ export const analiticaEjecutivaApi = {
     request<VerificacionWhatIfDto>(
       `/analitica-ejecutiva/escenarios/${id}/verificar`,
     ),
-  eliminar: (id: string, version: number) =>
+  eliminar: (id: string, version: number, clave: string) =>
     request<void>(`/analitica-ejecutiva/escenarios/${id}`, {
       method: 'DELETE',
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(clave) },
     }),
 };
