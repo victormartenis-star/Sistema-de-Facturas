@@ -576,7 +576,7 @@ export class SubcontratasMedicionService {
     const lineas = await this.lineas(tx, c.companyId, certId);
     if (lineas.length === 0) return;
     const catalogo = await this.catalogo(tx, c);
-    const cambios = new Map<string, { limite: bigint; importe: bigint }>();
+    const cambios = new Map<string, typeof lineas>();
     for (const l of lineas) {
       const o = catalogo.find((x) => x.origenId === l.origenId);
       if (
@@ -588,12 +588,9 @@ export class SubcontratasMedicionService {
           'SUB_MEASUREMENT_SOURCE_CHANGED',
           'La partida cambió desde el borrador; vuelve a medir',
         );
-      if (o.cambioId && o.aprobado !== null) {
-        const grupo = cambios.get(o.cambioId) ?? {
-          limite: toCents(o.aprobado),
-          importe: 0n,
-        };
-        grupo.importe += l.periodoCentimos;
+      if (o.cambioId) {
+        const grupo = cambios.get(o.cambioId) ?? [];
+        grupo.push(l);
         cambios.set(o.cambioId, grupo);
       }
     }
@@ -652,16 +649,42 @@ export class SubcontratasMedicionService {
     for (const [cambioId, grupo] of [...cambios].sort(([a], [b]) =>
       a.localeCompare(b),
     )) {
-      await tx
-        .select({ id: changeOrders.id })
+      const [cambio] = await tx
+        .select({ aprobado: changeOrders.importeAprobado })
         .from(changeOrders)
         .where(
           and(
             eq(changeOrders.id, cambioId),
             eq(changeOrders.companyId, c.companyId),
+            eq(changeOrders.projectId, c.proyectoId),
+            eq(changeOrders.estado, 'aprobado'),
+            isNull(changeOrders.deletedAt),
           ),
         )
         .for('update');
+      if (!cambio || cambio.aprobado === null)
+        conflicto(
+          'SUB_MEASUREMENT_SOURCE_CHANGED',
+          'El cambio debe seguir aprobado y tener un importe autorizado',
+        );
+      const actuales = await tx
+        .select({
+          id: changeOrderLineas.id,
+          cantidad: changeOrderLineas.cantidad,
+          precio: changeOrderLineas.precioUnitario,
+        })
+        .from(changeOrderLineas)
+        .where(
+          and(
+            eq(changeOrderLineas.changeOrderId, cambioId),
+            inArray(
+              changeOrderLineas.id,
+              grupo.map((l) => l.origenId),
+            ),
+          ),
+        )
+        .orderBy(changeOrderLineas.id)
+        .for('share');
       const consumo = await tx
         .select({
           id: medicionesSubcontrataLineas.origenId,
@@ -688,22 +711,28 @@ export class SubcontratasMedicionService {
         .groupBy(medicionesSubcontrataLineas.origenId);
       const total = consumo.reduce(
         (suma, l) => suma + BigInt(l.importe),
-        grupo.importe,
+        grupo.reduce((suma, l) => suma + l.periodoCentimos, 0n),
       );
-      if (total > grupo.limite)
+      if (total > toCents(cambio.aprobado))
         datoNoValido(
           'SUB_CHANGE_BUDGET_EXHAUSTED',
           'La valoración acumulada supera el importe aprobado del cambio',
         );
-      for (const l of lineas) {
+      for (const l of grupo) {
+        const actual = actuales.find((p) => p.id === l.origenId);
         if (
-          catalogo.find((o) => o.origenId === l.origenId)?.cambioId !== cambioId
+          !actual ||
+          unidadesMedicion(actual.precio) !== l.precio ||
+          unidadesMedicion(actual.cantidad) < l.cantidadOrigen
         )
-          continue;
+          conflicto(
+            'SUB_MEASUREMENT_SOURCE_CHANGED',
+            'La partida cambió desde el borrador; vuelve a medir',
+          );
         const cantidad = BigInt(
           consumo.find((x) => x.id === l.origenId)?.cantidad ?? '0',
         );
-        if (cantidad + l.cantidadPeriodo > l.cantidadLimite)
+        if (cantidad + l.cantidadPeriodo > unidadesMedicion(actual.cantidad))
           datoNoValido(
             'SUB_MEASUREMENT_EXCESS',
             'Las unidades aprobadas del cambio ya se han consumido',

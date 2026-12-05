@@ -145,6 +145,23 @@ describe('Fase 31 — mediciones, acopios y cierre de subcontrata', () => {
     return linea.id;
   }
 
+  async function otroContrato(e: Awaited<ReturnType<typeof escenario>>) {
+    const [otro] = await getDb()
+      .insert(contratosSubcontrata)
+      .values({
+        companyId,
+        proveedorId: e.contrato.proveedorId,
+        proyectoId: e.obra.id,
+        status: 'activo',
+        numeroContrato: 'F31-02',
+        fechaInicio: '2026-09-01',
+        fechaFinPrevista: '2027-03-31',
+        importeTotal: '10000.00',
+      })
+      .returning();
+    return '/subcontratas/contratos/' + otro.id;
+  }
+
   const octubre = {
     fecha: '2026-10-28',
     periodoDesde: '2026-10-01',
@@ -432,19 +449,7 @@ describe('Fase 31 — mediciones, acopios y cierre de subcontrata', () => {
 
   it('limita el consumo del presupuesto entre contratos y acota la contención', async () => {
     const e = await escenario();
-    const [otro] = await getDb()
-      .insert(contratosSubcontrata)
-      .values({
-        companyId,
-        proveedorId: e.contrato.proveedorId,
-        proyectoId: e.obra.id,
-        status: 'activo',
-        numeroContrato: 'F31-02',
-        fechaInicio: '2026-09-01',
-        fechaFinPrevista: '2027-03-31',
-        importeTotal: '10000.00',
-      })
-      .returning();
+    const otraRuta = await otroContrato(e);
     const medir = (ruta: string, periodo = octubre) =>
       e
         .api()
@@ -470,9 +475,8 @@ describe('Fase 31 — mediciones, acopios y cierre de subcontrata', () => {
     problema(contencion, 503, 'DB_TRANSACTION_BUSY');
     expect(contencion.headers['retry-after']).toBe('1');
     const primero = (await medir(e.ruta).expect(201)).body.certificacion;
-    const segundo = (
-      await medir('/subcontratas/contratos/' + otro.id, noviembre).expect(201)
-    ).body.certificacion;
+    const segundo = (await medir(otraRuta, noviembre).expect(201)).body
+      .certificacion;
     const aprobar = (c: { id: string; version: number }) =>
       e
         .api()
@@ -485,6 +489,42 @@ describe('Fase 31 — mediciones, acopios y cierre de subcontrata', () => {
       422,
       'SUB_MEASUREMENT_EXCESS',
     );
+  });
+
+  it('aplica el límite vigente de un cambio aprobado al consumo de todos los contratos', async () => {
+    const e = await escenario();
+    const otraRuta = await otroContrato(e);
+    const origenId = await cambio(e.obra.id, 1, 'modificado', '100.00');
+    const medir = async (ruta: string, cantidadOrigen: string) => {
+      const { body } = await e
+        .api()
+        .post(ruta + '/mediciones')
+        .send({
+          ...octubre,
+          lineas: [{ origen: 'cambio', origenId, cantidadOrigen }],
+        })
+        .expect(201);
+      return body.certificacion;
+    };
+    const aprobar = (c: { id: string; version: number }) =>
+      e
+        .api()
+        .post(certRuta(c.id) + '/aprobar')
+        .set('If-Match', ifMatch(c.version));
+
+    await aprobar(await medir(e.ruta, '0.4000')).expect(201);
+    const segundo = await medir(otraRuta, '0.5000');
+    await getDb()
+      .update(changeOrderLineas)
+      .set({ cantidad: '0.7500', importe: '75.00' })
+      .where(eq(changeOrderLineas.id, origenId));
+
+    problema(await aprobar(segundo), 422, 'SUB_MEASUREMENT_EXCESS');
+    const detalle = await e.api().get(certRuta(segundo.id)).expect(200);
+    expect(detalle.body).toMatchObject({
+      status: 'borrador',
+      version: segundo.version,
+    });
   });
 
   it('respeta el perímetro de obras y sociedades al medir y registrar acopios', async () => {
