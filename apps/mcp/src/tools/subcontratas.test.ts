@@ -162,4 +162,24 @@ describe('herramientas MCP de subcontratas', () => {
     expect(r.isError).toBe(true);
     expect(r.content[0].text).toMatch(/PRL/);
   });
+
+  it('propaga el exceso de medición como un 422 estructurado', async () => {
+    const problema = {
+      status: 422,
+      errorCode: 'SUB_MEASUREMENT_EXCESS',
+      detail: 'Las unidades aprobadas del cambio ya se han consumido',
+      correlationId: 'exceso-medicion-f31',
+    };
+    fetchMock
+      .mockResolvedValueOnce(json({ id: CERT, version: 3 }))
+      .mockResolvedValueOnce(json(problema, 422));
+
+    const r = await herramientas().get('aprobar_certificacion_subcontrata')!({
+      id: CERT,
+    });
+
+    expect(r.isError).toBe(true);
+    expect(r.structuredContent).toEqual(problema);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
 });

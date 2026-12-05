@@ -283,7 +283,9 @@ export function registrarSubcontratas(server: McpServer) {
       description:
         'Aprueba una certificación de subcontrata en borrador: la recalcula ' +
         'con el contrato vigente y actualiza la producción ejecutada del ' +
-        'contrato. Exige que la subcontrata esté apta por PRL (409 si tiene ' +
+        'contrato. Si se agotan las unidades autorizadas, devuelve 422 ' +
+        'SUB_MEASUREMENT_EXCESS y conserva el borrador. Exige que la subcontrata ' +
+        'esté apta por PRL (409 si tiene ' +
         'documentación bloqueante vencida o a punto de vencer). Requiere rol ' +
         'admin, gerente o administración.',
       inputSchema: {
