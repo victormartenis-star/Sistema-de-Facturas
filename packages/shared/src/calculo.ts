@@ -3972,6 +3972,94 @@ export function mesesEntre(desde: string, hasta: string): string[] {
   return out;
 }
 
+export interface PartidaPlanificable {
+  importeCentimos: bigint;
+  fechaInicio: string | null;
+  fechaFin: string | null;
+}
+
+function fechaPlanificable(fecha: string | null): fecha is string {
+  if (!fecha || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(fecha)) return false;
+  const dia = new Date(`${fecha}T00:00:00Z`);
+  return Number.isFinite(dia.getTime()) && dia.toISOString().startsWith(fecha);
+}
+
+/** Reparte por meses naturales inclusivos. El primer mes gana los empates de resto. */
+export function calcularPlanificacion(
+  partidas: readonly PartidaPlanificable[],
+) {
+  let fechaInicio: string | null = null;
+  let fechaFin: string | null = null;
+  let presupuestoProgramadoCentimos = 0n;
+  let presupuestoSinProgramarCentimos = 0n;
+  const meses = new Map<string, bigint>();
+  for (const partida of partidas) {
+    const { fechaInicio: inicio, fechaFin: fin, importeCentimos } = partida;
+    if (!fechaPlanificable(inicio) || !fechaPlanificable(fin) || fin < inicio) {
+      presupuestoSinProgramarCentimos += importeCentimos;
+      continue;
+    }
+    presupuestoProgramadoCentimos += importeCentimos;
+    if (fechaInicio === null || inicio < fechaInicio) fechaInicio = inicio;
+    if (fechaFin === null || fin > fechaFin) fechaFin = fin;
+    const periodos = mesesEntre(inicio.slice(0, 7), fin.slice(0, 7));
+    const reparto = repartirCents(
+      importeCentimos,
+      periodos.map(() => 1n),
+    );
+    periodos.forEach((mes, i) =>
+      meses.set(mes, (meses.get(mes) ?? 0n) + reparto[i]),
+    );
+  }
+  return {
+    fechaInicio,
+    fechaFin,
+    presupuestoProgramadoCentimos,
+    presupuestoSinProgramarCentimos,
+    meses,
+  };
+}
+
+function importesCurvaS(pv: bigint, plan: bigint, avance: bigint) {
+  return {
+    pvLineaBaseCentimos: pv,
+    planVigenteCentimos: plan,
+    avanceCertificadoCentimos: avance,
+    desviacionPlanCentimos: plan - pv,
+    desviacionAvanceCentimos: avance - pv,
+  };
+}
+
+/** Desviaciones mensual y acumulada contra el PV de la misma línea base. */
+export function calcularCurvaS(
+  lineaBase: ReadonlyMap<string, bigint>,
+  planVigente: ReadonlyMap<string, bigint>,
+  avanceCertificado: ReadonlyMap<string, bigint>,
+) {
+  const meses = [
+    ...lineaBase.keys(),
+    ...planVigente.keys(),
+    ...avanceCertificado.keys(),
+  ].sort();
+  if (meses.length === 0) return [];
+  let pvAcumulado = 0n;
+  let planAcumulado = 0n;
+  let avanceAcumulado = 0n;
+  return mesesEntre(meses[0], meses[meses.length - 1]).map((mes) => {
+    const pv = lineaBase.get(mes) ?? 0n;
+    const plan = planVigente.get(mes) ?? 0n;
+    const avance = avanceCertificado.get(mes) ?? 0n;
+    pvAcumulado += pv;
+    planAcumulado += plan;
+    avanceAcumulado += avance;
+    return {
+      mes,
+      mensual: importesCurvaS(pv, plan, avance),
+      acumulado: importesCurvaS(pvAcumulado, planAcumulado, avanceAcumulado),
+    };
+  });
+}
+
 /* ───────────────────── estado de cambios en el patrimonio neto (ECPN) ─────────────────────
  * Columnas por masa de PN y filas por naturaleza del movimiento del ejercicio:
  *   saldo inicial (apertura) · total de ingresos y gastos reconocidos (el

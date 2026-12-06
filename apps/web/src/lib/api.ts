@@ -78,6 +78,12 @@ import {
   nuevoUuid,
 } from './api-error';
 import type { ExportRecurso, PaginaDto } from '@erp/shared';
+import {
+  versionLineaBaseSchema,
+  type CurvaSDto,
+  type LineaBaseDto,
+  type ResumenLineaBaseDto,
+} from '@erp/shared';
 import type {
   AsignacionObraCreateInput,
   AsignacionObraDto,
@@ -679,6 +685,30 @@ export const authApi = {
       body: JSON.stringify({ refreshToken }),
     }),
   me: () => request<UserDto>('/auth/me'),
+};
+
+const rutaLineasBase = (obraId: string) => `/projects/${obraId}/lineas-base`;
+
+export const planificacionApi = {
+  listar: (obraId: string) =>
+    request<ResumenLineaBaseDto[]>(rutaLineasBase(obraId)),
+  generar: (obraId: string, clave: string) =>
+    request<LineaBaseDto>(rutaLineasBase(obraId), {
+      method: 'POST',
+      headers: idempotencyKey(clave),
+    }),
+  aprobar: (obraId: string, id: string, version: number, clave: string) =>
+    request<LineaBaseDto>(`${rutaLineasBase(obraId)}/${id}/aprobar`, {
+      method: 'POST',
+      headers: {
+        ...(versionLineaBaseSchema.safeParse(version).success
+          ? ifMatch(version)
+          : {}),
+        ...idempotencyKey(clave),
+      },
+    }),
+  curvaS: (obraId: string, id: string) =>
+    request<CurvaSDto>(`${rutaLineasBase(obraId)}/${id}/curva-s`),
 };
 
 export const projectsApi = {

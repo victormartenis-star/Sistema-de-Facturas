@@ -1,7 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import { and, eq, inArray, isNull, type SQL } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
-import { projects } from '@erp/db';
+import { projects, type Tx } from '@erp/db';
 import type { DbService } from '../db/db.service';
 
 /**
@@ -27,12 +27,13 @@ export function obraNoEncontrada(): NotFoundException {
 export async function exigirObraAccesible(
   dbs: DbService,
   projectId: string,
+  opciones?: { tx: Tx; bloquear?: boolean },
 ): Promise<void> {
-  const allowed = await dbs.getObrasAccesibles();
+  const allowed = await dbs.getObrasAccesibles(opciones?.tx);
   if (allowed !== null && !allowed.includes(projectId)) {
     throw obraNoEncontrada();
   }
-  const [row] = await dbs.db
+  const consulta = (opciones?.tx ?? dbs.db)
     .select({ id: projects.id })
     .from(projects)
     .where(
@@ -43,6 +44,7 @@ export async function exigirObraAccesible(
       ),
     )
     .limit(1);
+  const [row] = await (opciones?.bloquear ? consulta.for('update') : consulta);
   if (!row) throw obraNoEncontrada();
 }
 

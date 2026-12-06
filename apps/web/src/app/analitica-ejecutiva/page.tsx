@@ -19,6 +19,7 @@ import { useAuth } from '@/lib/auth';
 import { usePermisos } from '@/lib/permisos';
 import { useAvisarError, useToast } from '@/components/toast';
 import { IconChart } from '@/components/icons';
+import { PlanificacionObra } from '@/components/planificacion-obra';
 import {
   EmptyState,
   ErrorBanner,
@@ -157,7 +158,7 @@ export default function AnaliticaEjecutivaPage() {
   const obras = useQuery({
     queryKey: ['projects', 'list', '', ''],
     queryFn: () => projectsApi.list('', ''),
-    enabled: puedeEscenarios,
+    enabled: verCuadro,
   });
   const verificacion = useQuery({
     queryKey: ['analitica-ejecutiva', 'verificar', abierto],
@@ -459,6 +460,10 @@ export default function AnaliticaEjecutivaPage() {
           </div>
         )}
       </section>
+
+      {obraEvm && obras.data?.some((obra) => obra.id === obraEvm) && (
+        <PlanificacionObra key={obraEvm} obraId={obraEvm} />
+      )}
 
       {/* ───────────── EVM por obra ───────────── */}
       {obraEvm && (

@@ -95,3 +95,4 @@ export * from './resiliencia';
 
 export * from './fase31';
 export * from './co-pa';
+export * from './planificacion';

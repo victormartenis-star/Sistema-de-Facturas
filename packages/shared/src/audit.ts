@@ -16,6 +16,7 @@ export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 export const AUDIT_ENTITY_TYPES = [
   'export',
   'project',
+  'linea_base_planificacion',
   'budget',
   'certification',
   'certification_line',

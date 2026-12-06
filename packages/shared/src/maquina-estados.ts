@@ -61,6 +61,7 @@ import {
   type EstadoEjecucionReparto,
 } from './control-analitico';
 import { ORDEN_TRABAJO_TRANSITIONS, type EstadoOrdenTrabajo } from './eam';
+import { LINEA_BASE_TRANSICIONES, type EstadoLineaBase } from './planificacion';
 import { APPROVAL_STEP_TRANSITIONS, type EstadoPasoAprobacion } from './grc';
 import {
   PARTIDA_REMESA_TRANSITIONS,
@@ -138,6 +139,7 @@ export interface EstadoPorEntidad {
   /** Ejecución de un ciclo de reparto CO: contabilizado → revertido. */
   allocation_run: EstadoEjecucionReparto;
   abc_run: 'simulado' | 'contabilizado' | 'revertido';
+  linea_base_planificacion: EstadoLineaBase;
   /** Anticipos y compensaciones de la cartera: vigente → anulado. */
   third_party_advance: EstadoDocumentoCartera;
   third_party_netting: EstadoDocumentoCartera;
@@ -243,6 +245,8 @@ function tablaDe(entidad: EntidadConEstado): Record<string, readonly string[]> {
         contabilizado: ['revertido'],
         revertido: [],
       };
+    case 'linea_base_planificacion':
+      return LINEA_BASE_TRANSICIONES;
     case 'third_party_advance':
     case 'third_party_netting':
       return DOCUMENTO_CARTERA_TRANSITIONS;

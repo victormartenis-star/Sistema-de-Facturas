@@ -29,6 +29,10 @@ import { Autorizado } from '@/components/autorizado';
 import { StatusBadge } from '@/components/status-badge';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { CostControlDashboard } from '@/components/cost-control-dashboard';
+import {
+  PlanificacionObra,
+  planificacionObraQueryKey,
+} from '@/components/planificacion-obra';
 import { useAvisarError, useToast } from '@/components/toast';
 import {
   IconChart,
@@ -141,8 +145,11 @@ function PhaseModal({
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
-            <label className={labelCls}>Inicio planificado</label>
+            <label className={labelCls} htmlFor="fase-inicio-planificado">
+              Inicio planificado
+            </label>
             <input
+              id="fase-inicio-planificado"
               type="date"
               className={fieldCls}
               value={plannedStartDate}
@@ -150,8 +157,11 @@ function PhaseModal({
             />
           </div>
           <div>
-            <label className={labelCls}>Fin planificado</label>
+            <label className={labelCls} htmlFor="fase-fin-planificado">
+              Fin planificado
+            </label>
             <input
+              id="fase-fin-planificado"
               type="date"
               className={fieldCls}
               value={plannedEndDate}
@@ -525,6 +535,7 @@ export default function ObraDetallePage() {
   const [deleteCert, setDeleteCert] = useState<CertificationDto | null>(null);
 
   const invalidate = () => {
+    qc.invalidateQueries({ queryKey: planificacionObraQueryKey(id) });
     qc.invalidateQueries({ queryKey: ['phases', id] });
     qc.invalidateQueries({ queryKey: ['deviation', id] });
     qc.invalidateQueries({ queryKey: ['certifications', id] });
@@ -1022,6 +1033,8 @@ export default function ObraDetallePage() {
           </div>
         )}
       </section>
+
+      <PlanificacionObra key={id} obraId={id} gestionar />
 
       {/* Control de costes en tiempo real (Fase 10): BAC/AC/EV, margen, CPI,
           EAC y alertas de sobrecoste por partida — ver

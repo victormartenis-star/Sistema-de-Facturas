@@ -8,6 +8,7 @@ import {
   closeDb,
   companies,
   Db,
+  type DbOrTx,
   getDb,
   userProjectAccess,
   users,
@@ -66,10 +67,10 @@ export class DbService implements OnModuleDestroy {
    * }
    * ```
    */
-  async getObrasAccesibles(): Promise<string[] | null> {
+  async getObrasAccesibles(db?: DbOrTx): Promise<string[] | null> {
     const ctx = this.getContext();
     if (ctx.role !== 'obra' && ctx.role !== 'cliente') return null;
-    const rows = await this.db
+    const rows = await (db ?? this.db)
       .select({ projectId: userProjectAccess.projectId })
       .from(userProjectAccess)
       .where(eq(userProjectAccess.userId, ctx.userId));
