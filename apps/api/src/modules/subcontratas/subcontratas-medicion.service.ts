@@ -26,6 +26,7 @@ import {
 import {
   amortizarAcopio,
   baseCertificacionMedida,
+  cantidadesHistoricasEdt,
   centsToNumeric,
   evidenciaAutofacturaSchema,
   MedicionSubcontrataError,
@@ -33,7 +34,7 @@ import {
   toCents,
   unidadesMedicion,
   unidadesMedicionTexto,
-  valorarMedicion,
+  valorarMedicionConSaldoInicial,
   type AcopioSubcontrataDto,
   type AcopioSubcontrataInput,
   type MedicionSubcontrataDto,
@@ -43,6 +44,7 @@ import {
 import type { z } from 'zod';
 import { AuditService } from '../../audit/audit.service';
 import { verificarVersion } from '../../common/version';
+import { imputacionesVigentesEdt } from './subcontratas-edt.repo';
 
 type Acopio = typeof acopiosSubcontrata.$inferSelect;
 type Contrato = ContratoSubcontrata;
@@ -336,6 +338,13 @@ export class SubcontratasMedicionService {
 
   async preparar(tx: Tx, c: Contrato, d: DatosMedicion) {
     const catalogo = await this.catalogo(tx, c);
+    const historicas = d.lineas.some((l) => l.origen === 'presupuesto')
+      ? cantidadesHistoricasEdt(
+          (await imputacionesVigentesEdt(tx, c.companyId, c.proyectoId)).filter(
+            (fila) => fila.contratoId === c.id,
+          ),
+        )
+      : new Map<string, bigint>();
     const lineas: Linea[] = [];
     let obra = 0n;
     for (const l of d.lineas) {
@@ -377,13 +386,15 @@ export class SubcontratasMedicionService {
         );
       const cantidadOrigen = unidadesMedicion(l.cantidadOrigen);
       const cantidadLimite = unidadesMedicion(o.cantidad);
+      const inicial = historicas.get(l.origenId) ?? 0n;
       const v = medir(() =>
-        valorarMedicion(
+        valorarMedicionConSaldoInicial(
           cantidadOrigen,
-          previa?.cantidad ?? 0n,
+          previa?.cantidad ?? inicial,
           cantidadLimite,
           precio,
           previa?.importe ?? 0n,
+          inicial,
         ),
       );
       obra += v.importePeriodo;
@@ -551,6 +562,8 @@ export class SubcontratasMedicionService {
         ? evidenciaAutofacturaSchema.parse(m.autofactura)
         : null,
       lineas: lineas.map((l) => ({
+        lineaMedicionId: l.id,
+        phaseId: l.phaseId,
         origen: l.cambioLineaId ? 'cambio' : 'presupuesto',
         origenId: l.origenId,
         clase: l.clase,
@@ -629,6 +642,9 @@ export class SubcontratasMedicionService {
       const porPartida = new Map(
         consumo.map((l) => [l.id, BigInt(l.cantidad)]),
       );
+      const historicas = cantidadesHistoricasEdt(
+        await imputacionesVigentesEdt(tx, c.companyId, c.proyectoId),
+      );
       for (const l of bases) {
         const actual = partidas.find((p) => p.id === l.origenId);
         if (!actual || unidadesMedicion(actual.precio) !== l.precio)
@@ -637,7 +653,9 @@ export class SubcontratasMedicionService {
             'La partida cambió desde el borrador; vuelve a medir',
           );
         if (
-          (porPartida.get(l.origenId) ?? 0n) + l.cantidadPeriodo >
+          (historicas.get(l.origenId) ?? 0n) +
+            (porPartida.get(l.origenId) ?? 0n) +
+            l.cantidadPeriodo >
           unidadesMedicion(actual.cantidad)
         )
           datoNoValido(

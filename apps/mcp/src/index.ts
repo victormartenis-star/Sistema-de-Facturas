@@ -27,6 +27,7 @@ import { registrarDocumentos } from './tools/documentos';
 import { registrarLineasCertificacion } from './tools/lineas_certificacion';
 import { registrarAuditoria } from './tools/auditoria';
 import { registrarSubcontratas } from './tools/subcontratas';
+import { registrarEdtSubcontrata } from './tools/edt-subcontrata';
 import { registrarPlanificacion } from './tools/planificacion';
 import { registrarCoPa } from './tools/co-pa';
 import { registrarContabilidad } from './tools/contabilidad';
@@ -83,6 +84,7 @@ async function main() {
   registrarLineasCertificacion(server);
   registrarAuditoria(server);
   registrarSubcontratas(server);
+  registrarEdtSubcontrata(server);
   registrarPlanificacion(server);
   registrarCoPa(server);
   registrarContabilidad(server);

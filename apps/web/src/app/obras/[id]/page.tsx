@@ -29,6 +29,7 @@ import { Autorizado } from '@/components/autorizado';
 import { StatusBadge } from '@/components/status-badge';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { CostControlDashboard } from '@/components/cost-control-dashboard';
+import { EdtEnObra } from '@/components/subcontratas-edt';
 import {
   PlanificacionObra,
   planificacionObraQueryKey,
@@ -1035,6 +1036,7 @@ export default function ObraDetallePage() {
       </section>
 
       <PlanificacionObra key={id} obraId={id} gestionar />
+      <EdtEnObra key={`edt-${id}`} obraId={id} />
 
       {/* Control de costes en tiempo real (Fase 10): BAC/AC/EV, margen, CPI,
           EAC y alertas de sobrecoste por partida — ver

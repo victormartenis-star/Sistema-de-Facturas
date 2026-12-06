@@ -19,6 +19,7 @@ export default defineConfig({
     './src/schema.ts',
     './src/schema-co-pa.ts',
     './src/schema-planificacion.ts',
+    './src/schema-edt-subcontrata.ts',
   ],
   out: './drizzle',
   dbCredentials: {

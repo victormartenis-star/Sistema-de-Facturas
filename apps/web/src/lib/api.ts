@@ -6,6 +6,12 @@ import type {
   CuboCoPaDto,
   CuboCoPaQuery,
 } from '@erp/shared';
+import {
+  expedienteEdtSubcontrataSchema,
+  type AsignarEdtSubcontrataInput,
+  type AvanceEdtSubcontrataDto,
+  type ExpedienteEdtSubcontrataDto,
+} from '@erp/shared';
 import type {
   AnularMovimientoPolizaInput,
   ConciliacionAutomaticaInput,
@@ -2467,6 +2473,34 @@ export const exportsApi = {
 
 /** Certificaciones de subcontrata y retención de garantía. */
 export const subcontratasApi = {
+  obtenerEdt: (id: string) =>
+    request<ExpedienteEdtSubcontrataDto>(
+      `/subcontratas/certificaciones/${id}/edt`,
+    ),
+  asignarEdt: (
+    id: string,
+    datos: AsignarEdtSubcontrataInput,
+    version: number,
+    clave: string,
+  ) =>
+    request<ExpedienteEdtSubcontrataDto>(
+      `/subcontratas/certificaciones/${id}/edt`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(datos),
+        headers: {
+          ...(expedienteEdtSubcontrataSchema.shape.version.safeParse(version)
+            .success
+            ? ifMatch(version)
+            : {}),
+          ...idempotencyKey(clave),
+        },
+      },
+    ),
+  avanceEdt: (obraId: string) =>
+    request<AvanceEdtSubcontrataDto>(
+      `/projects/${obraId}/avance-edt-subcontratas`,
+    ),
   origenes: (id: string) =>
     request<OrigenMedicionDto[]>(
       `/subcontratas/contratos/${id}/origenes-medicion`,

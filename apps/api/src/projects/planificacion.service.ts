@@ -1,7 +1,5 @@
 import {
-  BadRequestException,
   ConflictException,
-  HttpException,
   Injectable,
   NotFoundException,
   PreconditionFailedException,
@@ -10,7 +8,6 @@ import {
   budgetItems,
   budgets,
   certifications,
-  idempotencyKeys,
   lineasBasePlanificacion as lineasBase,
   mesesLineaBasePlanificacion as mesesBase,
   projectPhases,
@@ -23,22 +20,23 @@ import {
   lineaBaseSchema,
   obraPlanificacionParamsSchema,
   toCents,
-  versionLineaBaseSchema,
   type CurvaSDto,
   type LineaBaseDto,
   type ResumenLineaBaseDto,
 } from '@erp/shared';
-import { and, asc, desc, eq, isNull, lt, notExists, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, notExists, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { AuditService, type EntradaAuditoria } from '../audit/audit.service';
 import { exigirObraAccesible } from '../common/acceso-obra';
 import { cambiarEstado } from '../common/cambiar-estado';
 import {
-  CODIGO_CLAVE_REUTILIZADA,
-  CODIGO_EN_CURSO,
-  hashCuerpo,
-} from '../common/idempotencia/idempotencia.interceptor';
-import { CODIGO_VERSION_CONFLICT } from '../common/version';
+  completarIdempotenciaTx,
+  reservarIdempotenciaTx,
+} from '../common/idempotencia/idempotencia-transaccional';
+import {
+  CODIGO_VERSION_CONFLICT,
+  exigirIfMatchPositivo,
+} from '../common/version';
 import { DbService } from '../db/db.service';
 
 type Cabecera = typeof lineasBase.$inferSelect;
@@ -87,29 +85,6 @@ function serializarImportes(
     desviacionPlanCentimos: importes.desviacionPlanCentimos.toString(),
     desviacionAvanceCentimos: importes.desviacionAvanceCentimos.toString(),
   };
-}
-
-function versionExigida(ifMatch: string | undefined): number {
-  if (ifMatch === undefined) {
-    throw new HttpException(
-      {
-        code: 'PRECONDITION_REQUIRED',
-        message: 'Falta la cabecera If-Match con la versión de la línea base',
-      },
-      428,
-    );
-  }
-  const coincidencia = /^(?:"([1-9]\d*)"|([1-9]\d*))$/.exec(ifMatch.trim());
-  const version = versionLineaBaseSchema.safeParse(
-    Number(coincidencia?.[1] ?? coincidencia?.[2]),
-  );
-  if (!version.success) {
-    throw new BadRequestException({
-      code: 'IF_MATCH_INVALID',
-      message: 'If-Match debe contener una versión entera positiva',
-    });
-  }
-  return version.data;
 }
 
 @Injectable()
@@ -189,7 +164,7 @@ export class PlanificacionService {
     idempotencyKey?: string,
   ) {
     lineaBaseParamsSchema.parse({ obraId, lineaBaseId });
-    const version = versionExigida(ifMatch);
+    const version = exigirIfMatchPositivo(ifMatch, 'la línea base');
     return this.mutar(
       obraId,
       idempotencyKey,
@@ -433,96 +408,31 @@ export class PlanificacionService {
     ) => Promise<{ anterior: LineaBaseDto | null; lineaBase: LineaBaseDto }>,
   ) {
     const { companyId, userId } = this.dbs.getContext();
-    const clave = idempotencyKey?.trim();
-    if (
-      clave !== undefined &&
-      (!clave || clave.length > 255 || /\p{Cc}/u.test(clave))
-    ) {
-      throw new BadRequestException({
-        code: 'IDEMPOTENCY_KEY_INVALID',
-        message: 'Idempotency-Key debe tener entre 1 y 255 caracteres válidos',
-      });
-    }
     const ruta = `/projects/${obraId}/lineas-base${lineaBaseId ? `/${lineaBaseId}/aprobar` : ''}`;
 
     return this.dbs.db.transaction(async (tx) => {
       await exigirObraAccesible(this.dbs, obraId, { tx, bloquear: true });
-      let registroId: string | undefined;
-      if (clave) {
-        const reserva = {
-          userId,
-          method: 'POST',
-          path: ruta,
-          requestHash: hashCuerpo(null),
-          requestContextHash: hashCuerpo({
-            userId,
-            obraId,
-            lineaBaseId,
-            version,
-          }),
-          status: 'procesando',
-          expiresAt: sql`now() + interval '24 hours'`,
-          responseStatus: null,
-          responseBody: null,
-          lockedUntil: null,
+      const reserva = await reservarIdempotenciaTx(tx, {
+        companyId,
+        userId,
+        clave: idempotencyKey,
+        metodo: 'POST',
+        ruta,
+        cuerpo: null,
+        contexto: { userId, obraId, lineaBaseId, version },
+      });
+      if (reserva.repetida)
+        return {
+          lineaBase: lineaBaseSchema.parse(reserva.respuesta),
+          repetida: true,
         };
-        const [registro] = await tx
-          .insert(idempotencyKeys)
-          .values({ ...reserva, companyId, key: clave })
-          .onConflictDoUpdate({
-            target: [idempotencyKeys.companyId, idempotencyKeys.key],
-            set: reserva,
-            setWhere: lt(idempotencyKeys.expiresAt, sql`now()`),
-          })
-          .returning({ id: idempotencyKeys.id });
-        if (!registro) {
-          const [existente] = await tx
-            .select()
-            .from(idempotencyKeys)
-            .where(
-              and(
-                eq(idempotencyKeys.companyId, companyId),
-                eq(idempotencyKeys.key, clave),
-              ),
-            );
-          if (
-            existente.userId !== userId ||
-            existente.method !== 'POST' ||
-            existente.path !== ruta ||
-            existente.requestHash !== reserva.requestHash ||
-            existente.requestContextHash !== reserva.requestContextHash
-          ) {
-            throw new ConflictException({
-              code: CODIGO_CLAVE_REUTILIZADA,
-              message: 'La Idempotency-Key ya se usó con otra petición',
-            });
-          }
-          if (existente.status !== 'completada') {
-            throw new ConflictException({
-              code: CODIGO_EN_CURSO,
-              message: 'La petición con esta Idempotency-Key está en curso',
-            });
-          }
-          return {
-            lineaBase: lineaBaseSchema.parse(existente.responseBody),
-            repetida: true,
-          };
-        }
-        registroId = registro.id;
-      }
-
       const { anterior, lineaBase } = await ejecutar(tx, companyId);
-      if (registroId) {
-        const respuesta = {
-          status: 'completada',
-          responseStatus: anterior ? 200 : 201,
-          responseBody: lineaBase,
-        };
-        await tx
-          .update(idempotencyKeys)
-          .set(respuesta)
-          .where(eq(idempotencyKeys.id, registroId));
-      }
+      await completarIdempotenciaTx(
+        tx,
+        reserva.id,
+        anterior ? 200 : 201,
+        lineaBase,
+      );
       const evento: EntradaAuditoria = {
         entityType: 'linea_base_planificacion',
         entityId: lineaBase.id,

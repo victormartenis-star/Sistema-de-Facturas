@@ -3,14 +3,20 @@ import { Pool } from 'pg';
 import * as base from './schema';
 import * as coPa from './schema-co-pa';
 import * as planificacion from './schema-planificacion';
+import * as edtSubcontrata from './schema-edt-subcontrata';
 
 export * from './schema';
 export * from './schema-co-pa';
 export * from './schema-planificacion';
-export const schema: typeof base & typeof coPa & typeof planificacion = {
+export * from './schema-edt-subcontrata';
+export const schema: typeof base &
+  typeof coPa &
+  typeof planificacion &
+  typeof edtSubcontrata = {
   ...base,
   ...coPa,
   ...planificacion,
+  ...edtSubcontrata,
 };
 
 export type Db = NodePgDatabase<typeof schema>;

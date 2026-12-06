@@ -10,29 +10,9 @@ import {
 } from '@erp/shared';
 import { z } from 'zod';
 import { pedir, pedirVersionado } from '../api';
-import { ejecutar } from '../comun';
+import { ejecutarConSalida, salidaConProblema } from '../comun';
 
 const listado = z.object({ items: z.array(resumenLineaBaseSchema) });
-const problema = z.object({
-  status: z.number(),
-  errorCode: z.string().optional(),
-  detail: z.string(),
-  correlationId: z.string().optional(),
-});
-const salida = <T extends z.ZodTypeAny>(datos: T) => ({
-  resultado: z.union([datos, problema]),
-});
-
-/** Algunos clientes MCP validan también structuredContent cuando isError es true. */
-async function ejecutarPlanificacion<T>(fn: () => Promise<T>) {
-  const { structuredContent, ...resto } = await ejecutar(fn);
-  return {
-    ...resto,
-    ...(structuredContent && {
-      structuredContent: { resultado: structuredContent },
-    }),
-  };
-}
 const clave = z
   .string()
   .trim()
@@ -54,11 +34,11 @@ export function registrarPlanificacion(server: McpServer) {
       description:
         'Guarda un borrador de línea base del presupuesto activo con su PV mensual y el importe sin programar.',
       inputSchema: { ...obraPlanificacionParamsSchema.shape, clave },
-      outputSchema: salida(lineaBaseSchema),
+      outputSchema: salidaConProblema(lineaBaseSchema),
       annotations: { readOnlyHint: false },
     },
     async ({ obraId, clave }) =>
-      ejecutarPlanificacion(async () =>
+      ejecutarConSalida(async () =>
         lineaBaseSchema.parse(await pedir(ruta(obraId), post(clave))),
       ),
   );
@@ -73,11 +53,11 @@ export function registrarPlanificacion(server: McpServer) {
         version: versionLineaBaseSchema,
         clave,
       },
-      outputSchema: salida(lineaBaseSchema),
+      outputSchema: salidaConProblema(lineaBaseSchema),
       annotations: { readOnlyHint: false },
     },
     async ({ obraId, lineaBaseId, version, clave }) =>
-      ejecutarPlanificacion(async () =>
+      ejecutarConSalida(async () =>
         lineaBaseSchema.parse(
           await pedirVersionado(
             `${ruta(obraId)}/${lineaBaseId}/aprobar`,
@@ -95,11 +75,11 @@ export function registrarPlanificacion(server: McpServer) {
       description:
         'Lista las líneas base de la obra, con su estado y los importes programado y sin programar en céntimos.',
       inputSchema: obraPlanificacionParamsSchema.shape,
-      outputSchema: salida(listado),
+      outputSchema: salidaConProblema(listado),
       annotations: { readOnlyHint: true },
     },
     async ({ obraId }) =>
-      ejecutarPlanificacion(async () =>
+      ejecutarConSalida(async () =>
         listado.parse({ items: await pedir(ruta(obraId)) }),
       ),
   );
@@ -110,11 +90,11 @@ export function registrarPlanificacion(server: McpServer) {
       description:
         'Consulta una línea base de la obra y su desglose mensual de PV en céntimos.',
       inputSchema: lineaBaseParamsSchema.shape,
-      outputSchema: salida(lineaBaseSchema),
+      outputSchema: salidaConProblema(lineaBaseSchema),
       annotations: { readOnlyHint: true },
     },
     async ({ obraId, lineaBaseId }) =>
-      ejecutarPlanificacion(async () =>
+      ejecutarConSalida(async () =>
         lineaBaseSchema.parse(await pedir(`${ruta(obraId)}/${lineaBaseId}`)),
       ),
   );
@@ -125,11 +105,11 @@ export function registrarPlanificacion(server: McpServer) {
       description:
         'Compara el PV de la línea base aprobada seleccionada, el plan vigente y la producción facturada. Serie mensual y acumulada en céntimos.',
       inputSchema: lineaBaseParamsSchema.shape,
-      outputSchema: salida(curvaSSchema),
+      outputSchema: salidaConProblema(curvaSSchema),
       annotations: { readOnlyHint: true },
     },
     async ({ obraId, lineaBaseId }) =>
-      ejecutarPlanificacion(async () =>
+      ejecutarConSalida(async () =>
         curvaSSchema.parse(
           await pedir(`${ruta(obraId)}/${lineaBaseId}/curva-s`),
         ),

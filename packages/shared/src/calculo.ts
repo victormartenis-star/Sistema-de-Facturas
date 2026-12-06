@@ -5247,6 +5247,183 @@ export function valorarMedicion(
   return { cantidadPeriodo: origen - anterior, importeOrigen, importePeriodo };
 }
 
+/** Los importes de origen de Fase 31 solo valoran las unidades posteriores al saldo inicial. */
+export function valorarMedicionConSaldoInicial(
+  origen: bigint,
+  anterior: bigint,
+  limite: bigint,
+  precio: bigint,
+  importeAnterior: bigint,
+  cantidadInicial: bigint,
+) {
+  return valorarMedicion(
+    origen - cantidadInicial,
+    anterior - cantidadInicial,
+    limite - cantidadInicial,
+    precio,
+    importeAnterior,
+  );
+}
+
+/** Reparte el importe ya certificado, en orden de actividad, entre todas las unidades del periodo. */
+export function repartirMedicionEdt(
+  cantidadPeriodo: bigint,
+  importePeriodo: bigint,
+  cantidades: readonly bigint[],
+) {
+  if (
+    cantidades.length === 0 ||
+    cantidades.some((cantidad) => cantidad <= 0n) ||
+    sumCents(cantidades) !== cantidadPeriodo
+  )
+    return null;
+  return repartirCents(importePeriodo, cantidades);
+}
+
+export function superaTopeEdt(
+  consumido: bigint,
+  incremento: bigint,
+  vigente: bigint,
+): boolean {
+  return consumido + incremento > vigente;
+}
+
+export function cantidadesHistoricasEdt(
+  filas: readonly { partidaId: string | null; cantidad: bigint | null }[],
+) {
+  const porPartida = new Map<string, bigint>();
+  for (const { partidaId, cantidad } of filas) {
+    if (partidaId && cantidad !== null)
+      porPartida.set(partidaId, (porPartida.get(partidaId) ?? 0n) + cantidad);
+  }
+  return porPartida;
+}
+
+/** Los cambios aportan, como máximo, su importe aprobado, repartido entre sus líneas. */
+export function topesActividadesEdt(
+  fuentes: readonly {
+    id: string;
+    actividadId: string | null;
+    cantidad: bigint;
+    precio: bigint;
+    cambio: { id: string; aprobado: bigint } | null;
+  }[],
+) {
+  const topes = new Map<string, bigint>();
+  const cambios = new Map<
+    string,
+    {
+      aprobado: bigint;
+      lineas: { actividadId: string | null; importe: bigint }[];
+    }
+  >();
+  const sumar = (id: string, importe: bigint) =>
+    topes.set(id, (topes.get(id) ?? 0n) + importe);
+  for (const fuente of [...fuentes].sort((a, b) => a.id.localeCompare(b.id))) {
+    const importe = mulDivRound(fuente.cantidad, fuente.precio, 1_000_000n);
+    if (fuente.cambio) {
+      const { id, aprobado } = fuente.cambio;
+      const cambio = cambios.get(id) ?? { aprobado, lineas: [] };
+      cambio.lineas.push({ actividadId: fuente.actividadId, importe });
+      cambios.set(id, cambio);
+    } else if (fuente.actividadId) sumar(fuente.actividadId, importe);
+  }
+  for (const { aprobado, lineas } of cambios.values()) {
+    const pesos = lineas.map((linea) => linea.importe);
+    const total = sumCents(pesos);
+    const reparto = repartirCents(aprobado < total ? aprobado : total, pesos);
+    lineas.forEach(({ actividadId }, i) => {
+      if (actividadId) sumar(actividadId, reparto[i]);
+    });
+  }
+  return topes;
+}
+
+/** El saldo histórico está contenido en el coste certificado, al igual que el neto de acopios. */
+export function cuadrarCertificacionEdt(
+  costeCertificado: bigint,
+  medida: bigint | null,
+  imputado: bigint,
+) {
+  const obraMedida = medida ?? 0n;
+  const historico = medida === null ? costeCertificado : 0n;
+  return {
+    obraMedida,
+    historico,
+    ajusteAcopios: costeCertificado - obraMedida - historico,
+    pendiente: obraMedida + historico - imputado,
+  };
+}
+
+export interface TramoEdtSubcontrata {
+  mes: string;
+  costeCertificado: bigint;
+  obraMedida: bigint | null;
+  asignaciones: readonly {
+    actividadId: string;
+    unidad: string | null;
+    cantidad: bigint | null;
+    importeCentimos: bigint;
+  }[];
+}
+
+export function agruparAvanceEdt(tramos: readonly TramoEdtSubcontrata[]) {
+  type Actividad = {
+    medida: bigint;
+    historica: bigint;
+    unidades: Map<string, { medida: bigint; historica: bigint }>;
+  };
+  const nuevoMes = () => ({
+    coste: 0n,
+    medida: 0n,
+    historico: 0n,
+    acopios: 0n,
+    pendienteMedida: 0n,
+    pendienteHistorico: 0n,
+    actividades: new Map<string, Actividad>(),
+  });
+  const meses = new Map<string, ReturnType<typeof nuevoMes>>();
+  for (const tramo of tramos) {
+    const mes = meses.get(tramo.mes) ?? nuevoMes();
+    meses.set(tramo.mes, mes);
+    const categoria = tramo.obraMedida === null ? 'historica' : 'medida';
+    const cuadre = cuadrarCertificacionEdt(
+      tramo.costeCertificado,
+      tramo.obraMedida,
+      sumCents(tramo.asignaciones.map((a) => a.importeCentimos)),
+    );
+    mes.coste += tramo.costeCertificado;
+    mes.medida += cuadre.obraMedida;
+    mes.historico += cuadre.historico;
+    mes.acopios += cuadre.ajusteAcopios;
+    if (categoria === 'medida') mes.pendienteMedida += cuadre.pendiente;
+    else mes.pendienteHistorico += cuadre.pendiente;
+    for (const {
+      actividadId,
+      unidad,
+      cantidad,
+      importeCentimos,
+    } of tramo.asignaciones) {
+      const actividad = mes.actividades.get(actividadId) ?? {
+        medida: 0n,
+        historica: 0n,
+        unidades: new Map(),
+      };
+      mes.actividades.set(actividadId, actividad);
+      actividad[categoria] += importeCentimos;
+      if (unidad !== null && cantidad !== null) {
+        const total = actividad.unidades.get(unidad) ?? {
+          medida: 0n,
+          historica: 0n,
+        };
+        total[categoria] += cantidad;
+        actividad.unidades.set(unidad, total);
+      }
+    }
+  }
+  return meses;
+}
+
 export function amortizarAcopio(
   saldo: bigint,
   produccion: bigint,

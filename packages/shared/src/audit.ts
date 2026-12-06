@@ -22,6 +22,7 @@ export const AUDIT_ENTITY_TYPES = [
   'certification_line',
   'cert_subcontrata',
   'medicion_subcontrata',
+  'imputacion_edt_subcontrata',
   'acopio_subcontrata',
   'devolucion_garantia',
   'invoice',

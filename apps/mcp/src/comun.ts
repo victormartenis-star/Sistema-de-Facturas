@@ -1,5 +1,27 @@
-import { ZodError } from 'zod';
+import { z, ZodError } from 'zod';
 import { ErrorApi, errorDeDominio, type ErrorDeDominio } from './api';
+
+const problema = z.object({
+  status: z.number(),
+  errorCode: z.string().optional(),
+  detail: z.string(),
+  correlationId: z.string().optional(),
+});
+
+export const salidaConProblema = <T extends z.ZodTypeAny>(datos: T) => ({
+  resultado: z.union([datos, problema]),
+});
+
+/** Algunos clientes MCP validan structuredContent también cuando isError es true. */
+export async function ejecutarConSalida<T>(fn: () => Promise<T>) {
+  const { structuredContent, ...resto } = await ejecutar(fn);
+  return {
+    ...resto,
+    ...(structuredContent && {
+      structuredContent: { resultado: structuredContent },
+    }),
+  };
+}
 
 /**
  * Resultado de herramienta: el objeto serializado como texto (para modelos

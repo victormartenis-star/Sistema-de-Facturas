@@ -161,6 +161,7 @@ export interface OrigenMedicionDto {
   cantidad: string;
   precioUnitario: string;
   clase: 'presupuesto' | 'contradictorio' | 'modificado';
+  phaseId?: string | null;
 }
 
 export interface MedicionSubcontrataDto {
@@ -174,6 +175,7 @@ export interface MedicionSubcontrataDto {
   liberacionId: string | null;
   autofactura: EvidenciaAutofactura | null;
   lineas: (OrigenMedicionDto & {
+    lineaMedicionId?: string;
     cantidadOrigen: string;
     cantidadPeriodo: string;
     importeOrigen: string;

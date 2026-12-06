@@ -30,6 +30,31 @@ import type { DbOrTx } from '@erp/db';
 
 export const CODIGO_VERSION_CONFLICT = 'VERSION_CONFLICT';
 
+/** Precondición estricta para operaciones nuevas que la exigen siempre. */
+export function exigirIfMatchPositivo(
+  cabecera: string | undefined,
+  recurso: string,
+): number {
+  if (cabecera === undefined) {
+    throw new HttpException(
+      {
+        code: 'PRECONDITION_REQUIRED',
+        message: `Falta la cabecera If-Match con la versión de ${recurso}`,
+      },
+      428,
+    );
+  }
+  const m = /^(?:"([1-9]\d*)"|([1-9]\d*))$/.exec(cabecera.trim());
+  const version = Number(m?.[1] ?? m?.[2]);
+  if (!Number.isInteger(version) || version < 1 || version > 2_147_483_647) {
+    throw new BadRequestException({
+      code: 'IF_MATCH_INVALID',
+      message: 'If-Match debe contener una versión entera positiva',
+    });
+  }
+  return version;
+}
+
 /** Tabla con columna `version` (y `id`). */
 export type TablaVersionada = PgTable & { id: PgColumn; version: PgColumn };
 

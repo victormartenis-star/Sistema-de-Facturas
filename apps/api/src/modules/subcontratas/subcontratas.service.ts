@@ -1,8 +1,10 @@
 import {
   ConflictException,
+  ForbiddenException,
   HttpException,
   Injectable,
   NotFoundException,
+  PreconditionFailedException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import {
@@ -20,6 +22,7 @@ import {
   type ContratoSubcontrata,
   type DbOrTx,
   type Tx,
+  budgets,
   medicionesSubcontrata,
   paymentMilestones,
   certificacionesSubcontrata,
@@ -32,6 +35,10 @@ import {
 import {
   CERT_SUBCONTRATA_FACTURABLES,
   CERT_SUBCONTRATA_VIGENTES,
+  asignarEdtSubcontrataSchema,
+  certEdtParamsSchema,
+  expedienteEdtSubcontrataSchema,
+  type AsignarEdtSubcontrataInput,
   CertSubcontrataInvalidaError,
   type CertSubcontrataAnularInput,
   type CertSubcontrataCreateInput,
@@ -74,10 +81,18 @@ import {
 } from '@erp/shared';
 import { AprobacionesService } from '../../aprobaciones/aprobaciones.service';
 import { AuditService, type EntradaAuditoria } from '../../audit/audit.service';
+import { ROLES_ADMINISTRACION, ROLES_OBRA } from '../../auth/roles';
+import { exigirObraAccesible } from '../../common/acceso-obra';
+import {
+  completarIdempotenciaTx,
+  reservarIdempotenciaTx,
+} from '../../common/idempotencia/idempotencia-transaccional';
 import { LaboralService } from '../laboral/laboral.service';
 import { cambiarEstado } from '../../common/cambiar-estado';
 import {
   condicionVersion,
+  CODIGO_VERSION_CONFLICT,
+  exigirIfMatchPositivo,
   falloActualizacion,
   incrementarVersion,
   verificarVersion,
@@ -89,6 +104,7 @@ import { ProveedoresService } from '../proveedores/proveedores.service';
 import { ContabilidadService } from '../../contabilidad/contabilidad.service';
 import { ProjectSystemService } from '../../project-system/project-system.service';
 import { SubcontratasMedicionService } from './subcontratas-medicion.service';
+import { SubcontratasEdtService } from './subcontratas-edt.service';
 
 function exigirVersionMedida(version?: number): void {
   if (version === undefined)
@@ -203,6 +219,7 @@ export class SubcontratasService {
     private readonly aprobaciones: AprobacionesService,
     private readonly laboral: LaboralService,
     private readonly medicion: SubcontratasMedicionService,
+    private readonly edt: SubcontratasEdtService,
     private readonly contabilidad: ContabilidadService,
     private readonly projectSystem: ProjectSystemService,
   ) {}
@@ -377,10 +394,83 @@ export class SubcontratasService {
     return { ...dto, certificacion: await this.dto(this.dbs.db, cert) };
   }
 
+  async obtenerEdt(id: string) {
+    const { certId } = certEdtParamsSchema.parse({ certId: id });
+    return this.dbs.db.transaction(
+      async (tx) => {
+        const cert = await this.cert(tx, certId);
+        const contrato = await this.contrato(tx, cert.contratoId);
+        await exigirObraAccesible(this.dbs, contrato.proyectoId, { tx });
+        return (await this.edt.expediente(tx, contrato, cert)).dto;
+      },
+      { isolationLevel: 'repeatable read', accessMode: 'read only' },
+    );
+  }
+
+  async asignarEdt(
+    id: string,
+    input: AsignarEdtSubcontrataInput,
+    ifMatch: string | undefined,
+    clave?: string,
+  ) {
+    const { certId } = certEdtParamsSchema.parse({ certId: id });
+    const data = asignarEdtSubcontrataSchema.parse(input);
+    const version = exigirIfMatchPositivo(ifMatch, 'la certificación');
+    const { companyId, userId, role } = this.dbs.getContext();
+    if (
+      !(data.tipo === 'historica' ? ROLES_ADMINISTRACION : ROLES_OBRA).includes(
+        role,
+      )
+    ) {
+      throw new ForbiddenException({
+        code: 'PERMISSION_DENIED',
+        message: 'No tienes permiso para esta imputación EDT',
+      });
+    }
+    return this.dbs.db.transaction(async (tx) => {
+      const { contrato, cert } = await this.bloquear(tx, certId, true);
+      const reserva = await reservarIdempotenciaTx(tx, {
+        companyId,
+        userId,
+        clave,
+        metodo: 'PUT',
+        ruta: `/subcontratas/certificaciones/${certId}/edt`,
+        cuerpo: data,
+        contexto: { userId, obraId: contrato.proyectoId, certId, version },
+      });
+      if (reserva.repetida)
+        return {
+          expediente: expedienteEdtSubcontrataSchema.parse(reserva.respuesta),
+          repetida: true,
+        };
+      if (cert.version !== version)
+        throw new PreconditionFailedException({
+          code: CODIGO_VERSION_CONFLICT,
+          versionActual: cert.version,
+          message: 'La versión de la certificación ha cambiado',
+        });
+      const { anterior, expediente } = await this.edt.asignar(
+        tx,
+        contrato,
+        cert,
+        data,
+      );
+      await completarIdempotenciaTx(tx, reserva.id, 200, expediente);
+      await this.audit.registrar(tx, {
+        entityType: 'imputacion_edt_subcontrata',
+        entityId: cert.id,
+        action: anterior.revision ? 'update' : 'create',
+        oldData: anterior,
+        newData: expediente,
+      });
+      return { expediente, repetida: false };
+    });
+  }
+
   crearMedicion(contratoId: string, input: MedicionSubcontrataInput) {
     const data = medicionSubcontrataSchema.parse(input);
     return this.dbs.db.transaction(async (tx) => {
-      const contrato = await this.contrato(tx, contratoId, true);
+      const contrato = await this.bloquearContratoEdt(tx, contratoId);
       const previas = await this.exigirPuedeCrear(tx, contrato);
       const previa = previas
         .filter((c) =>
@@ -623,7 +713,7 @@ export class SubcontratasService {
     versionEsperada?: number,
   ): Promise<CertSubcontrataDto> {
     return this.dbs.db.transaction(async (tx) => {
-      const { contrato, cert } = await this.bloquear(tx, id);
+      const { contrato, cert } = await this.bloquear(tx, id, true);
       const medida = await this.medicion.fila(tx, contrato.companyId, id);
       if (medida) exigirVersionMedida(versionEsperada);
       verificarVersion(cert.version, versionEsperada);
@@ -656,6 +746,7 @@ export class SubcontratasService {
           cert.fecha,
         );
         await this.medicion.validarFuentes(tx, contrato, id);
+        await this.edt.validarAprobacion(tx, contrato, cert);
         await this.medicion.aplicarAcopios(tx, contrato, id);
       }
       const previas = await this.certsDelContrato(tx, cert.contratoId);
@@ -777,7 +868,7 @@ export class SubcontratasService {
   ): Promise<CertSubcontrataDto> {
     const { motivo } = certSubcontrataAnularSchema.parse(input);
     return this.dbs.db.transaction(async (tx) => {
-      const { contrato, cert } = await this.bloquear(tx, id);
+      const { contrato, cert } = await this.bloquear(tx, id, true);
       const medida = await this.medicion.fila(tx, contrato.companyId, id);
       if (medida) exigirVersionMedida(versionEsperada);
       verificarVersion(cert.version, versionEsperada);
@@ -1380,7 +1471,7 @@ export class SubcontratasService {
     const [fila] = paraActualizar
       ? await consulta.for('update')
       : await consulta;
-    const obras = fila ? await this.dbs.getObrasAccesibles() : null;
+    const obras = fila ? await this.dbs.getObrasAccesibles(db) : null;
     if (!fila || (obras !== null && !obras.includes(fila.proyectoId))) {
       throw new NotFoundException({
         code: 'SUBCONTRACT_NOT_FOUND',
@@ -1492,10 +1583,36 @@ export class SubcontratasService {
     return (await this.dtos(db, [fila]))[0];
   }
 
-  /** Orden de bloqueo fijo: contrato → certificación. */
-  private async bloquear(tx: DbOrTx, id: string) {
+  /** Orden común con la activación del presupuesto y entre contratos de una obra. */
+  private async bloquearContratoEdt(tx: Tx, id: string) {
+    const contrato = await this.contrato(tx, id);
+    await exigirObraAccesible(this.dbs, contrato.proyectoId, {
+      tx,
+      bloquear: true,
+    });
+    const bloqueado = await this.contrato(tx, id, true);
+    await tx
+      .select({ id: budgets.id })
+      .from(budgets)
+      .where(
+        and(
+          eq(budgets.companyId, bloqueado.companyId),
+          eq(budgets.projectId, bloqueado.proyectoId),
+          eq(budgets.status, 'activo'),
+          isNull(budgets.deletedAt),
+        ),
+      )
+      .orderBy(budgets.id)
+      .for('share');
+    return bloqueado;
+  }
+
+  /** Las escrituras de EDT toman primero la obra y después el contrato y la certificación. */
+  private async bloquear(tx: Tx, id: string, bloquearObra = false) {
     const previa = await this.cert(tx, id);
-    const contrato = await this.contrato(tx, previa.contratoId, true);
+    const contrato = bloquearObra
+      ? await this.bloquearContratoEdt(tx, previa.contratoId)
+      : await this.contrato(tx, previa.contratoId, true);
     const cert = await this.cert(tx, id, true);
     return { contrato, cert };
   }

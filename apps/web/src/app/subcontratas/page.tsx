@@ -25,6 +25,7 @@ import {
   subcontratasApi,
 } from '@/lib/api';
 import { DetalleMedicion, PanelMediciones } from './mediciones-panel';
+import { AvanceEdt, ExpedienteEdt } from '@/components/subcontratas-edt';
 import { nuevoUuid } from '@/lib/api-error';
 import { useAuth } from '@/lib/auth';
 import { textoDeError } from '@/lib/errores';
@@ -670,6 +671,7 @@ function DetalleContrato({
   const [importeDevolucion, setImporteDevolucion] = useState('');
   const [actividadDe, setActividadDe] = useState<string | null>(null);
   const [medicionDe, setMedicionDe] = useState<string | null>(null);
+  const [edtDe, setEdtDe] = useState<string | null>(null);
 
   const certs = useQuery({
     queryKey: ['subcontratas', 'certificaciones', contrato.id],
@@ -693,6 +695,7 @@ function DetalleContrato({
   });
 
   const lista = certs.data ?? [];
+  const certEdt = lista.find((c) => c.id === edtDe);
   const anterior = lista
     .filter((c) => c.status === 'aprobada' || c.status === 'pagada')
     .reduce((m, c) => Math.max(m, c.importeOrigen), 0);
@@ -793,6 +796,16 @@ function DetalleContrato({
                       )}
                     </td>
                     <td className="py-2 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        className={btnGhostCls}
+                        aria-expanded={edtDe === c.id}
+                        onClick={() =>
+                          setEdtDe((id) => (id === c.id ? null : c.id))
+                        }
+                      >
+                        Imputaciones EDT
+                      </button>
                       {c.medida && (
                         <button
                           type="button"
@@ -880,6 +893,16 @@ function DetalleContrato({
         </div>
       )}
 
+      <div className="mt-5 space-y-3">
+        {certEdt && (
+          <ExpedienteEdt
+            key={certEdt.id}
+            cert={certEdt}
+            obraId={contrato.proyectoId}
+          />
+        )}
+        <AvanceEdt obraId={contrato.proyectoId} />
+      </div>
       {actividadDe && <ActividadLaboral certId={actividadDe} />}
 
       <div className="mt-5 rounded-xl bg-gray-50 p-4">
