@@ -48,14 +48,15 @@ Plataforma en la nube que centraliza toda la información económica, administra
 | Bandeja de validación (original + datos leídos, confianza por campo) | ✅ |
 | Autenticación, roles y permisos por obra | ✅ |
 
-La línea de desarrollo del ERP está en [`feat/servidor-mcp`](https://github.com/victormartenis-star/Sistema-de-Facturas/tree/feat/servidor-mcp). Contiene el historial del proyecto desde sus fundaciones y las fases Enterprise publicadas hasta la 31.
+La línea de desarrollo del ERP está en [`feat/servidor-mcp`](https://github.com/victormartenis-star/Sistema-de-Facturas/tree/feat/servidor-mcp). Contiene el historial del proyecto desde sus fundaciones y las fases Enterprise hasta la 32.
 
 | Hito Enterprise | Estado |
 |---|---|
 | Fases 1–29 | Entregas publicadas en la rama del ERP |
 | Fase 30 · Resiliencia y rendimiento | Publicada en [`9da4f11`](https://github.com/victormartenis-star/Sistema-de-Facturas/commit/9da4f11), migración `0094` |
 | Fase 31 · Mediciones y acopios de subcontrata | Publicada en [`42856cb`](https://github.com/victormartenis-star/Sistema-de-Facturas/commit/42856cb), migración `0095` |
-| Fase 32 · EDT, cronograma, línea base y enlace con mediciones y EVM | Planificada |
+| Fase 32 · Rentabilidad CO-PA, reparto ABC y conciliación WIP–PyG | Cerrada. Migración `0096` verificada en PostgreSQL 16.15 (`erp_test`), vista `/co-pa` y seis herramientas MCP |
+| Fase 33 · Línea Base de Planificación Versionada | Planificada. EDT, cronograma, línea base aprobada y vínculo con mediciones y EVM histórico |
 
 Las ramas de [mantenimiento integral](https://github.com/victormartenis-star/Sistema-de-Facturas/tree/feat/mantenimiento-integral), [RBAC](https://github.com/victormartenis-star/Sistema-de-Facturas/tree/feat/rbac-permisos) y [rediseño web](https://github.com/victormartenis-star/Sistema-de-Facturas/tree/feat/rediseno-ui) conservan desarrollos anteriores. El [respaldo de RBAC](https://github.com/victormartenis-star/Sistema-de-Facturas/tree/respaldo/rbac-fase3) conserva el trabajo local de integridad económica y rectificativas. Las migraciones de estas ramas pertenecen a su propio historial y requieren conciliación antes de integrarse en la línea del ERP.
 

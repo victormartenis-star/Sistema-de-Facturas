@@ -1,5 +1,12 @@
 import { DOCUMENT_MAX_SIZE_MB } from '@erp/shared';
 import type {
+  AbcRunDto,
+  AbcSimularInput,
+  ConciliacionCoPaDto,
+  CuboCoPaDto,
+  CuboCoPaQuery,
+} from '@erp/shared';
+import type {
   AnularMovimientoPolizaInput,
   ConciliacionAutomaticaInput,
   ImportacionCamtIsoDto,
@@ -4338,6 +4345,31 @@ const patchCo = (body: unknown, version: number) => ({
   body: JSON.stringify(body),
   headers: siVersion(version),
 });
+
+export const coPaApi = {
+  cubo: ({ periodo, obraId, por }: CuboCoPaQuery) =>
+    request<CuboCoPaDto>(
+      `/co-pa/cubo${qs({ periodo, obraId, por: por.join(',') })}`,
+    ),
+  reparto: (id: string) => request<AbcRunDto>(`/co-pa/abc/${id}`),
+  simular: (datos: AbcSimularInput, clave: string) =>
+    request<AbcRunDto>('/co-pa/abc/simular', postCo(datos, clave)),
+  contabilizar: (id: string, version: number, clave: string) =>
+    request<AbcRunDto>(
+      `/co-pa/abc/${id}/contabilizar`,
+      postCo({}, clave, version),
+    ),
+  revertir: (id: string, version: number, motivo: string, clave: string) =>
+    request<AbcRunDto>(
+      `/co-pa/abc/${id}/revertir`,
+      postCo({ motivo }, clave, version),
+    ),
+  conciliar: (periodo: string, clave: string) =>
+    request<ConciliacionCoPaDto>(
+      '/co-pa/conciliaciones',
+      postCo({ periodo }, clave),
+    ),
+};
 
 export const controlAnaliticoApi = {
   centros: () => request<CentroCosteDto[]>('/control-analitico/centros'),

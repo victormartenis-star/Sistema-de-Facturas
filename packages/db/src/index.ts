@@ -1,9 +1,11 @@
 import { drizzle, NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
-import * as schema from './schema';
+import * as base from './schema';
+import * as coPa from './schema-co-pa';
 
 export * from './schema';
-export { schema };
+export * from './schema-co-pa';
+export const schema: typeof base & typeof coPa = { ...base, ...coPa };
 
 export type Db = NodePgDatabase<typeof schema>;
 

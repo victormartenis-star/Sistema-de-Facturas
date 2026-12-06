@@ -161,6 +161,7 @@ const GESTION: NavItem[] = [
     label: 'Certificaciones de subcontrata',
     icon: IconWrench,
   },
+  { href: '/co-pa', label: 'Rentabilidad y reparto ABC', icon: IconPercent },
   {
     href: '/contradictorios',
     label: 'Contradictorios y Modificados',

@@ -15,7 +15,7 @@ if (!process.env.DATABASE_URL && existsSync(envPath)) {
 
 export default defineConfig({
   dialect: 'postgresql',
-  schema: './src/schema.ts',
+  schema: ['./src/schema.ts', './src/schema-co-pa.ts'],
   out: './drizzle',
   dbCredentials: {
     url:

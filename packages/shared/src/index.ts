@@ -94,3 +94,4 @@ export * from './fase29';
 export * from './resiliencia';
 
 export * from './fase31';
+export * from './co-pa';

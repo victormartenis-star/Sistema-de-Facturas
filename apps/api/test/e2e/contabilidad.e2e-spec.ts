@@ -305,7 +305,7 @@ describe('Contabilidad general (integración)', () => {
   });
 
   it('la base rechaza modificar líneas contabilizadas y asientos descuadrados', async () => {
-    await authed(app, token)
+    const creado = await authed(app, token)
       .post('/contabilidad/asientos')
       .send(
         asiento([
@@ -315,13 +315,14 @@ describe('Contabilidad general (integración)', () => {
       )
       .expect(201);
     const db = getDb();
+    const asientoId = creado.body.id;
     await expect(
       db.execute(
-        sql`update journal_entry_lines set debit = 11 where debit = 10`,
+        sql`update journal_entry_lines set debit = 11 where entry_id = ${asientoId} and debit = 10`,
       ),
     ).rejects.toThrow();
     await expect(
-      db.execute(sql`delete from journal_entries`),
+      db.execute(sql`delete from journal_entries where id = ${asientoId}`),
     ).rejects.toThrow();
     // Insertar una línea suelta descuadra el asiento: el trigger diferido lo rechaza.
     await expect(
@@ -329,6 +330,7 @@ describe('Contabilidad general (integración)', () => {
         insert into journal_entry_lines (company_id, entry_id, line_no, account_id, debit, credit)
         select je.company_id, je.id, 9, jl.account_id, 5, 0
         from journal_entries je join journal_entry_lines jl on jl.entry_id = je.id
+        where je.id = ${asientoId}
         limit 1`),
     ).rejects.toThrow();
   });

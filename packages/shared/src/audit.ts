@@ -81,6 +81,8 @@ export const AUDIT_ENTITY_TYPES = [
   'cost_center',
   'allocation_cycle',
   'allocation_run',
+  'abc_run',
+  'copa_reconciliation',
   'forecast_scenario',
   'forecast_snapshot',
   'close_checklist_item',

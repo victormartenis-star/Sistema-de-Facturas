@@ -15,10 +15,12 @@ import {
   inArray,
   isNull,
   lte,
+  or,
   sql,
   SQL,
 } from 'drizzle-orm';
 import {
+  abcRuns,
   closePolicies,
   contacts,
   costCenters,
@@ -699,6 +701,7 @@ export class ContabilidadService {
     versionEsperada?: number,
     /** Solo la reversión del cierre del ejercicio. */
     cierreEjercicio = false,
+    repartoAbcId?: string,
   ): Promise<JournalEntry> {
     const [original] = await tx
       .select()
@@ -726,6 +729,31 @@ export class ContabilidadService {
         code: 'JOURNAL_ENTRY_IS_REVERSAL',
         message:
           'Un contra-asiento no se anula: contabiliza el asiento correcto de nuevo',
+      });
+    }
+    const dependenciasAbc = await tx
+      .select({ id: abcRuns.id, journalEntryId: abcRuns.journalEntryId })
+      .from(abcRuns)
+      .innerJoin(
+        journalEntryLines,
+        eq(journalEntryLines.id, abcRuns.sourceLineId),
+      )
+      .where(
+        and(
+          eq(abcRuns.companyId, companyId),
+          eq(abcRuns.status, 'contabilizado'),
+          or(eq(abcRuns.journalEntryId, id), eq(journalEntryLines.entryId, id)),
+        ),
+      );
+    if (
+      dependenciasAbc.some(
+        (r) => r.id !== repartoAbcId || r.journalEntryId !== id,
+      )
+    ) {
+      throw new ConflictException({
+        code: 'ABC_REVERSE_FROM_RUN',
+        message:
+          'Revierte el reparto ABC antes de anular su asiento de origen o desde su propia ejecución',
       });
     }
     const lineas = await tx

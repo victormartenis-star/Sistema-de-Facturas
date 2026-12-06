@@ -137,6 +137,7 @@ export interface EstadoPorEntidad {
   bank_guarantee_accrual: EstadoWip;
   /** Ejecución de un ciclo de reparto CO: contabilizado → revertido. */
   allocation_run: EstadoEjecucionReparto;
+  abc_run: 'simulado' | 'contabilizado' | 'revertido';
   /** Anticipos y compensaciones de la cartera: vigente → anulado. */
   third_party_advance: EstadoDocumentoCartera;
   third_party_netting: EstadoDocumentoCartera;
@@ -236,6 +237,12 @@ function tablaDe(entidad: EntidadConEstado): Record<string, readonly string[]> {
       return WIP_TRANSITIONS;
     case 'allocation_run':
       return EJECUCION_REPARTO_TRANSITIONS;
+    case 'abc_run':
+      return {
+        simulado: ['contabilizado'],
+        contabilizado: ['revertido'],
+        revertido: [],
+      };
     case 'third_party_advance':
     case 'third_party_netting':
       return DOCUMENTO_CARTERA_TRANSITIONS;
