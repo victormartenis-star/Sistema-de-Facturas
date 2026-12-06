@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
   Injectable,
   NotFoundException,
   UnprocessableEntityException,
@@ -34,6 +35,7 @@ import {
   contacts,
   costCenters,
   deliveryNotes,
+  goodsReceipts,
   invoiceLineCostCenterSplits,
   invoiceLines,
   medicionesSubcontrata,
@@ -47,6 +49,7 @@ import {
 } from '@erp/db';
 import {
   centsToNumeric,
+  cotejoRecepcionesDtoSchema,
   errorImputacionFactura,
   errorRepartoFactura,
   planReimputacionMultiCentro,
@@ -54,6 +57,7 @@ import {
   reimputarCentrosFacturaSchema,
   repartirLineaMultiCentro,
   type FraccionRepartoEntrada,
+  type CotejoRecepcionesDto,
   type ReimputacionMultiCentroDto,
   type ReimputarCentrosFacturaInput,
   InvoiceCancelInput,
@@ -103,12 +107,21 @@ import {
   MENSAJE_ESTADO_CAMBIADO,
 } from '../common/cambiar-estado';
 import { getRequestContext } from '../common/request-context';
+import {
+  completarIdempotenciaTx,
+  reservarIdempotenciaTx,
+} from '../common/idempotencia/idempotencia-transaccional';
 import { DbService } from '../db/db.service';
 import { liquidarPendiente } from '../treasury/liquidaciones';
 import {
+  cuadreDeFactura,
   exigirCuadreEnAprobacion,
   validarLineasFacturaCompra,
 } from '../compras/cuadre';
+import {
+  cotejoPorRecepcion,
+  guardarCotejoRecepciones,
+} from '../compras/cotejo-recepciones';
 
 /** Columnas del enlace de una línea de factura con su línea de pedido. */
 function lineaPedido(l: {
@@ -126,6 +139,7 @@ function lineaPedido(l: {
 }
 import {
   condicionVersion,
+  exigirIfMatchPositivo,
   falloActualizacion,
   incrementarVersion,
   verificarVersion,
@@ -592,6 +606,98 @@ export class InvoicesService {
   async approve(id: string, versionEsperada?: number): Promise<InvoiceDto> {
     const { invoice } = await this.findWithContact(id);
     verificarVersion(invoice.version, versionEsperada);
+    const contact = await this.validarPreAprobacion(invoice);
+    await this.dbs.db.transaction(async (tx) => {
+      await this.aprobarEnTx(tx, invoice, contact, versionEsperada);
+      await this.audit.registrar(tx, {
+        entityType: 'invoice',
+        entityId: id,
+        action: 'update',
+        newData: { status: 'aprobada' },
+      });
+    });
+    return this.get(id);
+  }
+
+  async cotejoRecepciones(id: string): Promise<CotejoRecepcionesDto> {
+    return this.dbs.db.transaction(
+      async (tx) => {
+        const { invoice } = await this.findWithContact(id, tx);
+        const obras = await this.dbs.getObrasAccesibles(tx);
+        const cuadre =
+          invoice.status === 'borrador'
+            ? await cuadreDeFactura(tx, invoice)
+            : null;
+        return cotejoPorRecepcion(tx, invoice, obras, cuadre);
+      },
+      { isolationLevel: 'repeatable read', accessMode: 'read only' },
+    );
+  }
+
+  async aprobarCotejoRecepciones(
+    id: string,
+    ifMatch: string | undefined,
+    clave?: string,
+  ): Promise<CotejoRecepcionesDto> {
+    const version = exigirIfMatchPositivo(ifMatch, 'factura');
+    return this.dbs.db.transaction(async (tx) => {
+      const { invoice } = await this.findWithContact(id, tx);
+      const obras = await this.dbs.getObrasAccesibles(tx);
+      // Revalida el ámbito de los pedidos también al repetir una clave.
+      if (obras !== null) await cotejoPorRecepcion(tx, invoice, obras);
+      const idem = await reservarIdempotenciaTx(tx, {
+        companyId: invoice.companyId,
+        userId: getRequestContext()!.userId,
+        clave,
+        ruta: `/invoices/${id}/aprobar-cotejo-recepciones`,
+        metodo: 'POST',
+        cuerpo: {},
+        contexto: { version },
+      });
+      if (idem.repetida)
+        return cotejoRecepcionesDtoSchema.parse(idem.respuesta);
+      this.exigirVersionCotejo(invoice.version, version);
+      if (
+        invoice.kind !== 'compra' ||
+        invoice.rectifiesInvoiceId ||
+        invoice.certSubcontrataId
+      ) {
+        throw this.cotejoNoAplicable();
+      }
+      const contact = await this.validarPreAprobacion(invoice);
+      await this.aprobarEnTx(tx, invoice, contact, version, true);
+      const { invoice: aprobada } = await this.findWithContact(id, tx);
+      const resultado = await cotejoPorRecepcion(tx, aprobada, obras);
+      await completarIdempotenciaTx(tx, idem.id, 200, resultado);
+      await this.audit.registrar(tx, {
+        entityType: 'invoice',
+        entityId: id,
+        action: 'update',
+        oldData: { status: invoice.status, version },
+        newData: { status: aprobada.status, version: aprobada.version },
+      });
+      return resultado;
+    });
+  }
+
+  private cotejoNoAplicable() {
+    return new UnprocessableEntityException({
+      code: 'P2P_MATCH_NOT_APPLICABLE',
+      message:
+        'La factura no enlaza líneas de compra con recepción de obra valorada',
+    });
+  }
+
+  private exigirVersionCotejo(actual: number, esperada: number) {
+    if (actual !== esperada) {
+      throw new HttpException(
+        { code: 'VERSION_CONFLICT', versionActual: actual },
+        412,
+      );
+    }
+  }
+
+  private async validarPreAprobacion(invoice: Invoice): Promise<Contact> {
     if (invoice.status !== 'borrador') {
       throw new ConflictException({
         code: 'INVOICE_NOT_DRAFT',
@@ -626,19 +732,57 @@ export class InvoicesService {
       !invoice.rectifiesInvoiceId &&
       !invoice.certSubcontrataId
     ) {
-      await this.aprobaciones.exigir(this.dbs.db, 'factura_compra', id);
+      await this.aprobaciones.exigir(this.dbs.db, 'factura_compra', invoice.id);
     }
 
-    await this.dbs.db.transaction(async (tx) => {
-      await this.aprobarEnTx(tx, invoice, contact, versionEsperada);
-      await this.audit.registrar(tx, {
-        entityType: 'invoice',
-        entityId: id,
-        action: 'update',
-        newData: { status: 'aprobada' },
+    return contact;
+  }
+
+  private async cotejarEnAprobacion(
+    tx: Tx,
+    invoice: Invoice,
+    estricto: boolean,
+  ) {
+    const obras = await this.dbs.getObrasAccesibles(tx);
+    if (obras !== null) await cotejoPorRecepcion(tx, invoice, obras);
+    const cuadra = await exigirCuadreEnAprobacion(tx, invoice);
+    if (!cuadra) {
+      if (estricto) throw this.cotejoNoAplicable();
+      return false;
+    }
+    const dto = await cotejoPorRecepcion(tx, invoice, obras);
+    if (dto.lineas.length === 0) {
+      if (estricto) throw this.cotejoNoAplicable();
+      return true;
+    }
+    if (dto.bloqueada) {
+      throw new ConflictException({
+        code: 'P2P_MATCH_BLOCKED',
+        message:
+          'La cantidad facturada supera el saldo físico de las recepciones',
+        lineas: dto.lineas,
       });
+    }
+    if (!estricto) {
+      throw new HttpException(
+        {
+          code: 'PRECONDITION_REQUIRED',
+          message:
+            'Usa la aprobación versionada del cotejo para las recepciones de obra',
+        },
+        428,
+      );
+    }
+    await guardarCotejoRecepciones(tx, invoice.companyId, dto);
+    await this.audit.registrar(tx, {
+      entityType: 'invoice',
+      entityId: invoice.id,
+      action: 'update',
+      oldData: { aplicado: false, lineas: [] },
+      newData: { ...dto, version: invoice.version + 1, aplicado: true },
+      meta: { accion: 'cotejo_recepciones' },
     });
-    return this.get(id);
+    return true;
   }
 
   /**
@@ -652,6 +796,7 @@ export class InvoicesService {
     invoiceLeida: Invoice,
     contact: Contact,
     versionEsperada?: number,
+    cotejoEstricto = false,
   ): Promise<void> {
     const id = invoiceLeida.id;
     // Se relee con bloqueo: dos aprobaciones simultáneas se serializan y la
@@ -661,8 +806,16 @@ export class InvoicesService {
     const [locked] = await tx
       .select()
       .from(invoices)
-      .where(and(eq(invoices.id, id), isNull(invoices.deletedAt)))
+      .where(
+        and(
+          eq(invoices.id, id),
+          eq(invoices.companyId, invoiceLeida.companyId),
+          isNull(invoices.deletedAt),
+        ),
+      )
       .for('update');
+    if (locked && cotejoEstricto)
+      this.exigirVersionCotejo(locked.version, versionEsperada!);
     if (
       !locked ||
       !canTransitionInvoice(locked.status as InvoiceStatus, 'aprobada') ||
@@ -714,7 +867,7 @@ export class InvoicesService {
       }
     } else if (
       invoice.kind === 'compra' &&
-      (await exigirCuadreEnAprobacion(tx, invoice))
+      (await this.cotejarEnAprobacion(tx, invoice, cotejoEstricto))
     ) {
       // Cuadre a tres bandas por línea (pedido ↔ recepción ↔ factura):
       // sustituye a la regla de albaranes; fuera de tolerancia ya ha lanzado
@@ -2168,6 +2321,24 @@ export class InvoicesService {
         message: 'Algún albarán seleccionado no existe',
       });
     }
+    const [recepcion] = await tx
+      .select({ id: goodsReceipts.id })
+      .from(goodsReceipts)
+      .where(
+        and(
+          eq(goodsReceipts.companyId, companyId),
+          inArray(goodsReceipts.deliveryNoteId, noteIds),
+          eq(goodsReceipts.exactValuation, true),
+        ),
+      )
+      .limit(1);
+    if (recepcion) {
+      throw new ConflictException({
+        code: 'P2P_MATCH_REQUIRES_ORDER_LINES',
+        message:
+          'Factura la recepción de obra a través de sus líneas de pedido',
+      });
+    }
     for (const note of notes) {
       if (note.contactId !== contactId) {
         throw new ConflictException({
@@ -2381,9 +2552,10 @@ export class InvoicesService {
 
   private async findWithContact(
     id: string,
+    ex: DbOrTx = this.dbs.db,
   ): Promise<{ invoice: Invoice; contactName: string }> {
     const companyId = await this.dbs.getCompanyId();
-    const [row] = await this.dbs.db
+    const [row] = await ex
       .select({ invoice: invoices, contactName: contacts.legalName })
       .from(invoices)
       .innerJoin(contacts, eq(invoices.contactId, contacts.id))
@@ -2401,9 +2573,9 @@ export class InvoicesService {
         message: 'Factura no encontrada',
       });
     }
-    const allowed = await this.dbs.getObrasAccesibles();
+    const allowed = await this.dbs.getObrasAccesibles(ex);
     if (allowed !== null) {
-      const lines = await this.dbs.db
+      const lines = await ex
         .select({ projectId: invoiceLines.projectId })
         .from(invoiceLines)
         .where(eq(invoiceLines.invoiceId, id));

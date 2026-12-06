@@ -219,6 +219,8 @@ function movimientoDto(f: FilaMovimiento): MovimientoStockDto {
     costeUnitario: Number(m.unitCost),
     valor: Number(m.totalValue),
     cantidadResultante: Number(m.quantityAfter),
+    valorResultanteCentimos:
+      m.valueAfter === null ? null : toCents(m.valueAfter).toString(),
     pmpResultante: Number(m.averageCostAfter),
     projectId: m.projectId,
     albaranId: m.deliveryNoteId,
@@ -477,6 +479,7 @@ export class AlmacenService {
         unitCost: coste,
         totalValue: n.valor,
         quantityAfter: n.saldo.cantidad,
+        valueAfter: n.saldo.valor,
         averageCostAfter: pmpNumero(n.saldo, n.ultimoPmp),
         reason: n.motivo ?? null,
         notes: n.notas ?? null,
@@ -1034,6 +1037,7 @@ export class AlmacenService {
     tx: Tx,
     companyId: string,
     input: EntradaStockInput,
+    valoresRecepcion?: ReadonlyMap<string, bigint>,
   ): Promise<string[]> {
     const d = entradaStockSchema.parse(input);
     {
@@ -1043,9 +1047,12 @@ export class AlmacenService {
         number: string;
         orderId: string | null;
       } | null = null;
-      const valores = d.lineas.map((l) =>
-        regla(() => valorEntradaStock(l.cantidad, l.costeUnitario)),
-      );
+      const valores = d.lineas.map((l) => {
+        const valor = valoresRecepcion?.get(l.articuloId);
+        return valor === undefined
+          ? regla(() => valorEntradaStock(l.cantidad, l.costeUnitario))
+          : centsToNumeric(valor);
+      });
       if (d.albaranId) {
         await tx.execute(
           sql`select pg_advisory_xact_lock(hashtext(${`albaran-stock:${d.albaranId}`}))`,

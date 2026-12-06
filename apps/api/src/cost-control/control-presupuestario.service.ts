@@ -78,6 +78,7 @@ import { verificarVersion } from '../common/version';
 import { DbService } from '../db/db.service';
 import {
   costeAlmacen,
+  costeDirectoLineaCompra,
   costeAmortizacion,
   costeAvales,
   parteAprobado,
@@ -301,7 +302,7 @@ export class ControlPresupuestarioService {
         .select({
           projectId: invoiceLines.projectId,
           phaseId: invoiceLines.phaseId,
-          total: sql<string>`coalesce(sum(${invoiceLines.baseAmount}), 0)`,
+          total: sql<string>`coalesce(sum(${costeDirectoLineaCompra()}), 0)`,
         })
         .from(invoiceLines)
         .innerJoin(invoices, eq(invoiceLines.invoiceId, invoices.id))

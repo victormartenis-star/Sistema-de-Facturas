@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   HttpCode,
   Param,
   ParseUUIDPipe,
@@ -22,6 +23,7 @@ import {
   ofertaRegistrarSchema,
   pedidoLineasCreateSchema,
   recepcionCreateSchema,
+  recepcionObraSchema,
   rechazoSchema,
   solicitudCompraCreateSchema,
   solicitudesCompraQuerySchema,
@@ -32,6 +34,7 @@ import {
   type OfertaRegistrarInput,
   type PedidoLineasCreateInput,
   type RecepcionCreateInput,
+  type RecepcionObraInput,
   type RechazoInput,
   type SolicitudCompraCreateInput,
   type SolicitudesCompraQuery,
@@ -219,6 +222,17 @@ export class ComprasController {
     body: FacturaPedidoCreateInput,
   ) {
     return this.service.facturaDePedido(id, body);
+  }
+
+  @Post('pedidos/:id/recepciones-obra')
+  @Roles('admin', 'gerente', 'administracion', 'obra')
+  recibirEnObra(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(recepcionObraSchema)) body: RecepcionObraInput,
+    @Headers('if-match') version: string | undefined,
+    @Headers('idempotency-key') clave: string | undefined,
+  ) {
+    return this.service.recibirEnObra(id, body, version, clave);
   }
 
   @Get('facturas/:id/cuadre')

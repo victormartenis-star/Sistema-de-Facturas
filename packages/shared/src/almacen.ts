@@ -381,6 +381,7 @@ export interface MovimientoStockDto {
   valor: number;
   /** Saldo del almacén tras el movimiento. */
   cantidadResultante: number;
+  valorResultanteCentimos?: string | null;
   pmpResultante: number;
   projectId: string | null;
   albaranId: string | null;

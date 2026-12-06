@@ -55,6 +55,7 @@ import { DbService } from '../db/db.service';
 import { ControlPresupuestarioService } from './control-presupuestario.service';
 import {
   costeAlmacen,
+  costeDirectoLineaCompra,
   costeAmortizacion,
   costeAvales,
   parteAprobado,
@@ -242,7 +243,7 @@ export class CostControlService {
     const invoiceRows = await this.dbs.db
       .select({
         phaseId: invoiceLines.phaseId,
-        total: sql<string>`coalesce(sum(${invoiceLines.baseAmount}), 0)`,
+        total: sql<string>`coalesce(sum(${soloBorrador ? invoiceLines.baseAmount : costeDirectoLineaCompra()}), 0)`,
       })
       .from(invoiceLines)
       .innerJoin(invoices, eq(invoiceLines.invoiceId, invoices.id))
@@ -534,7 +535,7 @@ export class CostControlService {
       .select({
         projectId: invoiceLines.projectId,
         phaseId: invoiceLines.phaseId,
-        total: sql<string>`coalesce(sum(${invoiceLines.baseAmount}), 0)`,
+        total: sql<string>`coalesce(sum(${soloBorrador ? invoiceLines.baseAmount : costeDirectoLineaCompra()}), 0)`,
       })
       .from(invoiceLines)
       .innerJoin(invoices, eq(invoiceLines.invoiceId, invoices.id))
@@ -896,7 +897,7 @@ export class CostControlService {
       .select({
         obra: invoiceLines.projectId,
         mes: compraMes,
-        importe: sql<string>`sum(${invoiceLines.baseAmount})`,
+        importe: sql<string>`sum(${costeDirectoLineaCompra()})`,
       })
       .from(invoiceLines)
       .innerJoin(invoices, eq(invoiceLines.invoiceId, invoices.id))

@@ -24,7 +24,10 @@ import { defineConfig, devices } from '@playwright/test';
  */
 export default defineConfig({
   testDir: './tests',
-  globalSetup: require.resolve('./global-setup'),
+  globalSetup:
+    process.env.E2E_SESSION_API === '1'
+      ? undefined
+      : require.resolve('./global-setup'),
   /* Timeout por test */
   timeout: 30_000,
   /* Fallo en el primer test fallido del fichero */

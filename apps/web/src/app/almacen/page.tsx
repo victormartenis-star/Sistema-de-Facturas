@@ -10,6 +10,7 @@ import {
   UNIDADES_STOCK,
   SEGUIMIENTOS_STOCK,
   SEGUIMIENTO_STOCK_LABELS,
+  fromCents,
   type ExistenciaDto,
   type SeguimientoStock,
   type TipoAlmacen,
@@ -555,6 +556,7 @@ function Movimientos({ almacenId }: { almacenId: string }) {
                   <th className="px-3 py-2 text-right">Cantidad</th>
                   <th className="px-3 py-2 text-right">Coste unit.</th>
                   <th className="px-3 py-2 text-right">Valor</th>
+                  <th className="px-3 py-2 text-right">Saldo de kárdex</th>
                   <th className="px-3 py-2">Obra / motivo</th>
                 </tr>
               </thead>
@@ -595,6 +597,16 @@ function Movimientos({ almacenId }: { almacenId: string }) {
                     </td>
                     <td className="px-3 py-2 text-right font-medium tabular-nums">
                       {formatEur(m.valor)}
+                    </td>
+                    <td className="px-3 py-2 text-right tabular-nums">
+                      {formatCantidad(m.cantidadResultante, m.unidad)}
+                      {m.valorResultanteCentimos != null && (
+                        <span className="block text-xs text-gray-600">
+                          {formatEur(
+                            fromCents(BigInt(m.valorResultanteCentimos)),
+                          )}
+                        </span>
+                      )}
                     </td>
                     <td className="px-3 py-2 text-gray-600">
                       {m.projectId

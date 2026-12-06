@@ -694,6 +694,13 @@
       "when": 1796560845405,
       "tag": "0098_fase34_edt_subcontrata",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1796588259961,
+      "tag": "0099_fase35_compras_cotejo_kardex",
+      "breakpoints": true
     }
   ]
 }

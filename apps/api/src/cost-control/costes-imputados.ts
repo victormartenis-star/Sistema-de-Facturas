@@ -10,11 +10,16 @@ import {
   SQL,
 } from 'drizzle-orm';
 import {
+  goodsReceiptLines,
+  invoiceLines,
+  invoices,
   journalEntries,
   journalEntryLines,
   ledgerAccounts,
   partesMaquinaria,
   partesPersonal,
+  purchaseOrderLines,
+  purchaseReceiptMatches,
   stockMovements,
   type DbOrTx,
 } from '@erp/db';
@@ -24,6 +29,28 @@ import {
   toCents,
   type PartesPendientesDto,
 } from '@erp/shared';
+
+/** El material inventariado se imputa cuando se consume; la factura aporta la diferencia. */
+export function costeDirectoLineaCompra(): SQL<string> {
+  return sql<string>`case
+    when ${invoices.status} = 'borrador' and exists (
+      select 1 from ${purchaseOrderLines}
+      where ${purchaseOrderLines.id} = ${invoiceLines.purchaseOrderLineId}
+        and ${purchaseOrderLines.companyId} = ${invoices.companyId}
+        and ${purchaseOrderLines.kind} = 'material'
+        and ${purchaseOrderLines.articleId} is not null
+        and ${purchaseOrderLines.requiresReceipt}
+    ) then 0
+    when ${invoices.status} in ('aprobada', 'pagada') then ${invoiceLines.baseAmount} - coalesce((
+      select sum(${purchaseReceiptMatches.receivedCents}) / 100
+      from ${purchaseReceiptMatches}
+      join ${goodsReceiptLines} on ${goodsReceiptLines.id} = ${purchaseReceiptMatches.receiptLineId}
+      where ${purchaseReceiptMatches.invoiceLineId} = ${invoiceLines.id}
+        and ${purchaseReceiptMatches.companyId} = ${invoices.companyId}
+        and ${goodsReceiptLines.stockMovementId} is not null
+    ), 0)
+    else ${invoiceLines.baseAmount} end`;
+}
 
 /**
  * Costes que la obra recibe de otros módulos y que comparten la economía de

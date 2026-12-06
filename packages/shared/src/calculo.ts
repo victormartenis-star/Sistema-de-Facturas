@@ -895,6 +895,72 @@ export function valorEntradaStock(
   return centsToNumeric(mulDivRound(q, coste, FACTOR_VALOR));
 }
 
+/** Reparte un importe por diferencias acumuladas de redondeo. */
+export function valorarTramo(
+  valor: bigint,
+  unidades: bigint,
+  previas: bigint,
+  nuevas: bigint,
+): bigint {
+  return (
+    mulDivRound(valor, previas + nuevas, unidades) -
+    mulDivRound(valor, previas, unidades)
+  );
+}
+
+/** Importe acumulado a precio de pedido menos lo ya registrado, incluido el histórico. */
+export function valorarRecepcion(
+  unidadesAcumuladas: bigint,
+  precioEscalado: bigint,
+  valorPrevio: bigint,
+): bigint {
+  const pendiente =
+    mulDivRound(unidadesAcumuladas, precioEscalado, FACTOR_VALOR) - valorPrevio;
+  return pendiente > 0n ? pendiente : 0n;
+}
+
+/** Consume el saldo de recepciones en el orden recibido, en milésimas y céntimos. */
+export function cotejarRecepciones(
+  cantidad: bigint,
+  factura: bigint,
+  recepciones: readonly {
+    id: string;
+    cantidad: bigint;
+    valor: bigint;
+    enStock: boolean;
+  }[],
+) {
+  let asignada = 0n;
+  let recibido = 0n;
+  let enStock = 0n;
+  const imputaciones = [];
+  for (const r of recepciones) {
+    if (asignada === cantidad) break;
+    if (r.cantidad === 0n) continue;
+    const pendientes = cantidad - asignada;
+    const unidades = r.cantidad < pendientes ? r.cantidad : pendientes;
+    const valor = valorarTramo(r.valor, r.cantidad, 0n, unidades);
+    imputaciones.push({
+      id: r.id,
+      cantidad: unidades,
+      valor,
+      factura: valorarTramo(factura, cantidad, asignada, unidades),
+      enStock: r.enStock,
+    });
+    asignada += unidades;
+    recibido += valor;
+    if (r.enStock) enStock += valor;
+  }
+  return {
+    imputaciones,
+    sinRecepcion: cantidad - asignada,
+    recibido,
+    diferencia: factura - recibido,
+    costeDirecto: factura - enStock,
+    valorStock: enStock,
+  };
+}
+
 /**
  * Entrada (compra, devolución, sobrante): suma cantidad y valor y recalcula
  * PMP = (valorAnterior + valorEntrada) / (cantidadAnterior + cantidadEntrada).

@@ -9,7 +9,11 @@ import {
   TIPOS_LINEA_COMPRA,
   TIPOS_LINEA_CONFORMIDAD,
   TIPO_LINEA_COMPRA_LABELS,
-  type CuadreFacturaDto,
+  fromCents,
+  recepcionObraSchema,
+  recepcionObraDtoSchema,
+  scaledToNumeric,
+  type RecepcionObraDto,
   type HojaServicioDto,
   type PedidoCompraDetalleDto,
   type PeticionOfertaDto,
@@ -22,7 +26,6 @@ import {
   contactsApi,
   formatDate,
   formatEur,
-  invoicesApi,
   projectsApi,
 } from '@/lib/api';
 import { nuevoUuid } from '@/lib/api-error';
@@ -31,6 +34,7 @@ import { crearGuardaEnvio } from '@/lib/envio-unico';
 import { parseLotes } from '@/lib/lotes';
 import { usePermisos } from '@/lib/permisos';
 import { Autorizado } from '@/components/autorizado';
+import { CotejoRecepciones } from '@/components/cotejo-recepciones';
 import { useAvisarError, useToast } from '@/components/toast';
 import {
   ErrorBanner,
@@ -818,7 +822,9 @@ function DetallePedido({ p }: { p: PedidoCompraDetalleDto }) {
   const [facturar, setFacturar] = useState<
     Record<string, { cantidad: string; precio: string }>
   >({});
-  const [cuadre, setCuadre] = useState<CuadreFacturaDto | null>(null);
+  const [facturaId, setFacturaId] = useState<string | null>(null);
+  const [ultimaRecepcion, setUltimaRecepcion] =
+    useState<RecepcionObraDto | null>(null);
   const claveGr = useRef(nuevoUuid());
   const claveFa = useRef(nuevoUuid());
   const { can } = usePermisos();
@@ -829,29 +835,52 @@ function DetallePedido({ p }: { p: PedidoCompraDetalleDto }) {
     queryKey: ['almacen', 'almacenes'],
     queryFn: () => almacenApi.almacenes(),
   });
+  const versionada = p.recepciones.some((r) => r.valoracionExacta);
+  const almacenesVisibles = (almacenes.data ?? []).filter(
+    (a) =>
+      a.activo &&
+      (a.projectId === p.projectId || (!versionada && a.tipo === 'central')),
+  );
+  const almacen = almacenesVisibles.find((a) => a.id === almacenId);
+  const enObra = almacen?.projectId === p.projectId;
+  const versionValida = recepcionObraDtoSchema.shape.versionPedido.safeParse(
+    p.version,
+  ).success;
+  const puedeRecibir =
+    can('crear', 'recepcion') &&
+    (!versionada || enObra) &&
+    (!enObra || versionValida) &&
+    (!almacenId || !!almacen);
   const recepcion = useMutation({
-    mutationFn: () =>
-      comprasApi.recibir(
+    mutationFn: async () => {
+      if (!can('crear', 'recepcion') || !puedeRecibir) return null;
+      const datos = {
+        fecha: hoy(),
+        albaranNumero: albaran,
+        almacenId: almacenId || null,
+        lineas: Object.entries(recibir)
+          .filter(([, v]) => num(v.cantidad) > 0)
+          .map(([lineaId, v]) => ({
+            lineaId,
+            cantidad: num(v.cantidad),
+            ...(parseLotes(v.lotes) ? { lotes: parseLotes(v.lotes) } : {}),
+          })),
+      };
+      if (!enObra) return comprasApi.recibir(p.id, datos, claveGr.current);
+      return comprasApi.recibirEnObra(
         p.id,
-        {
-          fecha: hoy(),
-          albaranNumero: albaran,
-          almacenId: almacenId || null,
-          lineas: Object.entries(recibir)
-            .filter(([, v]) => num(v.cantidad) > 0)
-            .map(([lineaId, v]) => ({
-              lineaId,
-              cantidad: num(v.cantidad),
-              ...(parseLotes(v.lotes) ? { lotes: parseLotes(v.lotes) } : {}),
-            })),
-        },
+        recepcionObraSchema.parse(datos),
+        p.version,
         claveGr.current,
-      ),
+      );
+    },
     onSuccess: (r) => {
+      if (!r) return;
       claveGr.current = nuevoUuid();
       setRecibir({});
       setAlbaran('');
-      toast(`Recepción registrada: pedido ${r.estado}`);
+      setUltimaRecepcion('totalCentimos' in r ? r : null);
+      toast('Recepción registrada');
       refrescar();
     },
     onError: (e) => avisarError(e, refrescar),
@@ -876,28 +905,13 @@ function DetallePedido({ p }: { p: PedidoCompraDetalleDto }) {
       ),
     onSuccess: (r) => {
       claveFa.current = nuevoUuid();
-      setCuadre(r.cuadre);
-      toast(
-        r.cuadre?.bloqueada
-          ? 'Factura registrada: no cuadra, queda bloqueada'
-          : 'Factura registrada: cuadra con pedido y recepción',
-        r.cuadre?.bloqueada ? 'error' : 'success',
-      );
+      setFacturaId(r.factura.id);
+      toast('Factura registrada en borrador');
       refrescar();
     },
     onError: (e) => avisarError(e, refrescar),
   });
-  const aprobar = useMutation({
-    mutationFn: (invoiceId: string) => invoicesApi.approve(invoiceId),
-    onSuccess: () => {
-      setCuadre(null);
-      toast('Factura aprobada');
-      refrescar();
-    },
-    onError: (e) => avisarError(e, refrescar),
-  });
-  const ocupado =
-    recepcion.isPending || verificar.isPending || aprobar.isPending;
+  const ocupado = recepcion.isPending || verificar.isPending;
   const guarda = useGuarda(ocupado);
   const recibible = ['emitido', 'servido_parcial', 'servido'].includes(
     p.estado,
@@ -951,8 +965,11 @@ function DetallePedido({ p }: { p: PedidoCompraDetalleDto }) {
                 {l.precioUnitario}
               </td>
               <td className="py-1">
-                {l.exigeRecepcion &&
+                {can('crear', 'recepcion') &&
+                  l.exigeRecepcion &&
                   !l.exigeConformidad &&
+                  (!(enObra || versionada) ||
+                    (l.tipo === 'material' && l.articuloId)) &&
                   Number(l.pendienteRecibir) > 0 &&
                   recibible && (
                     <span className="flex gap-1">
@@ -993,7 +1010,7 @@ function DetallePedido({ p }: { p: PedidoCompraDetalleDto }) {
                   )}
               </td>
               <td className="py-1">
-                {Number(l.pendienteFacturar) > 0 && (
+                {can('crear', 'compra') && Number(l.pendienteFacturar) > 0 && (
                   <span className="flex gap-1">
                     <input
                       className={`${inputCls} w-20`}
@@ -1043,6 +1060,7 @@ function DetallePedido({ p }: { p: PedidoCompraDetalleDto }) {
               e.preventDefault();
               if (
                 !can('crear', 'recepcion') ||
+                !puedeRecibir ||
                 !albaran.trim() ||
                 ocupado ||
                 !guarda.intentar()
@@ -1064,8 +1082,12 @@ function DetallePedido({ p }: { p: PedidoCompraDetalleDto }) {
               onChange={(e) => setAlmacenId(e.target.value)}
               aria-label="Almacén de entrada"
             >
-              <option value="">Sin entrada en almacén</option>
-              {(almacenes.data ?? []).map((a) => (
+              <option value="">
+                {versionada
+                  ? 'Selecciona almacén de obra'
+                  : 'Sin entrada en almacén'}
+              </option>
+              {almacenesVisibles.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.codigo} · {a.nombre}
                 </option>
@@ -1074,9 +1096,9 @@ function DetallePedido({ p }: { p: PedidoCompraDetalleDto }) {
             <button
               type="submit"
               className={btnPrimaryCls}
-              disabled={!albaran.trim() || ocupado}
+              disabled={!albaran.trim() || ocupado || !puedeRecibir}
             >
-              Registrar recepción
+              {enObra ? 'Registrar recepción en obra' : 'Registrar recepción'}
             </button>
           </form>
         </Autorizado>
@@ -1112,49 +1134,40 @@ function DetallePedido({ p }: { p: PedidoCompraDetalleDto }) {
           </form>
         </Autorizado>
       </div>
-      {cuadre && (
-        <div
-          className={`mt-3 rounded-lg border p-2 text-xs ${cuadre.bloqueada ? 'border-red-200 bg-red-50' : 'border-emerald-200 bg-emerald-50'}`}
+      {ultimaRecepcion && (
+        <section
+          aria-label="Kárdex de la recepción"
+          className="mt-3 rounded-lg border p-3 text-sm"
         >
-          <p className="mb-1 font-semibold">
-            Cuadre de la factura {cuadre.invoiceNumber}:{' '}
-            {cuadre.bloqueada ? 'bloqueada para pago' : 'cuadra'}
+          <h3 className="font-semibold">Kárdex de la recepción</h3>
+          <p>
+            Valor de la recepción:{' '}
+            {formatEur(fromCents(BigInt(ultimaRecepcion.totalCentimos)))}
           </p>
-          <ul>
-            {cuadre.lineas.map((l, i) => (
-              <li key={i}>
-                {l.estado === 'cuadra' ? '✓' : '✗'} {Number(l.cantidadFactura)}{' '}
-                a {Number(l.precioFactura)} (pedido {Number(l.precioPedido)},
-                recibido {Number(l.cantidadRecibida)})
-                {l.motivos.map((m) => (
-                  <span key={m.codigo} className="block text-red-700">
-                    {m.detalle}
-                  </span>
-                ))}
+          <ul className="mt-2 space-y-1">
+            {ultimaRecepcion.lineas.map((l) => (
+              <li key={l.id}>
+                {p.lineas.find((x) => x.id === l.lineaPedidoId)?.descripcion}
+                {' · '}Saldo:{' '}
+                {scaledToNumeric(BigInt(l.saldoCantidadMilesimas), 3)}
+                {' · '}
+                {formatEur(fromCents(BigInt(l.saldoValorCentimos)))}
               </li>
             ))}
           </ul>
-          {!cuadre.bloqueada && (
-            <Autorizado accion="cambiarEstado" recurso="factura">
-              <button
-                type="button"
-                className={`${btnPrimaryCls} mt-2`}
-                disabled={ocupado}
-                onClick={() => {
-                  if (
-                    !can('cambiarEstado', 'factura') ||
-                    ocupado ||
-                    !guarda.intentar()
-                  )
-                    return;
-                  aprobar.mutate(cuadre.invoiceId);
-                }}
-              >
-                Aprobar factura
-              </button>
-            </Autorizado>
-          )}
-        </div>
+        </section>
+      )}
+      {facturaId && (
+        <CotejoRecepciones
+          key={facturaId}
+          facturaId={facturaId}
+          borrador={
+            (p.facturas.find((f) => f.invoiceId === facturaId)?.estado ??
+              'borrador') === 'borrador'
+          }
+          ocupado={ocupado}
+          alAprobar={refrescar}
+        />
       )}
       <Recepciones p={p} />
       {p.lineas.some((l) => l.exigeConformidad) && <HojasServicio p={p} />}

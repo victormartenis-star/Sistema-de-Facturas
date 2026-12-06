@@ -22,6 +22,7 @@ import {
   DeliveryNote,
   contacts,
   deliveryNotes,
+  goodsReceipts,
   projects,
   purchaseOrders,
 } from '@erp/db';
@@ -427,6 +428,24 @@ export class DeliveryNotesService {
             ? 'El albarán está vinculado a una factura: no se puede devolver a pendiente'
             : 'Solo se devuelven a pendiente los albaranes validados',
         );
+      }
+      const [recepcion] = await tx
+        .select({ id: goodsReceipts.id })
+        .from(goodsReceipts)
+        .where(
+          and(
+            eq(goodsReceipts.companyId, locked.companyId),
+            eq(goodsReceipts.deliveryNoteId, locked.id),
+            eq(goodsReceipts.exactValuation, true),
+          ),
+        )
+        .limit(1);
+      if (recepcion) {
+        throw new ConflictException({
+          code: 'P2P_RECEIPT_REQUIRES_CANCELLATION',
+          message:
+            'Anula la recepción de obra para revertir el albarán y su kárdex',
+        });
       }
       await cambiarEstado(
         tx,

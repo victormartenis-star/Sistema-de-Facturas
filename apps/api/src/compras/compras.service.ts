@@ -1,6 +1,7 @@
 import {
   ConflictException,
   ForbiddenException,
+  HttpException,
   Injectable,
   NotFoundException,
   UnprocessableEntityException,
@@ -26,6 +27,7 @@ import {
   projects,
   purchaseOrderLines,
   purchaseOrders,
+  purchaseReceiptMatches,
   purchaseRequisitionLines,
   purchaseRequisitions,
   purchaseRfqLines,
@@ -34,6 +36,8 @@ import {
   purchaseRfqs,
   serviceEntrySheets,
   stockArticles,
+  stockMovements,
+  warehouses,
   type DbOrTx,
   type PurchaseOrder,
   type PurchaseRequisition,
@@ -47,7 +51,6 @@ import {
   comparativaOfertas,
   convertirEnPedidoSchema,
   convertirEnPeticionSchema,
-  diferenciasAuditoria,
   estadoLineaPedido,
   facturaPedidoCreateSchema,
   fromCents,
@@ -55,13 +58,17 @@ import {
   ofertaRegistrarSchema,
   pedidoLineasCreateSchema,
   recepcionCreateSchema,
+  recepcionObraDtoSchema,
+  recepcionObraSchema,
   rechazoSchema,
   solicitudCompraCreateSchema,
   sumCents,
   todayIso,
   toCents,
+  toScaled,
   validarLineasCompra,
   validarRecepcionLinea,
+  valorarRecepcion,
   type AdjudicarPeticionInput,
   type ConvertirEnPedidoInput,
   type ConvertirEnPeticionInput,
@@ -76,6 +83,8 @@ import {
   type PedidoLineasCreateInput,
   type PeticionOfertaDto,
   type RecepcionCreateInput,
+  type RecepcionObraDto,
+  type RecepcionObraInput,
   type RechazoInput,
   type SolicitudCompraCreateInput,
   type SolicitudCompraDto,
@@ -86,8 +95,19 @@ import { AlmacenService } from '../almacen/almacen.service';
 import { AprobacionesService } from '../aprobaciones/aprobaciones.service';
 import { AuditService } from '../audit/audit.service';
 import { cambiarEstado } from '../common/cambiar-estado';
-import { usuarioPersistible } from '../common/request-context';
-import { verificarVersion } from '../common/version';
+import {
+  completarIdempotenciaTx,
+  reservarIdempotenciaTx,
+} from '../common/idempotencia/idempotencia-transaccional';
+import {
+  getRequestContext,
+  usuarioPersistible,
+} from '../common/request-context';
+import {
+  exigirIfMatchPositivo,
+  incrementarVersion,
+  verificarVersion,
+} from '../common/version';
 import { DbService } from '../db/db.service';
 import { InvoicesService } from '../invoices/invoices.service';
 import { PurchaseOrdersService } from '../purchase-orders/purchase-orders.service';
@@ -142,7 +162,7 @@ export class ComprasService {
   /* ───────────────────────────── acceso ───────────────────────────── */
 
   async obra(ex: DbOrTx, projectId: string) {
-    const accesibles = await this.dbs.getObrasAccesibles();
+    const accesibles = await this.dbs.getObrasAccesibles(ex);
     if (accesibles !== null && !accesibles.includes(projectId)) {
       throw noEncontrada('PROJECT_NOT_FOUND', 'Obra no encontrada');
     }
@@ -1255,7 +1275,17 @@ export class ComprasService {
       .select({
         gr: goodsReceipts,
         albaran: deliveryNotes.noteNumber,
-        albaranFacturado: sql<boolean>`(${deliveryNotes.invoiceId} is not null or ${deliveryNotes.status} = 'facturado')`,
+        facturada: sql<boolean>`(${deliveryNotes.invoiceId} is not null or ${deliveryNotes.status} = 'facturado' or exists (
+          select 1 from ${goodsReceiptLines}
+          join ${purchaseReceiptMatches} on ${purchaseReceiptMatches.receiptLineId} = ${goodsReceiptLines.id}
+          join ${invoiceLines} on ${invoiceLines.id} = ${purchaseReceiptMatches.invoiceLineId}
+          join ${invoices} on ${invoices.id} = ${invoiceLines.invoiceId}
+          where ${goodsReceiptLines.receiptId} = ${goodsReceipts.id}
+            and ${purchaseReceiptMatches.companyId} = ${goodsReceipts.companyId}
+            and ${invoices.companyId} = ${goodsReceipts.companyId}
+            and ${invoices.status} in ('aprobada', 'pagada')
+            and ${invoices.deletedAt} is null
+        ))`,
       })
       .from(goodsReceipts)
       .innerJoin(
@@ -1338,18 +1368,19 @@ export class ComprasService {
           }),
         };
       }),
-      recepciones: recepciones.map(({ gr, albaran, albaranFacturado }) => ({
+      recepciones: recepciones.map(({ gr, albaran, facturada }) => ({
         id: gr.id,
         fecha: gr.receiptDate,
         albaranId: gr.deliveryNoteId,
         albaranNumero: albaran,
         almacenId: gr.warehouseId,
         importe: fromCents(toCents(gr.amount)),
+        valoracionExacta: gr.exactValuation,
         estado: gr.status as EstadoRecepcion,
         anuladaEn: gr.cancelledAt?.toISOString() ?? null,
         fechaAnulacion: gr.cancellationDate,
         motivoAnulacion: gr.cancellationReason,
-        facturada: Boolean(albaranFacturado),
+        facturada,
         version: gr.version,
         lineas: lineasGr
           .filter((x) => x.receiptId === gr.id)
@@ -1409,127 +1440,294 @@ export class ComprasService {
     input: RecepcionCreateInput,
   ): Promise<PedidoCompraDetalleDto> {
     const d = recepcionCreateSchema.parse(input);
+    await this.dbs.db.transaction(async (tx) => {
+      await this.cargarPedido(tx, id);
+      await this.pedidos.bloquearPedidos(tx, [id]);
+      const po = await this.cargarPedido(tx, id);
+      const [versionada] = await tx
+        .select({ id: goodsReceipts.id })
+        .from(goodsReceipts)
+        .where(
+          and(
+            eq(goodsReceipts.companyId, po.companyId),
+            eq(goodsReceipts.orderId, po.id),
+            eq(goodsReceipts.exactValuation, true),
+          ),
+        )
+        .limit(1);
+      if (versionada) {
+        throw new HttpException(
+          {
+            code: 'PRECONDITION_REQUIRED',
+            message: 'Usa la recepción versionada para este pedido de obra',
+          },
+          428,
+        );
+      }
+      await this.registrarRecepcion(tx, po, d, false);
+    });
+    return this.pedido(id);
+  }
+
+  async recibirEnObra(
+    id: string,
+    input: RecepcionObraInput,
+    ifMatch: string | undefined,
+    clave?: string,
+  ): Promise<RecepcionObraDto> {
+    const version = exigirIfMatchPositivo(ifMatch, 'pedido');
+    const d = recepcionObraSchema.parse(input);
+    return this.dbs.db.transaction(async (tx) => {
+      const previo = await this.cargarPedido(tx, id);
+      const idem = await reservarIdempotenciaTx(tx, {
+        companyId: previo.companyId,
+        userId: getRequestContext()!.userId,
+        clave,
+        ruta: `/compras/pedidos/${id}/recepciones-obra`,
+        metodo: 'POST',
+        cuerpo: d,
+        contexto: { version, obraId: previo.projectId },
+      });
+      if (idem.repetida) return recepcionObraDtoSchema.parse(idem.respuesta);
+      await this.pedidos.bloquearPedidos(tx, [id]);
+      const po = await this.cargarPedido(tx, id);
+      if (po.version !== version) {
+        throw new HttpException(
+          { code: 'VERSION_CONFLICT', versionActual: po.version },
+          412,
+        );
+      }
+      const [almacen] = await tx
+        .select({ id: warehouses.id })
+        .from(warehouses)
+        .where(
+          and(
+            eq(warehouses.id, d.almacenId),
+            eq(warehouses.companyId, po.companyId),
+            eq(warehouses.projectId, po.projectId),
+          ),
+        )
+        .for('share');
+      if (!almacen)
+        throw noEncontrada(
+          'P2P_WAREHOUSE_NOT_FOUND',
+          'Almacén de obra no encontrado',
+        );
+      const { gr, versionPedido } = await this.registrarRecepcion(
+        tx,
+        po,
+        d,
+        true,
+      );
+      const lineas = await tx
+        .select({ linea: goodsReceiptLines, movimiento: stockMovements })
+        .from(goodsReceiptLines)
+        .innerJoin(
+          stockMovements,
+          eq(stockMovements.id, goodsReceiptLines.stockMovementId),
+        )
+        .where(
+          and(
+            eq(goodsReceiptLines.companyId, po.companyId),
+            eq(goodsReceiptLines.receiptId, gr.id),
+          ),
+        )
+        .orderBy(goodsReceiptLines.orderLineId);
+      const dto = recepcionObraDtoSchema.parse({
+        id: gr.id,
+        obraId: po.projectId,
+        pedidoId: po.id,
+        versionPedido,
+        version: gr.version,
+        fecha: gr.receiptDate,
+        albaranId: gr.deliveryNoteId,
+        almacenId: gr.warehouseId,
+        totalCentimos: toCents(gr.amount).toString(),
+        lineas: lineas.map(({ linea, movimiento }) => ({
+          id: linea.id,
+          lineaPedidoId: linea.orderLineId,
+          movimientoId: movimiento.id,
+          cantidadMilesimas: toScaled(linea.quantity, 3).toString(),
+          valorCentimos: toCents(linea.amount).toString(),
+          saldoCantidadMilesimas: toScaled(
+            movimiento.quantityAfter,
+            3,
+          ).toString(),
+          saldoValorCentimos: toCents(movimiento.valueAfter!).toString(),
+        })),
+      });
+      await completarIdempotenciaTx(tx, idem.id, 201, dto);
+      return dto;
+    });
+  }
+
+  private async registrarRecepcion(
+    tx: Tx,
+    po: PurchaseOrder,
+    d: RecepcionCreateInput,
+    exacta: boolean,
+  ) {
     if (d.fecha > todayIso()) {
       throw new UnprocessableEntityException({
         code: 'P2P_RECEIPT_INVALID',
         message: 'La fecha de recepción no puede ser futura',
       });
     }
-    const companyId = this.dbs.getCompanyId();
-    await this.dbs.db.transaction(async (tx) => {
-      await this.pedidos.bloquearPedidos(tx, [id]);
-      const po = await this.cargarPedido(tx, id);
-      if (!['emitido', 'servido_parcial', 'servido'].includes(po.status)) {
-        throw new ConflictException({
-          code: 'P2P_ORDER_NOT_RECEIVABLE',
-          message: `El pedido ${po.orderNumber} está ${po.status}: no admite recepciones`,
-        });
-      }
-      const lineas = await tx
-        .select()
-        .from(purchaseOrderLines)
-        .where(eq(purchaseOrderLines.orderId, id));
-      if (lineas.length === 0) {
-        throw new UnprocessableEntityException({
-          code: 'P2P_ORDER_WITHOUT_LINES',
-          message:
-            'El pedido no tiene líneas: registra su albarán en Albaranes',
-        });
-      }
-      const porId = new Map(lineas.map((l) => [l.id, l]));
-      const vistas = new Set<string>();
-      const cant = await cantidadesPorLinea(
-        tx,
-        lineas.map((l) => l.id),
-      );
-      const recibidas = d.lineas.map((r) => {
-        const l = porId.get(r.lineaId);
-        if (!l || vistas.has(r.lineaId)) {
-          throw new UnprocessableEntityException({
-            code: 'P2P_LINE_NOT_FOUND',
-            message:
-              'Alguna línea no es del pedido o está repetida en la recepción',
-          });
-        }
-        vistas.add(r.lineaId);
-        if (l.requiresServiceEntry) {
-          throw new UnprocessableEntityException({
-            code: 'P2P_LINE_REQUIRES_SERVICE_ENTRY',
-            message: `La línea ${l.lineNo} (${l.description}) se conforma con una hoja de entrada de servicios, no con una recepción`,
-          });
-        }
-        if (r.lotes?.length && !(l.articleId && d.almacenId)) {
-          throw new UnprocessableEntityException({
-            code: 'P2P_RECEIPT_INVALID',
-            message:
-              'Los lotes o series solo se indican al entrar material de stock en un almacén',
-          });
-        }
-        const importe = regla(() =>
-          validarRecepcionLinea({
-            cantidadPedida: l.quantity,
-            recibidaPrevia: cant.get(l.id)!.recibida,
-            cantidad: r.cantidad,
-            precioUnitario: l.unitPrice,
-          }),
-        );
-        return { r, l, importe };
+    const { companyId, id } = po;
+    if (!['emitido', 'servido_parcial', 'servido'].includes(po.status)) {
+      throw new ConflictException({
+        code: 'P2P_ORDER_NOT_RECEIVABLE',
+        message: `El pedido ${po.orderNumber} está ${po.status}: no admite recepciones`,
       });
-      const total = sumCents(recibidas.map((x) => x.importe));
-      let albaranId: string;
-      try {
-        const [dn] = await tx
-          .insert(deliveryNotes)
-          .values({
-            companyId,
-            contactId: po.contactId,
-            projectId: po.projectId,
-            phaseId: po.phaseId,
-            orderId: po.id,
-            noteNumber: d.albaranNumero,
-            noteDate: d.fecha,
-            description: `Recepción del pedido ${po.orderNumber}`,
-            amount: centsToNumeric(total),
-            status: 'validado',
-            validatedAt: new Date(),
-          })
-          .returning();
-        albaranId = dn.id;
-        await this.audit.registrar(tx, {
-          entityType: 'delivery_note',
-          entityId: dn.id,
-          action: 'create',
-          newData: { ...dn, origen: 'recepcion_pedido' },
+    }
+    const lineas = await tx
+      .select()
+      .from(purchaseOrderLines)
+      .where(eq(purchaseOrderLines.orderId, id));
+    if (lineas.length === 0) {
+      throw new UnprocessableEntityException({
+        code: 'P2P_ORDER_WITHOUT_LINES',
+        message: 'El pedido no tiene líneas: registra su albarán en Albaranes',
+      });
+    }
+    const porId = new Map(lineas.map((l) => [l.id, l]));
+    const vistas = new Set<string>();
+    const articulos = new Set<string>();
+    const cant = await cantidadesPorLinea(
+      tx,
+      lineas.map((l) => l.id),
+    );
+    const recibidas = d.lineas.map((r) => {
+      const l = porId.get(r.lineaId);
+      if (!l || vistas.has(r.lineaId)) {
+        throw new UnprocessableEntityException({
+          code: 'P2P_LINE_NOT_FOUND',
+          message:
+            'Alguna línea no es del pedido o está repetida en la recepción',
         });
-      } catch (e) {
-        if ((e as { code?: string }).code === '23505') {
-          throw new ConflictException({
-            code: 'DELIVERY_NOTE_NUMBER_DUPLICATE',
-            message: `El albarán ${d.albaranNumero} de este proveedor ya está registrado`,
-          });
-        }
-        throw e;
       }
-      const [gr] = await tx
-        .insert(goodsReceipts)
+      vistas.add(r.lineaId);
+      if (
+        exacta &&
+        (!l.articleId ||
+          l.kind !== 'material' ||
+          !l.requiresReceipt ||
+          articulos.has(l.articleId))
+      ) {
+        throw new UnprocessableEntityException({
+          code: 'P2P_RECEIPT_INVALID',
+          message:
+            'La recepción de obra requiere líneas de material con un artículo distinto en cada línea',
+        });
+      }
+      if (l.articleId) articulos.add(l.articleId);
+      if (l.requiresServiceEntry) {
+        throw new UnprocessableEntityException({
+          code: 'P2P_LINE_REQUIRES_SERVICE_ENTRY',
+          message: `La línea ${l.lineNo} (${l.description}) se conforma con una hoja de entrada de servicios, no con una recepción`,
+        });
+      }
+      if (r.lotes?.length && !(l.articleId && d.almacenId)) {
+        throw new UnprocessableEntityException({
+          code: 'P2P_RECEIPT_INVALID',
+          message:
+            'Los lotes o series solo se indican al entrar material de stock en un almacén',
+        });
+      }
+      const importe = regla(() =>
+        validarRecepcionLinea({
+          cantidadPedida: l.quantity,
+          recibidaPrevia: cant.get(l.id)!.recibida,
+          cantidad: r.cantidad,
+          precioUnitario: l.unitPrice,
+        }),
+      );
+      return { r, l, importe };
+    });
+    if (exacta) {
+      const importesAnteriores = await tx
+        .select({
+          linea: goodsReceiptLines.orderLineId,
+          total: sql<string>`sum(${goodsReceiptLines.amount})::text`,
+        })
+        .from(goodsReceiptLines)
+        .innerJoin(
+          goodsReceipts,
+          eq(goodsReceipts.id, goodsReceiptLines.receiptId),
+        )
+        .where(
+          and(
+            eq(goodsReceipts.companyId, companyId),
+            eq(goodsReceipts.orderId, id),
+            eq(goodsReceipts.status, 'registrada'),
+          ),
+        )
+        .groupBy(goodsReceiptLines.orderLineId);
+      const valorPrevio = new Map(
+        importesAnteriores.map((r) => [r.linea, toCents(r.total)]),
+      );
+      for (const x of recibidas) {
+        x.importe = valorarRecepcion(
+          toScaled(cant.get(x.l.id)!.recibida, 3) + toScaled(x.r.cantidad, 3),
+          toScaled(x.l.unitPrice, 4),
+          valorPrevio.get(x.l.id) ?? 0n,
+        );
+      }
+    }
+    const total = sumCents(recibidas.map((x) => x.importe));
+    let albaran: typeof deliveryNotes.$inferSelect;
+    try {
+      const [dn] = await tx
+        .insert(deliveryNotes)
         .values({
           companyId,
+          contactId: po.contactId,
+          projectId: po.projectId,
+          phaseId: po.phaseId,
           orderId: po.id,
-          deliveryNoteId: albaranId,
-          warehouseId: d.almacenId ?? null,
-          receiptDate: d.fecha,
+          noteNumber: d.albaranNumero,
+          noteDate: d.fecha,
+          description: `Recepción del pedido ${po.orderNumber}`,
           amount: centsToNumeric(total),
-          createdBy: usuarioPersistible(),
+          status: 'validado',
+          validatedAt: new Date(),
         })
         .returning();
-      // Entrada en almacén del material de stock (un movimiento por artículo).
-      const deStock = recibidas.filter((x) => x.l.articleId && d.almacenId);
-      const movimientos = new Map<string, string>();
-      if (deStock.length > 0) {
-        const ordenadas = [...deStock].sort((a, b) =>
-          a.l.articleId!.localeCompare(b.l.articleId!),
-        );
-        const ids = await this.almacen.entradaEnTx(tx, companyId, {
+      albaran = dn;
+    } catch (e) {
+      if ((e as { code?: string }).code === '23505') {
+        throw new ConflictException({
+          code: 'DELIVERY_NOTE_NUMBER_DUPLICATE',
+          message: `El albarán ${d.albaranNumero} de este proveedor ya está registrado`,
+        });
+      }
+      throw e;
+    }
+    const albaranId = albaran.id;
+    const [gr] = await tx
+      .insert(goodsReceipts)
+      .values({
+        companyId,
+        orderId: po.id,
+        deliveryNoteId: albaranId,
+        warehouseId: d.almacenId ?? null,
+        exactValuation: exacta,
+        receiptDate: d.fecha,
+        amount: centsToNumeric(total),
+        createdBy: usuarioPersistible(),
+      })
+      .returning();
+    // Entrada en almacén del material de stock (un movimiento por artículo).
+    const deStock = recibidas.filter((x) => x.l.articleId && d.almacenId);
+    const movimientos = new Map<string, string>();
+    if (deStock.length > 0) {
+      const ordenadas = [...deStock].sort((a, b) =>
+        a.l.articleId!.localeCompare(b.l.articleId!),
+      );
+      const ids = await this.almacen.entradaEnTx(
+        tx,
+        companyId,
+        {
           almacenId: d.almacenId!,
           fecha: d.fecha,
           albaranId,
@@ -1540,52 +1738,68 @@ export class ComprasService {
             costeUnitario: Number(x.l.unitPrice),
             ...(x.r.lotes ? { lotes: x.r.lotes } : {}),
           })),
-        });
-        ordenadas.forEach((x, i) => movimientos.set(x.l.id, ids[i]));
-      }
-      await tx.insert(goodsReceiptLines).values(
-        recibidas.map((x) => ({
-          companyId,
-          receiptId: gr.id,
-          orderLineId: x.l.id,
-          quantity: x.r.cantidad.toFixed(3),
-          amount: centsToNumeric(x.importe),
-          stockMovementId: movimientos.get(x.l.id) ?? null,
-        })),
-      );
-      await this.audit.registrar(tx, {
-        entityType: 'goods_receipt',
-        entityId: gr.id,
-        action: 'create',
-        newData: {
-          ...gr,
-          lineas: recibidas.map((x) => ({
-            lineaId: x.l.id,
-            cantidad: x.r.cantidad,
-            importe: centsToNumeric(x.importe),
-          })),
         },
-      });
-      const antes = po.status;
-      await this.pedidos.refreshStatus(po.id, tx);
-      const [tras] = await tx
-        .select({ status: purchaseOrders.status })
-        .from(purchaseOrders)
-        .where(eq(purchaseOrders.id, po.id));
-      if (tras.status !== antes) {
-        await this.audit.registrar(tx, {
-          entityType: 'purchase_order',
-          entityId: po.id,
-          action: 'update',
-          oldData: { status: antes },
-          newData: diferenciasAuditoria(
-            { status: antes },
-            { status: tras.status },
-          ),
-        });
-      }
+        exacta
+          ? new Map(ordenadas.map((x) => [x.l.articleId!, x.importe]))
+          : undefined,
+      );
+      ordenadas.forEach((x, i) => movimientos.set(x.l.id, ids[i]));
+    }
+    await tx.insert(goodsReceiptLines).values(
+      recibidas.map((x) => ({
+        companyId,
+        receiptId: gr.id,
+        orderLineId: x.l.id,
+        quantity: x.r.cantidad.toFixed(3),
+        amount: centsToNumeric(x.importe),
+        stockMovementId: movimientos.get(x.l.id) ?? null,
+      })),
+    );
+    await this.audit.registrar(tx, {
+      entityType: 'delivery_note',
+      entityId: albaranId,
+      action: 'create',
+      newData: { ...albaran, origen: 'recepcion_pedido' },
     });
-    return this.pedido(id);
+    await this.audit.registrar(tx, {
+      entityType: 'goods_receipt',
+      entityId: gr.id,
+      action: 'create',
+      newData: {
+        ...gr,
+        lineas: recibidas.map((x) => ({
+          lineaId: x.l.id,
+          cantidad: x.r.cantidad,
+          importe: centsToNumeric(x.importe),
+        })),
+      },
+    });
+    await this.pedidos.refreshStatus(po.id, tx);
+    const [tras] = await tx
+      .select({
+        status: purchaseOrders.status,
+        version: purchaseOrders.version,
+      })
+      .from(purchaseOrders)
+      .where(eq(purchaseOrders.id, po.id));
+    if (tras.version === po.version) {
+      await tx
+        .update(purchaseOrders)
+        .set({
+          version: incrementarVersion(purchaseOrders),
+          updatedAt: new Date(),
+        })
+        .where(eq(purchaseOrders.id, po.id));
+      tras.version += 1;
+    }
+    await this.audit.registrar(tx, {
+      entityType: 'purchase_order',
+      entityId: po.id,
+      action: 'update',
+      oldData: { status: po.status, version: po.version },
+      newData: tras,
+    });
+    return { gr, versionPedido: tras.version };
   }
 
   /* ──────────────────── verificación de facturas (MIRO) ──────────────────── */

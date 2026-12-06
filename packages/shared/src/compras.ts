@@ -920,6 +920,85 @@ export const recepcionCreateSchema = z.object({
 });
 export type RecepcionCreateInput = z.input<typeof recepcionCreateSchema>;
 
+const enteroCotejo = z.string().regex(/^(0|-?[1-9]\d*)$/);
+const saldoCotejo = z.string().regex(/^(0|[1-9]\d*)$/);
+
+export const recepcionObraSchema = recepcionCreateSchema.extend({
+  fecha: fecha.refine((valor) => {
+    const fechaRecepcion = new Date(`${valor}T00:00:00.000Z`);
+    return (
+      Number.isFinite(fechaRecepcion.getTime()) &&
+      fechaRecepcion.toISOString().slice(0, 10) === valor
+    );
+  }, 'La fecha de recepción debe existir en el calendario'),
+  almacenId: z.string().uuid(),
+});
+export type RecepcionObraInput = z.input<typeof recepcionObraSchema>;
+
+export const recepcionObraDtoSchema = z.object({
+  id: z.string().uuid(),
+  obraId: z.string().uuid(),
+  pedidoId: z.string().uuid(),
+  versionPedido: z.number().int().positive(),
+  version: z.number().int().positive(),
+  fecha: z.string(),
+  albaranId: z.string().uuid(),
+  almacenId: z.string().uuid(),
+  totalCentimos: saldoCotejo,
+  lineas: z.array(
+    z.object({
+      id: z.string().uuid(),
+      lineaPedidoId: z.string().uuid(),
+      movimientoId: z.string().uuid(),
+      cantidadMilesimas: saldoCotejo,
+      valorCentimos: saldoCotejo,
+      saldoCantidadMilesimas: saldoCotejo,
+      saldoValorCentimos: saldoCotejo,
+    }),
+  ),
+});
+export type RecepcionObraDto = z.infer<typeof recepcionObraDtoSchema>;
+
+export const cotejoRecepcionesDtoSchema = z.object({
+  facturaId: z.string().uuid(),
+  version: z.number().int().positive(),
+  bloqueada: z.boolean(),
+  aplicado: z.boolean(),
+  motivos: z.array(
+    z.object({
+      lineaPedidoId: z.string().uuid(),
+      codigo: z.string(),
+      detalle: z.string(),
+    }),
+  ),
+  lineas: z.array(
+    z.object({
+      lineaFacturaId: z.string().uuid(),
+      lineaPedidoId: z.string().uuid(),
+      cantidadPedidaMilesimas: saldoCotejo,
+      precioUnitarioPedido: z.string(),
+      precioUnitarioFacturado: z.string(),
+      cantidadFacturadaMilesimas: saldoCotejo,
+      sinRecepcionMilesimas: saldoCotejo,
+      facturaCentimos: saldoCotejo,
+      recibidoCentimos: saldoCotejo,
+      diferenciaCentimos: enteroCotejo,
+      costeDirectoCentimos: enteroCotejo,
+      valorStockCentimos: saldoCotejo,
+      imputaciones: z.array(
+        z.object({
+          lineaRecepcionId: z.string().uuid(),
+          cantidadMilesimas: saldoCotejo,
+          recibidoCentimos: saldoCotejo,
+          facturaCentimos: saldoCotejo,
+          enStock: z.boolean(),
+        }),
+      ),
+    }),
+  ),
+});
+export type CotejoRecepcionesDto = z.infer<typeof cotejoRecepcionesDtoSchema>;
+
 /** Verificación de factura contra pedido (MIRO): crea la factura en borrador. */
 export const facturaPedidoCreateSchema = z.object({
   invoiceNumber: z.string().trim().min(1).max(60),
@@ -1079,11 +1158,12 @@ export interface PedidoCompraDetalleDto {
     albaranNumero: string;
     almacenId: string | null;
     importe: number;
+    valoracionExacta?: boolean;
     estado: EstadoRecepcion;
     anuladaEn: string | null;
     fechaAnulacion: string | null;
     motivoAnulacion: string | null;
-    /** El albarán ya está vinculado a una factura (no se anula sin abono). */
+    /** El albarán o sus líneas están vinculados a una factura vigente. */
     facturada: boolean;
     version: number;
     lineas: {

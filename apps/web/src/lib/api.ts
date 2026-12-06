@@ -8,6 +8,9 @@ import type {
 } from '@erp/shared';
 import {
   expedienteEdtSubcontrataSchema,
+  cotejoRecepcionesDtoSchema,
+  recepcionObraDtoSchema,
+  type RecepcionObraInput,
   type AsignarEdtSubcontrataInput,
   type AvanceEdtSubcontrataDto,
   type ExpedienteEdtSubcontrataDto,
@@ -1199,6 +1202,24 @@ export const costControlApi = {
 };
 
 export const invoicesApi = {
+  cotejoRecepciones: async (id: string) =>
+    cotejoRecepcionesDtoSchema.parse(
+      await request<unknown>(`/invoices/${id}/cotejo-recepciones`),
+    ),
+  aprobarCotejoRecepciones: async (
+    id: string,
+    version: number,
+    clave: string,
+  ) =>
+    cotejoRecepcionesDtoSchema.parse(
+      await request<unknown>(`/invoices/${id}/aprobar-cotejo-recepciones`, {
+        method: 'POST',
+        headers: {
+          ...(versionValida(version) ? ifMatch(version) : {}),
+          ...idempotencyKey(clave),
+        },
+      }),
+    ),
   list: (kind: string, status: string, search: string) => {
     const params = new URLSearchParams();
     if (kind) params.set('kind', kind);
@@ -2824,6 +2845,22 @@ export const carteraApi = {
 
 /** Procure-to-Pay: solicitudes, peticiones de ofertas, pedidos, recepciones y cuadre. */
 export const comprasApi = {
+  recibirEnObra: async (
+    id: string,
+    datos: RecepcionObraInput,
+    version: number,
+    clave: string,
+  ) =>
+    recepcionObraDtoSchema.parse(
+      await request<unknown>(`/compras/pedidos/${id}/recepciones-obra`, {
+        method: 'POST',
+        body: JSON.stringify(datos),
+        headers: {
+          ...(versionValida(version) ? ifMatch(version) : {}),
+          ...idempotencyKey(clave),
+        },
+      }),
+    ),
   solicitudes: (projectId?: string) =>
     request<SolicitudCompraDto[]>(`/compras/solicitudes${qs({ projectId })}`),
   crearSolicitud: (input: SolicitudCompraCreateInput, clave: string) =>

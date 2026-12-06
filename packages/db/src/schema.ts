@@ -5847,6 +5847,7 @@ export const stockMovements = pgTable(
       precision: 14,
       scale: 3,
     }).notNull(),
+    valueAfter: numeric('value_after', { precision: 14, scale: 2 }),
     averageCostAfter: numeric('average_cost_after', {
       precision: 14,
       scale: 4,
@@ -8027,6 +8028,7 @@ export const goodsReceipts = pgTable(
       .references(() => deliveryNotes.id),
     warehouseId: uuid('warehouse_id').references(() => warehouses.id),
     receiptDate: date('receipt_date').notNull(),
+    exactValuation: boolean('exact_valuation').notNull().default(false),
     amount: numeric('amount', { precision: 14, scale: 2 }).notNull(),
     createdBy: uuid('created_by').references(() => users.id),
     /** registrada | anulada (0076: anulación trazable, sin borrar la recepción). */
@@ -8047,6 +8049,11 @@ export const goodsReceipts = pgTable(
     index('goods_receipts_company_order_idx').on(t.companyId, t.orderId),
     uniqueIndex('goods_receipts_delivery_note_unique').on(t.deliveryNoteId),
     check('goods_receipts_importe', sql`${t.amount} >= 0`),
+    check('goods_receipts_version_positive', sql`${t.version} > 0`),
+    check(
+      'goods_receipts_exact_warehouse',
+      sql`NOT ${t.exactValuation} OR ${t.warehouseId} IS NOT NULL`,
+    ),
     check(
       'goods_receipts_anulacion',
       sql`${t.status} IN ('registrada', 'anulada') AND (${t.status} = 'anulada') = (${t.cancelledAt} IS NOT NULL) AND (${t.status} <> 'anulada' OR (${t.cancellationReason} IS NOT NULL AND ${t.cancellationDate} IS NOT NULL))`,

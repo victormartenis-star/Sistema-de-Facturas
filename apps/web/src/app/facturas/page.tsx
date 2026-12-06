@@ -35,6 +35,7 @@ import {
   type ColumnaDef,
 } from '@/components/data-table';
 import { Autorizado } from '@/components/autorizado';
+import { CotejoRecepciones } from '@/components/cotejo-recepciones';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { useAvisarError, useToast } from '@/components/toast';
 import { useClaveIntento } from '@/lib/clave-intento';
@@ -79,8 +80,17 @@ function InvoiceStatusBadge({ status }: { status: InvoiceStatus }) {
 const errText = textoDeError;
 
 function DetalleFactura({ inv, kind }: { inv: InvoiceDto; kind: InvoiceKind }) {
+  const cotejable =
+    kind === 'compra' && inv.lines.some((l) => l.purchaseOrderLineId);
   return (
     <div className="space-y-4">
+      {cotejable && (
+        <CotejoRecepciones
+          key={inv.id}
+          facturaId={inv.id}
+          borrador={inv.status === 'borrador'}
+        />
+      )}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div>
           <p className="mb-2 text-xs font-semibold text-gray-600 uppercase">
@@ -131,7 +141,7 @@ function DetalleFactura({ inv, kind }: { inv: InvoiceDto; kind: InvoiceKind }) {
           )}
         </div>
         <div>
-          {kind === 'compra' && (
+          {kind === 'compra' && !cotejable && (
             <>
               <p className="mb-2 text-xs font-semibold text-gray-600 uppercase">
                 Albaranes punteados
@@ -761,10 +771,21 @@ export default function FacturasPage() {
                   )}
                 {can('cambiarEstado', 'factura') && (
                   <button
-                    onClick={() => approveMutation.mutate(inv.id)}
+                    onClick={() => {
+                      if (!can('cambiarEstado', 'factura')) return;
+                      if (
+                        kind === 'compra' &&
+                        inv.lines.some((l) => l.purchaseOrderLineId)
+                      )
+                        setExpanded(inv.id);
+                      else approveMutation.mutate(inv.id);
+                    }}
                     className="rounded-md px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50"
                   >
-                    Aprobar
+                    {kind === 'compra' &&
+                    inv.lines.some((l) => l.purchaseOrderLineId)
+                      ? 'Revisar cotejo'
+                      : 'Aprobar'}
                   </button>
                 )}
                 {can('editar', 'factura') && (

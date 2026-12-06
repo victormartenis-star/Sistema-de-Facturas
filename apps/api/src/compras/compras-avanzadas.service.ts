@@ -5,13 +5,16 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import {
   deliveryNotes,
   goodsReceiptLines,
   goodsReceipts,
+  invoiceLines,
+  invoices,
   purchaseOrderLines,
   purchaseOrders,
+  purchaseReceiptMatches,
   serviceEntrySheetLines,
   serviceEntrySheets,
   stockMovements,
@@ -23,7 +26,6 @@ import {
   ErrorCompras,
   anulacionRecepcionSchema,
   centsToNumeric,
-  diferenciasAuditoria,
   hojaServicioCreateSchema,
   rechazoSchema,
   sumCents,
@@ -473,6 +475,35 @@ export class ComprasAvanzadasService {
           eq(purchaseOrderLines.id, goodsReceiptLines.orderLineId),
         )
         .where(eq(goodsReceiptLines.receiptId, gr.id));
+      const [cotejada] = await tx
+        .select({ id: goodsReceiptLines.id })
+        .from(goodsReceiptLines)
+        .innerJoin(
+          purchaseReceiptMatches,
+          eq(purchaseReceiptMatches.receiptLineId, goodsReceiptLines.id),
+        )
+        .innerJoin(
+          invoiceLines,
+          eq(invoiceLines.id, purchaseReceiptMatches.invoiceLineId),
+        )
+        .innerJoin(invoices, eq(invoices.id, invoiceLines.invoiceId))
+        .where(
+          and(
+            eq(goodsReceiptLines.receiptId, gr.id),
+            eq(purchaseReceiptMatches.companyId, companyId),
+            eq(invoices.companyId, companyId),
+            inArray(invoices.status, ['aprobada', 'pagada']),
+            isNull(invoices.deletedAt),
+          ),
+        )
+        .limit(1);
+      if (cotejada) {
+        throw new ConflictException({
+          code: 'P2P_RECEIPT_INVOICED',
+          message:
+            'La recepción respalda una factura vigente en el cotejo a tres bandas',
+        });
+      }
       const cant = await cantidadesPorLinea(
         tx,
         lineas.map((x) => x.l.id),
@@ -566,24 +597,31 @@ export class ComprasAvanzadasService {
           },
         });
       }
-      const antes = po.status;
       await this.pedidos.refreshStatus(po.id, tx);
       const [ahora] = await tx
-        .select({ status: purchaseOrders.status })
+        .select({
+          status: purchaseOrders.status,
+          version: purchaseOrders.version,
+        })
         .from(purchaseOrders)
         .where(eq(purchaseOrders.id, po.id));
-      if (ahora.status !== antes) {
-        await this.audit.registrar(tx, {
-          entityType: 'purchase_order',
-          entityId: po.id,
-          action: 'update',
-          oldData: { status: antes },
-          newData: diferenciasAuditoria(
-            { status: antes },
-            { status: ahora.status },
-          ),
-        });
+      if (ahora.version === po.version) {
+        await tx
+          .update(purchaseOrders)
+          .set({
+            version: incrementarVersion(purchaseOrders),
+            updatedAt: new Date(),
+          })
+          .where(eq(purchaseOrders.id, po.id));
+        ahora.version += 1;
       }
+      await this.audit.registrar(tx, {
+        entityType: 'purchase_order',
+        entityId: po.id,
+        action: 'update',
+        oldData: { status: po.status, version: po.version },
+        newData: ahora,
+      });
     });
     return this.compras.pedido(previa.orderId);
   }

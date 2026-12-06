@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
   Param,
   ParseUUIDPipe,
@@ -155,6 +156,23 @@ export class InvoicesController {
     @VersionEsperada() version?: number,
   ) {
     return this.service.approve(id, version);
+  }
+
+  @Get(':id/cotejo-recepciones')
+  @Roles('admin', 'gerente', 'administracion', 'obra', 'lector')
+  cotejoRecepciones(@Param('id', ParseUUIDPipe) id: string) {
+    return this.service.cotejoRecepciones(id);
+  }
+
+  @Post(':id/aprobar-cotejo-recepciones')
+  @HttpCode(200)
+  @Roles('admin', 'gerente', 'administracion')
+  aprobarCotejoRecepciones(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Headers('if-match') version: string | undefined,
+    @Headers('idempotency-key') clave: string | undefined,
+  ) {
+    return this.service.aprobarCotejoRecepciones(id, version, clave);
   }
 
   /** Marca como pagada/cobrada y liquida sus vencimientos. */
