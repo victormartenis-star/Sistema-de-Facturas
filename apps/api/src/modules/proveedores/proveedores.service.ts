@@ -6,10 +6,14 @@ import {
 import { and, asc, desc, eq, isNull, SQL } from 'drizzle-orm';
 import {
   ContratoSubcontrata,
+  DbOrTx,
   DocumentoPRL,
   Proveedor,
+  Tx,
+  contacts,
   contratosSubcontrata,
   documentosPRL,
+  projects,
   proveedores,
 } from '@erp/db';
 import {
@@ -22,6 +26,7 @@ import {
   todayIso,
   validarAptoParaPago as validarAptoParaPagoPuro,
 } from '@erp/shared';
+import { obraNoEncontrada } from '../../common/acceso-obra';
 import { DbService } from '../../db/db.service';
 
 @Injectable()
@@ -56,8 +61,16 @@ export class ProveedoresService {
 
   /** Obtiene un proveedor por ID. */
   async get(id: string): Promise<Proveedor> {
-    const companyId = await this.getCompanyId();
-    const [row] = await this.db
+    return this.buscarProveedor(this.db, await this.getCompanyId(), id);
+  }
+
+  private async buscarProveedor(
+    db: DbOrTx,
+    companyId: string,
+    id: string,
+    bloqueo?: 'share' | 'update',
+  ): Promise<Proveedor> {
+    const consulta = db
       .select()
       .from(proveedores)
       .where(
@@ -68,6 +81,7 @@ export class ProveedoresService {
         ),
       )
       .limit(1);
+    const [row] = bloqueo ? await consulta.for(bloqueo) : await consulta;
     if (!row) {
       throw new NotFoundException({
         code: 'SUPPLIER_NOT_FOUND',
@@ -77,106 +91,149 @@ export class ProveedoresService {
     return row;
   }
 
+  private async exigirContacto(
+    tx: Tx,
+    companyId: string,
+    contactId: string,
+  ): Promise<void> {
+    const [contacto] = await tx
+      .select({ id: contacts.id })
+      .from(contacts)
+      .where(
+        and(
+          eq(contacts.id, contactId),
+          eq(contacts.companyId, companyId),
+          isNull(contacts.deletedAt),
+        ),
+      )
+      .for('share')
+      .limit(1);
+    if (!contacto) {
+      throw new NotFoundException({
+        code: 'CONTACT_NOT_FOUND',
+        message: 'Contacto no encontrado',
+      });
+    }
+  }
+
   /** Crea un nuevo proveedor/subcontrata. */
   async create(body: ProveedorCreateInput): Promise<Proveedor> {
     const companyId = await this.getCompanyId();
 
-    const [existing] = await this.db
-      .select()
-      .from(proveedores)
-      .where(
-        and(
-          eq(proveedores.cifNif, body.cifNif),
-          eq(proveedores.companyId, companyId),
-          isNull(proveedores.deletedAt),
-        ),
-      )
-      .limit(1);
+    return this.db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select()
+        .from(proveedores)
+        .where(
+          and(
+            eq(proveedores.cifNif, body.cifNif),
+            eq(proveedores.companyId, companyId),
+            isNull(proveedores.deletedAt),
+          ),
+        )
+        .limit(1);
 
-    if (existing) {
-      throw new ConflictException({
-        code: 'SUPPLIER_TAX_ID_DUPLICATED',
-        message: `Ya existe un proveedor con el CIF/NIF ${body.cifNif} en esta empresa`,
-      });
-    }
+      if (existing) {
+        throw new ConflictException({
+          code: 'SUPPLIER_TAX_ID_DUPLICATED',
+          message: `Ya existe un proveedor con el CIF/NIF ${body.cifNif} en esta empresa`,
+        });
+      }
 
-    const [row] = await this.db
-      .insert(proveedores)
-      .values({
-        companyId,
-        contactId: body.contactId ?? null,
-        razonSocial: body.razonSocial,
-        cifNif: body.cifNif,
-        tipo: body.tipo,
-        categoriaPrincipal: body.categoriaPrincipal,
-        pais: body.pais,
-        paisEjecucion: body.paisEjecucion,
-        paisOrigenMateriales: body.paisOrigenMateriales,
-        codigoExterno: body.codigoExterno,
-        sedeCentral: body.sedeCentral,
-        contactoComercial: body.contactoComercial,
-        telefonoContacto: body.telefonoContacto,
-        emailContacto: body.emailContacto || null,
-        condicionesPagoDias: body.condicionesPagoDias,
-        retencionGarantiaPct: body.retencionGarantiaPct?.toFixed(2),
-        activo: body.activo,
-        notas: body.notas,
-      })
-      .returning();
-    return row;
+      if (body.contactId !== undefined && body.contactId !== null) {
+        await this.exigirContacto(tx, companyId, body.contactId);
+      }
+
+      const [row] = await tx
+        .insert(proveedores)
+        .values({
+          companyId,
+          contactId: body.contactId ?? null,
+          razonSocial: body.razonSocial,
+          cifNif: body.cifNif,
+          tipo: body.tipo,
+          categoriaPrincipal: body.categoriaPrincipal,
+          pais: body.pais,
+          paisEjecucion: body.paisEjecucion,
+          paisOrigenMateriales: body.paisOrigenMateriales,
+          codigoExterno: body.codigoExterno,
+          sedeCentral: body.sedeCentral,
+          contactoComercial: body.contactoComercial,
+          telefonoContacto: body.telefonoContacto,
+          emailContacto: body.emailContacto || null,
+          condicionesPagoDias: body.condicionesPagoDias,
+          retencionGarantiaPct: body.retencionGarantiaPct?.toFixed(2),
+          activo: body.activo,
+          notas: body.notas,
+        })
+        .returning();
+      return row;
+    });
   }
 
   /** Actualiza un proveedor existente. */
   async update(id: string, body: ProveedorUpdateInput): Promise<Proveedor> {
-    await this.get(id); // Verifica que existe y pertenece a la empresa
+    const companyId = await this.getCompanyId();
+    return this.db.transaction(async (tx) => {
+      await this.buscarProveedor(tx, companyId, id, 'update');
+      if (body.contactId !== undefined && body.contactId !== null) {
+        await this.exigirContacto(tx, companyId, body.contactId);
+      }
 
-    const [row] = await this.db
-      .update(proveedores)
-      .set({
-        ...(body.contactId !== undefined && { contactId: body.contactId }),
-        ...(body.razonSocial !== undefined && {
-          razonSocial: body.razonSocial,
-        }),
-        ...(body.cifNif !== undefined && { cifNif: body.cifNif }),
-        ...(body.tipo !== undefined && { tipo: body.tipo }),
-        ...(body.categoriaPrincipal !== undefined && {
-          categoriaPrincipal: body.categoriaPrincipal,
-        }),
-        ...(body.pais !== undefined && { pais: body.pais }),
-        ...(body.paisEjecucion !== undefined && {
-          paisEjecucion: body.paisEjecucion,
-        }),
-        ...(body.paisOrigenMateriales !== undefined && {
-          paisOrigenMateriales: body.paisOrigenMateriales,
-        }),
-        ...(body.codigoExterno !== undefined && {
-          codigoExterno: body.codigoExterno,
-        }),
-        ...(body.sedeCentral !== undefined && {
-          sedeCentral: body.sedeCentral,
-        }),
-        ...(body.contactoComercial !== undefined && {
-          contactoComercial: body.contactoComercial,
-        }),
-        ...(body.telefonoContacto !== undefined && {
-          telefonoContacto: body.telefonoContacto,
-        }),
-        ...(body.emailContacto !== undefined && {
-          emailContacto: body.emailContacto || null,
-        }),
-        ...(body.condicionesPagoDias !== undefined && {
-          condicionesPagoDias: body.condicionesPagoDias,
-        }),
-        ...(body.retencionGarantiaPct !== undefined && {
-          retencionGarantiaPct: body.retencionGarantiaPct.toFixed(2),
-        }),
-        ...(body.activo !== undefined && { activo: body.activo }),
-        ...(body.notas !== undefined && { notas: body.notas }),
-        updatedAt: new Date(),
-      })
-      .where(eq(proveedores.id, id))
-      .returning();
-    return row;
+      const [row] = await tx
+        .update(proveedores)
+        .set({
+          ...(body.contactId !== undefined && { contactId: body.contactId }),
+          ...(body.razonSocial !== undefined && {
+            razonSocial: body.razonSocial,
+          }),
+          ...(body.cifNif !== undefined && { cifNif: body.cifNif }),
+          ...(body.tipo !== undefined && { tipo: body.tipo }),
+          ...(body.categoriaPrincipal !== undefined && {
+            categoriaPrincipal: body.categoriaPrincipal,
+          }),
+          ...(body.pais !== undefined && { pais: body.pais }),
+          ...(body.paisEjecucion !== undefined && {
+            paisEjecucion: body.paisEjecucion,
+          }),
+          ...(body.paisOrigenMateriales !== undefined && {
+            paisOrigenMateriales: body.paisOrigenMateriales,
+          }),
+          ...(body.codigoExterno !== undefined && {
+            codigoExterno: body.codigoExterno,
+          }),
+          ...(body.sedeCentral !== undefined && {
+            sedeCentral: body.sedeCentral,
+          }),
+          ...(body.contactoComercial !== undefined && {
+            contactoComercial: body.contactoComercial,
+          }),
+          ...(body.telefonoContacto !== undefined && {
+            telefonoContacto: body.telefonoContacto,
+          }),
+          ...(body.emailContacto !== undefined && {
+            emailContacto: body.emailContacto || null,
+          }),
+          ...(body.condicionesPagoDias !== undefined && {
+            condicionesPagoDias: body.condicionesPagoDias,
+          }),
+          ...(body.retencionGarantiaPct !== undefined && {
+            retencionGarantiaPct: body.retencionGarantiaPct.toFixed(2),
+          }),
+          ...(body.activo !== undefined && { activo: body.activo }),
+          ...(body.notas !== undefined && { notas: body.notas }),
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(proveedores.id, id),
+            eq(proveedores.companyId, companyId),
+            isNull(proveedores.deletedAt),
+          ),
+        )
+        .returning();
+      return row;
+    });
   }
 
   /** Elimina lógicamente un proveedor (si no tiene contratos activos). */
@@ -232,42 +289,58 @@ export class ProveedoresService {
     body: ContratoSubcontrataCreateInput,
   ): Promise<ContratoSubcontrata> {
     const companyId = await this.getCompanyId();
-    await this.get(proveedorId);
 
-    const [existing] = await this.db
-      .select()
-      .from(contratosSubcontrata)
-      .where(
-        and(
-          eq(contratosSubcontrata.companyId, companyId),
-          eq(contratosSubcontrata.numeroContrato, body.numeroContrato),
-          isNull(contratosSubcontrata.deletedAt),
-        ),
-      )
-      .limit(1);
-    if (existing) {
-      throw new ConflictException({
-        code: 'CONTRACT_NUMBER_DUPLICATED',
-        message: `Ya existe un contrato con el número ${body.numeroContrato} en esta empresa`,
-      });
-    }
+    return this.db.transaction(async (tx) => {
+      await this.buscarProveedor(tx, companyId, proveedorId, 'share');
+      const [obra] = await tx
+        .select({ id: projects.id })
+        .from(projects)
+        .where(
+          and(
+            eq(projects.id, body.proyectoId),
+            eq(projects.companyId, companyId),
+            isNull(projects.deletedAt),
+          ),
+        )
+        .for('share')
+        .limit(1);
+      if (!obra) throw obraNoEncontrada();
 
-    const [row] = await this.db
-      .insert(contratosSubcontrata)
-      .values({
-        companyId,
-        proveedorId,
-        proyectoId: body.proyectoId,
-        numeroContrato: body.numeroContrato,
-        fechaInicio: body.fechaInicio,
-        fechaFinPrevista: body.fechaFinPrevista,
-        importeTotal: body.importeTotal.toFixed(2),
-        retencionGarantiaPct: body.retencionGarantiaPct?.toFixed(2),
-        condicionesEspeciales: body.condicionesEspeciales,
-        notas: body.notas,
-      })
-      .returning();
-    return row;
+      const [existing] = await tx
+        .select()
+        .from(contratosSubcontrata)
+        .where(
+          and(
+            eq(contratosSubcontrata.companyId, companyId),
+            eq(contratosSubcontrata.numeroContrato, body.numeroContrato),
+            isNull(contratosSubcontrata.deletedAt),
+          ),
+        )
+        .limit(1);
+      if (existing) {
+        throw new ConflictException({
+          code: 'CONTRACT_NUMBER_DUPLICATED',
+          message: `Ya existe un contrato con el número ${body.numeroContrato} en esta empresa`,
+        });
+      }
+
+      const [row] = await tx
+        .insert(contratosSubcontrata)
+        .values({
+          companyId,
+          proveedorId,
+          proyectoId: body.proyectoId,
+          numeroContrato: body.numeroContrato,
+          fechaInicio: body.fechaInicio,
+          fechaFinPrevista: body.fechaFinPrevista,
+          importeTotal: body.importeTotal.toFixed(2),
+          retencionGarantiaPct: body.retencionGarantiaPct?.toFixed(2),
+          condicionesEspeciales: body.condicionesEspeciales,
+          notas: body.notas,
+        })
+        .returning();
+      return row;
+    });
   }
 
   /** Actualiza un contrato de subcontrata. */
