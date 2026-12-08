@@ -21,6 +21,7 @@ export default defineConfig({
     './src/schema-planificacion.ts',
     './src/schema-edt-subcontrata.ts',
     './src/schema-cotejo-recepciones.ts',
+    './src/schema-b2b-transporte.ts',
   ],
   out: './drizzle',
   dbCredentials: {
