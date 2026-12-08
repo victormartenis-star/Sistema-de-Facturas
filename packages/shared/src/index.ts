@@ -75,6 +75,7 @@ export * from './project-system';
 export * from './banca';
 export * from './tesoreria-obra';
 export * from './facturacion-b2b';
+export * from './aplicacion-cobros';
 export * from './banca-electronica';
 export * from './eam';
 export * from './grc';

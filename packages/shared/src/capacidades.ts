@@ -82,6 +82,8 @@ export const RECURSOS_UI = [
   'factura_b2b',
   /** Transporte fiscal de obra: alta, expedición y entrega también para el jefe de obra (Fase 37). */
   'transporte_fiscal',
+  /** Aplicación de cobros a vencimientos, reversión y conciliación Norma 43 (Opción 1): admin, gerente y administración. */
+  'aplicacion_cobro',
 ] as const;
 export type RecursoUi = (typeof RECURSOS_UI)[number];
 
@@ -129,7 +131,8 @@ export function can(
     recurso === 'factura_electronica' ||
     recurso === 'liquidacion_automatica' ||
     recurso === 'escenario_what_if' ||
-    recurso === 'factura_b2b';
+    recurso === 'factura_b2b' ||
+    recurso === 'aplicacion_cobro';
   if (restringida) return ROLES_RECTIFICAR.includes(rol);
   return true;
 }

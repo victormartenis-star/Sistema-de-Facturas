@@ -418,6 +418,8 @@ export const TIPOS_CONCILIACION = [
   'devolucion',
   'talon',
   'comision',
+  /** Abono enlazado a un cobro aplicado (`/aplicacion-cobros`); no se concilia a mano. */
+  'cobro_aplicado',
 ] as const;
 export type TipoConciliacion = (typeof TIPOS_CONCILIACION)[number];
 
@@ -428,10 +430,11 @@ export const TIPO_CONCILIACION_LABELS: Record<TipoConciliacion, string> = {
   devolucion: 'Devolución de una partida de remesa',
   talon: 'Compensación de un talón',
   comision: 'Comisión o gasto bancario',
+  cobro_aplicado: 'Cobro aplicado a vencimientos',
 };
 
 export interface CandidatoConciliacion {
-  tipo: Exclude<TipoConciliacion, 'comision'>;
+  tipo: Exclude<TipoConciliacion, 'comision' | 'cobro_aplicado'>;
   id: string;
   /** Importe esperado (positivo). En un vencimiento, el saldo vivo. */
   importe: Importe;
@@ -913,7 +916,7 @@ export type RemesasQuery = z.infer<typeof remesasQuerySchema>;
 
 export const conciliacionSchema = z
   .object({
-    tipo: z.enum(TIPOS_CONCILIACION),
+    tipo: z.enum(TIPOS_CONCILIACION).exclude(['cobro_aplicado']),
     /** Vencimiento, liquidación, remesa, partida devuelta o talón (no en comisión). */
     id: z.string().uuid().optional(),
     comision: z.number().min(0).max(1_000_000).optional(),
