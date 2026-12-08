@@ -62,6 +62,8 @@ describe('can', () => {
       true,
     );
     expect(can('lector', 'anular', 'aplicacion_cobro')).toBe(false);
+    expect(can('obra', 'crear', 'propuesta_pago')).toBe(false);
+    expect(can('gerente', 'cambiarEstado', 'propuesta_pago')).toBe(true);
     expect(can('obra', 'devolver', 'albaran')).toBe(false);
   });
 

@@ -84,6 +84,8 @@ export const RECURSOS_UI = [
   'transporte_fiscal',
   /** Aplicación de cobros a vencimientos, reversión y conciliación Norma 43 (Opción 1): admin, gerente y administración. */
   'aplicacion_cobro',
+  /** Propuestas de pago a proveedores por obra, su remesado y los bloqueos de pago (Opción 1): admin, gerente y administración. */
+  'propuesta_pago',
 ] as const;
 export type RecursoUi = (typeof RECURSOS_UI)[number];
 
@@ -132,7 +134,8 @@ export function can(
     recurso === 'liquidacion_automatica' ||
     recurso === 'escenario_what_if' ||
     recurso === 'factura_b2b' ||
-    recurso === 'aplicacion_cobro';
+    recurso === 'aplicacion_cobro' ||
+    recurso === 'propuesta_pago';
   if (restringida) return ROLES_RECTIFICAR.includes(rol);
   return true;
 }
