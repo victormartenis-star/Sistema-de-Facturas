@@ -4459,7 +4459,7 @@ export const bankTransactions = pgTable(
       .where(sql`${t.reconciledCheckId} IS NOT NULL`),
     check(
       'bank_transactions_conciliacion',
-      sql`${t.feeAmount} >= 0 AND (${t.reconciliationKind} IS NULL OR ${t.reconciliationKind} IN ('vencimiento', 'liquidacion', 'remesa', 'devolucion', 'talon', 'comision'))`,
+      sql`${t.feeAmount} >= 0 AND (${t.reconciliationKind} IS NULL OR ${t.reconciliationKind} IN ('vencimiento', 'liquidacion', 'remesa', 'devolucion', 'talon', 'comision', 'cobro_aplicado'))`,
     ),
   ],
 );
@@ -5431,7 +5431,7 @@ export const paymentSettlements = pgTable(
     ),
     check(
       'payment_settlements_origen',
-      sql`${t.source} IN ('tesoreria', 'anticipo', 'compensacion')
+      sql`${t.source} IN ('tesoreria', 'anticipo', 'compensacion', 'aplicacion_cobro')
         AND (${t.source} = 'tesoreria') = (${t.offsetAccount} IS NULL)
         AND (${t.source} <> 'anticipo' OR ${t.advanceId} IS NOT NULL)
         AND (${t.source} <> 'compensacion' OR ${t.nettingId} IS NOT NULL)`,

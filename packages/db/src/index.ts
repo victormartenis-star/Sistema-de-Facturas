@@ -6,6 +6,7 @@ import * as planificacion from './schema-planificacion';
 import * as edtSubcontrata from './schema-edt-subcontrata';
 import * as cotejoRecepciones from './schema-cotejo-recepciones';
 import * as b2bTransporte from './schema-b2b-transporte';
+import * as aplicacionCobros from './schema-aplicacion-cobros';
 
 export * from './schema';
 export * from './schema-co-pa';
@@ -13,18 +14,21 @@ export * from './schema-planificacion';
 export * from './schema-edt-subcontrata';
 export * from './schema-cotejo-recepciones';
 export * from './schema-b2b-transporte';
+export * from './schema-aplicacion-cobros';
 export const schema: typeof base &
   typeof coPa &
   typeof planificacion &
   typeof edtSubcontrata &
   typeof cotejoRecepciones &
-  typeof b2bTransporte = {
+  typeof b2bTransporte &
+  typeof aplicacionCobros = {
   ...base,
   ...coPa,
   ...planificacion,
   ...edtSubcontrata,
   ...cotejoRecepciones,
   ...b2bTransporte,
+  ...aplicacionCobros,
 };
 
 export type Db = NodePgDatabase<typeof schema>;

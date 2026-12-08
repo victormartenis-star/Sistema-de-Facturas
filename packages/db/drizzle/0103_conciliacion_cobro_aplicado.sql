@@ -1,0 +1,2 @@
+ALTER TABLE "bank_transactions" DROP CONSTRAINT "bank_transactions_conciliacion";--> statement-breakpoint
+ALTER TABLE "bank_transactions" ADD CONSTRAINT "bank_transactions_conciliacion" CHECK ("bank_transactions"."fee_amount" >= 0 AND ("bank_transactions"."reconciliation_kind" IS NULL OR "bank_transactions"."reconciliation_kind" IN ('vencimiento', 'liquidacion', 'remesa', 'devolucion', 'talon', 'comision', 'cobro_aplicado')));

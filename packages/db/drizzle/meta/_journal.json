@@ -715,6 +715,20 @@
       "when": 1796746728398,
       "tag": "0101_fase37_b2b_transporte_fiscal",
       "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1796755291647,
+      "tag": "0102_aplicacion_cobros",
+      "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1796758164856,
+      "tag": "0103_conciliacion_cobro_aplicado",
+      "breakpoints": true
     }
   ]
 }
