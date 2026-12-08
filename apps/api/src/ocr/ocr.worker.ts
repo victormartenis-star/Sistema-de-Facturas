@@ -4,9 +4,6 @@ import {
   OnApplicationBootstrap,
   OnModuleDestroy,
 } from '@nestjs/common';
-import { and, asc, eq, isNull } from 'drizzle-orm';
-import { Document, documents } from '@erp/db';
-import { DbService } from '../db/db.service';
 import { ExtractionService } from './extraction.service';
 
 const DEFAULT_INTERVAL_MS = 10_000;
@@ -24,10 +21,7 @@ export class OcrWorker implements OnApplicationBootstrap, OnModuleDestroy {
   private timer: NodeJS.Timeout | null = null;
   private running = false;
 
-  constructor(
-    private readonly dbs: DbService,
-    private readonly extraction: ExtractionService,
-  ) {}
+  constructor(private readonly extraction: ExtractionService) {}
 
   onApplicationBootstrap(): void {
     if (!this.extraction.enabled) {
@@ -55,22 +49,11 @@ export class OcrWorker implements OnApplicationBootstrap, OnModuleDestroy {
     if (this.running) return;
     this.running = true;
     try {
-      const next = await this.claimNext();
-      if (next) await this.extraction.extract(next);
+      await this.extraction.extractNext();
     } catch {
-      // extract() ya ha registrado el fallo y marcado el documento
+      // ExtractionService registra los fallos de lectura y marca el documento.
     } finally {
       this.running = false;
     }
-  }
-
-  private async claimNext(): Promise<Document | undefined> {
-    const [row] = await this.dbs.db
-      .select()
-      .from(documents)
-      .where(and(eq(documents.status, 'subido'), isNull(documents.deletedAt)))
-      .orderBy(asc(documents.createdAt))
-      .limit(1);
-    return row;
   }
 }

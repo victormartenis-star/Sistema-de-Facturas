@@ -1,7 +1,8 @@
 import Anthropic from '@anthropic-ai/sdk';
-import { Injectable, Logger } from '@nestjs/common';
-import { and, asc, desc, eq, isNull } from 'drizzle-orm';
-import { Document, documents, extractions, projects } from '@erp/db';
+import { ConflictException, Injectable, Logger } from '@nestjs/common';
+import { posix } from 'node:path';
+import { and, asc, desc, eq, isNull, ne, sql } from 'drizzle-orm';
+import { DbOrTx, Document, documents, extractions, projects } from '@erp/db';
 import {
   DOCUMENT_ACCEPTED_MIME_TYPES,
   ExtractionConfidence,
@@ -35,6 +36,16 @@ Reglas:
   entre base, IVA y total, NIF con formato extraño, fechas improbables,
   documento ilegible o parcialmente cortado.`;
 
+type ReferenciaDocumento = Pick<Document, 'id' | 'companyId'>;
+
+function documentoActivo({ id, companyId }: ReferenciaDocumento) {
+  return and(
+    eq(documents.id, id),
+    eq(documents.companyId, companyId),
+    isNull(documents.deletedAt),
+  );
+}
+
 @Injectable()
 export class ExtractionService {
   private readonly logger = new Logger(ExtractionService.name);
@@ -54,12 +65,48 @@ export class ExtractionService {
     return process.env.ANTHROPIC_MODEL || DEFAULT_MODEL;
   }
 
-  /**
-   * Lee un documento con el modelo de visión y guarda el resultado.
-   * Mueve el documento a `extraido` (o `error` si la lectura falla).
-   */
-  async extract(document: Document): Promise<void> {
-    await this.setStatus(document.id, 'procesando');
+  /** Reclama el siguiente pendiente para que dos workers no lean el mismo original. */
+  async extractNext(): Promise<void> {
+    const documento = await this.dbs.db.transaction(async (tx) => {
+      const [pendiente] = await tx
+        .select({ id: documents.id, companyId: documents.companyId })
+        .from(documents)
+        .where(and(eq(documents.status, 'subido'), isNull(documents.deletedAt)))
+        .orderBy(asc(documents.createdAt), asc(documents.id))
+        .limit(1)
+        .for('update', { skipLocked: true });
+      return pendiente ? this.iniciarExtraccion(tx, pendiente) : undefined;
+    });
+    if (documento) await this.procesar(documento);
+  }
+
+  /** Reprocesa un documento que ya ha autorizado la bandeja de validación. */
+  async extract(referencia: ReferenciaDocumento): Promise<void> {
+    const documento = await this.iniciarExtraccion(this.dbs.db, referencia);
+    if (!documento || !(await this.procesar(documento))) {
+      throw new ConflictException({
+        code: 'DOCUMENT_OCR_UNAVAILABLE',
+        message: 'El documento no está disponible para su lectura',
+      });
+    }
+  }
+
+  private async iniciarExtraccion(db: DbOrTx, referencia: ReferenciaDocumento) {
+    const [documento] = await db
+      .update(documents)
+      .set({ status: 'procesando', updatedAt: new Date() })
+      .where(
+        and(documentoActivo(referencia), ne(documents.status, 'procesando')),
+      )
+      .returning();
+    return documento;
+  }
+
+  private async procesar(document: Document): Promise<boolean> {
+    const enProceso = and(
+      documentoActivo(document),
+      eq(documents.status, 'procesando'),
+    );
     try {
       const result = await this.callModel(document);
       const warnings = [
@@ -67,39 +114,59 @@ export class ExtractionService {
         ...(await this.checkPayload(document, result.payload)),
       ];
 
-      await this.dbs.db.insert(extractions).values({
-        documentId: document.id,
-        model: this.model,
-        payload: result.payload,
-        confidence: result.confidence,
-        warnings,
+      const guardada = await this.dbs.db.transaction(async (tx) => {
+        const [actualizado] = await tx
+          .update(documents)
+          .set({
+            status: 'extraido',
+            ...(document.docType === null && {
+              docType: sql`coalesce(${documents.docType}, ${result.payload.docType})`,
+            }),
+            updatedAt: new Date(),
+          })
+          .where(enProceso)
+          .returning({ id: documents.id });
+        if (!actualizado) return false;
+
+        await tx.insert(extractions).values({
+          documentId: actualizado.id,
+          model: this.model,
+          payload: result.payload,
+          confidence: result.confidence,
+          warnings,
+        });
+        return true;
       });
 
-      // La extracción propone el tipo documental si el usuario no lo fijó
-      await this.dbs.db
-        .update(documents)
-        .set({
-          status: 'extraido',
-          ...(document.docType === null && { docType: result.payload.docType }),
-          updatedAt: new Date(),
-        })
-        .where(eq(documents.id, document.id));
-
-      this.logger.log(
-        `Documento "${document.fileName}" extraído (${warnings.length} avisos)`,
-      );
+      if (guardada) {
+        this.logger.log(
+          `Documento "${document.fileName}" extraído (${warnings.length} avisos)`,
+        );
+      }
+      return guardada;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this.logger.error(`Fallo al extraer "${document.fileName}": ${message}`);
-      await this.setStatus(document.id, 'error');
+      await this.dbs.db
+        .update(documents)
+        .set({ status: 'error', updatedAt: new Date() })
+        .where(enProceso);
       throw err;
     }
   }
 
   private async callModel(document: Document): Promise<ExtractionResult> {
-    const content = await this.storage.readBuffer(document.storageKey);
+    const { companyId, storageKey } = document;
+    if (
+      !storageKey.startsWith(`documents/${companyId}/`) ||
+      storageKey.includes('\\') ||
+      posix.normalize(storageKey) !== storageKey
+    ) {
+      throw new Error('El original no pertenece a la empresa del documento');
+    }
+    const content = await this.storage.readBuffer(storageKey);
     const data = content.toString('base64');
-    const projectList = await this.projectHintList();
+    const projectList = await this.projectHintList(companyId);
 
     const response = await this.anthropic().messages.create({
       model: this.model,
@@ -173,7 +240,7 @@ export class ExtractionService {
    * valida, nunca bloquean: el original manda y el usuario corrige en la bandeja.
    */
   private async checkPayload(
-    document: Document,
+    document: ReferenciaDocumento,
     payload: ExtractionPayload,
   ): Promise<string[]> {
     const warnings: string[] = [];
@@ -205,7 +272,7 @@ export class ExtractionService {
     }
     if (payload.invoiceNumber && payload.issuerTaxId) {
       const duplicate = await this.findDuplicate(
-        document.id,
+        document,
         payload.invoiceNumber,
         payload.issuerTaxId,
       );
@@ -221,11 +288,10 @@ export class ExtractionService {
 
   /** Misma clave natural (número + emisor) en otro documento ya extraído. */
   private async findDuplicate(
-    documentId: string,
+    { id: documentId, companyId }: ReferenciaDocumento,
     invoiceNumber: string,
     issuerTaxId: string,
   ): Promise<string | null> {
-    const companyId = await this.dbs.getCompanyId();
     const rows = await this.dbs.db
       .select({
         documentId: extractions.documentId,
@@ -255,8 +321,7 @@ export class ExtractionService {
     return null;
   }
 
-  private async projectHintList(): Promise<string> {
-    const companyId = await this.dbs.getDefaultCompanyId();
+  private async projectHintList(companyId: string): Promise<string> {
     const rows = await this.dbs.db
       .select({ code: projects.code, name: projects.name })
       .from(projects)
@@ -264,16 +329,6 @@ export class ExtractionService {
       .orderBy(asc(projects.code))
       .limit(50);
     return rows.map((p) => `- ${p.code}: ${p.name}`).join('\n');
-  }
-
-  private async setStatus(
-    id: string,
-    status: 'procesando' | 'extraido' | 'error',
-  ): Promise<void> {
-    await this.dbs.db
-      .update(documents)
-      .set({ status, updatedAt: new Date() })
-      .where(eq(documents.id, id));
   }
 
   private imageMediaType(
