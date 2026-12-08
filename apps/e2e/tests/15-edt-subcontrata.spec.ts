@@ -18,11 +18,16 @@ test('atribuye medición e histórico a la EDT y concilia el avance de obra', as
   request,
 }) => {
   const apiUrl = process.env.API_URL ?? 'http://localhost:3001';
+  const email = process.env.E2E_EMAIL ?? 'test@dintel.es';
+  const password = process.env.E2E_PASSWORD ?? 'Test1234!';
+  if (process.env.E2E_SESSION_API === '1') {
+    const alta = await request.post(`${apiUrl}/auth/register`, {
+      data: { email, password, fullName: 'Pruebas de Subcontratas' },
+    });
+    expect([201, 403]).toContain(alta.status());
+  }
   const login = await request.post(`${apiUrl}/auth/login`, {
-    data: {
-      email: process.env.E2E_EMAIL ?? 'test@dintel.es',
-      password: process.env.E2E_PASSWORD ?? 'Test1234!',
-    },
+    data: { email, password },
   });
   expect(login.status()).toBe(200);
   const tokens: AuthTokensDto = await login.json();
