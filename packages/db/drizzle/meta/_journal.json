@@ -701,13 +701,6 @@
       "when": 1796588259961,
       "tag": "0099_fase35_compras_cotejo_kardex",
       "breakpoints": true
-    },
-    {
-      "idx": 100,
-      "version": "7",
-      "when": 1796751573568,
-      "tag": "0100_acoustic_hairball",
-      "breakpoints": true
     }
   ]
 }
