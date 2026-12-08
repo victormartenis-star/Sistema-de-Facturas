@@ -1,171 +1,198 @@
-import Anthropic from '@anthropic-ai/sdk';
-import { Injectable, Logger } from '@nestjs/common';
-import { and, asc, desc, eq, isNull } from 'drizzle-orm';
+import { ConflictException, Inject, Injectable, Logger } from '@nestjs/common';
+import { posix } from 'node:path';
+import { and, asc, desc, eq, isNull, ne, sql } from 'drizzle-orm';
 import { Document, documents, extractions, projects } from '@erp/db';
-import {
-  DOCUMENT_ACCEPTED_MIME_TYPES,
-  ExtractionConfidence,
-  ExtractionPayload,
-  ExtractionResult,
-  extractionResultSchema,
-} from '@erp/shared';
+import { ExtractionConfidence, ExtractionPayload } from '@erp/shared';
 import { DbService } from '../db/db.service';
 import { StorageService } from '../documents/storage.service';
-import { EXTRACTION_JSON_SCHEMA } from './extraction.schema';
+import { OCR_PROVIDER, OcrProvider } from './ocr.provider';
 
-const DEFAULT_MODEL = 'claude-opus-4-8';
 /** Tolerancia de cuadre base + IVA = total (redondeos al céntimo). */
 const AMOUNT_TOLERANCE = 0.01;
 
-const SYSTEM_PROMPT = `Eres el lector documental de un ERP de una empresa de construcción española.
-Recibes el original de una factura, albarán, ticket o documento similar y extraes sus datos.
+/**
+ * Referencia mínima a un documento: SIEMPRE con su empresa. Todas las
+ * lecturas y escrituras del pipeline filtran por este `companyId` — nunca
+ * por el contexto HTTP (`getCompanyId()`, que no existe en el worker) ni por
+ * la empresa por defecto (`getDefaultCompanyId()`, que en multiempresa es la
+ * última creada, no la del documento).
+ */
+export type ReferenciaDocumento = Pick<Document, 'id' | 'companyId'>;
 
-Reglas:
-- Todos los importes en euros, como número (1210.5), nunca con separador de miles ni símbolo.
-- Las fechas siempre en formato AAAA-MM-DD. Ojo: en España el formato habitual es DD/MM/AAAA.
-- El NIF/CIF del emisor en mayúsculas, sin espacios ni guiones.
-- Si un dato no aparece en el documento, devuelve null. No lo inventes ni lo deduzcas.
-- El emisor es quien emite la factura (el proveedor en una factura de compra),
-  no la empresa que la recibe.
-- En inversión del sujeto pasivo (habitual en construcción) la cuota de IVA es 0
-  y suele aparecer una leyenda legal; refléjalo en los avisos.
-- La confianza de cada campo es 0-1: usa valores bajos cuando el original esté
-  borroso, cortado o el dato sea ambiguo, y 0 en los campos que devuelvas null.
-- En los avisos señala en español todo lo que un humano deba revisar: descuadres
-  entre base, IVA y total, NIF con formato extraño, fechas improbables,
-  documento ilegible o parcialmente cortado.`;
+function documentoDeEmpresa({ id, companyId }: ReferenciaDocumento) {
+  return and(
+    eq(documents.id, id),
+    eq(documents.companyId, companyId),
+    isNull(documents.deletedAt),
+  );
+}
 
 @Injectable()
 export class ExtractionService {
   private readonly logger = new Logger(ExtractionService.name);
-  private client: Anthropic | null = null;
 
   constructor(
     private readonly dbs: DbService,
     private readonly storage: StorageService,
+    @Inject(OCR_PROVIDER) private readonly provider: OcrProvider,
   ) {}
 
-  /** El pipeline solo está activo si hay clave configurada. */
+  /** El pipeline solo está activo si el lector externo está configurado. */
   get enabled(): boolean {
-    return Boolean(process.env.ANTHROPIC_API_KEY);
+    return this.provider.enabled;
   }
 
   get model(): string {
-    return process.env.ANTHROPIC_MODEL || DEFAULT_MODEL;
+    return this.provider.model;
   }
 
   /**
-   * Lee un documento con el modelo de visión y guarda el resultado.
-   * Mueve el documento a `extraido` (o `error` si la lectura falla).
+   * Reclama de forma atómica el siguiente documento `subido` de cualquier
+   * empresa y lo pasa a `procesando` en la misma sentencia.
+   * `FOR UPDATE SKIP LOCKED` evita que dos workers (dos réplicas de la API o
+   * dos ticks solapados) reclamen el mismo documento; la condición
+   * `status = 'subido'` del UPDATE externo lo rechequea tras el bloqueo.
+   * Devuelve la fila con su `companyId`, que a partir de aquí viaja explícito.
    */
-  async extract(document: Document): Promise<void> {
-    await this.setStatus(document.id, 'procesando');
+  async reclamarSiguiente(): Promise<Document | undefined> {
+    const [documento] = await this.dbs.db
+      .update(documents)
+      .set({ status: 'procesando', updatedAt: new Date() })
+      .where(
+        and(
+          eq(documents.status, 'subido'),
+          isNull(documents.deletedAt),
+          sql`${documents.id} = (
+            select d.id from documents d
+            where d.status = 'subido' and d.deleted_at is null
+            order by d.created_at, d.id
+            limit 1
+            for update skip locked
+          )`,
+        ),
+      )
+      .returning();
+    return documento;
+  }
+
+  /** Un paso del worker: reclama y procesa. `false` si no había pendientes. */
+  async procesarSiguiente(): Promise<boolean> {
+    const documento = await this.reclamarSiguiente();
+    if (!documento) return false;
+    await this.procesar(documento);
+    return true;
+  }
+
+  /**
+   * Relanza la lectura de un documento ya autorizado por la bandeja de
+   * validación (que comprueba la empresa del usuario). Solo lo pasa a
+   * `procesando` si sigue siendo de esa empresa y no lo está leyendo ya otro.
+   */
+  async extract(referencia: ReferenciaDocumento): Promise<void> {
+    const [documento] = await this.dbs.db
+      .update(documents)
+      .set({ status: 'procesando', updatedAt: new Date() })
+      .where(
+        and(documentoDeEmpresa(referencia), ne(documents.status, 'procesando')),
+      )
+      .returning();
+    if (!documento) {
+      throw new ConflictException({
+        code: 'DOCUMENT_OCR_UNAVAILABLE',
+        message: 'El documento no está disponible para su lectura',
+      });
+    }
+    if (!(await this.procesar(documento))) {
+      throw new ConflictException({
+        code: 'DOCUMENT_OCR_UNAVAILABLE',
+        message:
+          'El documento cambió durante la lectura (borrado o reprocesado); no se ha guardado el resultado',
+      });
+    }
+  }
+
+  /**
+   * Lee un documento ya reclamado (`procesando`) y guarda el resultado.
+   * Lo mueve a `extraido` (o `error` si la lectura falla). Cada consulta
+   * usa `document.companyId`; las escrituras exigen además que el documento
+   * siga en `procesando` dentro de esa empresa. Devuelve `false` si el
+   * documento cambió mientras se leía y el resultado se descartó.
+   */
+  private async procesar(document: Document): Promise<boolean> {
+    const { companyId } = document;
+    const enProceso = and(
+      documentoDeEmpresa(document),
+      eq(documents.status, 'procesando'),
+    );
     try {
-      const result = await this.callModel(document);
+      this.assertStorageKeyDeEmpresa(document);
+      const contenido = await this.storage.readBuffer(document.storageKey);
+      const obras = await this.projectHintList(companyId);
+      const result = await this.provider.leer({
+        companyId,
+        documentId: document.id,
+        fileName: document.fileName,
+        mimeType: document.mimeType,
+        contenido,
+        obras,
+      });
       const warnings = [
         ...result.warnings,
         ...(await this.checkPayload(document, result.payload)),
       ];
 
-      await this.dbs.db.insert(extractions).values({
-        documentId: document.id,
-        model: this.model,
-        payload: result.payload,
-        confidence: result.confidence,
-        warnings,
+      const guardada = await this.dbs.db.transaction(async (tx) => {
+        // La extracción propone el tipo documental si el usuario no lo fijó
+        const [actualizado] = await tx
+          .update(documents)
+          .set({
+            status: 'extraido',
+            docType: sql`coalesce(${documents.docType}, ${result.payload.docType}::doc_type)`,
+            updatedAt: new Date(),
+          })
+          .where(enProceso)
+          .returning({ id: documents.id });
+        if (!actualizado) return false;
+        await tx.insert(extractions).values({
+          documentId: actualizado.id,
+          model: this.model,
+          payload: result.payload,
+          confidence: result.confidence,
+          warnings,
+        });
+        return true;
       });
 
-      // La extracción propone el tipo documental si el usuario no lo fijó
-      await this.dbs.db
-        .update(documents)
-        .set({
-          status: 'extraido',
-          ...(document.docType === null && { docType: result.payload.docType }),
-          updatedAt: new Date(),
-        })
-        .where(eq(documents.id, document.id));
-
-      this.logger.log(
-        `Documento "${document.fileName}" extraído (${warnings.length} avisos)`,
-      );
+      if (guardada) {
+        this.logger.log(
+          `Documento "${document.fileName}" extraído (${warnings.length} avisos)`,
+        );
+      } else {
+        this.logger.warn(
+          `Documento "${document.fileName}" cambió durante la lectura (borrado o reprocesado); se descarta el resultado`,
+        );
+      }
+      return guardada;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this.logger.error(`Fallo al extraer "${document.fileName}": ${message}`);
-      await this.setStatus(document.id, 'error');
+      await this.dbs.db
+        .update(documents)
+        .set({ status: 'error', updatedAt: new Date() })
+        .where(enProceso);
       throw err;
     }
   }
 
-  private async callModel(document: Document): Promise<ExtractionResult> {
-    const content = await this.storage.readBuffer(document.storageKey);
-    const data = content.toString('base64');
-    const projectList = await this.projectHintList();
-
-    const response = await this.anthropic().messages.create({
-      model: this.model,
-      max_tokens: 16000,
-      system: SYSTEM_PROMPT,
-      thinking: { type: 'adaptive' },
-      output_config: {
-        format: {
-          type: 'json_schema',
-          schema: EXTRACTION_JSON_SCHEMA as unknown as Record<string, unknown>,
-        },
-      },
-      messages: [
-        {
-          role: 'user',
-          content: [
-            document.mimeType === 'application/pdf'
-              ? {
-                  type: 'document',
-                  source: {
-                    type: 'base64',
-                    media_type: 'application/pdf',
-                    data,
-                  },
-                }
-              : {
-                  type: 'image',
-                  source: {
-                    type: 'base64',
-                    media_type: this.imageMediaType(document.mimeType),
-                    data,
-                  },
-                },
-            {
-              type: 'text',
-              text: [
-                `Extrae los datos de este documento (archivo "${document.fileName}").`,
-                projectList
-                  ? `Obras abiertas de la empresa, por si el documento menciona alguna:\n${projectList}`
-                  : '',
-              ]
-                .filter(Boolean)
-                .join('\n\n'),
-            },
-          ],
-        },
-      ],
-    });
-
-    if (response.stop_reason === 'refusal') {
-      throw new Error(
-        'El modelo rechazó procesar el documento por motivos de seguridad',
-      );
+  /** El original debe estar bajo `documents/<companyId>/` de su empresa. */
+  private assertStorageKeyDeEmpresa({ companyId, storageKey }: Document) {
+    if (
+      !storageKey.startsWith(`documents/${companyId}/`) ||
+      storageKey.includes('\\') ||
+      posix.normalize(storageKey) !== storageKey
+    ) {
+      throw new Error('El original no pertenece a la empresa del documento');
     }
-    const text = response.content
-      .filter((block) => block.type === 'text')
-      .map((block) => block.text)
-      .join('');
-    if (!text.trim()) {
-      throw new Error(
-        `El modelo no devolvió datos (stop_reason: ${response.stop_reason})`,
-      );
-    }
-    // La salida estructurada garantiza el esquema; validamos igualmente para
-    // no propagar sorpresas al resto del sistema.
-    return extractionResultSchema.parse(JSON.parse(text));
   }
 
   /**
@@ -173,7 +200,7 @@ export class ExtractionService {
    * valida, nunca bloquean: el original manda y el usuario corrige en la bandeja.
    */
   private async checkPayload(
-    document: Document,
+    document: ReferenciaDocumento,
     payload: ExtractionPayload,
   ): Promise<string[]> {
     const warnings: string[] = [];
@@ -205,7 +232,7 @@ export class ExtractionService {
     }
     if (payload.invoiceNumber && payload.issuerTaxId) {
       const duplicate = await this.findDuplicate(
-        document.id,
+        document,
         payload.invoiceNumber,
         payload.issuerTaxId,
       );
@@ -219,89 +246,46 @@ export class ExtractionService {
     return warnings;
   }
 
-  /** Misma clave natural (número + emisor) en otro documento ya extraído. */
+  /**
+   * Misma clave natural (número + emisor) en otro documento ya extraído de
+   * la MISMA empresa. Se compara en SQL sobre el `jsonb` en lugar de escanear
+   * las 200 últimas lecturas, que dejaba fuera duplicados más antiguos.
+   */
   private async findDuplicate(
-    documentId: string,
+    { id: documentId, companyId }: ReferenciaDocumento,
     invoiceNumber: string,
     issuerTaxId: string,
   ): Promise<string | null> {
-    const companyId = await this.dbs.getCompanyId();
-    const rows = await this.dbs.db
-      .select({
-        documentId: extractions.documentId,
-        fileName: documents.fileName,
-        payload: extractions.payload,
-      })
+    const [row] = await this.dbs.db
+      .select({ fileName: documents.fileName })
       .from(extractions)
       .innerJoin(documents, eq(extractions.documentId, documents.id))
       .where(
-        and(eq(documents.companyId, companyId), isNull(documents.deletedAt)),
+        and(
+          eq(documents.companyId, companyId),
+          isNull(documents.deletedAt),
+          // Se compara por documento, no por nombre: dos facturas distintas
+          // pueden llegar ambas como "factura.pdf"
+          ne(documents.id, documentId),
+          sql`${extractions.payload}->>'invoiceNumber' = ${invoiceNumber}`,
+          sql`${extractions.payload}->>'issuerTaxId' = ${issuerTaxId}`,
+        ),
       )
       .orderBy(desc(extractions.createdAt))
-      .limit(200);
-
-    for (const row of rows) {
-      // Se compara por documento, no por nombre: dos facturas distintas
-      // pueden llegar ambas como "factura.pdf"
-      if (row.documentId === documentId) continue;
-      const other = row.payload as ExtractionPayload;
-      if (
-        other.invoiceNumber === invoiceNumber &&
-        other.issuerTaxId === issuerTaxId
-      ) {
-        return row.fileName;
-      }
-    }
-    return null;
+      .limit(1);
+    return row?.fileName ?? null;
   }
 
-  private async projectHintList(): Promise<string> {
-    const companyId = await this.dbs.getDefaultCompanyId();
-    const rows = await this.dbs.db
+  /** Obras abiertas de la empresa del documento, como pista para el lector. */
+  private async projectHintList(
+    companyId: string,
+  ): Promise<{ code: string; name: string }[]> {
+    return this.dbs.db
       .select({ code: projects.code, name: projects.name })
       .from(projects)
       .where(and(eq(projects.companyId, companyId), isNull(projects.deletedAt)))
       .orderBy(asc(projects.code))
       .limit(50);
-    return rows.map((p) => `- ${p.code}: ${p.name}`).join('\n');
-  }
-
-  private async setStatus(
-    id: string,
-    status: 'procesando' | 'extraido' | 'error',
-  ): Promise<void> {
-    await this.dbs.db
-      .update(documents)
-      .set({ status, updatedAt: new Date() })
-      .where(eq(documents.id, id));
-  }
-
-  private imageMediaType(
-    mimeType: string,
-  ): 'image/jpeg' | 'image/png' | 'image/webp' {
-    if (
-      mimeType === 'image/jpeg' ||
-      mimeType === 'image/png' ||
-      mimeType === 'image/webp'
-    ) {
-      return mimeType;
-    }
-    throw new Error(
-      `Tipo de archivo no soportado por el pipeline: ${mimeType}. ` +
-        `Admitidos: ${DOCUMENT_ACCEPTED_MIME_TYPES.join(', ')}`,
-    );
-  }
-
-  private anthropic(): Anthropic {
-    if (!this.client) {
-      if (!process.env.ANTHROPIC_API_KEY) {
-        throw new Error(
-          'Falta ANTHROPIC_API_KEY en el .env: el pipeline OCR/IA está desactivado',
-        );
-      }
-      this.client = new Anthropic();
-    }
-    return this.client;
   }
 }
 
