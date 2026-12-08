@@ -65,7 +65,9 @@ export function registrarTesoreriaObra(server: McpServer) {
       description:
         'Lista las últimas remesas SEPA de una obra con su estado, versión y aprobación.',
       inputSchema: { obraId: uuid },
-      outputSchema: salidaConProblema(z.array(remesaObraDtoSchema)),
+      outputSchema: salidaConProblema(
+        z.object({ items: z.array(remesaObraDtoSchema) }),
+      ),
       annotations: { readOnlyHint: true },
     },
     async ({ obraId }) =>
