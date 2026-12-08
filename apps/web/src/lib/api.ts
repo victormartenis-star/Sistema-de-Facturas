@@ -21,6 +21,10 @@ import {
   type AvanceEdtSubcontrataDto,
   type ExpedienteEdtSubcontrataDto,
   facturaB2bDtoSchema,
+  cobroRecibidoDtoSchema,
+  propuestaAplicacionDtoSchema,
+  type CobroRecibidoCreateInput,
+  type EstadoCobroRecibido,
   serieFacturacionDtoSchema,
   transporteDtoSchema,
   type FacturaB2bCreateInput,
@@ -5012,6 +5016,57 @@ export const facturacionB2bApi = {
     transporteDtoSchema.parse(
       await postVersionado(
         `/facturacion-b2b/transportes/${id}/${accion}`,
+        version,
+        clave,
+        datos ?? {},
+      ),
+    ),
+};
+
+/** Opción 1: aplicación de cobros (cash application) a vencimientos por obra. */
+export const aplicacionCobrosApi = {
+  cobros: async (estado?: EstadoCobroRecibido) =>
+    cobroRecibidoDtoSchema
+      .array()
+      .parse(
+        await request<unknown>(
+          `/aplicacion-cobros${estado ? `?estado=${estado}` : ''}`,
+        ),
+      ),
+  propuesta: async (q: {
+    contactId: string;
+    importeCentimos: string;
+    obraId?: string;
+    referencias?: string;
+  }) => {
+    const p = new URLSearchParams({
+      contactId: q.contactId,
+      importeCentimos: q.importeCentimos,
+    });
+    if (q.obraId) p.set('obraId', q.obraId);
+    if (q.referencias) p.set('referencias', q.referencias);
+    return propuestaAplicacionDtoSchema.parse(
+      await request<unknown>(`/aplicacion-cobros/propuesta?${p}`),
+    );
+  },
+  crear: async (datos: CobroRecibidoCreateInput, clave: string) =>
+    cobroRecibidoDtoSchema.parse(
+      await request<unknown>('/aplicacion-cobros', {
+        method: 'POST',
+        body: JSON.stringify(datos),
+        headers: idempotencyKey(clave),
+      }),
+    ),
+  accion: async (
+    id: string,
+    accion: 'aplicar' | 'anular' | 'revertir',
+    version: number,
+    clave: string,
+    datos?: { motivo: string },
+  ) =>
+    cobroRecibidoDtoSchema.parse(
+      await postVersionado(
+        `/aplicacion-cobros/${id}/${accion}`,
         version,
         clave,
         datos ?? {},

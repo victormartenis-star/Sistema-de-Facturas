@@ -87,6 +87,11 @@ const GESTION: NavItem[] = [
     label: 'Facturación B2B y transporte',
     icon: IconReceipt,
   },
+  {
+    href: '/aplicacion-cobros',
+    label: 'Aplicación de cobros',
+    icon: IconReceipt,
+  },
   { href: '/albaranes', label: 'Albaranes', icon: IconInbox },
   { href: '/tesoreria', label: 'Tesorería', icon: IconWallet },
   {
