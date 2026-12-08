@@ -22,6 +22,11 @@ import {
   type ExpedienteEdtSubcontrataDto,
   facturaB2bDtoSchema,
   cobroRecibidoDtoSchema,
+  bloqueoPagoDtoSchema,
+  propuestaPagoDtoSchema,
+  type BloqueoPagoCreateInput,
+  type EstadoPropuestaPago,
+  type PropuestaPagoCreateInput,
   propuestaAplicacionDtoSchema,
   type CobroRecibidoCreateInput,
   type EstadoCobroRecibido,
@@ -5070,6 +5075,74 @@ export const aplicacionCobrosApi = {
         version,
         clave,
         datos ?? {},
+      ),
+    ),
+};
+
+/** Opción 1: propuestas de pago a proveedores por obra y bloqueos de pago. */
+export const propuestasPagoApi = {
+  propuestas: async (
+    q: { obraId?: string; estado?: EstadoPropuestaPago } = {},
+  ) => {
+    const p = new URLSearchParams();
+    if (q.obraId) p.set('obraId', q.obraId);
+    if (q.estado) p.set('estado', q.estado);
+    const s = p.toString();
+    return propuestaPagoDtoSchema
+      .array()
+      .parse(await request<unknown>(`/propuestas-pago${s ? `?${s}` : ''}`));
+  },
+  generar: async (datos: PropuestaPagoCreateInput, clave: string) =>
+    propuestaPagoDtoSchema.parse(
+      await request<unknown>('/propuestas-pago', {
+        method: 'POST',
+        body: JSON.stringify(datos),
+        headers: idempotencyKey(clave),
+      }),
+    ),
+  accion: async (
+    id: string,
+    accion: 'revisar' | 'aprobar' | 'remesar' | 'anular',
+    version: number,
+    clave: string,
+    datos?: unknown,
+  ) =>
+    propuestaPagoDtoSchema.parse(
+      await postVersionado(
+        `/propuestas-pago/${id}/${accion}`,
+        version,
+        clave,
+        datos ?? {},
+      ),
+    ),
+  bloqueos: async (estado?: 'activo' | 'levantado') =>
+    bloqueoPagoDtoSchema
+      .array()
+      .parse(
+        await request<unknown>(
+          `/propuestas-pago/bloqueos${estado ? `?estado=${estado}` : ''}`,
+        ),
+      ),
+  bloquear: async (datos: BloqueoPagoCreateInput, clave: string) =>
+    bloqueoPagoDtoSchema.parse(
+      await request<unknown>('/propuestas-pago/bloqueos', {
+        method: 'POST',
+        body: JSON.stringify(datos),
+        headers: idempotencyKey(clave),
+      }),
+    ),
+  levantar: async (
+    id: string,
+    version: number,
+    clave: string,
+    motivo: string,
+  ) =>
+    bloqueoPagoDtoSchema.parse(
+      await postVersionado(
+        `/propuestas-pago/bloqueos/${id}/levantar`,
+        version,
+        clave,
+        { motivo },
       ),
     ),
 };

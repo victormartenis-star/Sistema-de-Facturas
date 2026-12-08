@@ -92,6 +92,11 @@ const GESTION: NavItem[] = [
     label: 'Aplicación de cobros',
     icon: IconReceipt,
   },
+  {
+    href: '/propuestas-pago',
+    label: 'Propuestas de pago',
+    icon: IconReceipt,
+  },
   { href: '/albaranes', label: 'Albaranes', icon: IconInbox },
   { href: '/tesoreria', label: 'Tesorería', icon: IconWallet },
   {
