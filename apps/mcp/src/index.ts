@@ -32,6 +32,7 @@ import { registrarCotejoRecepciones } from './tools/cotejo-recepciones';
 import { registrarTesoreriaObra } from './tools/tesoreria-obra';
 import { registrarFacturacionB2b } from './tools/facturacion-b2b';
 import { registrarAplicacionCobros } from './tools/aplicacion-cobros';
+import { registrarPropuestasPago } from './tools/propuestas-pago';
 import { registrarPlanificacion } from './tools/planificacion';
 import { registrarCoPa } from './tools/co-pa';
 import { registrarContabilidad } from './tools/contabilidad';
@@ -93,6 +94,7 @@ async function main() {
   registrarTesoreriaObra(server);
   registrarFacturacionB2b(server);
   registrarAplicacionCobros(server);
+  registrarPropuestasPago(server);
   registrarPlanificacion(server);
   registrarCoPa(server);
   registrarContabilidad(server);
