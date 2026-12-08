@@ -91,6 +91,7 @@ const GESTION: NavItem[] = [
   },
   { href: '/tesoreria/talones', label: 'Talones y cheques', icon: IconWallet },
   { href: '/tesoreria/remesas', label: 'Remesas SEPA', icon: IconWallet },
+  { href: '/tesoreria/obra', label: 'Tesorería por obra', icon: IconWallet },
   {
     href: '/tesoreria/conciliacion-asistida',
     label: 'Conciliación asistida',

@@ -11,6 +11,12 @@ import {
   cotejoRecepcionesDtoSchema,
   recepcionObraDtoSchema,
   type RecepcionObraInput,
+  conciliacionNorma43DtoSchema,
+  extractoNorma43DtoSchema,
+  previsionTesoreriaObraDtoSchema,
+  remesaObraDtoSchema,
+  type ImportarNorma43Input,
+  type RemesaObraCreateInput,
   type AsignarEdtSubcontrataInput,
   type AvanceEdtSubcontrataDto,
   type ExpedienteEdtSubcontrataDto,
@@ -4844,4 +4850,63 @@ export const analiticaEjecutivaApi = {
       method: 'DELETE',
       headers: { ...ifMatch(version), ...idempotencyKey(clave) },
     }),
+};
+
+/** Fase 36: tesorería por obra, remesas pain.001 de obra y Norma 43. */
+export const tesoreriaObraApi = {
+  prevision: async (obraId: string, desde: string, hasta: string) =>
+    previsionTesoreriaObraDtoSchema.parse(
+      await request<unknown>(
+        `/tesoreria/obras/${obraId}/prevision?${new URLSearchParams({ desde, hasta })}`,
+      ),
+    ),
+  remesas: async (obraId: string) =>
+    remesaObraDtoSchema
+      .array()
+      .parse(await request<unknown>(`/tesoreria/obras/${obraId}/remesas`)),
+  crearRemesa: async (
+    obraId: string,
+    datos: RemesaObraCreateInput,
+    clave: string,
+  ) =>
+    remesaObraDtoSchema.parse(
+      await request<unknown>(`/tesoreria/obras/${obraId}/remesas`, {
+        method: 'POST',
+        body: JSON.stringify(datos),
+        headers: idempotencyKey(clave),
+      }),
+    ),
+  accionRemesa: async (
+    id: string,
+    accion: 'aprobar' | 'emitir',
+    version: number,
+    clave: string,
+  ) =>
+    remesaObraDtoSchema.parse(
+      await request<unknown>(`/tesoreria/remesas-obra/${id}/${accion}`, {
+        method: 'POST',
+        headers: {
+          ...(versionValida(version) ? ifMatch(version) : {}),
+          ...idempotencyKey(clave),
+        },
+      }),
+    ),
+  importarNorma43: async (datos: ImportarNorma43Input, clave: string) =>
+    extractoNorma43DtoSchema.parse(
+      await request<unknown>('/tesoreria/extractos-norma43', {
+        method: 'POST',
+        body: JSON.stringify(datos),
+        headers: idempotencyKey(clave),
+      }),
+    ),
+  conciliarNorma43: async (id: string, version: number, clave: string) =>
+    conciliacionNorma43DtoSchema.parse(
+      await request<unknown>(`/tesoreria/extractos-norma43/${id}/conciliar`, {
+        method: 'POST',
+        headers: {
+          ...(versionValida(version) ? ifMatch(version) : {}),
+          ...idempotencyKey(clave),
+        },
+      }),
+    ),
 };
