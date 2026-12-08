@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { z } from 'zod';
 import {
   ForbiddenException,
   HttpException,
@@ -348,141 +349,8 @@ export class TesoreriaObraService {
           contexto: { obraId },
         });
         if (idem.repetida) return remesaObraDtoSchema.parse(idem.respuesta);
-        const [cuenta] = await tx
-          .select()
-          .from(bankAccounts)
-          .where(
-            and(
-              eq(bankAccounts.id, d.bankAccountId),
-              eq(bankAccounts.companyId, companyId),
-            ),
-          );
-        if (
-          !cuenta ||
-          !cuenta.isActive ||
-          cuenta.deletedAt ||
-          cuenta.kind !== 'banco'
-        )
-          throw errorBanca(
-            'BANK_ACCOUNT_NOT_FOUND',
-            'Cuenta bancaria no encontrada o inactiva',
-          );
-        const filas = await tx
-          .select({ m: paymentMilestones, inv: invoices, c: contacts })
-          .from(paymentMilestones)
-          .innerJoin(invoices, eq(invoices.id, paymentMilestones.invoiceId))
-          .innerJoin(contacts, eq(contacts.id, invoices.contactId))
-          .where(
-            and(
-              inArray(paymentMilestones.id, d.vencimientoIds),
-              eq(paymentMilestones.companyId, companyId),
-              eq(invoices.companyId, companyId),
-            ),
-          )
-          .orderBy(asc(paymentMilestones.dueDate), asc(paymentMilestones.id))
-          .for('update', { of: paymentMilestones });
-        if (filas.length !== d.vencimientoIds.length)
-          throw errorBanca('DUE_NOT_FOUND', 'Algún vencimiento no existe');
-        const vivas = new Set(
-          (
-            await tx
-              .select({ id: sepaRemittanceItems.milestoneId })
-              .from(sepaRemittanceItems)
-              .where(
-                and(
-                  inArray(sepaRemittanceItems.milestoneId, d.vencimientoIds),
-                  eq(sepaRemittanceItems.status, 'incluida'),
-                ),
-              )
-          ).map((v) => v.id),
-        );
-        const lineas = await this.obrasDeFacturas(
-          tx,
-          filas.map((f) => f.inv.id),
-        );
-        const pendientes = new Map(
-          filas.map((f) => {
-            const p = toCents(f.m.amount) - toCents(f.m.settledAmount);
-            return [f.m.id, p < 0n ? -p : p];
-          }),
-        );
-        const total = reglaBanca(() =>
-          validarVencimientosRemesaObra(
-            obraId,
-            filas.map((f) => ({
-              id: f.m.id,
-              obras: [
-                ...new Set(
-                  (lineas.get(f.inv.id) ?? []).map((l) => l.obraId ?? ''),
-                ),
-              ],
-              direccion: f.m.direction,
-              estado: f.m.status,
-              facturaAprobada: f.inv.status === 'aprobada' && !f.inv.deletedAt,
-              pendienteCentimos: pendientes.get(f.m.id)!,
-              enRemesaViva: vivas.has(f.m.id),
-            })),
-          ),
-        );
-        await tx.execute(
-          sql`select pg_advisory_xact_lock(hashtext(${`remesa:${companyId}`}))`,
-        );
-        const anio = hoy.slice(0, 4);
-        const [n] = await tx
-          .select({ n: sql<number>`count(*)::int` })
-          .from(sepaRemittances)
-          .where(
-            and(
-              eq(sepaRemittances.companyId, companyId),
-              like(sepaRemittances.number, `REM-${anio}-%`),
-            ),
-          );
-        const numero = `REM-${anio}-${String((n?.n ?? 0) + 1).padStart(4, '0')}`;
-        const [r] = await tx
-          .insert(sepaRemittances)
-          .values({
-            companyId,
-            number: numero,
-            type: 'transferencia',
-            bankAccountId: d.bankAccountId,
-            executionDate: d.fechaEjecucion,
-            memo: d.concepto ?? null,
-            totalAmount: centsToNumeric(total),
-            itemCount: filas.length,
-            createdBy: this.usuario(),
-            projectId: obraId,
-          })
-          .returning();
-        let orden = 0;
-        for (const f of filas) {
-          orden++;
-          await tx.insert(sepaRemittanceItems).values({
-            companyId,
-            remittanceId: r.id,
-            position: orden,
-            milestoneId: f.m.id,
-            contactId: f.c.id,
-            amount: centsToNumeric(pendientes.get(f.m.id)!),
-            endToEndId: referenciaPartida(numero, orden),
-            name: f.c.legalName.slice(0, 200),
-            iban: normalizarIban(f.c.iban) || null,
-            remittanceInfo:
-              `Factura ${f.inv.invoiceNumber}${d.concepto ? ` ${d.concepto}` : ''}`.slice(
-                0,
-                140,
-              ),
-            projectId: obraId,
-          });
-        }
-        const dto = await this.remesaDto(tx, r);
+        const dto = await this.crearRemesaEnTx(tx, obraId, d);
         await completarIdempotenciaTx(tx, idem.id, 201, dto);
-        await this.audit.registrar(tx, {
-          entityType: 'sepa_remittance',
-          entityId: r.id,
-          action: 'create',
-          newData: { ...r, vencimientoIds: filas.map((f) => f.m.id) },
-          meta: { fase: 36, obraId },
-        });
         return dto;
       });
     } catch (e) {
@@ -493,6 +361,154 @@ export class TesoreriaObraService {
         );
       throw e;
     }
+  }
+
+  /**
+   * Crea la remesa de pagos de la obra dentro de una transacción abierta
+   * (validación de vencimientos, numeración, partidas y auditoría). La usan
+   * el alta de remesa y la materialización de propuestas de pago.
+   */
+  async crearRemesaEnTx(
+    tx: Tx,
+    obraId: string,
+    d: z.output<typeof remesaObraCreateSchema>,
+    meta: Record<string, unknown> = {},
+  ): Promise<RemesaObraDto> {
+    const companyId = this.dbs.getCompanyId();
+    const hoy = todayIso();
+    const [cuenta] = await tx
+      .select()
+      .from(bankAccounts)
+      .where(
+        and(
+          eq(bankAccounts.id, d.bankAccountId),
+          eq(bankAccounts.companyId, companyId),
+        ),
+      );
+    if (
+      !cuenta ||
+      !cuenta.isActive ||
+      cuenta.deletedAt ||
+      cuenta.kind !== 'banco'
+    )
+      throw errorBanca(
+        'BANK_ACCOUNT_NOT_FOUND',
+        'Cuenta bancaria no encontrada o inactiva',
+      );
+    const filas = await tx
+      .select({ m: paymentMilestones, inv: invoices, c: contacts })
+      .from(paymentMilestones)
+      .innerJoin(invoices, eq(invoices.id, paymentMilestones.invoiceId))
+      .innerJoin(contacts, eq(contacts.id, invoices.contactId))
+      .where(
+        and(
+          inArray(paymentMilestones.id, d.vencimientoIds),
+          eq(paymentMilestones.companyId, companyId),
+          eq(invoices.companyId, companyId),
+        ),
+      )
+      .orderBy(asc(paymentMilestones.dueDate), asc(paymentMilestones.id))
+      .for('update', { of: paymentMilestones });
+    if (filas.length !== d.vencimientoIds.length)
+      throw errorBanca('DUE_NOT_FOUND', 'Algún vencimiento no existe');
+    const vivas = new Set(
+      (
+        await tx
+          .select({ id: sepaRemittanceItems.milestoneId })
+          .from(sepaRemittanceItems)
+          .where(
+            and(
+              inArray(sepaRemittanceItems.milestoneId, d.vencimientoIds),
+              eq(sepaRemittanceItems.status, 'incluida'),
+            ),
+          )
+      ).map((v) => v.id),
+    );
+    const lineas = await this.obrasDeFacturas(
+      tx,
+      filas.map((f) => f.inv.id),
+    );
+    const pendientes = new Map(
+      filas.map((f) => {
+        const p = toCents(f.m.amount) - toCents(f.m.settledAmount);
+        return [f.m.id, p < 0n ? -p : p];
+      }),
+    );
+    const total = reglaBanca(() =>
+      validarVencimientosRemesaObra(
+        obraId,
+        filas.map((f) => ({
+          id: f.m.id,
+          obras: [
+            ...new Set((lineas.get(f.inv.id) ?? []).map((l) => l.obraId ?? '')),
+          ],
+          direccion: f.m.direction,
+          estado: f.m.status,
+          facturaAprobada: f.inv.status === 'aprobada' && !f.inv.deletedAt,
+          pendienteCentimos: pendientes.get(f.m.id)!,
+          enRemesaViva: vivas.has(f.m.id),
+        })),
+      ),
+    );
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext(${`remesa:${companyId}`}))`,
+    );
+    const anio = hoy.slice(0, 4);
+    const [n] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(sepaRemittances)
+      .where(
+        and(
+          eq(sepaRemittances.companyId, companyId),
+          like(sepaRemittances.number, `REM-${anio}-%`),
+        ),
+      );
+    const numero = `REM-${anio}-${String((n?.n ?? 0) + 1).padStart(4, '0')}`;
+    const [r] = await tx
+      .insert(sepaRemittances)
+      .values({
+        companyId,
+        number: numero,
+        type: 'transferencia',
+        bankAccountId: d.bankAccountId,
+        executionDate: d.fechaEjecucion,
+        memo: d.concepto ?? null,
+        totalAmount: centsToNumeric(total),
+        itemCount: filas.length,
+        createdBy: this.usuario(),
+        projectId: obraId,
+      })
+      .returning();
+    let orden = 0;
+    for (const f of filas) {
+      orden++;
+      await tx.insert(sepaRemittanceItems).values({
+        companyId,
+        remittanceId: r.id,
+        position: orden,
+        milestoneId: f.m.id,
+        contactId: f.c.id,
+        amount: centsToNumeric(pendientes.get(f.m.id)!),
+        endToEndId: referenciaPartida(numero, orden),
+        name: f.c.legalName.slice(0, 200),
+        iban: normalizarIban(f.c.iban) || null,
+        remittanceInfo:
+          `Factura ${f.inv.invoiceNumber}${d.concepto ? ` ${d.concepto}` : ''}`.slice(
+            0,
+            140,
+          ),
+        projectId: obraId,
+      });
+    }
+    const dto = await this.remesaDto(tx, r);
+    await this.audit.registrar(tx, {
+      entityType: 'sepa_remittance',
+      entityId: r.id,
+      action: 'create',
+      newData: { ...r, vencimientoIds: filas.map((f) => f.m.id) },
+      meta: { fase: 36, obraId, ...meta },
+    });
+    return dto;
   }
 
   async aprobarRemesa(
