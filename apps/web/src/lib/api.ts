@@ -20,6 +20,13 @@ import {
   type AsignarEdtSubcontrataInput,
   type AvanceEdtSubcontrataDto,
   type ExpedienteEdtSubcontrataDto,
+  facturaB2bDtoSchema,
+  serieFacturacionDtoSchema,
+  transporteDtoSchema,
+  type FacturaB2bCreateInput,
+  type FacturaB2bRectificarInput,
+  type SerieFacturacionCreateInput,
+  type TransporteCreateInput,
 } from '@erp/shared';
 import type {
   AnularMovimientoPolizaInput,
@@ -4908,5 +4915,106 @@ export const tesoreriaObraApi = {
           ...idempotencyKey(clave),
         },
       }),
+    ),
+};
+
+/** Fase 37: facturación B2B (series, emisión, rectificativas) y transporte fiscal. */
+const postVersionado = (
+  ruta: string,
+  version: number,
+  clave: string,
+  datos?: unknown,
+) =>
+  request<unknown>(ruta, {
+    method: 'POST',
+    ...(datos !== undefined && { body: JSON.stringify(datos) }),
+    headers: {
+      ...(versionValida(version) ? ifMatch(version) : {}),
+      ...idempotencyKey(clave),
+    },
+  });
+
+export const facturacionB2bApi = {
+  series: async () =>
+    serieFacturacionDtoSchema
+      .array()
+      .parse(await request<unknown>('/facturacion-b2b/series')),
+  crearSerie: async (datos: SerieFacturacionCreateInput, clave: string) =>
+    serieFacturacionDtoSchema.parse(
+      await request<unknown>('/facturacion-b2b/series', {
+        method: 'POST',
+        body: JSON.stringify(datos),
+        headers: idempotencyKey(clave),
+      }),
+    ),
+  facturas: async () =>
+    facturaB2bDtoSchema
+      .array()
+      .parse(await request<unknown>('/facturacion-b2b/facturas')),
+  crearFactura: async (datos: FacturaB2bCreateInput, clave: string) =>
+    facturaB2bDtoSchema.parse(
+      await request<unknown>('/facturacion-b2b/facturas', {
+        method: 'POST',
+        body: JSON.stringify(datos),
+        headers: idempotencyKey(clave),
+      }),
+    ),
+  accionFactura: async (
+    id: string,
+    accion: 'emitir' | 'anular',
+    version: number,
+    clave: string,
+  ) =>
+    facturaB2bDtoSchema.parse(
+      await postVersionado(
+        `/facturacion-b2b/facturas/${id}/${accion}`,
+        version,
+        clave,
+      ),
+    ),
+  rectificar: async (
+    id: string,
+    version: number,
+    datos: FacturaB2bRectificarInput,
+    clave: string,
+  ) =>
+    facturaB2bDtoSchema.parse(
+      await postVersionado(
+        `/facturacion-b2b/facturas/${id}/rectificar`,
+        version,
+        clave,
+        datos,
+      ),
+    ),
+  transportes: async (obraId?: string) =>
+    transporteDtoSchema
+      .array()
+      .parse(
+        await request<unknown>(
+          `/facturacion-b2b/transportes${obraId ? `?${new URLSearchParams({ obraId })}` : ''}`,
+        ),
+      ),
+  crearTransporte: async (datos: TransporteCreateInput, clave: string) =>
+    transporteDtoSchema.parse(
+      await request<unknown>('/facturacion-b2b/transportes', {
+        method: 'POST',
+        body: JSON.stringify(datos),
+        headers: idempotencyKey(clave),
+      }),
+    ),
+  accionTransporte: async (
+    id: string,
+    accion: 'expedir' | 'entregar' | 'anular' | 'vincular-factura',
+    version: number,
+    clave: string,
+    datos?: Record<string, string>,
+  ) =>
+    transporteDtoSchema.parse(
+      await postVersionado(
+        `/facturacion-b2b/transportes/${id}/${accion}`,
+        version,
+        clave,
+        datos ?? {},
+      ),
     ),
 };

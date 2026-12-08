@@ -55,6 +55,8 @@ describe('can', () => {
     expect(can('obra', 'cambiarEstado', 'albaran')).toBe(true);
     expect(can('obra', 'rectificar', 'factura')).toBe(false);
     expect(can('obra', 'rectificar', 'certificacion')).toBe(false);
+    expect(can('obra', 'crear', 'transporte_fiscal')).toBe(true);
+    expect(can('obra', 'cambiarEstado', 'factura_b2b')).toBe(false);
     expect(can('obra', 'devolver', 'albaran')).toBe(false);
   });
 

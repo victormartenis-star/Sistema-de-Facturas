@@ -78,6 +78,10 @@ export const RECURSOS_UI = [
   'regla_liquidacion',
   /** Escenarios what-if de la analítica ejecutiva (Fase 29): admin, gerente y administración. */
   'escenario_what_if',
+  /** Series y facturas B2B (emitir, rectificar, anular) y vincular transporte con factura (Fase 37): admin, gerente y administración. */
+  'factura_b2b',
+  /** Transporte fiscal de obra: alta, expedición y entrega también para el jefe de obra (Fase 37). */
+  'transporte_fiscal',
 ] as const;
 export type RecursoUi = (typeof RECURSOS_UI)[number];
 
@@ -124,7 +128,8 @@ export function can(
     recurso === 'contrato_obra' ||
     recurso === 'factura_electronica' ||
     recurso === 'liquidacion_automatica' ||
-    recurso === 'escenario_what_if';
+    recurso === 'escenario_what_if' ||
+    recurso === 'factura_b2b';
   if (restringida) return ROLES_RECTIFICAR.includes(rol);
   return true;
 }

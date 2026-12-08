@@ -82,6 +82,11 @@ const GESTION: NavItem[] = [
     label: 'E-factura y SII / VeriFactu',
     icon: IconReceipt,
   },
+  {
+    href: '/facturacion-b2b',
+    label: 'Facturación B2B y transporte',
+    icon: IconReceipt,
+  },
   { href: '/albaranes', label: 'Albaranes', icon: IconInbox },
   { href: '/tesoreria', label: 'Tesorería', icon: IconWallet },
   {
