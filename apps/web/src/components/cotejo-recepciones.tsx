@@ -1,12 +1,9 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  cotejoRecepcionesDtoSchema,
-  fromCents,
-  scaledToNumeric,
-} from '@erp/shared';
+import { fromCents, scaledToNumeric } from '@erp/shared';
 import { formatEur, invoicesApi } from '@/lib/api';
+import { puedeAprobarCotejo } from '@/lib/cotejo-recepciones';
 import { useClaveIntento } from '@/lib/clave-intento';
 import { usePermisos } from '@/lib/permisos';
 import { useAvisarError, useToast } from '@/components/toast';
@@ -36,20 +33,14 @@ export function CotejoRecepciones({
     mutationFn: async () => {
       const datos = consulta.data;
       if (
-        !can('cambiarEstado', 'factura') ||
-        !borrador ||
-        !datos ||
-        datos.bloqueada ||
-        datos.aplicado ||
-        ocupado
+        ocupado ||
+        !puedeAprobarCotejo(datos, {
+          borrador,
+          permitido: can('cambiarEstado', 'factura'),
+        })
       )
         return false;
       if (datos.lineas.length) {
-        if (
-          !cotejoRecepcionesDtoSchema.shape.version.safeParse(datos.version)
-            .success
-        )
-          return false;
         await invoicesApi.aprobarCotejoRecepciones(
           facturaId,
           datos.version,
@@ -87,14 +78,10 @@ export function CotejoRecepciones({
   if (!datos) return <p className="text-sm text-gray-600">Cargando cotejo…</p>;
   if (!borrador && datos.lineas.length === 0) return null;
 
-  const puedeAprobar =
-    borrador &&
-    !datos.aplicado &&
-    !datos.bloqueada &&
-    can('cambiarEstado', 'factura') &&
-    (!datos.lineas.length ||
-      cotejoRecepcionesDtoSchema.shape.version.safeParse(datos.version)
-        .success);
+  const puedeAprobar = puedeAprobarCotejo(datos, {
+    borrador,
+    permitido: can('cambiarEstado', 'factura'),
+  });
   const importe = (centimos: string) => formatEur(fromCents(BigInt(centimos)));
   const unidades = (milesimas: string) => scaledToNumeric(BigInt(milesimas), 3);
 
