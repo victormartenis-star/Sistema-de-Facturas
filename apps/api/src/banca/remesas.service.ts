@@ -422,124 +422,135 @@ export class RemesasService {
    * mandato pueden haberse corregido), valida y guarda el fichero y su hash.
    */
   async generar(id: string, version: number | undefined): Promise<RemesaDto> {
-    const companyId = this.dbs.getCompanyId();
     await this.dbs.db.transaction(async (tx) => {
       const r = await this.bloquear(tx, id);
       verificarVersion(r.version, version);
-      if (r.status !== 'borrador') {
-        throw errorBanca(
-          'SEPA_INVALID_TRANSITION',
-          `La remesa está ${r.status}: solo se genera un borrador`,
-        );
-      }
-      const [empresa] = await tx
-        .select()
-        .from(companies)
-        .where(eq(companies.id, companyId));
-      const [cuenta] = await tx
-        .select()
-        .from(bankAccounts)
-        .where(eq(bankAccounts.id, r.bankAccountId));
-      const items = await tx
-        .select({ p: sepaRemittanceItems, c: contacts })
-        .from(sepaRemittanceItems)
-        .innerJoin(contacts, eq(contacts.id, sepaRemittanceItems.contactId))
-        .where(eq(sepaRemittanceItems.remittanceId, r.id))
-        .orderBy(asc(sepaRemittanceItems.position));
-      const adeudo = r.type === 'adeudo';
-      for (const { p, c } of items) {
-        const datos = {
-          name: c.legalName.slice(0, 200),
-          iban: normalizarIban(c.iban) || null,
-          mandateRef: adeudo ? c.sepaMandateRef : null,
-          mandateDate: adeudo ? c.sepaMandateDate : null,
-          sequenceType: adeudo
-            ? await this.secuencia(tx, c.id, c.sepaMandateRef)
-            : null,
-        };
-        await tx
-          .update(sepaRemittanceItems)
-          .set({ ...datos, updatedAt: new Date() })
-          .where(eq(sepaRemittanceItems.id, p.id));
-        Object.assign(p, datos);
-      }
-      const ajustes = (empresa.settings ?? {}) as {
-        sepaCreditorId?: string;
-        sepaCreditorSuffix?: string;
-      };
-      const acreedorId = adeudo
-        ? (ajustes.sepaCreditorId ??
-          reglaBanca(() =>
-            identificadorAcreedorSepa(
-              empresa.taxId,
-              ajustes.sepaCreditorSuffix,
-            ),
-          ))
-        : null;
-      const creadoEl = new Date().toISOString();
-      const xml = reglaBanca(() =>
-        generarSepaXml(
-          {
-            tipo: r.type as TipoRemesa,
-            mensajeId: r.number,
-            creadoEl,
-            fechaEjecucion: r.executionDate,
-            ordenante: {
-              nombre: empresa.name,
-              nif: empresa.taxId,
-              iban: cuenta.iban,
-              bic: cuenta.bic,
-            },
-            acreedorId,
-            partidas: items.map(({ p }) => ({
-              endToEndId: p.endToEndId,
-              importe: p.amount,
-              nombre: p.name,
-              iban: p.iban,
-              concepto: p.remittanceInfo,
-              mandato: p.mandateRef,
-              fechaMandato: p.mandateDate,
-              secuencia:
-                (p.sequenceType as SecuenciaAdeudo | null) ?? undefined,
-            })),
-          },
-          todayIso(),
-        ),
-      );
-      const xmlHash = createHash('sha256').update(xml, 'utf8').digest('hex');
-      await cambiarEstado(
-        tx,
-        sepaRemittances,
-        'sepa_remittance',
-        r.id,
-        'borrador',
-        'generada',
-        {
-          xml,
-          xmlHash,
-          generatedAt: new Date(creadoEl),
-        },
-        r.version,
-      );
-      await this.audit.registrar(tx, {
-        entityType: 'sepa_remittance',
-        entityId: r.id,
-        action: 'update',
-        oldData: { status: r.status },
-        newData: { status: 'generada', xmlHash },
-      });
-      // Fase 17: una remesa de pagos que alcanza un umbral abre su solicitud
-      // multinivel al quedar el fichero cerrado (avisos solo a quien decide).
-      if (remesaSujetaAprobacion(r.type as TipoRemesa)) {
-        await this.aprobaciones.solicitarSiProcede(
-          tx,
-          'remesa_sepa',
-          r.id,
-          `Remesa ${r.number} generada`,
-        );
-      }
+      await this.generarEnTx(tx, r);
     });
     return this.detalle(id);
+  }
+
+  /**
+   * Genera y guarda el XML de un borrador ya bloqueado, dentro de la
+   * transacción del llamante. Una remesa de obra (Fase 36) exige su
+   * aprobación previa.
+   */
+  async generarEnTx(tx: Tx, r: SepaRemittance): Promise<void> {
+    const companyId = this.dbs.getCompanyId();
+    if (r.status !== 'borrador') {
+      throw errorBanca(
+        'SEPA_INVALID_TRANSITION',
+        `La remesa está ${r.status}: solo se genera un borrador`,
+      );
+    }
+    if (r.projectId && !r.approvedAt) {
+      throw errorBanca(
+        'TREASURY_REMITTANCE_NOT_APPROVED',
+        'La remesa de obra debe aprobarse antes de emitir el fichero',
+      );
+    }
+    const [empresa] = await tx
+      .select()
+      .from(companies)
+      .where(eq(companies.id, companyId));
+    const [cuenta] = await tx
+      .select()
+      .from(bankAccounts)
+      .where(eq(bankAccounts.id, r.bankAccountId));
+    const items = await tx
+      .select({ p: sepaRemittanceItems, c: contacts })
+      .from(sepaRemittanceItems)
+      .innerJoin(contacts, eq(contacts.id, sepaRemittanceItems.contactId))
+      .where(eq(sepaRemittanceItems.remittanceId, r.id))
+      .orderBy(asc(sepaRemittanceItems.position));
+    const adeudo = r.type === 'adeudo';
+    for (const { p, c } of items) {
+      const datos = {
+        name: c.legalName.slice(0, 200),
+        iban: normalizarIban(c.iban) || null,
+        mandateRef: adeudo ? c.sepaMandateRef : null,
+        mandateDate: adeudo ? c.sepaMandateDate : null,
+        sequenceType: adeudo
+          ? await this.secuencia(tx, c.id, c.sepaMandateRef)
+          : null,
+      };
+      await tx
+        .update(sepaRemittanceItems)
+        .set({ ...datos, updatedAt: new Date() })
+        .where(eq(sepaRemittanceItems.id, p.id));
+      Object.assign(p, datos);
+    }
+    const ajustes = (empresa.settings ?? {}) as {
+      sepaCreditorId?: string;
+      sepaCreditorSuffix?: string;
+    };
+    const acreedorId = adeudo
+      ? (ajustes.sepaCreditorId ??
+        reglaBanca(() =>
+          identificadorAcreedorSepa(empresa.taxId, ajustes.sepaCreditorSuffix),
+        ))
+      : null;
+    const creadoEl = new Date().toISOString();
+    const xml = reglaBanca(() =>
+      generarSepaXml(
+        {
+          tipo: r.type as TipoRemesa,
+          mensajeId: r.number,
+          creadoEl,
+          fechaEjecucion: r.executionDate,
+          ordenante: {
+            nombre: empresa.name,
+            nif: empresa.taxId,
+            iban: cuenta.iban,
+            bic: cuenta.bic,
+          },
+          acreedorId,
+          partidas: items.map(({ p }) => ({
+            endToEndId: p.endToEndId,
+            importe: p.amount,
+            nombre: p.name,
+            iban: p.iban,
+            concepto: p.remittanceInfo,
+            mandato: p.mandateRef,
+            fechaMandato: p.mandateDate,
+            secuencia: (p.sequenceType as SecuenciaAdeudo | null) ?? undefined,
+          })),
+        },
+        todayIso(),
+      ),
+    );
+    const xmlHash = createHash('sha256').update(xml, 'utf8').digest('hex');
+    await cambiarEstado(
+      tx,
+      sepaRemittances,
+      'sepa_remittance',
+      r.id,
+      'borrador',
+      'generada',
+      {
+        xml,
+        xmlHash,
+        generatedAt: new Date(creadoEl),
+      },
+      r.version,
+    );
+    await this.audit.registrar(tx, {
+      entityType: 'sepa_remittance',
+      entityId: r.id,
+      action: 'update',
+      oldData: { status: r.status },
+      newData: { status: 'generada', xmlHash },
+    });
+    // Fase 17: una remesa de pagos que alcanza un umbral abre su solicitud
+    // multinivel al quedar el fichero cerrado (avisos solo a quien decide).
+    if (remesaSujetaAprobacion(r.type as TipoRemesa)) {
+      await this.aprobaciones.solicitarSiProcede(
+        tx,
+        'remesa_sepa',
+        r.id,
+        `Remesa ${r.number} generada`,
+      );
+    }
   }
 
   /**

@@ -73,6 +73,7 @@ export * from './compras';
 export * from './talones';
 export * from './project-system';
 export * from './banca';
+export * from './tesoreria-obra';
 export * from './banca-electronica';
 export * from './eam';
 export * from './grc';

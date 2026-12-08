@@ -4390,12 +4390,23 @@ export const bankTransactions = pgTable(
     fxEntryId: uuid('fx_entry_id').references(
       (): AnyPgColumn => journalEntries.id,
     ),
+    /** Fase 36 (0100): campos del registro 22 de Norma 43. */
+    commonConcept: varchar('common_concept', { length: 2 }),
+    ownConcept: varchar('own_concept', { length: 3 }),
+    documentNumber: varchar('document_number', { length: 10 }),
+    reference1: varchar('reference1', { length: 12 }),
+    reference2: varchar('reference2', { length: 16 }),
+    /** Obra a la que se imputa el movimiento al conciliarlo. */
+    projectId: uuid('project_id').references(() => projects.id),
     version: integer('version').notNull().default(1),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
   },
   (t) => [
+    index('bank_transactions_company_project_idx')
+      .on(t.companyId, t.projectId)
+      .where(sql`${t.projectId} IS NOT NULL`),
     check(
       'bank_transactions_divisa',
       sql`(${t.currency} IS NULL OR ${t.currency} ~ '^[A-Z]{3}$')
@@ -8542,6 +8553,13 @@ export const sepaRemittances = pgTable(
     sentOn: date('sent_on'),
     reason: varchar('reason', { length: 240 }),
     createdBy: uuid('created_by').references(() => users.id),
+    /** Fase 36 (0100): remesa de pagos de una obra; null = remesa de empresa. */
+    projectId: uuid('project_id').references(() => projects.id),
+    /** Aprobación previa a la emisión, por alguien distinto de quien la crea. */
+    approvedBy: uuid('approved_by').references(() => users.id),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    /** IBAN ordenante congelado al aprobar. */
+    debtorIban: varchar('debtor_iban', { length: 34 }),
     version: integer('version').notNull().default(1),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
@@ -8559,6 +8577,13 @@ export const sepaRemittances = pgTable(
     index('sepa_remittances_company_account_idx').on(
       t.companyId,
       t.bankAccountId,
+    ),
+    index('sepa_remittances_company_project_idx')
+      .on(t.companyId, t.projectId)
+      .where(sql`${t.projectId} IS NOT NULL`),
+    check(
+      'sepa_remittances_aprobacion',
+      sql`(${t.approvedBy} IS NULL) = (${t.approvedAt} IS NULL) AND (${t.approvedBy} IS NULL OR ${t.createdBy} IS NULL OR ${t.approvedBy} <> ${t.createdBy})`,
     ),
     check(
       'sepa_remittances_valores',
@@ -8610,6 +8635,8 @@ export const sepaRemittanceItems = pgTable(
     bankStatusReportId: uuid('bank_status_report_id').references(
       (): AnyPgColumn => sepaStatusReports.id,
     ),
+    /** Fase 36 (0100): obra a la que se imputa el pago de la partida. */
+    projectId: uuid('project_id').references(() => projects.id),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -8638,6 +8665,9 @@ export const sepaRemittanceItems = pgTable(
       t.companyId,
       t.contactId,
     ),
+    index('sepa_remittance_items_company_project_idx')
+      .on(t.companyId, t.projectId)
+      .where(sql`${t.projectId} IS NOT NULL`),
     check(
       'sepa_remittance_items_valores',
       sql`${t.amount} > 0 AND ${t.status} IN ('incluida', 'devuelta', 'excluida') AND (${t.status} <> 'devuelta' OR (${t.returnedOn} IS NOT NULL AND ${t.returnReason} IS NOT NULL))`,
@@ -8663,6 +8693,14 @@ export const bankStatements = pgTable(
     lineCount: integer('line_count').notNull(),
     importedCount: integer('imported_count').notNull(),
     closingBalance: numeric('closing_balance', { precision: 14, scale: 2 }),
+    /** Fase 36 (0100): controles del registro 11/33 de Norma 43. */
+    openingBalance: numeric('opening_balance', { precision: 14, scale: 2 }),
+    debitTotal: numeric('debit_total', { precision: 14, scale: 2 }),
+    creditTotal: numeric('credit_total', { precision: 14, scale: 2 }),
+    debitCount: integer('debit_count'),
+    creditCount: integer('credit_count'),
+    /** Control optimista de la conciliación del extracto. */
+    version: integer('version').notNull().default(1),
     createdBy: uuid('created_by').references(() => users.id),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
@@ -8673,6 +8711,10 @@ export const bankStatements = pgTable(
       t.companyId,
       t.bankAccountId,
       t.fileHash,
+    ),
+    check(
+      'bank_statements_controles_n43',
+      sql`(${t.debitCount} IS NULL OR ${t.debitCount} >= 0) AND (${t.creditCount} IS NULL OR ${t.creditCount} >= 0) AND (${t.debitTotal} IS NULL OR ${t.debitTotal} >= 0) AND (${t.creditTotal} IS NULL OR ${t.creditTotal} >= 0)`,
     ),
     check(
       'bank_statements_lineas',
