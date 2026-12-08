@@ -44,7 +44,15 @@ export async function exigirObraAccesible(
       ),
     )
     .limit(1);
-  const [row] = await (opciones?.bloquear ? consulta.for('update') : consulta);
+  // `FOR NO KEY UPDATE`, no `FOR UPDATE`: serializa igual a los escritores de
+  // la obra (choca consigo mismo y con cualquier UPDATE de `projects`), pero
+  // deja pasar el `FOR KEY SHARE` de las comprobaciones de FK. Con `FOR UPDATE`
+  // un INSERT con `project_id` en otra conexión de la misma petición (p. ej.
+  // la alerta PRL/CAE aislada de `aplicarDecision`) esperaba a esta
+  // transacción hasta `lock_timeout` → 503 `DB_TRANSACTION_BUSY`.
+  const [row] = await (opciones?.bloquear
+    ? consulta.for('no key update')
+    : consulta);
   if (!row) throw obraNoEncontrada();
 }
 
