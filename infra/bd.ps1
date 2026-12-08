@@ -17,17 +17,29 @@
   .\infra\bd.ps1 migrate             # up + migraciones
   .\infra\bd.ps1 psql                # consola SQL
   .\infra\bd.ps1 reset -Confirmar    # BORRA, recrea, migra y siembra
+
+  Bases de pruebas aisladas (una por sesion o worktree, nunca erp_dev):
+  .\infra\bd.ps1 test-url   -Nombre erp_ocr_test   # imprime TEST_DATABASE_URL
+  .\infra\bd.ps1 test-listar                       # bases *_test existentes
+  .\infra\bd.ps1 test-borrar -Nombre erp_ocr_test  # DROP de una base temporal
+  La base se crea sola: globalSetup de Jest la crea y migra al primer uso
+  cuando TEST_DATABASE_URL apunta a ella. Convencion de nombre: erp_<slug>_test
+  (los guards de auditoria exigen el sufijo _test).
 #>
 param(
   [Parameter(Position = 0)]
-  [ValidateSet('up','down','status','logs','psql','crear','migrate','seed','reset')]
+  [ValidateSet('up','down','status','logs','psql','crear','migrate','seed','reset','test-url','test-listar','test-borrar')]
   [string]$Accion = 'status',
 
   [ValidateSet('auto','nativo','docker')]
   [string]$Modo = 'auto',
 
+  # Base de pruebas sobre la que actuan test-url y test-borrar.
+  [string]$Nombre,
+
   # Salta la confirmacion de 'reset'. Necesario para ejecutarlo desde un script
   # o un agente, donde no hay teclado que responda al Read-Host.
+  # En 'test-borrar' tambien autoriza borrar la compartida erp_test.
   [switch]$Confirmar
 )
 
@@ -87,6 +99,16 @@ function Sql {
     & (Ruta-Psql) -h localhost -p $Puerto -U $usr -d $bd -v ON_ERROR_STOP=1 @extra -c $Consulta
   } else {
     Docker-Compose exec -T $ServicioDoc psql -U $usr -d $bd -v ON_ERROR_STOP=1 @extra -c $Consulta
+  }
+}
+
+# Solo se opera sobre bases de pruebas (erp_test o erp_<slug>_test): nunca sobre
+# erp_dev ni otra base. Mismo patron que nombreBaseDePruebas() en test-db.ts.
+function Validar-NombreTest {
+  param([string]$N)
+  if (-not $N -or $N -notmatch '^erp_[a-z0-9_]*test$' -or $N.Length -gt 63) {
+    Write-Host "Nombre invalido '$N': usa erp_test o erp_<slug>_test (a-z, 0-9, _)." -ForegroundColor Red
+    exit 1
   }
 }
 
@@ -204,5 +226,29 @@ switch ($Accion) {
     # el ERP inutilizable no es un reset util.
     npm run db:seed
     Write-Host "Base recreada, migrada y sembrada." -ForegroundColor Green
+  }
+
+  'test-url' {
+    Validar-NombreTest $Nombre
+    Write-Host "postgres://${Usuario}:${Clave}@localhost:${Puerto}/${Nombre}"
+  }
+
+  'test-listar' {
+    Esperar-Conexion
+    # Las bases de pruebas acaban en _test (erp_test es la compartida).
+    Sql -ComoSuper "select datname, pg_size_pretty(pg_database_size(datname)) as tamano from pg_database where datname like 'erp\_%\_test' or datname = 'erp_test' order by datname;"
+  }
+
+  'test-borrar' {
+    Validar-NombreTest $Nombre
+    if ($Nombre -eq 'erp_test' -and -not $Confirmar) {
+      Write-Host "'erp_test' es la base compartida: otras sesiones pueden estar usandola. Usa -Confirmar solo si es tuya." -ForegroundColor Yellow
+      exit 1
+    }
+    Esperar-Conexion
+    # Sin WITH (FORCE): si alguien tiene conexiones abiertas, el DROP falla en
+    # vez de cortar la sesion de otro proceso.
+    Sql -ComoSuper "DROP DATABASE IF EXISTS $Nombre;"
+    Write-Host "Base '$Nombre' eliminada." -ForegroundColor Green
   }
 }
