@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { round2 } from './calculo';
+import { importeLinea, round2 } from './calculo';
 
 /**
  * Contradictorios y modificados (Fase 14).
@@ -168,7 +168,7 @@ export function computeLineaImporte(
   cantidad: number,
   precioUnitario: number,
 ): number {
-  return round2(cantidad * precioUnitario);
+  return importeLinea(precioUnitario, cantidad);
 }
 
 export function computeChangeOrderTotal(lineas: { importe: number }[]): number {

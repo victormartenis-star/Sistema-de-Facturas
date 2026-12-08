@@ -4,7 +4,7 @@ import {
   INVOICE_KINDS,
   INVOICE_STATUSES,
   ISP_LEGEND,
-  invoiceCreateSchema,
+  invoiceBaseSchema,
   type InvoiceDto,
 } from '@erp/shared';
 import { pedir, query } from '../api';
@@ -50,13 +50,14 @@ export function registrarFacturas(server: McpServer) {
     {
       title: 'Crear factura',
       description:
-        'Crea una factura en estado borrador. Los importes NO se envian: la ' +
+        'Crea una factura en estado borrador. En ventas no envies invoiceNumber: ' +
+        'el numero de la serie se asigna al emitir (aprobar). Los importes NO se envian: la ' +
         'API calcula base, IVA, retencion y total a partir de las lineas.\n' +
         `Con isp=true la cuota de IVA es cero y la factura debe llevar la ` +
         `leyenda legal: "${ISP_LEGEND}"\n` +
         'retentionPct aplica la retencion por garantia sobre la base imponible. ' +
         'En facturas de compra, deliveryNoteIds enlaza albaranes ya validados.',
-      inputSchema: invoiceCreateSchema.shape,
+      inputSchema: invoiceBaseSchema.shape,
       annotations: { readOnlyHint: false, idempotentHint: false },
     },
     async (entrada) =>

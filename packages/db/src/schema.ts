@@ -2,7 +2,9 @@ import { sql } from 'drizzle-orm';
 import {
   AnyPgColumn,
   boolean,
+  check,
   date,
+  index,
   integer,
   jsonb,
   numeric,
@@ -16,6 +18,35 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
+import { currentActorId } from './actor';
+
+/**
+ * Trazabilidad de autor (Fase 2 de blindaje): quién creó y quién modificó
+ * por última vez cada documento económico. Se rellena sola desde el
+ * usuario de la petición en curso (ver `actor.ts`), así que ningún
+ * servicio tiene que acordarse de pasarlo. `set null` al borrar el usuario:
+ * el historial no debe impedir dar de baja a nadie (y los usuarios se
+ * borran lógicamente, así que en la práctica no ocurre).
+ *
+ * Es una función y no un objeto compartido para que cada tabla reciba sus
+ * propios constructores de columna.
+ */
+function autoria() {
+  // Sin usuario en contexto (seed, scripts, worker) se escribe NULL explícito
+  const actor = () => currentActorId() ?? sql`NULL`;
+  return {
+    createdBy: uuid('created_by')
+      .references((): AnyPgColumn => users.id, { onDelete: 'set null' })
+      .$defaultFn(actor),
+    updatedBy: uuid('updated_by')
+      .references((): AnyPgColumn => users.id, { onDelete: 'set null' })
+      .$defaultFn(actor)
+      .$onUpdateFn(actor),
+  };
+}
+
+/** Filtro de los índices parciales: solo filas vivas (borrado lógico). */
+const vivas = sql`deleted_at IS NULL`;
 
 /**
  * Esquema inicial: empresas y obras.
@@ -71,12 +102,18 @@ export const projects = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
+    ...autoria(),
   },
   // Único parcial: permite reutilizar el código de una obra borrada lógicamente
   (t) => [
     uniqueIndex('projects_company_code_unique')
       .on(t.companyId, t.code)
       .where(sql`deleted_at IS NULL`),
+    index('projects_company_status_idx').on(t.companyId, t.status).where(vivas),
+    check(
+      'projects_retention_pct_range',
+      sql`${t.retentionPct} BETWEEN 0 AND 100`,
+    ),
   ],
 );
 
@@ -141,12 +178,14 @@ export const contacts = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
+    ...autoria(),
   },
   // Único parcial: un NIF/CIF activo por empresa (los borrados no bloquean)
   (t) => [
     uniqueIndex('contacts_company_taxid_unique')
       .on(t.companyId, t.taxId)
       .where(sql`deleted_at IS NULL`),
+    index('contacts_company_kind_idx').on(t.companyId, t.kind).where(vivas),
   ],
 );
 
@@ -218,6 +257,10 @@ export const documents = pgTable(
     uniqueIndex('documents_dedupe_idx')
       .on(t.companyId, t.fileSha256)
       .where(sql`deleted_at IS NULL`),
+    index('documents_company_status_idx')
+      .on(t.companyId, t.status, t.createdAt)
+      .where(vivas),
+    index('documents_project_idx').on(t.projectId).where(vivas),
   ],
 );
 
@@ -256,6 +299,7 @@ export const projectPhases = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
+    ...autoria(),
   },
   (t) => [
     uniqueIndex('project_phases_project_code_unique')
@@ -340,6 +384,21 @@ export const invoices = pgTable(
       .notNull()
       .default('no_generado'),
     verifactuSentAt: timestamp('verifactu_sent_at', { withTimezone: true }),
+    /**
+     * Fase 3: el número lo pone el sistema al emitir (serie F/R, ver
+     * `invoice_series` y `@erp/shared` → `numeracion.ts`). `false` en las
+     * de compra (número del proveedor) y en ventas históricas o importadas
+     * con número manual.
+     */
+    numeracionAutomatica: boolean('numeracion_automatica')
+      .notNull()
+      .default(false),
+    /** Rectificativa: la factura emitida que corrige (serie R). */
+    rectifiesInvoiceId: uuid('rectifies_invoice_id').references(
+      (): AnyPgColumn => invoices.id,
+    ),
+    /** Motivo legal de la rectificación (art. 15 RD 1619/2012). */
+    rectificationReason: text('rectification_reason'),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
@@ -347,31 +406,92 @@ export const invoices = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
+    ...autoria(),
   },
   // Un mismo proveedor/cliente no puede repetir número de factura activo
   (t) => [
     uniqueIndex('invoices_contact_number_unique')
       .on(t.companyId, t.kind, t.contactId, t.invoiceNumber)
       .where(sql`deleted_at IS NULL`),
+    // Un número de la serie automática es único en la empresa, sea cual sea
+    // el cliente: la serie es de la empresa, no del cliente.
+    uniqueIndex('invoices_serie_number_unique')
+      .on(t.companyId, t.invoiceNumber)
+      .where(
+        sql`kind = 'venta' AND numeracion_automatica AND deleted_at IS NULL`,
+      ),
+    // Una factura se rectifica (como mucho) una vez
+    uniqueIndex('invoices_rectifies_unique')
+      .on(t.rectifiesInvoiceId)
+      .where(sql`rectifies_invoice_id IS NOT NULL AND deleted_at IS NULL`),
+    // Listado y bandejas: por empresa, compra/venta, estado y fecha
+    index('invoices_company_kind_status_date_idx')
+      .on(t.companyId, t.kind, t.status, t.issueDate)
+      .where(vivas),
+    index('invoices_contact_idx').on(t.contactId).where(vivas),
+    // Los importes guardados tienen que cuadrar entre sí: si algún día un
+    // servicio escribe un total a mano, la base de datos lo rechaza.
+    check(
+      'invoices_total_cuadra',
+      sql`${t.totalAmount} = ${t.baseAmount} + ${t.vatAmount}`,
+    ),
+    check(
+      'invoices_retention_pct_range',
+      sql`${t.retentionPct} BETWEEN 0 AND 100`,
+    ),
   ],
 );
 
+/**
+ * Contador de las series de facturación emitida (Fase 3): último número
+ * usado por empresa, serie (`F` ordinaria, `R` rectificativa) y ejercicio.
+ * Se incrementa con `INSERT … ON CONFLICT DO UPDATE … RETURNING` dentro de
+ * la transacción que emite la factura: la fila queda bloqueada hasta el
+ * commit, dos emisiones simultáneas no pueden coger el mismo número y, si
+ * la emisión falla, el rollback devuelve el número — la serie no tiene
+ * huecos.
+ */
+export const invoiceSeries = pgTable(
+  'invoice_series',
+  {
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    serie: varchar('serie', { length: 4 }).notNull(),
+    ejercicio: integer('ejercicio').notNull(),
+    ultimoNumero: integer('ultimo_numero').notNull().default(0),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.companyId, t.serie, t.ejercicio] })],
+);
+
 /** Líneas de factura: aquí vive la imputación analítica obra/partida. */
-export const invoiceLines = pgTable('invoice_lines', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  invoiceId: uuid('invoice_id')
-    .notNull()
-    .references(() => invoices.id, { onDelete: 'cascade' }),
-  description: text('description').notNull(),
-  baseAmount: numeric('base_amount', { precision: 14, scale: 2 }).notNull(),
-  vatPct: numeric('vat_pct', { precision: 5, scale: 2 })
-    .notNull()
-    .default('21.00'),
-  projectId: uuid('project_id').references(() => projects.id),
-  phaseId: uuid('phase_id').references(() => projectPhases.id),
-  categoryId: uuid('category_id').references(() => categories.id),
-  sortOrder: integer('sort_order').notNull().default(0),
-});
+export const invoiceLines = pgTable(
+  'invoice_lines',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    invoiceId: uuid('invoice_id')
+      .notNull()
+      .references(() => invoices.id, { onDelete: 'cascade' }),
+    description: text('description').notNull(),
+    baseAmount: numeric('base_amount', { precision: 14, scale: 2 }).notNull(),
+    vatPct: numeric('vat_pct', { precision: 5, scale: 2 })
+      .notNull()
+      .default('21.00'),
+    projectId: uuid('project_id').references(() => projects.id),
+    phaseId: uuid('phase_id').references(() => projectPhases.id),
+    categoryId: uuid('category_id').references(() => categories.id),
+    sortOrder: integer('sort_order').notNull().default(0),
+  },
+  (t) => [
+    index('invoice_lines_invoice_idx').on(t.invoiceId),
+    // Coste real por obra y partida (control de costes, dashboard)
+    index('invoice_lines_project_phase_idx').on(t.projectId, t.phaseId),
+    check('invoice_lines_vat_pct_range', sql`${t.vatPct} BETWEEN 0 AND 100`),
+  ],
+);
 
 export const certStatusEnum = pgEnum('cert_status', ['borrador', 'facturada']);
 
@@ -416,11 +536,18 @@ export const certifications = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
+    ...autoria(),
   },
   (t) => [
     uniqueIndex('certifications_project_seq_unique')
       .on(t.projectId, t.seq)
       .where(sql`deleted_at IS NULL`),
+    // Al anular una factura hay que encontrar su certificación
+    index('certifications_invoice_idx').on(t.invoiceId),
+    check(
+      'certifications_pct_range',
+      sql`${t.cumulativePct} BETWEEN 0 AND 100 AND ${t.retentionPct} BETWEEN 0 AND 100`,
+    ),
   ],
 );
 
@@ -494,6 +621,7 @@ export const purchaseOrders = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
+    ...autoria(),
   },
   (t) => [
     uniqueIndex('purchase_orders_number_unique')
@@ -502,6 +630,13 @@ export const purchaseOrders = pgTable(
     uniqueIndex('purchase_orders_project_seq_unique')
       .on(t.projectId, t.seq)
       .where(sql`deleted_at IS NULL`),
+    // Comprometido por obra y partida (pedidos vivos no anulados)
+    index('purchase_orders_project_phase_status_idx')
+      .on(t.projectId, t.phaseId, t.status)
+      .where(vivas),
+    index('purchase_orders_contact_date_idx')
+      .on(t.contactId, t.orderDate)
+      .where(vivas),
   ],
 );
 
@@ -538,11 +673,21 @@ export const deliveryNotes = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
+    ...autoria(),
   },
   (t) => [
     uniqueIndex('delivery_notes_contact_number_unique')
       .on(t.companyId, t.contactId, t.noteNumber)
       .where(sql`deleted_at IS NULL`),
+    // Punteado: albaranes de un proveedor en un rango de fechas
+    index('delivery_notes_contact_date_idx')
+      .on(t.contactId, t.noteDate)
+      .where(vivas),
+    index('delivery_notes_invoice_idx').on(t.invoiceId).where(vivas),
+    index('delivery_notes_order_idx').on(t.orderId).where(vivas),
+    index('delivery_notes_project_phase_idx')
+      .on(t.projectId, t.phaseId)
+      .where(vivas),
   ],
 );
 
@@ -579,31 +724,54 @@ export const milestoneStatusEnum = pgEnum('milestone_status', [
  * Vencimientos de cobro/pago. Se generan al aprobar una factura:
  * uno ordinario (total - retención) y, si hay retención de garantía,
  * otro diferido a la fecha de liberación de la garantía.
+ *
+ * `restrict` hacia la factura (antes `cascade`): un vencimiento pagado es
+ * un apunte de tesorería y no puede desaparecer porque alguien borre la
+ * factura físicamente. Las facturas se borran de forma lógica, y al anular
+ * una solo se eliminan a propósito los vencimientos `previsto`.
  */
-export const paymentMilestones = pgTable('payment_milestones', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  companyId: uuid('company_id')
-    .notNull()
-    .references(() => companies.id),
-  invoiceId: uuid('invoice_id')
-    .notNull()
-    .references(() => invoices.id, { onDelete: 'cascade' }),
-  direction: milestoneDirectionEnum('direction').notNull(),
-  kind: milestoneKindEnum('kind').notNull().default('ordinario'),
-  paymentInstrument: paymentInstrumentEnum('payment_instrument')
-    .notNull()
-    .default('transferencia'),
-  dueDate: date('due_date').notNull(),
-  amount: numeric('amount', { precision: 14, scale: 2 }).notNull(),
-  status: milestoneStatusEnum('status').notNull().default('previsto'),
-  paidAt: date('paid_at'),
-  createdAt: timestamp('created_at', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  updatedAt: timestamp('updated_at', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const paymentMilestones = pgTable(
+  'payment_milestones',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    invoiceId: uuid('invoice_id')
+      .notNull()
+      .references(() => invoices.id, { onDelete: 'restrict' }),
+    direction: milestoneDirectionEnum('direction').notNull(),
+    kind: milestoneKindEnum('kind').notNull().default('ordinario'),
+    paymentInstrument: paymentInstrumentEnum('payment_instrument')
+      .notNull()
+      .default('transferencia'),
+    dueDate: date('due_date').notNull(),
+    amount: numeric('amount', { precision: 14, scale: 2 }).notNull(),
+    status: milestoneStatusEnum('status').notNull().default('previsto'),
+    paidAt: date('paid_at'),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    ...autoria(),
+  },
+  (t) => [
+    index('payment_milestones_invoice_idx').on(t.invoiceId),
+    // Previsión de tesorería: pendientes por empresa y fecha de vencimiento
+    index('payment_milestones_company_status_due_idx').on(
+      t.companyId,
+      t.status,
+      t.dueDate,
+    ),
+    // Un vencimiento pagado tiene fecha de pago, y uno previsto no
+    check(
+      'payment_milestones_paid_at_coherente',
+      sql`(${t.status} = 'pagado') = (${t.paidAt} IS NOT NULL)`,
+    ),
+  ],
+);
 
 /* ───────────────── Homologación de subcontratas (PRL) ─────────────────
  * En construcción el contratista principal responde solidariamente de las
@@ -624,50 +792,65 @@ export const complianceDocTypeEnum = pgEnum('compliance_doc_type', [
 ]);
 
 /** Documento de homologación aportado por una subcontrata o proveedor. */
-export const contactComplianceDocs = pgTable('contact_compliance_docs', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  companyId: uuid('company_id')
-    .notNull()
-    .references(() => companies.id),
-  contactId: uuid('contact_id')
-    .notNull()
-    .references(() => contacts.id),
-  docType: complianceDocTypeEnum('doc_type').notNull(),
-  // El archivo se reaprovecha del módulo documental (dedupe + almacenamiento)
-  documentId: uuid('document_id').references(() => documents.id),
-  issuedAt: date('issued_at'),
-  // Sin fecha de caducidad el documento se considera permanente
-  expiresAt: date('expires_at'),
-  rejected: boolean('rejected').notNull().default(false),
-  notes: text('notes'),
-  deletedAt: timestamp('deleted_at', { withTimezone: true }),
-  createdAt: timestamp('created_at', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  updatedAt: timestamp('updated_at', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const contactComplianceDocs = pgTable(
+  'contact_compliance_docs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    contactId: uuid('contact_id')
+      .notNull()
+      .references(() => contacts.id),
+    docType: complianceDocTypeEnum('doc_type').notNull(),
+    // El archivo se reaprovecha del módulo documental (dedupe + almacenamiento)
+    documentId: uuid('document_id').references(() => documents.id),
+    issuedAt: date('issued_at'),
+    // Sin fecha de caducidad el documento se considera permanente
+    expiresAt: date('expires_at'),
+    rejected: boolean('rejected').notNull().default(false),
+    notes: text('notes'),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  // Se consulta en cada aprobación de factura y pago (homologación)
+  (t) => [
+    index('contact_compliance_docs_contact_idx')
+      .on(t.contactId, t.docType)
+      .where(vivas),
+  ],
+);
 
 /**
  * Exención temporal: permite operar con un contacto bloqueado bajo la
  * responsabilidad de quien la concede. Exige motivo y fecha de caducidad.
+ * `created_by` deja constancia de quién la concedió.
  */
-export const complianceWaivers = pgTable('compliance_waivers', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  companyId: uuid('company_id')
-    .notNull()
-    .references(() => companies.id),
-  contactId: uuid('contact_id')
-    .notNull()
-    .references(() => contacts.id),
-  reason: text('reason').notNull(),
-  validUntil: date('valid_until').notNull(),
-  revokedAt: timestamp('revoked_at', { withTimezone: true }),
-  createdAt: timestamp('created_at', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const complianceWaivers = pgTable(
+  'compliance_waivers',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    contactId: uuid('contact_id')
+      .notNull()
+      .references(() => contacts.id),
+    reason: text('reason').notNull(),
+    validUntil: date('valid_until').notNull(),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    ...autoria(),
+  },
+  (t) => [index('compliance_waivers_contact_idx').on(t.contactId)],
+);
 
 /**
  * Resultado bruto del pipeline OCR/IA (02-base-de-datos.md §2.4).
@@ -758,22 +941,31 @@ export const userProjectAccess = pgTable(
       .notNull()
       .references(() => projects.id, { onDelete: 'cascade' }),
   },
-  (t) => [primaryKey({ columns: [t.userId, t.projectId] })],
+  (t) => [
+    primaryKey({ columns: [t.userId, t.projectId] }),
+    // "¿Quién tiene acceso a esta obra?" (la PK solo sirve por usuario)
+    index('user_project_access_project_idx').on(t.projectId),
+  ],
 );
 
-export const refreshTokens = pgTable('refresh_tokens', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  userId: uuid('user_id')
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
-  // sha256 del token opaco entregado al cliente; el token en claro no se guarda
-  tokenHash: text('token_hash').notNull().unique(),
-  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-  revokedAt: timestamp('revoked_at', { withTimezone: true }),
-  createdAt: timestamp('created_at', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const refreshTokens = pgTable(
+  'refresh_tokens',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    // sha256 del token opaco entregado al cliente; el token en claro no se guarda
+    tokenHash: text('token_hash').notNull().unique(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  // Revocar todas las sesiones de un usuario (cambio de contraseña, baja)
+  (t) => [index('refresh_tokens_user_idx').on(t.userId)],
+);
 
 export type Company = typeof companies.$inferSelect;
 export type User = typeof users.$inferSelect;
@@ -819,32 +1011,48 @@ export const budgetStatusEnum = pgEnum('budget_status', [
 
 /**
  * Cabecera de presupuesto de obra. Una obra puede tener varias versiones;
- * solo puede haber un presupuesto `activo` por obra a la vez.
+ * solo puede haber un presupuesto `activo` por obra a la vez — garantizado
+ * por el índice único parcial `budgets_one_active_per_project`, no solo por
+ * el servicio (dos activaciones simultáneas ya no pueden dejar dos activos).
  * `source`: 'manual' | 'bc3' — indica si se creó a mano o se importó desde Presto/BC3.
+ *
+ * `restrict` hacia la obra (antes `cascade`): borrar físicamente una obra
+ * no puede llevarse por delante sus presupuestos y, con ellos, las
+ * partidas a las que apuntan las certificaciones.
  */
-export const budgets = pgTable('budgets', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  companyId: uuid('company_id')
-    .notNull()
-    .references(() => companies.id),
-  projectId: uuid('project_id')
-    .notNull()
-    .references(() => projects.id, { onDelete: 'cascade' }),
-  name: text('name').notNull(),
-  status: budgetStatusEnum('status').notNull().default('borrador'),
-  /** 'manual' | 'bc3' */
-  source: text('source').notNull().default('manual'),
-  /** Cuándo se importó el archivo BC3 (nulo si es manual). */
-  importedAt: timestamp('imported_at', { withTimezone: true }),
-  notes: text('notes'),
-  createdAt: timestamp('created_at', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  updatedAt: timestamp('updated_at', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  deletedAt: timestamp('deleted_at', { withTimezone: true }),
-});
+export const budgets = pgTable(
+  'budgets',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'restrict' }),
+    name: text('name').notNull(),
+    status: budgetStatusEnum('status').notNull().default('borrador'),
+    /** 'manual' | 'bc3' */
+    source: text('source').notNull().default('manual'),
+    /** Cuándo se importó el archivo BC3 (nulo si es manual). */
+    importedAt: timestamp('imported_at', { withTimezone: true }),
+    notes: text('notes'),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    ...autoria(),
+  },
+  (t) => [
+    uniqueIndex('budgets_one_active_per_project')
+      .on(t.projectId)
+      .where(sql`status = 'activo' AND deleted_at IS NULL`),
+    index('budgets_project_idx').on(t.projectId).where(vivas),
+  ],
+);
 
 /**
  * Partidas del presupuesto. Admite árbol BC3 completo (capítulos, subcapítulos
@@ -893,10 +1101,13 @@ export const budgetItems = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
+    ...autoria(),
   },
   (t) => [
     // Código único dentro de un presupuesto
     unique().on(t.budgetId, t.code),
+    // Presupuestado por partida de obra (control de costes)
+    index('budget_items_phase_idx').on(t.phaseId),
   ],
 );
 
@@ -945,10 +1156,17 @@ export const certificationLines = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
+    ...autoria(),
   },
   (t) => [
     // Una partida aparece solo una vez por certificación
     unique().on(t.certificationId, t.budgetItemId),
+    // Acumulado anterior de una partida en las certificaciones previas
+    index('certification_lines_budget_item_idx').on(t.budgetItemId),
+    check(
+      'certification_lines_pct_range',
+      sql`${t.cumulativePct} BETWEEN 0 AND 100`,
+    ),
   ],
 );
 
@@ -1126,104 +1344,121 @@ export const parteMaquinariaOwnershipEnum = pgEnum(
 );
 
 /** Parte de personal: horas ordinarias/extra de un operario, imputadas a obra y partida. */
-export const partesPersonal = pgTable('partes_personal', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  companyId: uuid('company_id')
-    .notNull()
-    .references(() => companies.id),
-  projectId: uuid('project_id')
-    .notNull()
-    .references(() => projects.id),
-  /** Partida de imputación; nulo = coste general de obra sin partida concreta. */
-  phaseId: uuid('phase_id').references(() => projectPhases.id, {
-    onDelete: 'set null',
-  }),
-  /** Texto libre histórico; desde el maestro de trabajadores el alta nueva debería enlazar `trabajadorId`. */
-  workerName: text('worker_name').notNull(),
-  /** Ficha del maestro de trabajadores; nulo en partes históricos o sin ficha dada de alta. */
-  trabajadorId: uuid('trabajador_id').references(() => trabajadores.id, {
-    onDelete: 'set null',
-  }),
-  categoryId: uuid('category_id').references(() => categories.id),
-  workDate: date('work_date').notNull(),
-  ordinaryHours: numeric('ordinary_hours', { precision: 5, scale: 2 })
-    .notNull()
-    .default('0'),
-  overtimeHours: numeric('overtime_hours', { precision: 5, scale: 2 })
-    .notNull()
-    .default('0'),
-  /** Coste €/hora de la empresa por ese operario, no su nómina bruta. */
-  ordinaryRate: numeric('ordinary_rate', {
-    precision: 10,
-    scale: 2,
-  }).notNull(),
-  overtimeRate: numeric('overtime_rate', {
-    precision: 10,
-    scale: 2,
-  }).notNull(),
-  /** Precalculado: ordinary_hours×ordinary_rate + overtime_hours×overtime_rate. */
-  totalCost: numeric('total_cost', { precision: 14, scale: 2 }).notNull(),
-  notes: text('notes'),
-  approvedBy: uuid('approved_by').references(() => users.id, {
-    onDelete: 'set null',
-  }),
-  approvedAt: timestamp('approved_at', { withTimezone: true }),
-  deletedAt: timestamp('deleted_at', { withTimezone: true }),
-  createdAt: timestamp('created_at', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  updatedAt: timestamp('updated_at', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const partesPersonal = pgTable(
+  'partes_personal',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id),
+    /** Partida de imputación; nulo = coste general de obra sin partida concreta. */
+    phaseId: uuid('phase_id').references(() => projectPhases.id, {
+      onDelete: 'set null',
+    }),
+    /** Texto libre histórico; desde el maestro de trabajadores el alta nueva debería enlazar `trabajadorId`. */
+    workerName: text('worker_name').notNull(),
+    /** Ficha del maestro de trabajadores; nulo en partes históricos o sin ficha dada de alta. */
+    trabajadorId: uuid('trabajador_id').references(() => trabajadores.id, {
+      onDelete: 'set null',
+    }),
+    categoryId: uuid('category_id').references(() => categories.id),
+    workDate: date('work_date').notNull(),
+    ordinaryHours: numeric('ordinary_hours', { precision: 5, scale: 2 })
+      .notNull()
+      .default('0'),
+    overtimeHours: numeric('overtime_hours', { precision: 5, scale: 2 })
+      .notNull()
+      .default('0'),
+    /** Coste €/hora de la empresa por ese operario, no su nómina bruta. */
+    ordinaryRate: numeric('ordinary_rate', {
+      precision: 10,
+      scale: 2,
+    }).notNull(),
+    overtimeRate: numeric('overtime_rate', {
+      precision: 10,
+      scale: 2,
+    }).notNull(),
+    /** Precalculado: ordinary_hours×ordinary_rate + overtime_hours×overtime_rate. */
+    totalCost: numeric('total_cost', { precision: 14, scale: 2 }).notNull(),
+    notes: text('notes'),
+    approvedBy: uuid('approved_by').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    // Coste real por obra/partida y listados por fecha
+    index('partes_personal_project_phase_date_idx')
+      .on(t.projectId, t.phaseId, t.workDate)
+      .where(vivas),
+  ],
+);
 
 /** Parte de maquinaria: horas de uso, combustible y coste, propia o alquilada. */
-export const partesMaquinaria = pgTable('partes_maquinaria', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  companyId: uuid('company_id')
-    .notNull()
-    .references(() => companies.id),
-  projectId: uuid('project_id')
-    .notNull()
-    .references(() => projects.id),
-  phaseId: uuid('phase_id').references(() => projectPhases.id, {
-    onDelete: 'set null',
-  }),
-  /**
-   * Texto libre histórico (Fase 10): se mantiene por compatibilidad con
-   * partes ya creados. Desde Fase 13 el alta nueva debería enlazar
-   * `equipoId` al maestro; `machineName` sigue mostrándose si no hay ficha.
-   */
-  machineName: text('machine_name').notNull(),
-  /** Ficha del maestro de equipos (Fase 13); nulo en partes históricos o sin ficha dada de alta. */
-  equipoId: uuid('equipo_id').references(() => equipos.id, {
-    onDelete: 'set null',
-  }),
-  ownership: parteMaquinariaOwnershipEnum('ownership')
-    .notNull()
-    .default('propia'),
-  workDate: date('work_date').notNull(),
-  hoursUsed: numeric('hours_used', { precision: 6, scale: 2 })
-    .notNull()
-    .default('0'),
-  fuelLiters: numeric('fuel_liters', { precision: 8, scale: 2 }),
-  /** Coste €/hora — amortización+mantenimiento si es propia, tarifa si es alquilada. */
-  hourlyRate: numeric('hourly_rate', { precision: 10, scale: 2 }).notNull(),
-  /** Precalculado: hours_used × hourly_rate (el combustible se anota, no se sobreprecia aparte). */
-  totalCost: numeric('total_cost', { precision: 14, scale: 2 }).notNull(),
-  notes: text('notes'),
-  approvedBy: uuid('approved_by').references(() => users.id, {
-    onDelete: 'set null',
-  }),
-  approvedAt: timestamp('approved_at', { withTimezone: true }),
-  deletedAt: timestamp('deleted_at', { withTimezone: true }),
-  createdAt: timestamp('created_at', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  updatedAt: timestamp('updated_at', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const partesMaquinaria = pgTable(
+  'partes_maquinaria',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id),
+    phaseId: uuid('phase_id').references(() => projectPhases.id, {
+      onDelete: 'set null',
+    }),
+    /**
+     * Texto libre histórico (Fase 10): se mantiene por compatibilidad con
+     * partes ya creados. Desde Fase 13 el alta nueva debería enlazar
+     * `equipoId` al maestro; `machineName` sigue mostrándose si no hay ficha.
+     */
+    machineName: text('machine_name').notNull(),
+    /** Ficha del maestro de equipos (Fase 13); nulo en partes históricos o sin ficha dada de alta. */
+    equipoId: uuid('equipo_id').references(() => equipos.id, {
+      onDelete: 'set null',
+    }),
+    ownership: parteMaquinariaOwnershipEnum('ownership')
+      .notNull()
+      .default('propia'),
+    workDate: date('work_date').notNull(),
+    hoursUsed: numeric('hours_used', { precision: 6, scale: 2 })
+      .notNull()
+      .default('0'),
+    fuelLiters: numeric('fuel_liters', { precision: 8, scale: 2 }),
+    /** Coste €/hora — amortización+mantenimiento si es propia, tarifa si es alquilada. */
+    hourlyRate: numeric('hourly_rate', { precision: 10, scale: 2 }).notNull(),
+    /** Precalculado: hours_used × hourly_rate (el combustible se anota, no se sobreprecia aparte). */
+    totalCost: numeric('total_cost', { precision: 14, scale: 2 }).notNull(),
+    notes: text('notes'),
+    approvedBy: uuid('approved_by').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index('partes_maquinaria_project_phase_date_idx')
+      .on(t.projectId, t.phaseId, t.workDate)
+      .where(vivas),
+  ],
+);
 
 export type PartePersonal = typeof partesPersonal.$inferSelect;
 export type NewPartePersonal = typeof partesPersonal.$inferInsert;
@@ -2099,8 +2334,14 @@ export const changeOrders = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
+    ...autoria(),
   },
-  (t) => [unique().on(t.projectId, t.seq)],
+  (t) => [
+    unique().on(t.projectId, t.seq),
+    index('change_orders_project_estado_idx')
+      .on(t.projectId, t.estado)
+      .where(vivas),
+  ],
 );
 
 export type ChangeOrder = typeof changeOrders.$inferSelect;

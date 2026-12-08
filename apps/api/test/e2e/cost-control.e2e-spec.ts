@@ -51,17 +51,72 @@ describe('Cost control (integración) — GET /projects/:id/cost-control', () =>
     const provider = await createContact(app, admin.accessToken, {
       kind: 'proveedor',
     });
-    await authed(app, admin.accessToken)
+    const api = authed(app, admin.accessToken);
+
+    // Flujo completo de compra: pedido → albarán validado → factura aprobada
+    const pedido = await api
+      .post('/purchase-orders')
+      .send({
+        projectId: project.id,
+        contactId: provider.id,
+        phaseId: phase.id,
+        orderDate: '2026-09-01',
+        description: 'Suministro de material',
+        amount: 20_000,
+      })
+      .expect(201);
+    const albaran = async (numero: string, amount: number) => {
+      const res = await api
+        .post('/delivery-notes')
+        .send({
+          contactId: provider.id,
+          orderId: pedido.body.id,
+          projectId: project.id,
+          phaseId: phase.id,
+          noteNumber: numero,
+          noteDate: '2026-09-10',
+          amount,
+        })
+        .expect(201);
+      await api.post(`/delivery-notes/${res.body.id}/validar`).expect(201);
+      return res.body.id as string;
+    };
+    const albaranFacturado = await albaran('ALB-1', 15_000);
+    await albaran('ALB-2', 1_000); // validado y sin factura: devengado
+
+    const factura = await api
       .post('/invoices')
       .send({
         kind: 'compra',
         contactId: provider.id,
         invoiceNumber: `F-${Date.now()}`,
         issueDate: '2026-09-14',
+        deliveryNoteIds: [albaranFacturado],
         lines: [
           {
             description: 'Suministro de material',
             baseAmount: 15_000,
+            vatPct: 21,
+            projectId: project.id,
+            phaseId: phase.id,
+          },
+        ],
+      })
+      .expect(201);
+    await api.post(`/invoices/${factura.body.id}/aprobar`).expect(201);
+
+    // Un borrador (p. ej. recién leído por OCR) NO es coste todavía
+    await api
+      .post('/invoices')
+      .send({
+        kind: 'compra',
+        contactId: provider.id,
+        invoiceNumber: `OCR-${Date.now()}`,
+        issueDate: '2026-09-15',
+        lines: [
+          {
+            description: 'Factura sin revisar',
+            baseAmount: 9_999,
             vatPct: 21,
             projectId: project.id,
             phaseId: phase.id,
@@ -96,7 +151,8 @@ describe('Cost control (integración) — GET /projects/:id/cost-control', () =>
         hourlyRate: 250,
       })
       .expect(201); // 8 * 250 = 2 000
-    // AC total = 15 000 + 3 000 + 2 000 = 20 000
+    // AC total = 15 000 facturado + 1 000 devengado + 3 000 + 2 000 = 21 000
+    // (el borrador de 9 999 no cuenta)
 
     await authed(app, admin.accessToken)
       .post('/certifications')
@@ -112,26 +168,27 @@ describe('Cost control (integración) — GET /projects/:id/cost-control', () =>
       .expect(200);
 
     expect(res.body.bac).toBeCloseTo(100_000, 2);
-    expect(res.body.ac).toBeCloseTo(20_000, 2);
+    expect(res.body.ac).toBeCloseTo(21_000, 2);
     expect(res.body.ev).toBeCloseTo(30_000, 2);
     expect(res.body.acBreakdown).toEqual({
       facturasCompra: 15_000,
+      albaranesDevengados: 1_000,
       partesPersonal: 3_000,
       partesMaquinaria: 2_000,
     });
-    expect(res.body.currentMargin).toBeCloseTo(10_000, 2);
-    expect(res.body.currentMarginPct).toBeCloseTo(33.33, 1);
-    expect(res.body.cpi).toBeCloseTo(1.5, 2);
+    expect(res.body.currentMargin).toBeCloseTo(9_000, 2);
+    expect(res.body.currentMarginPct).toBeCloseTo(30, 1);
+    expect(res.body.cpi).toBeCloseTo(1.43, 2); // 30 000 / 21 000
     expect(res.body.percentComplete).toBeCloseTo(30, 2);
-    expect(res.body.eac).toBeCloseTo(66_666.67, 1);
-    expect(res.body.varianceAtCompletion).toBeCloseTo(33_333.33, 1);
+    expect(res.body.eac).toBeCloseTo(69_930.07, 1); // 100 000 / 1,43
+    expect(res.body.varianceAtCompletion).toBeCloseTo(30_069.93, 1);
 
     const row = res.body.sobrecostePorPartida.find(
       (r: { phaseId: string }) => r.phaseId === phase.id,
     );
     expect(row).toBeDefined();
     expect(row.budget).toBeCloseTo(100_000, 2);
-    expect(row.actual).toBeCloseTo(20_000, 2);
+    expect(row.actual).toBeCloseTo(21_000, 2);
     expect(row.overBudget).toBe(false);
 
     expect(Array.isArray(res.body.curvaS)).toBe(true);

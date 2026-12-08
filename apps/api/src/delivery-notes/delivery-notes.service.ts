@@ -33,7 +33,8 @@ import {
   deliveryNoteCreateSchema,
   deliveryNoteUpdateSchema,
 } from '@erp/shared';
-import { DbService } from '../db/db.service';
+import { AuditService } from '../audit/audit.service';
+import { DbOrTx, DbService } from '../db/db.service';
 import { PurchaseOrdersService } from '../purchase-orders/purchase-orders.service';
 
 const UNIQUE_VIOLATION = '23505';
@@ -82,6 +83,7 @@ export class DeliveryNotesService {
   constructor(
     private readonly dbs: DbService,
     private readonly orders: PurchaseOrdersService,
+    private readonly audit: AuditService,
   ) {}
 
   /**
@@ -220,21 +222,57 @@ export class DeliveryNotesService {
       throw new ConflictException('Solo se validan albaranes pendientes');
     }
 
-    const dto = await this.get(id);
-    if (dto.blockReason) {
-      // 422: la petición es correcta, la regla de negocio no se cumple.
-      throw new UnprocessableEntityException(dto.blockReason);
-    }
+    // Validar el albarán y recalcular el estado del pedido son una sola
+    // operación. El pedido se bloquea primero: dos albaranes del mismo
+    // pedido validados a la vez se serializan, y el segundo calcula lo ya
+    // recibido contando el primero — antes ambos leían el mismo acumulado y
+    // entre los dos podían superar el importe pedido sin que saltara el
+    // bloqueo de sobre-recepción.
+    await this.dbs.db.transaction(async (tx) => {
+      if (note.orderId) {
+        await tx
+          .select({ id: purchaseOrders.id })
+          .from(purchaseOrders)
+          .where(eq(purchaseOrders.id, note.orderId))
+          .for('update');
+      }
 
-    await this.dbs.db
-      .update(deliveryNotes)
-      .set({
-        status: 'validado',
-        validatedAt: new Date(),
-        updatedAt: new Date(),
-      })
-      .where(eq(deliveryNotes.id, id));
-    if (note.orderId) await this.orders.refreshStatus(note.orderId);
+      const dto = await this.get(id, tx);
+      if (dto.blockReason) {
+        // 422: la petición es correcta, la regla de negocio no se cumple.
+        throw new UnprocessableEntityException(dto.blockReason);
+      }
+
+      const validated = await tx
+        .update(deliveryNotes)
+        .set({
+          status: 'validado',
+          validatedAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(deliveryNotes.id, id),
+            eq(deliveryNotes.status, 'pendiente'),
+            isNull(deliveryNotes.deletedAt),
+          ),
+        )
+        .returning({ id: deliveryNotes.id });
+      if (validated.length === 0) {
+        throw new ConflictException('Solo se validan albaranes pendientes');
+      }
+      if (note.orderId) await this.orders.refreshStatus(note.orderId, tx);
+      await this.audit.log(
+        {
+          entityType: 'delivery_note',
+          entityId: id,
+          action: 'update',
+          oldData: { status: 'pendiente' },
+          newData: { status: 'validado', amount: note.amount },
+        },
+        tx,
+      );
+    });
     return this.get(id);
   }
 
@@ -251,8 +289,11 @@ export class DeliveryNotesService {
       .where(eq(deliveryNotes.id, id));
   }
 
-  private async get(id: string): Promise<DeliveryNoteDto> {
-    const [row] = await this.dbs.db
+  private async get(
+    id: string,
+    db: DbOrTx = this.dbs.db,
+  ): Promise<DeliveryNoteDto> {
+    const [row] = await db
       .select({
         note: deliveryNotes,
         contactName: contacts.legalName,
@@ -274,7 +315,7 @@ export class DeliveryNotesService {
     // 3-way match banda 1↔2: importe ya recibido en albaranes validados del pedido
     let alreadyDelivered: number | null = null;
     if (row.note.orderId) {
-      const [agg] = await this.dbs.db
+      const [agg] = await db
         .select({ total: sum(deliveryNotes.amount) })
         .from(deliveryNotes)
         .where(

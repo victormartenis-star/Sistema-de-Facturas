@@ -9,6 +9,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Res,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
@@ -22,7 +23,10 @@ import {
   BudgetItemDto,
   BudgetItemUpdateInput,
   BudgetUpdateInput,
+  csvPresupuesto,
 } from '@erp/shared';
+import type { Response } from 'express';
+import { enviarArchivo } from '../common/archivos';
 import { BudgetsService } from './budgets.service';
 import { Accion } from '../auth/roles';
 
@@ -76,6 +80,18 @@ export class BudgetsController {
   @Get('budgets/:id')
   getDetail(@Param('id', ParseUUIDPipe) id: string): Promise<BudgetDetailDto> {
     return this.svc.getDetail(id);
+  }
+
+  /** GET /budgets/:id/csv — el presupuesto con su árbol de partidas, para Excel */
+  @Get('budgets/:id/csv')
+  async csv(@Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
+    const detalle = await this.svc.getDetail(id);
+    enviarArchivo(
+      res,
+      `presupuesto_${detalle.name}.csv`,
+      'text/csv',
+      csvPresupuesto(detalle),
+    );
   }
 
   /** PATCH /budgets/:id — actualizar nombre, estado o notas */

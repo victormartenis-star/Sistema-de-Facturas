@@ -1,4 +1,4 @@
-import { round2 } from './calculo';
+import { payableAmount, percentOf, sumAmounts, vatBreakdown } from './calculo';
 import { ISP_LEGEND } from './invoices';
 
 /**
@@ -124,27 +124,6 @@ function partyXml(
     </${tag}>`;
 }
 
-interface VatGroup {
-  vatPct: number;
-  base: number;
-  amount: number;
-}
-
-/** Agrupa las líneas por tipo de IVA: un `<Tax>` por cada tipo distinto. */
-function groupByVat(lines: FacturaeLineInput[]): VatGroup[] {
-  const bases = new Map<number, number>();
-  for (const l of lines) {
-    bases.set(l.vatPct, round2((bases.get(l.vatPct) ?? 0) + l.baseAmount));
-  }
-  return [...bases.entries()]
-    .sort(([a], [b]) => a - b)
-    .map(([vatPct, base]) => ({
-      vatPct,
-      base,
-      amount: round2((base * vatPct) / 100),
-    }));
-}
-
 function taxXml(vatPct: number, base: number, amount: number): string {
   return `
         <Tax>
@@ -162,12 +141,14 @@ function taxXml(vatPct: number, base: number, amount: number): string {
  */
 function taxesOutputsXml(lines: FacturaeLineInput[], isp: boolean): string {
   if (isp) {
-    const base = round2(lines.reduce((s, l) => s + l.baseAmount, 0));
+    const base = sumAmounts(lines.map((l) => l.baseAmount));
     return `<TaxesOutputs>${taxXml(0, base, 0)}
       </TaxesOutputs>`;
   }
-  const taxes = groupByVat(lines)
-    .map((g) => taxXml(g.vatPct, g.base, g.amount))
+  // Mismo desglose que usa `computeInvoiceAmounts` para el total de la
+  // factura: la suma de los `<Tax>` cuadra con el IVA guardado.
+  const taxes = vatBreakdown(lines)
+    .map((g) => taxXml(g.vatPct, g.baseAmount, g.vatAmount))
     .join('');
   return `<TaxesOutputs>${taxes}
       </TaxesOutputs>`;
@@ -193,7 +174,7 @@ function taxesWithheldXml(
 /** El sistema no modela cantidad/precio unitario por línea, solo un importe: se asume 1 unidad. */
 function lineXml(line: FacturaeLineInput, isp: boolean): string {
   const rate = isp ? 0 : line.vatPct;
-  const taxAmount = isp ? 0 : round2((line.baseAmount * line.vatPct) / 100);
+  const taxAmount = isp ? 0 : percentOf(line.baseAmount, line.vatPct);
   return `
         <InvoiceLine>
           <ItemDescription>${escapeXml(line.description)}</ItemDescription>
@@ -215,7 +196,7 @@ export function buildFacturaeXml(input: FacturaeInvoiceInput): string {
         <LegalReference>${escapeXml(ISP_LEGEND)}</LegalReference>
       </LegalLiterals>`
     : '';
-  const outstanding = round2(input.totalAmount - input.retentionAmount);
+  const outstanding = payableAmount(input.totalAmount, input.retentionAmount);
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <fe:Facturae xmlns:fe="${FACTURAE_NAMESPACE}" xmlns:ds="http://www.w3.org/2000/09/xmldsig#">

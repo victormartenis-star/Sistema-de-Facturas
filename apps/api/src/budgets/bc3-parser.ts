@@ -19,6 +19,7 @@
  *   4. Recorrer el árbol en profundidad (DFS) para calcular niveles, códigos padre
  *      y cantidad acumulada (el FACTOR del ~D es la medición en el presupuesto).
  */
+import { importeLinea } from '@erp/shared';
 
 export interface Bc3Item {
   code: string;
@@ -155,7 +156,7 @@ export function parseBc3(raw: string): Bc3ParseResult {
     }
 
     const unitPrice = concept.price;
-    const totalAmount = parseFloat((unitPrice * quantity).toFixed(2));
+    const totalAmount = importeLinea(unitPrice, quantity);
 
     items.push({
       code: concept.code,

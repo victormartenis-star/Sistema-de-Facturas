@@ -23,7 +23,7 @@ import {
   bankAccountUpdateSchema,
   setPaymentInstrumentSchema,
 } from '@erp/shared';
-import { Roles } from '../auth/roles';
+import { OperacionFinanciera, Roles } from '../auth/roles';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { TreasuryService } from './treasury.service';
 
@@ -54,12 +54,14 @@ export class TreasuryController {
   }
 
   @Post('milestones/:id/pagar')
+  @OperacionFinanciera()
   @HttpCode(204)
   async pay(@Param('id', ParseUUIDPipe) id: string) {
     await this.service.setStatus(id, 'pagado');
   }
 
   @Post('milestones/:id/reabrir')
+  @OperacionFinanciera()
   @HttpCode(204)
   async reopen(@Param('id', ParseUUIDPipe) id: string) {
     await this.service.setStatus(id, 'previsto');

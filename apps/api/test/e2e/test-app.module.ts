@@ -4,6 +4,7 @@ import { BankReconciliationModule } from '../../src/modules/bank-reconciliation/
 import { SearchModule } from '../../src/search/search.module';
 import { InformesModule } from '../../src/modules/informes/informes.module';
 import { AuditModule } from '../../src/audit/audit.module';
+import { ErroresModule } from '../../src/common/errores.module';
 import { AuthModule } from '../../src/auth/auth.module';
 import { BudgetsModule } from '../../src/budgets/budgets.module';
 import { CertificationsModule } from '../../src/certifications/certifications.module';
@@ -68,6 +69,7 @@ import { UsersModule } from '../../src/users/users.module';
 @Module({
   imports: [
     DbModule,
+    ErroresModule,
     AuditModule,
     AuthModule,
     ProjectsModule,

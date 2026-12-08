@@ -9,14 +9,27 @@ import {
   companies,
   Db,
   getDb,
+  setActorResolver,
   userProjectAccess,
   users,
 } from '@erp/db';
 import { getRequestContext } from '../common/request-context';
 
+/** Una transacción de Drizzle (el `tx` de `db.transaction(async (tx) => …)`). */
+export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+/** La conexión normal o una transacción en curso: los servicios aceptan cualquiera. */
+export type DbOrTx = Db | Tx;
+
 @Injectable()
 export class DbService implements OnModuleDestroy {
   private defaultCompanyId: string | null = null;
+
+  constructor() {
+    // `created_by` / `updated_by` de las tablas económicas se rellenan solos
+    // con el usuario de la petición en curso (ver `@erp/db` → `actor.ts`).
+    setActorResolver(() => getRequestContext()?.userId);
+  }
 
   get db(): Db {
     return getDb();

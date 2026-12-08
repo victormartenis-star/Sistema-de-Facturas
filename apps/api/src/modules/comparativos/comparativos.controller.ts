@@ -9,7 +9,9 @@ import {
   Patch,
   Post,
   Query,
+  Res,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import {
   ComparativoAdjudicarInput,
   ComparativoCreateInput,
@@ -23,7 +25,9 @@ import {
   comparativoOfertaUpdateSchema,
   comparativoUpdateSchema,
   savingsResumenSchema,
+  csvComparativo,
 } from '@erp/shared';
+import { enviarArchivo } from '../../common/archivos';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { ComparativosService } from './comparativos.service';
 import { Accion } from '../../auth/roles';
@@ -40,6 +44,21 @@ export class ComparativosController {
   @Get(':id/matriz')
   matriz(@Param('id', ParseUUIDPipe) id: string) {
     return this.service.matriz(id);
+  }
+
+  /** Matriz del comparativo para Excel: partidas × ofertas, con totales. */
+  @Get(':id/matriz/csv')
+  async matrizCsv(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Res() res: Response,
+  ) {
+    const m = await this.service.matriz(id);
+    enviarArchivo(
+      res,
+      `comparativo_${m.phaseCode}_${m.title}.csv`,
+      'text/csv',
+      csvComparativo(m),
+    );
   }
 
   /** Oportunidades de ahorro detectadas entre obras/proveedores — cálculo puro, sin IA. */

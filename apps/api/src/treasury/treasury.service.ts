@@ -378,14 +378,39 @@ export class TreasuryService {
       }
     }
     await this.dbs.db.transaction(async (tx) => {
-      await tx
+      // Bloquear la factura primero: es el mismo cerrojo que toma
+      // `InvoicesService.cancel()`, así un pago y una anulación simultáneos
+      // se serializan. Sin él la anulación podía comprobar "no hay
+      // vencimientos pagados" justo antes de que este pago se confirmara y
+      // dejar una factura anulada con un pago registrado.
+      const [invoice] = await tx
+        .select({ status: invoices.status })
+        .from(invoices)
+        .where(eq(invoices.id, row.invoiceId))
+        .for('update');
+      if (!invoice || invoice.status === 'anulada') {
+        throw new ConflictException(
+          'La factura de este vencimiento está anulada',
+        );
+      }
+
+      const changed = await tx
         .update(paymentMilestones)
         .set({
           status,
           paidAt: status === 'pagado' ? todayIso() : null,
           updatedAt: new Date(),
         })
-        .where(eq(paymentMilestones.id, id));
+        .where(
+          and(
+            eq(paymentMilestones.id, id),
+            ne(paymentMilestones.status, status),
+          ),
+        )
+        .returning({ id: paymentMilestones.id });
+      if (changed.length === 0) {
+        throw new ConflictException('El vencimiento ya está en ese estado');
+      }
 
       // La factura queda pagada cuando no le quedan vencimientos previstos
       const [pending] = await tx
@@ -407,6 +432,16 @@ export class TreasuryService {
         .where(
           and(eq(invoices.id, row.invoiceId), ne(invoices.status, 'anulada')),
         );
+      await this.audit.log(
+        {
+          entityType: 'payment_milestone',
+          entityId: id,
+          action: 'update',
+          oldData: { status: row.status },
+          newData: { status, amount: row.amount, invoiceId: row.invoiceId },
+        },
+        tx,
+      );
     });
   }
 
