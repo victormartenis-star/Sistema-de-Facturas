@@ -729,6 +729,13 @@
       "when": 1796758164856,
       "tag": "0103_conciliacion_cobro_aplicado",
       "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1796760441459,
+      "tag": "0104_propuestas_pago_obra",
+      "breakpoints": true
     }
   ]
 }

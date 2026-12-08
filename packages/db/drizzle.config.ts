@@ -23,6 +23,7 @@ export default defineConfig({
     './src/schema-cotejo-recepciones.ts',
     './src/schema-b2b-transporte.ts',
     './src/schema-aplicacion-cobros.ts',
+    './src/schema-propuestas-pago.ts',
   ],
   out: './drizzle',
   dbCredentials: {
