@@ -223,7 +223,7 @@ export class MargenCoPaService {
           sum((case when s.settled_on < ${p.desde} then s.amount else 0 end) -
               (case when (s.reversed_at at time zone 'UTC')::date < ${p.desde} then s.amount else 0 end)) as anterior
         from payment_settlements s join payment_milestones v on v.id = s.milestone_id and v.company_id = s.company_id
-        where s.company_id = ${companyId} and s.source = 'tesoreria' and s.settled_on <= ${p.hasta}
+        where s.company_id = ${companyId} and (s.source = 'tesoreria' or (s.source = 'aplicacion_cobro' and s.offset_account = '5720')) and s.settled_on <= ${p.hasta}
         group by v.invoice_id
       )
       select i.id as factura, i.kind = 'venta' as venta,

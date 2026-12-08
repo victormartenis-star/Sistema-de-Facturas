@@ -1340,6 +1340,12 @@ export class BankReconciliationService {
           'El movimiento no está conciliado',
         );
       }
+      if (mov.reconciliationKind === 'cobro_aplicado') {
+        throw errorBanca(
+          'BANK_RECON_CASH_RECEIPT_LOCKED',
+          'El movimiento lo concilia un cobro aplicado: revierte el cobro en «Aplicación de cobros»',
+        );
+      }
       const motivo = `Desconciliación: ${d.motivo || mov.concept}`.slice(
         0,
         240,

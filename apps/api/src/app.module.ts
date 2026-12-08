@@ -45,6 +45,7 @@ import { ProjectSystemModule } from './project-system/project-system.module';
 import { TalonesModule } from './talones/talones.module';
 import { BancaModule } from './banca/banca.module';
 import { FacturacionB2bModule } from './facturacion-b2b/facturacion-b2b.module';
+import { AplicacionCobrosModule } from './aplicacion-cobros/aplicacion-cobros.module';
 import { EamModule } from './eam/eam.module';
 import { GrcModule } from './grc/grc.module';
 import { AprobacionesModule } from './aprobaciones/aprobaciones.module';
@@ -103,6 +104,7 @@ import { InformesModule } from './modules/informes/informes.module';
     TalonesModule,
     BancaModule,
     FacturacionB2bModule,
+    AplicacionCobrosModule,
     EamModule,
     GrcModule,
     ProjectSystemModule,

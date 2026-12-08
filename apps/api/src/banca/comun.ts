@@ -7,6 +7,7 @@ import { ErrorBanca } from '@erp/shared';
 
 /** Códigos de regla de banca que son conflicto de estado (409), no de datos (422). */
 const CONFLICTOS = new Set([
+  'BANK_RECON_CASH_RECEIPT_LOCKED',
   'SEPA_INVALID_TRANSITION',
   'SEPA_DUE_IN_REMITTANCE',
   'SEPA_SETTLEMENT_LOCKED',

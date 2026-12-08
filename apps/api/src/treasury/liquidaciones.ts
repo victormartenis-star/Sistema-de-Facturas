@@ -46,7 +46,7 @@ export interface Contexto {
 
 export interface DatosLiquidacion {
   /** Magnitud positiva que se cobra o paga. */
-  cantidad: number;
+  cantidad: number | string;
   fecha: string;
   bankAccountId?: string | null;
   paymentInstrument?: PaymentInstrument;
@@ -58,7 +58,7 @@ export interface DatosLiquidacion {
    * compensación, con su contrapartida (4380 / 4070 / 5550) y documento.
    */
   noMonetaria?: {
-    origen: 'anticipo' | 'compensacion';
+    origen: 'anticipo' | 'compensacion' | 'aplicacion_cobro';
     contrapartida: string;
     anticipoId?: string;
     compensacionId?: string;
