@@ -90,6 +90,12 @@ export const RECURSOS_UI = [
   'periodificacion',
   /** Reapertura justificada de un mes cerrado (Opción 2): admin y gerente. */
   'reapertura_periodo',
+  /** Modificaciones presupuestarias por obra (Opción 2 · Tramo 2): preparar y anular admin, gerente y administración; aprobar o rechazar solo admin y gerente. */
+  'modificacion_presupuesto',
+  /** Umbrales de desviación por obra: admin y gerente. */
+  'umbral_presupuesto',
+  /** Foto mensual del control y reconocimiento de alertas: admin, gerente y administración. */
+  'control_presupuesto_obra',
 ] as const;
 export type RecursoUi = (typeof RECURSOS_UI)[number];
 
@@ -112,6 +118,8 @@ export function can(
   if (
     recurso === 'cierre_ejercicio' ||
     recurso === 'reapertura_periodo' ||
+    recurso === 'umbral_presupuesto' ||
+    (recurso === 'modificacion_presupuesto' && accion === 'cambiarEstado') ||
     (recurso === 'periodificacion' && accion === 'cambiarEstado') ||
     recurso === 'control_analitico' ||
     recurso === 'tarifa_interna' ||
@@ -142,7 +150,9 @@ export function can(
     recurso === 'factura_b2b' ||
     recurso === 'aplicacion_cobro' ||
     recurso === 'propuesta_pago' ||
-    recurso === 'periodificacion';
+    recurso === 'periodificacion' ||
+    recurso === 'modificacion_presupuesto' ||
+    recurso === 'control_presupuesto_obra';
   if (restringida) return ROLES_RECTIFICAR.includes(rol);
   return true;
 }

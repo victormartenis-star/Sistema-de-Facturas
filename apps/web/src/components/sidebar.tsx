@@ -130,6 +130,11 @@ const GESTION: NavItem[] = [
   },
   { href: '/margenes', label: 'Márgenes y presupuesto', icon: IconTrendingUp },
   {
+    href: '/control-presupuestario',
+    label: 'Control presupuestario por obra',
+    icon: IconTrendingUp,
+  },
+  {
     href: '/analitica-ejecutiva',
     label: 'Analítica ejecutiva (EVM)',
     icon: IconTrendingUp,

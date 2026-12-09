@@ -83,6 +83,12 @@ import {
   type EstadoAjusteTransito,
 } from './fase23';
 import {
+  ALERTA_DESVIACION_TRANSITIONS,
+  MODIFICACION_PRESUPUESTO_TRANSITIONS,
+  type EstadoAlertaDesviacion,
+  type EstadoModificacionPresupuesto,
+} from './control-presupuestario-obra';
+import {
   BLOQUEO_CUMPLIMIENTO_TRANSITIONS,
   type EstadoBloqueoCumplimiento,
 } from './cumplimiento-pagos';
@@ -189,6 +195,10 @@ export interface EstadoPorEntidad {
   supplier_payment_hold: EstadoBloqueoPago;
   /** Bloqueo automático de pagos por PRL/CAE: activo → resuelto. */
   compliance_payment_hold: EstadoBloqueoCumplimiento;
+  /** Modificación de presupuesto de obra: borrador → aprobada | rechazada | anulada. */
+  budget_modification: EstadoModificacionPresupuesto;
+  /** Alerta de desviación presupuestaria de obra. */
+  budget_deviation_alert: EstadoAlertaDesviacion;
 }
 
 export type EntidadConEstado = keyof EstadoPorEntidad;
@@ -306,6 +316,10 @@ function tablaDe(entidad: EntidadConEstado): Record<string, readonly string[]> {
       return BLOQUEO_PAGO_TRANSITIONS;
     case 'compliance_payment_hold':
       return BLOQUEO_CUMPLIMIENTO_TRANSITIONS;
+    case 'budget_modification':
+      return MODIFICACION_PRESUPUESTO_TRANSITIONS;
+    case 'budget_deviation_alert':
+      return ALERTA_DESVIACION_TRANSITIONS;
   }
 }
 
