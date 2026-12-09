@@ -8,6 +8,7 @@ import type {
   ModificacionPresupuestoDto,
 } from '@erp/shared';
 import { controlObraApi, formatDate, projectsApi } from '@/lib/api';
+import { PanelDesgloseCapitulos } from './desglose';
 import { nuevoUuid } from '@/lib/api-error';
 import { useAuth } from '@/lib/auth';
 import { eurosATextoCentimos, eurosCentimos, pctBps } from '@/lib/importes';
@@ -98,7 +99,11 @@ export default function ControlPresupuestarioPage() {
       ) : control.data ? (
         <>
           <Cifras c={control.data} />
-          <Capitulos c={control.data} />
+          <PanelDesgloseCapitulos
+            projectId={projectId}
+            ejercicio={ejercicio}
+            mes={mes}
+          />
           <Modificaciones projectId={projectId} />
           <Umbrales c={control.data} />
           <FotosYAlertas projectId={projectId} />
@@ -147,44 +152,6 @@ function Cifras({ c }: { c: ControlObraDto }) {
           </div>
         ))}
       </dl>
-    </section>
-  );
-}
-
-function Capitulos({ c }: { c: ControlObraDto }) {
-  return (
-    <section className={seccionCls} aria-label="Vigente por capítulo">
-      <h2 className="font-semibold">Vigente por capítulo</h2>
-      {c.capitulos.length === 0 ? (
-        <p className="text-gray-500">La obra no tiene presupuesto activo.</p>
-      ) : (
-        <table className="w-full">
-          <thead className="text-left text-xs text-gray-500">
-            <tr>
-              <th>Capítulo</th>
-              <th className="text-right">Original</th>
-              <th className="text-right">Modificaciones</th>
-              <th className="text-right">Vigente</th>
-            </tr>
-          </thead>
-          <tbody>
-            {c.capitulos.map((x) => (
-              <tr key={x.capitulo} className="border-t">
-                <td>{x.capitulo}</td>
-                <td className="text-right font-mono">
-                  {eurosCentimos(x.originalCentimos)}
-                </td>
-                <td className="text-right font-mono">
-                  {eurosCentimos(x.modificacionesCentimos)}
-                </td>
-                <td className="text-right font-mono">
-                  {eurosCentimos(x.vigenteCentimos)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
     </section>
   );
 }

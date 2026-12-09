@@ -134,6 +134,7 @@ const GESTION: NavItem[] = [
     label: 'Control presupuestario por obra',
     icon: IconTrendingUp,
   },
+  { href: '/copa', label: 'Cuadro ejecutivo CO-PA', icon: IconTrendingUp },
   {
     href: '/analitica-ejecutiva',
     label: 'Analítica ejecutiva (EVM)',

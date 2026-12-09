@@ -6,6 +6,12 @@ import type {
   CuboCoPaDto,
   CuboCoPaQuery,
   AlertaDesviacionDto,
+  CierreCopaDto,
+  ComplementariaCreateInput,
+  ComplementariaDto,
+  CopaDto,
+  DesgloseCapitulosDto,
+  PropuestaComplementariaDto,
   ControlObraDto,
   EvaluacionControlObraDto,
   FotoControlObraDto,
@@ -5321,5 +5327,61 @@ export const controlObraApi = {
     request<AlertaDesviacionDto>(
       `/control-presupuestario/alertas/${id}/reconocer`,
       postCo({ nota }, clave, version),
+    ),
+};
+
+/** Opción 2 · Tramo 3: periodificación complementaria, desglose por capítulo y CO-PA. */
+export const analiticaObraApi = {
+  propuesta: (ejercicio: number, mes: number) =>
+    request<PropuestaComplementariaDto>(
+      `/cierre-mensual/${ejercicio}/${mes}/complementaria/propuesta`,
+    ),
+  listar: (ejercicio: number, mes: number) =>
+    request<ComplementariaDto[]>(
+      `/cierre-mensual/${ejercicio}/${mes}/complementarias`,
+    ),
+  preparar: (
+    ejercicio: number,
+    mes: number,
+    body: ComplementariaCreateInput,
+    clave: string,
+  ) =>
+    request<ComplementariaDto>(
+      `/cierre-mensual/${ejercicio}/${mes}/complementaria`,
+      postCo(body, clave),
+    ),
+  accion: (
+    id: string,
+    accion: 'recalcular' | 'aprobar',
+    version: number,
+    clave: string,
+  ) =>
+    request<ComplementariaDto>(
+      `/cierre-mensual/complementarias/${id}/${accion}`,
+      postCo({}, clave, version),
+    ),
+  anular: (id: string, motivo: string, version: number, clave: string) =>
+    request<ComplementariaDto>(
+      `/cierre-mensual/complementarias/${id}/anular`,
+      postCo({ motivo }, clave, version),
+    ),
+  desglose: (projectId: string, ejercicio?: number, mes?: number) =>
+    request<DesgloseCapitulosDto>(
+      `/control-presupuestario/obras/${projectId}/capitulos${
+        ejercicio && mes ? `?ejercicio=${ejercicio}&mes=${mes}` : ''
+      }`,
+    ),
+  copa: (ejercicio: number, mes: number) =>
+    request<CopaDto>(
+      `/control-presupuestario/copa?ejercicio=${ejercicio}&mes=${mes}`,
+    ),
+  cierres: (ejercicio: number, mes: number) =>
+    request<CierreCopaDto>(
+      `/control-presupuestario/copa/cierres?ejercicio=${ejercicio}&mes=${mes}`,
+    ),
+  cerrar: (ejercicio: number, mes: number, clave: string) =>
+    request<CierreCopaDto>(
+      '/control-presupuestario/copa/cierres',
+      postCo({ ejercicio, mes }, clave),
     ),
 };
