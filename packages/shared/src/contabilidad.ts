@@ -799,6 +799,8 @@ export interface PeriodoContableDto {
   estado: EstadoPeriodo;
   asientos: number;
   cerradoEn: string | null;
+  /** Opción 2: versión del mes para `If-Match` al reabrir (0 sin fila). */
+  version: number;
 }
 
 export interface ResultadoInterfazDto {

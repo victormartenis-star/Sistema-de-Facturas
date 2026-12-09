@@ -327,3 +327,26 @@ export async function esperarHasta(
     await new Promise((r) => setTimeout(r, intervaloMs));
   }
 }
+
+/**
+ * Opción 2: reabre un mes por el contrato seguro (motivo, `If-Match` de la
+ * versión del periodo y segregación: reabre un gerente distinto de quien
+ * cerró). Devuelve la respuesta sin afirmar el estado.
+ */
+export async function reabrirPeriodo(
+  app: INestApplication,
+  adminToken: string,
+  ejercicio: number,
+  mes: number,
+  motivo = 'Reapertura justificada en pruebas',
+) {
+  const gerente = await createUserWithRole(app, adminToken, 'gerente');
+  const periodos = await authed(app, adminToken)
+    .get(`/contabilidad/periodos/${ejercicio}`)
+    .expect(200);
+  const version = (periodos.body as { version: number }[])[mes - 1].version;
+  return authed(app, gerente.accessToken)
+    .post(`/contabilidad/periodos/${ejercicio}/${mes}/reabrir`)
+    .set('If-Match', `"${version}"`)
+    .send({ motivo });
+}

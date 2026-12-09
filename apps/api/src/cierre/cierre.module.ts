@@ -4,6 +4,7 @@ import { CierreMensualController } from './cierre-mensual.controller';
 import { CierreMensualService } from './cierre-mensual.service';
 import { CierreController } from './cierre.controller';
 import { CierreService } from './cierre.service';
+import { ReaperturaContableController } from './reapertura-contable.controller';
 
 /**
  * Financial Close Cockpit: checklist, controles de integridad y cierre.
@@ -11,7 +12,11 @@ import { CierreService } from './cierre.service';
  */
 @Module({
   imports: [ContabilidadModule],
-  controllers: [CierreController, CierreMensualController],
+  controllers: [
+    CierreController,
+    CierreMensualController,
+    ReaperturaContableController,
+  ],
   providers: [CierreService, CierreMensualService],
 })
 export class CierreModule {}

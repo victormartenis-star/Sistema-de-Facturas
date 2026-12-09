@@ -190,14 +190,4 @@ export class ContabilidadController {
   ) {
     return this.service.cambiarEstadoPeriodo(ejercicio, mes, 'cerrado', body);
   }
-
-  @Post('periodos/:ejercicio/:mes/reabrir')
-  @Roles('admin', 'gerente')
-  @HttpCode(200)
-  reabrir(
-    @Param('ejercicio', ParseIntPipe) ejercicio: number,
-    @Param('mes', ParseIntPipe) mes: number,
-  ) {
-    return this.service.cambiarEstadoPeriodo(ejercicio, mes, 'abierto');
-  }
 }

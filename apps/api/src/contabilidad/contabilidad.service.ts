@@ -1134,6 +1134,7 @@ export class ContabilidadService {
         asientos: Number(conteos.find((c) => Number(c.mes) === mes)?.n ?? 0),
         cerradoEn:
           p?.status === 'cerrado' ? (p.closedAt?.toISOString() ?? null) : null,
+        version: p?.version ?? 0,
       };
     });
   }

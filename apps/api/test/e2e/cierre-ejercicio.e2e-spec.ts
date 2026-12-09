@@ -9,6 +9,7 @@ import {
   createTestApp,
   createUserWithRole,
   registerUser,
+  reabrirPeriodo,
 } from './helpers';
 import { resetTestDb, seedCompany } from './reset-db';
 
@@ -162,7 +163,7 @@ describe('Cierre de ejercicio, EAC y líneas de avales (integración)', () => {
     expect(tarde.status).toBe(409);
     problema(tarde);
     expect(tarde.body.errorCode).toBe('FISCAL_YEAR_CLOSED');
-    const reabrir = await api().post('/contabilidad/periodos/2024/5/reabrir');
+    const reabrir = await reabrirPeriodo(app, token, 2024, 5);
     expect(reabrir.body.errorCode).toBe('FISCAL_YEAR_CLOSED');
     const otra = await api().post('/contabilidad/ejercicios/2024/cerrar');
     expect(otra.status).toBe(409);

@@ -6,6 +6,7 @@ import {
   createProject,
   createTestApp,
   registerUser,
+  reabrirPeriodo,
 } from './helpers';
 import { resetTestDb, seedCompany } from './reset-db';
 
@@ -335,7 +336,7 @@ describe('Retenciones en la conciliación a fecha, avisos de devengo y exportaci
 
     // Tarea programada (usuario de sistema) tras reabrir octubre y devengar
     // enero de 2024 a mano: solo queda fuera febrero-octubre de 2024.
-    await api().post('/contabilidad/periodos/2026/10/reabrir').expect(200);
+    expect((await reabrirPeriodo(app, token, 2026, 10)).status).toBe(200);
     await api()
       .post('/avales/devengos')
       .send({ periodo: '2024-01', avalId: a.id })
