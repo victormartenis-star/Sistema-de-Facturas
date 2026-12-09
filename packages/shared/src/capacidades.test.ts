@@ -37,6 +37,8 @@ describe('can', () => {
             !(
               rol === 'administracion' &&
               (r === 'cierre_ejercicio' ||
+                r === 'reapertura_periodo' ||
+                (r === 'periodificacion' && a === 'cambiarEstado') ||
                 r === 'control_analitico' ||
                 r === 'tarifa_interna' ||
                 r === 'cae' ||
