@@ -51,6 +51,16 @@ export class ControlObraController {
     return this.service.consultar(id, q);
   }
 
+  /** Opción 2 · Tramo 3: desglose por capítulo (en vivo o a fin de mes). */
+  @Get('obras/:id/capitulos')
+  capitulos(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query(new ZodValidationPipe(consultaControlObraSchema))
+    q: ConsultaControlObraInput,
+  ) {
+    return this.service.desglose(id, q);
+  }
+
   @Get('obras/:id/umbrales')
   umbrales(@Param('id', ParseUUIDPipe) id: string) {
     return this.service.umbrales(id);

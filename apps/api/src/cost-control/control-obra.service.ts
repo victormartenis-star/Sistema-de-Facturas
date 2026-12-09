@@ -14,6 +14,9 @@ import {
   budgetModificationLines,
   budgetModifications,
   budgetThresholds,
+  complementaryAccrualLines,
+  complementaryAccruals,
+  budgetChapterSnapshots,
   budgets,
   costAccrualLines,
   costAccruals,
@@ -35,6 +38,10 @@ import {
   capituloDeCodigo,
   cifrasControlObra,
   controlObraDtoSchema,
+  desgloseCapitulos,
+  desgloseCapitulosDtoSchema,
+  filaCapituloTexto,
+  type DesgloseCapitulosDto,
   evaluacionControlObraDtoSchema,
   fechasCierreMes,
   fotoControlObraDtoSchema,
@@ -209,15 +216,25 @@ export class ControlObraService {
   private async capitulos(ex: DbOrTx, projectId: string) {
     const budgetId = await this.presupuestoActivo(ex, projectId);
     const original = new Map<string, bigint>();
+    const partidas: {
+      phaseId: string | null;
+      capitulo: string;
+      importe: bigint;
+    }[] = [];
     if (budgetId) {
       const filas = await ex
-        .select({ code: budgetItems.code, total: budgetItems.totalAmount })
+        .select({
+          code: budgetItems.code,
+          phaseId: budgetItems.phaseId,
+          total: budgetItems.totalAmount,
+        })
         .from(budgetItems)
         .where(eq(budgetItems.budgetId, budgetId));
       for (const f of filas) {
         const cap = capituloDeCodigo(f.code) ?? f.code.trim();
         const c = toCents(f.total);
         original.set(cap, (original.get(cap) ?? 0n) + c);
+        partidas.push({ phaseId: f.phaseId, capitulo: cap, importe: c });
       }
     }
     const mods = await ex
@@ -240,6 +257,7 @@ export class ControlObraService {
       .groupBy(budgetModificationLines.chapter);
     return {
       budgetId,
+      partidas,
       capitulos: vigentePorCapitulo(
         original,
         new Map(mods.map((m) => [m.capitulo, BigInt(m.total)])),
@@ -247,33 +265,98 @@ export class ControlObraService {
     };
   }
 
-  /** Líneas de la periodificación aprobada del mes imputadas a la obra. */
+  /**
+   * Periodificado del mes por obra: albaranes de la periodificación aprobada
+   * (Tramo 1, con su pedido y fase) y servicios de subcontrata de la
+   * periodificación complementaria aprobada (Tramo 3, sin capítulo).
+   */
+  async periodificadoMes(
+    ex: DbOrTx,
+    ids: readonly string[],
+    ejercicio: number,
+    mes: number,
+  ) {
+    const companyId = this.dbs.getCompanyId();
+    const out = new Map(
+      ids.map((id) => [
+        id,
+        [] as {
+          pedidoId: string | null;
+          phaseId: string | null;
+          importe: bigint;
+        }[],
+      ]),
+    );
+    if (ids.length === 0) return out;
+    const [albaranes, servicios] = await Promise.all([
+      ex
+        .select({
+          projectId: costAccrualLines.projectId,
+          pedidoId: deliveryNotes.orderId,
+          phaseId: deliveryNotes.phaseId,
+          importe: costAccrualLines.amountCents,
+        })
+        .from(costAccrualLines)
+        .innerJoin(
+          costAccruals,
+          eq(costAccruals.id, costAccrualLines.accrualId),
+        )
+        .innerJoin(
+          deliveryNotes,
+          eq(deliveryNotes.id, costAccrualLines.deliveryNoteId),
+        )
+        .where(
+          and(
+            eq(costAccruals.companyId, companyId),
+            eq(costAccruals.status, 'aprobada'),
+            eq(costAccruals.year, ejercicio),
+            eq(costAccruals.month, mes),
+            inArray(costAccrualLines.projectId, [...ids]),
+          ),
+        ),
+      ex
+        .select({
+          projectId: complementaryAccrualLines.projectId,
+          importe: complementaryAccrualLines.amountCents,
+        })
+        .from(complementaryAccrualLines)
+        .innerJoin(
+          complementaryAccruals,
+          eq(complementaryAccruals.id, complementaryAccrualLines.accrualId),
+        )
+        .where(
+          and(
+            eq(complementaryAccruals.companyId, companyId),
+            eq(complementaryAccruals.status, 'aprobada'),
+            eq(complementaryAccruals.year, ejercicio),
+            eq(complementaryAccruals.month, mes),
+            eq(complementaryAccrualLines.kind, 'servicio'),
+            inArray(complementaryAccrualLines.projectId, [...ids]),
+          ),
+        ),
+    ]);
+    for (const a of albaranes)
+      out.get(a.projectId)?.push({
+        pedidoId: a.pedidoId,
+        phaseId: a.phaseId,
+        importe: a.importe,
+      });
+    for (const s of servicios)
+      out
+        .get(s.projectId)
+        ?.push({ pedidoId: null, phaseId: null, importe: s.importe });
+    return out;
+  }
+
   private async periodificado(
     ex: DbOrTx,
     projectId: string,
     ejercicio: number,
     mes: number,
   ) {
-    return ex
-      .select({
-        pedidoId: deliveryNotes.orderId,
-        importe: costAccrualLines.amountCents,
-      })
-      .from(costAccrualLines)
-      .innerJoin(costAccruals, eq(costAccruals.id, costAccrualLines.accrualId))
-      .innerJoin(
-        deliveryNotes,
-        eq(deliveryNotes.id, costAccrualLines.deliveryNoteId),
-      )
-      .where(
-        and(
-          eq(costAccruals.companyId, this.dbs.getCompanyId()),
-          eq(costAccruals.status, 'aprobada'),
-          eq(costAccruals.year, ejercicio),
-          eq(costAccruals.month, mes),
-          eq(costAccrualLines.projectId, projectId),
-        ),
-      );
+    return (await this.periodificadoMes(ex, [projectId], ejercicio, mes)).get(
+      projectId,
+    )!;
   }
 
   private async alertaViva(ex: DbOrTx, projectId: string) {
@@ -317,18 +400,62 @@ export class ControlObraService {
         ? this.periodificado(ex, projectId, periodo.ejercicio, periodo.mes)
         : Promise.resolve([]),
     ]);
+    const u = { avisoBps: umbrales.avisoBps, criticoBps: umbrales.criticoBps };
     return {
       hasta,
       umbrales,
-      resultado: calcularControlObra({
-        ...mags,
-        periodificado,
+      mags,
+      periodificado,
+      resultado: calcularControlObra({ ...mags, periodificado, umbrales: u }),
+    };
+  }
+
+  /** Desglose por capítulo con el mismo cálculo que el control de la obra. */
+  private async desgloseEn(
+    ex: DbOrTx,
+    projectId: string,
+    periodo: { ejercicio: number; mes: number } | null,
+  ) {
+    const [c, caps] = await Promise.all([
+      this.calcular(ex, projectId, periodo),
+      this.capitulos(ex, projectId),
+    ]);
+    return {
+      ...c,
+      desglose: desgloseCapitulos({
+        vigente: caps.capitulos,
+        partidas: caps.partidas,
+        pedidos: c.mags.pedidos,
+        subcontratas: c.mags.subcontratas,
+        realPorFase: c.mags.realPorFase,
+        periodificado: c.periodificado,
         umbrales: {
-          avisoBps: umbrales.avisoBps,
-          criticoBps: umbrales.criticoBps,
+          avisoBps: c.umbrales.avisoBps,
+          criticoBps: c.umbrales.criticoBps,
         },
       }),
     };
+  }
+
+  /** Opción 2 · Tramo 3: comprometido, real, periodificado y desviación por capítulo. */
+  async desglose(
+    projectId: string,
+    q: ConsultaControlObraInput,
+  ): Promise<DesgloseCapitulosDto> {
+    const ex = this.dbs.db;
+    await this.obra(ex, projectId);
+    const periodo =
+      q.ejercicio !== undefined && q.mes !== undefined
+        ? { ejercicio: q.ejercicio, mes: q.mes }
+        : null;
+    const { hasta, desglose } = await this.desgloseEn(ex, projectId, periodo);
+    return desgloseCapitulosDtoSchema.parse({
+      projectId,
+      fechaCorte: hasta,
+      periodo,
+      capitulos: desglose.capitulos.map(filaCapituloTexto),
+      totales: filaCapituloTexto(desglose.totales),
+    });
   }
 
   /* ─────────────────────────────── DTO ─────────────────────────────── */
@@ -820,7 +947,11 @@ export class ControlObraService {
           `Ya hay una foto del control de ${input.mes}/${input.ejercicio}`,
           { fotoId: existe.id },
         );
-      const { hasta, resultado: r } = await this.calcular(tx, projectId, input);
+      const {
+        hasta,
+        resultado: r,
+        desglose,
+      } = await this.desgloseEn(tx, projectId, input);
       const [foto] = await tx
         .insert(budgetControlSnapshots)
         .values({
@@ -857,9 +988,29 @@ export class ControlObraService {
           ejercicio: input.ejercicio,
           mes: input.mes,
           ...cifrasControlObra(r),
+          capitulos: desglose.capitulos.length,
         },
         meta: { opcion: 2, tramo: 2 },
       });
+      // Tramo 3: desglose por capítulo inmutable junto a la foto.
+      if (desglose.capitulos.length > 0)
+        await tx.insert(budgetChapterSnapshots).values(
+          desglose.capitulos.map((c) => ({
+            companyId,
+            snapshotId: foto.id,
+            projectId,
+            chapter: c.capitulo,
+            currentCents: c.vigente,
+            committedCents: c.comprometido,
+            actualCents: c.costeReal,
+            accruedCents: c.periodificado,
+            totalCents: c.total,
+            availableCents: c.disponible,
+            deviationCents: c.desviacion,
+            deviationBps: c.desviacionBps,
+            consumptionBps: c.consumoBps,
+          })),
+        );
 
       const viva = await this.alertaViva(tx, projectId);
       const t = transicionAlerta(

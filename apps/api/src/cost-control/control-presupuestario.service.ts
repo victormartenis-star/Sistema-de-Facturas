@@ -50,6 +50,7 @@ import {
   cuadroMargenesObra,
   evaluarControlPresupuestario,
   margenPorPartida,
+  mulDivRound,
   sumCents,
   sumarEntradasCuadro,
   toCents,
@@ -653,28 +654,67 @@ export class ControlPresupuestarioService {
    * el control presupuestario con desviaciones y umbrales.
    */
   async magnitudesControlObra(ex: DbOrTx, projectId: string, hasta?: string) {
-    const d = (await this.cargar(ex, [projectId], hasta ? { hasta } : {})).get(
+    return (await this.magnitudesControlObras(ex, [projectId], hasta)).get(
       projectId,
     )!;
-    let costeReal = 0n;
-    for (const r of d.realPorPartida.values())
-      for (const v of Object.values(r)) costeReal += v;
-    return {
-      original: sumCents([...d.presupuestoPorPartida.values()]),
-      modificaciones: d.modificaciones,
-      pedidos: d.pedidos.map((p) => ({
-        pedidoId: p.id,
-        importe: toCents(p.importe),
-        ejecutado: toCents(p.ejecutado),
-      })),
-      subcontratas: d.subcontratas.map((s) => ({
-        importe: toCents(s.importe),
-        ejecutado: toCents(s.ejecutado),
-      })),
-      costeReal,
-      certificado: d.certificado,
-      facturado: d.facturado,
-    };
+  }
+
+  /**
+   * Opción 2 · Tramo 3: magnitudes exactas de varias obras con un número
+   * fijo de consultas (sin N+1), con la fase de cada pedido, el coste real
+   * por fase (desglose por capítulo) y lo cobrado en base (CO-PA).
+   */
+  async magnitudesControlObras(
+    ex: DbOrTx,
+    ids: readonly string[],
+    hasta?: string,
+  ) {
+    const datos = await this.cargar(ex, [...ids], hasta ? { hasta } : {});
+    return new Map(
+      ids.map((id) => {
+        const d = datos.get(id)!;
+        const realPorFase: { phaseId: string | null; importe: bigint }[] = [];
+        let costeReal = 0n;
+        for (const [phaseId, r] of d.realPorPartida) {
+          let importe = 0n;
+          for (const v of Object.values(r)) importe += v;
+          costeReal += importe;
+          realPorFase.push({ phaseId, importe });
+        }
+        let cobrado = 0n;
+        for (const c of d.cobro) {
+          const total = toCents(c.totalVencimientos);
+          if (total !== 0n)
+            cobrado += mulDivRound(
+              toCents(c.baseObra),
+              toCents(c.liquidado),
+              total,
+            );
+        }
+        return [
+          id,
+          {
+            original: sumCents([...d.presupuestoPorPartida.values()]),
+            modificaciones: d.modificaciones,
+            pedidos: d.pedidos.map((p) => ({
+              pedidoId: p.id,
+              phaseId: p.phaseId,
+              importe: toCents(p.importe),
+              ejecutado: toCents(p.ejecutado),
+            })),
+            subcontratas: d.subcontratas.map((s) => ({
+              importe: toCents(s.importe),
+              ejecutado: toCents(s.ejecutado),
+            })),
+            costeReal,
+            realPorFase,
+            certificado: d.certificado,
+            facturado: d.facturado,
+            cobrado,
+          },
+        ] as const;
+      }),
+    );
   }
 
   /**

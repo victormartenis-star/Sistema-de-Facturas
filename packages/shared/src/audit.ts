@@ -172,6 +172,9 @@ export const AUDIT_ENTITY_TYPES = [
   'budget_threshold',
   'budget_control_snapshot',
   'budget_deviation_alert',
+  'complementary_accrual',
+  'budget_chapter_snapshot',
+  'copa_executive_close',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 

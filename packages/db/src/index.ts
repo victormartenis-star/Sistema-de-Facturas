@@ -11,6 +11,7 @@ import * as propuestasPago from './schema-propuestas-pago';
 import * as cumplimientoPagos from './schema-cumplimiento-pagos';
 import * as cierreMensual from './schema-cierre-mensual';
 import * as controlObra from './schema-control-presupuestario-obra';
+import * as analiticaObra from './schema-analitica-obra';
 
 export * from './schema';
 export * from './schema-co-pa';
@@ -23,6 +24,7 @@ export * from './schema-propuestas-pago';
 export * from './schema-cumplimiento-pagos';
 export * from './schema-cierre-mensual';
 export * from './schema-control-presupuestario-obra';
+export * from './schema-analitica-obra';
 export const schema: typeof base &
   typeof coPa &
   typeof planificacion &
@@ -33,7 +35,8 @@ export const schema: typeof base &
   typeof propuestasPago &
   typeof cumplimientoPagos &
   typeof cierreMensual &
-  typeof controlObra = {
+  typeof controlObra &
+  typeof analiticaObra = {
   ...base,
   ...coPa,
   ...planificacion,
@@ -45,6 +48,7 @@ export const schema: typeof base &
   ...cumplimientoPagos,
   ...cierreMensual,
   ...controlObra,
+  ...analiticaObra,
 };
 
 export type Db = NodePgDatabase<typeof schema>;

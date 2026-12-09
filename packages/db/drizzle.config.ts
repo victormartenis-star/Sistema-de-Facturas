@@ -27,6 +27,7 @@ export default defineConfig({
     './src/schema-cumplimiento-pagos.ts',
     './src/schema-cierre-mensual.ts',
     './src/schema-control-presupuestario-obra.ts',
+    './src/schema-analitica-obra.ts',
   ],
   out: './drizzle',
   dbCredentials: {
