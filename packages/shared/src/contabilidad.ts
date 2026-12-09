@@ -67,6 +67,7 @@ export const ORIGENES_ASIENTO = [
   'diferencia_cambio',
   'devolucion_mantenimiento',
   'periodificacion',
+  'revaloracion_divisa',
 ] as const;
 export type OrigenAsiento = (typeof ORIGENES_ASIENTO)[number];
 
@@ -98,6 +99,7 @@ export const ORIGEN_ASIENTO_LABELS: Record<OrigenAsiento, string> = {
   diferencia_cambio: 'Diferencia de cambio (conciliación en divisa)',
   devolucion_mantenimiento: 'Devolución de repuestos de orden de trabajo',
   periodificacion: 'Periodificación de costes devengados no facturados',
+  revaloracion_divisa: 'Revaloración de saldos en divisa al cierre',
 };
 
 export const ESTADOS_ASIENTO = ['contabilizado', 'anulado'] as const;

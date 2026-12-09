@@ -81,6 +81,7 @@ export * from './cumplimiento-pagos';
 export * from './cierre-mensual';
 export * from './control-presupuestario-obra';
 export * from './analitica-obra';
+export * from './revaloracion-divisas';
 export * from './banca-electronica';
 export * from './eam';
 export * from './grc';

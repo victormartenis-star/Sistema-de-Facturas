@@ -771,6 +771,13 @@
       "when": 1796840016721,
       "tag": "0109_analitica_obra_periodificacion_complementaria",
       "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1796841373955,
+      "tag": "0110_revaloracion_divisas_cierre",
+      "breakpoints": true
     }
   ]
 }

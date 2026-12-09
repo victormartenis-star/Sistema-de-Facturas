@@ -28,6 +28,7 @@ export default defineConfig({
     './src/schema-cierre-mensual.ts',
     './src/schema-control-presupuestario-obra.ts',
     './src/schema-analitica-obra.ts',
+    './src/schema-revaloracion-divisas.ts',
   ],
   out: './drizzle',
   dbCredentials: {

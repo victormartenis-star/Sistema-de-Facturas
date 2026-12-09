@@ -175,6 +175,8 @@ export const AUDIT_ENTITY_TYPES = [
   'complementary_accrual',
   'budget_chapter_snapshot',
   'copa_executive_close',
+  'fx_closing_rate',
+  'fx_revaluation',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 

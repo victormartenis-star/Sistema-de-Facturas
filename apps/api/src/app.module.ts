@@ -52,6 +52,7 @@ import { AprobacionesModule } from './aprobaciones/aprobaciones.module';
 import { HoldingModule } from './holding/holding.module';
 import { ControlAnaliticoModule } from './control-analitico/control-analitico.module';
 import { CierreModule } from './cierre/cierre.module';
+import { RevaloracionDivisasModule } from './revaloracion-divisas/revaloracion-divisas.module';
 import { WipModule } from './wip/wip.module';
 import { AvalesModule } from './avales/avales.module';
 import { EsgModule } from './modules/esg/esg.module';
@@ -114,6 +115,7 @@ import { InformesModule } from './modules/informes/informes.module';
     HoldingModule,
     ControlAnaliticoModule,
     CierreModule,
+    RevaloracionDivisasModule,
     WipModule,
     AvalesModule,
     OcrModule,

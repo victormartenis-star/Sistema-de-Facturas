@@ -4616,6 +4616,8 @@ export const journalEntrySourceEnum = pgEnum('journal_entry_source', [
   'devolucion_mantenimiento',
   /** Periodificación de costes devengados no facturados al cierre (0106). */
   'periodificacion',
+  /** Revaloración de saldos bancarios en divisa al cierre (0110). */
+  'revaloracion_divisa',
 ]);
 
 export const journalEntryStatusEnum = pgEnum('journal_entry_status', [
