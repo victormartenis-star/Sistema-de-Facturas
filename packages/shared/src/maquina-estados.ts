@@ -82,6 +82,24 @@ import {
   AJUSTE_TRANSITO_TRANSITIONS,
   type EstadoAjusteTransito,
 } from './fase23';
+import {
+  ALERTA_DESVIACION_TRANSITIONS,
+  MODIFICACION_PRESUPUESTO_TRANSITIONS,
+  type EstadoAlertaDesviacion,
+  type EstadoModificacionPresupuesto,
+} from './control-presupuestario-obra';
+import {
+  BLOQUEO_CUMPLIMIENTO_TRANSITIONS,
+  type EstadoBloqueoCumplimiento,
+} from './cumplimiento-pagos';
+import {
+  FACTURA_B2B_TRANSITIONS,
+  type EstadoFacturaB2b,
+} from './facturacion-b2b';
+import {
+  BLOQUEO_PAGO_TRANSITIONS,
+  type EstadoBloqueoPago,
+} from './propuestas-pago';
 import type { MilestoneStatus, SettlementStatus } from './treasury';
 import { MILESTONE_TRANSITIONS, SETTLEMENT_TRANSITIONS } from './treasury';
 
@@ -171,6 +189,16 @@ export interface EstadoPorEntidad {
   intercompany_transit_adjustment: EstadoAjusteTransito;
   /** Movimiento contabilizado de una póliza de crédito (Fase 25): vigente → anulado. */
   credit_line_movement: EstadoDocumentoCartera;
+  /** Factura B2B (Fase 37): borrador → emitida | anulada. */
+  b2b_invoice: EstadoFacturaB2b;
+  /** Bloqueo de pago a proveedor: activo → levantado. */
+  supplier_payment_hold: EstadoBloqueoPago;
+  /** Bloqueo automático de pagos por PRL/CAE: activo → resuelto. */
+  compliance_payment_hold: EstadoBloqueoCumplimiento;
+  /** Modificación de presupuesto de obra: borrador → aprobada | rechazada | anulada. */
+  budget_modification: EstadoModificacionPresupuesto;
+  /** Alerta de desviación presupuestaria de obra. */
+  budget_deviation_alert: EstadoAlertaDesviacion;
 }
 
 export type EntidadConEstado = keyof EstadoPorEntidad;
@@ -282,6 +310,16 @@ function tablaDe(entidad: EntidadConEstado): Record<string, readonly string[]> {
       return AJUSTE_TRANSITO_TRANSITIONS;
     case 'credit_line_movement':
       return DOCUMENTO_CARTERA_TRANSITIONS;
+    case 'b2b_invoice':
+      return FACTURA_B2B_TRANSITIONS;
+    case 'supplier_payment_hold':
+      return BLOQUEO_PAGO_TRANSITIONS;
+    case 'compliance_payment_hold':
+      return BLOQUEO_CUMPLIMIENTO_TRANSITIONS;
+    case 'budget_modification':
+      return MODIFICACION_PRESUPUESTO_TRANSITIONS;
+    case 'budget_deviation_alert':
+      return ALERTA_DESVIACION_TRANSITIONS;
   }
 }
 

@@ -16,6 +16,7 @@
  */
 import { z } from 'zod';
 import { mulDivRound } from './dinero';
+import type { Transiciones } from './maquina-estados';
 
 /* ─────────────────────────── constantes ─────────────────────────── */
 
@@ -27,6 +28,14 @@ export const ESTADOS_MODIFICACION_PRESUPUESTO = [
 ] as const;
 export type EstadoModificacionPresupuesto =
   (typeof ESTADOS_MODIFICACION_PRESUPUESTO)[number];
+/** Modificación presupuestaria: solo se decide en borrador; el resto es terminal. */
+export const MODIFICACION_PRESUPUESTO_TRANSITIONS: Transiciones<EstadoModificacionPresupuesto> =
+  {
+    borrador: ['aprobada', 'rechazada', 'anulada'],
+    aprobada: [],
+    rechazada: [],
+    anulada: [],
+  };
 
 export const NIVELES_CONTROL_OBRA = [
   'sin_presupuesto',
@@ -42,6 +51,16 @@ export const ESTADOS_ALERTA_DESVIACION = [
   'resuelta',
 ] as const;
 export type EstadoAlertaDesviacion = (typeof ESTADOS_ALERTA_DESVIACION)[number];
+/**
+ * Alerta de desviación: se reconoce si está abierta; una foto la resuelve
+ * (vuelve bajo el aviso) o la reabre al escalar a crítico (ver `transicionAlerta`).
+ */
+export const ALERTA_DESVIACION_TRANSITIONS: Transiciones<EstadoAlertaDesviacion> =
+  {
+    abierta: ['reconocida', 'resuelta'],
+    reconocida: ['abierta', 'resuelta'],
+    resuelta: [],
+  };
 
 /** Sin fila de umbrales: aviso al 90 % y crítico al 100 % del vigente. */
 export const UMBRALES_OBRA_POR_DEFECTO = {

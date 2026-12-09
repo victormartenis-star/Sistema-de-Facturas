@@ -15,7 +15,13 @@ describe('X-Request-Id (integración)', () => {
       imports: [ProblemProbeModule],
     }).compile();
     app = mod.createNestApplication();
-    await app.init();
+    // El servidor tiene que estar ya escuchando. Si no, supertest hace
+    // `listen(0)` en la primera petición y `close()` al llegar SU respuesta;
+    // con peticiones concurrentes eso cierra el servidor (y, en Node ≥ 19, los
+    // sockets keep-alive ociosos) bajo las demás → `read ECONNRESET`
+    // intermitente en CI. Con un servidor ya escuchando supertest no lo
+    // abre ni lo cierra; lo cierra `app.close()`.
+    await app.listen(0, '127.0.0.1');
   });
   afterAll(async () => {
     await app.close();

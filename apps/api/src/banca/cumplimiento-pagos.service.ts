@@ -40,6 +40,7 @@ import {
   type VencimientoRetenible,
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
+import { cambiarEstado, cambiarEstadoMasivo } from '../common/cambiar-estado';
 import {
   completarIdempotenciaTx,
   reservarIdempotenciaTx,
@@ -393,33 +394,35 @@ export class CumplimientoPagosService {
         const r = await ejecucion();
         const v = propios.find((x) => x.id === s.id)!;
         const ahora = new Date();
-        await tx
-          .update(compliancePaymentHolds)
-          .set({
-            status: 'resuelto',
+        // Fila leída FOR UPDATE y en 'activo': la versión no puede haber cambiado.
+        await cambiarEstado(
+          tx,
+          compliancePaymentHolds,
+          'compliance_payment_hold',
+          v.id,
+          'activo',
+          'resuelto',
+          {
             resolution: s.resolucion,
             resolvedAt: ahora,
             resolvedRunId: r.id,
-            version: v.version + 1,
-            updatedAt: ahora,
-          })
-          .where(eq(compliancePaymentHolds.id, v.id));
-        await tx
-          .update(supplierPaymentHolds)
-          .set({
-            status: 'levantado',
+          },
+          v.version,
+        );
+        // Masivo (0 filas no es error): el bloqueo de pago puede no seguir activo.
+        await cambiarEstadoMasivo(
+          tx,
+          supplierPaymentHolds,
+          'supplier_payment_hold',
+          eq(supplierPaymentHolds.id, v.holdId),
+          'activo',
+          'levantado',
+          {
             releasedAt: ahora,
             releasedBy: this.usuario(),
             releaseReason: `PRL/CAE ${s.resolucion === 'regularizada' ? 'regularizada' : s.resolucion === 'exencion' ? 'con exención vigente' : 'ya no exigida'} (automático)`,
-            version: sql`${supplierPaymentHolds.version} + 1`,
-            updatedAt: ahora,
-          })
-          .where(
-            and(
-              eq(supplierPaymentHolds.id, v.holdId),
-              eq(supplierPaymentHolds.status, 'activo'),
-            ),
-          );
+          },
+        );
         cambios.push({
           bloqueoId: v.id,
           contactId,
