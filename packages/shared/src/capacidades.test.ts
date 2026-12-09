@@ -40,6 +40,8 @@ describe('can', () => {
                 r === 'reapertura_periodo' ||
                 r === 'umbral_presupuesto' ||
                 (r === 'modificacion_presupuesto' && a === 'cambiarEstado') ||
+                (r === 'periodificacion_complementaria' &&
+                  a === 'cambiarEstado') ||
                 (r === 'periodificacion' && a === 'cambiarEstado') ||
                 r === 'control_analitico' ||
                 r === 'tarifa_interna' ||

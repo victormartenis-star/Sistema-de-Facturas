@@ -96,6 +96,10 @@ export const RECURSOS_UI = [
   'umbral_presupuesto',
   /** Foto mensual del control y reconocimiento de alertas: admin, gerente y administración. */
   'control_presupuesto_obra',
+  /** Periodificación complementaria (Opción 2 · Tramo 3): preparar, recalcular y anular admin, gerente y administración; aprobar solo admin y gerente. */
+  'periodificacion_complementaria',
+  /** Cierre ejecutivo CO-PA del mes: admin, gerente y administración. */
+  'cierre_copa',
 ] as const;
 export type RecursoUi = (typeof RECURSOS_UI)[number];
 
@@ -120,6 +124,8 @@ export function can(
     recurso === 'reapertura_periodo' ||
     recurso === 'umbral_presupuesto' ||
     (recurso === 'modificacion_presupuesto' && accion === 'cambiarEstado') ||
+    (recurso === 'periodificacion_complementaria' &&
+      accion === 'cambiarEstado') ||
     (recurso === 'periodificacion' && accion === 'cambiarEstado') ||
     recurso === 'control_analitico' ||
     recurso === 'tarifa_interna' ||
@@ -152,7 +158,9 @@ export function can(
     recurso === 'propuesta_pago' ||
     recurso === 'periodificacion' ||
     recurso === 'modificacion_presupuesto' ||
-    recurso === 'control_presupuesto_obra';
+    recurso === 'control_presupuesto_obra' ||
+    recurso === 'periodificacion_complementaria' ||
+    recurso === 'cierre_copa';
   if (restringida) return ROLES_RECTIFICAR.includes(rol);
   return true;
 }
