@@ -6,6 +6,7 @@ import {
   createProject,
   createTestApp,
   createUserWithRole,
+  reabrirPeriodo,
   registerUser,
 } from './helpers';
 import { resetTestDb, seedCompany } from './reset-db';
@@ -386,10 +387,18 @@ describe('Fase 15: banca electrónica y liquidez (integración)', () => {
     expect(
       (await api().get(`/tesoreria/remesas/${r.id}/informes`).expect(200)).body,
     ).toHaveLength(1);
-    await api()
-      .post(`/contabilidad/periodos/${anio}/${mes}/reabrir`)
-      .send({ motivo: 'Prueba de informe pain.002' })
-      .expect(200);
+    // Contrato seguro de reapertura (If-Match y gerente distinto de quien cerró).
+    expect(
+      (
+        await reabrirPeriodo(
+          app,
+          token,
+          anio,
+          mes,
+          'Prueba de informe pain.002',
+        )
+      ).status,
+    ).toBe(200);
     await estado(segundo).expect(200);
     const fin = (await api().get(`/tesoreria/remesas/${r.id}`).expect(200))
       .body;

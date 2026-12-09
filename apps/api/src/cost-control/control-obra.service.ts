@@ -66,6 +66,7 @@ import {
   type UmbralesObraInput,
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
+import { cambiarEstado } from '../common/cambiar-estado';
 import {
   completarIdempotenciaTx,
   reservarIdempotenciaTx,
@@ -802,24 +803,20 @@ export class ControlObraService {
           : accion === 'rechazar'
             ? 'rechazada'
             : 'anulada';
-      const [act] = await tx
-        .update(budgetModifications)
-        .set({
-          status: estado,
+      const act = await cambiarEstado(
+        tx,
+        budgetModifications,
+        'budget_modification',
+        m.id,
+        'borrador',
+        estado,
+        {
           decidedBy: this.usuario(),
           decidedAt: new Date(),
           decisionReason: motivo ?? null,
-          version: sql`${budgetModifications.version} + 1`,
-          updatedAt: new Date(),
-        })
-        .where(
-          and(
-            eq(budgetModifications.id, m.id),
-            eq(budgetModifications.version, m.version),
-          ),
-        )
-        .returning();
-      if (!act) throw precondicionFallida(m.version);
+        },
+        m.version,
+      );
       const dto = await this.modificacionDto(tx, act);
       await completarIdempotenciaTx(tx, idem.id, 200, dto);
       await this.audit.registrar(tx, {
@@ -1142,24 +1139,20 @@ export class ControlObraService {
           'BUDGET_ALERT_NOT_OPEN',
           'Solo se reconoce una alerta abierta',
         );
-      const [act] = await tx
-        .update(budgetDeviationAlerts)
-        .set({
-          status: 'reconocida',
+      const act = await cambiarEstado(
+        tx,
+        budgetDeviationAlerts,
+        'budget_deviation_alert',
+        a.id,
+        'abierta',
+        'reconocida',
+        {
           acknowledgedBy: this.usuario(),
           acknowledgedAt: new Date(),
           acknowledgeNote: nota,
-          version: sql`${budgetDeviationAlerts.version} + 1`,
-          updatedAt: new Date(),
-        })
-        .where(
-          and(
-            eq(budgetDeviationAlerts.id, a.id),
-            eq(budgetDeviationAlerts.version, a.version),
-          ),
-        )
-        .returning();
-      if (!act) throw precondicionFallida(a.version);
+        },
+        a.version,
+      );
       const dto = this.alertaDto(act);
       await completarIdempotenciaTx(tx, idem.id, 200, dto);
       await this.audit.registrar(tx, {

@@ -33,7 +33,7 @@ export const revisionesEdtSubcontrata = pgTable(
     certId: uuid('cert_id')
       .notNull()
       .references(() => certificacionesSubcontrata.id),
-    version: integer('version').notNull(),
+    version: integer('version').notNull().default(1),
     lineaBaseId: uuid('linea_base_id'),
     creadaEn: timestamp('created_at', { withTimezone: true })
       .notNull()
@@ -64,7 +64,7 @@ export const imputacionesEdtSubcontrata = pgTable(
   {
     companyId: uuid('company_id').notNull(),
     certId: uuid('cert_id').notNull(),
-    version: integer('version').notNull(),
+    version: integer('version').notNull().default(1),
     orden: integer('orden').notNull(),
     actividadId: uuid('actividad_id')
       .notNull()

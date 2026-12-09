@@ -19,6 +19,7 @@
  *     (todas sus obras, o las que imputan a la obra del ámbito).
  */
 import { z } from 'zod';
+import type { Transiciones } from './maquina-estados';
 import {
   BLOCKING_COMPLIANCE_DOC_TYPES,
   COMPLIANCE_DOC_TYPES,
@@ -30,6 +31,11 @@ import {
 export const AMBITOS_CUMPLIMIENTO_PAGO = ['documentacion', 'cae_obra'] as const;
 export type AmbitoCumplimientoPago = (typeof AMBITOS_CUMPLIMIENTO_PAGO)[number];
 export const ESTADOS_BLOQUEO_CUMPLIMIENTO = ['activo', 'resuelto'] as const;
+export type EstadoBloqueoCumplimiento =
+  (typeof ESTADOS_BLOQUEO_CUMPLIMIENTO)[number];
+/** Bloqueo automático PRL/CAE: activo → resuelto (terminal; si reaparece, se crea otro). */
+export const BLOQUEO_CUMPLIMIENTO_TRANSITIONS: Transiciones<EstadoBloqueoCumplimiento> =
+  { activo: ['resuelto'], resuelto: [] };
 export const RESOLUCIONES_CUMPLIMIENTO = [
   'regularizada',
   'exencion',

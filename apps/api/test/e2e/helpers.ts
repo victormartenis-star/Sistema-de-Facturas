@@ -12,7 +12,13 @@ export async function createTestApp(): Promise<INestApplication> {
   }).compile();
   const app = moduleRef.createNestApplication();
   configurarHttp(app);
-  await app.init();
+  // `listen` (que incluye `init`) en un puerto efímero: con el servidor ya
+  // escuchando, supertest no lo abre en la primera petición ni lo cierra al
+  // recibir su respuesta, que con peticiones concurrentes cortaba las demás
+  // (`read ECONNRESET`). Puerto 0 → sin colisiones entre suites o procesos;
+  // 127.0.0.1 es la dirección a la que supertest conecta. Lo cierra
+  // `app.close()` en el `afterAll` de cada suite.
+  await app.listen(0, '127.0.0.1');
   return app;
 }
 

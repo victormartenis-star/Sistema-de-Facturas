@@ -69,6 +69,7 @@ import type {
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
 import { exigirObraAccesible } from '../common/acceso-obra';
+import { cambiarEstado } from '../common/cambiar-estado';
 import {
   completarIdempotenciaTx,
   reservarIdempotenciaTx,
@@ -701,21 +702,23 @@ export class FacturacionB2bService {
         factura.id,
       );
 
-      const [act] = await tx
-        .update(b2bInvoices)
-        .set({
-          status: 'emitida',
+      const act = await cambiarEstado(
+        tx,
+        b2bInvoices,
+        'b2b_invoice',
+        f.id,
+        'borrador',
+        'emitida',
+        {
           number: numero,
           year: anio,
           sequence: contador.n,
           invoiceId: factura.id,
           issuedBy: this.usuario(),
           issuedAt: new Date(),
-          version: sql`${b2bInvoices.version} + 1`,
-          updatedAt: new Date(),
-        })
-        .where(and(eq(b2bInvoices.id, f.id), eq(b2bInvoices.version, version)))
-        .returning();
+        },
+        version,
+      );
       const dto = await this.facturaDto(tx, act);
       await completarIdempotenciaTx(tx, idem.id, 200, dto);
       await this.audit.registrar(tx, {
@@ -761,15 +764,16 @@ export class FacturacionB2bService {
           'B2B_INVOICE_NOT_DRAFT',
           'Una factura emitida no se anula: se rectifica',
         );
-      const [act] = await tx
-        .update(b2bInvoices)
-        .set({
-          status: 'anulada',
-          version: sql`${b2bInvoices.version} + 1`,
-          updatedAt: new Date(),
-        })
-        .where(and(eq(b2bInvoices.id, f.id), eq(b2bInvoices.version, version)))
-        .returning();
+      const act = await cambiarEstado(
+        tx,
+        b2bInvoices,
+        'b2b_invoice',
+        f.id,
+        'borrador',
+        'anulada',
+        {},
+        version,
+      );
       const dto = await this.facturaDto(tx, act);
       await completarIdempotenciaTx(tx, idem.id, 200, dto);
       await this.audit.registrar(tx, {

@@ -31,6 +31,7 @@ import {
   facturaeReasonCodeErrors,
 } from './facturae-reason';
 import { RECTIFICATION_MOTIVES } from './invoices';
+import type { Transiciones } from './maquina-estados';
 
 /* ─────────────────────────────── errores ─────────────────────────────── */
 
@@ -65,6 +66,16 @@ export type TipoIvaB2bBp = (typeof TIPOS_IVA_B2B_BP)[number];
 
 export const ESTADOS_FACTURA_B2B = ['borrador', 'emitida', 'anulada'] as const;
 export type EstadoFacturaB2b = (typeof ESTADOS_FACTURA_B2B)[number];
+
+/**
+ * Factura B2B: el borrador se emite o se anula; una emitida es terminal
+ * (se corrige con una rectificativa, que es otra factura).
+ */
+export const FACTURA_B2B_TRANSITIONS: Transiciones<EstadoFacturaB2b> = {
+  borrador: ['emitida', 'anulada'],
+  emitida: [],
+  anulada: [],
+};
 
 export const CLASES_RECTIFICACION_B2B = ['total', 'diferencias'] as const;
 export type ClaseRectificacionB2b = (typeof CLASES_RECTIFICACION_B2B)[number];

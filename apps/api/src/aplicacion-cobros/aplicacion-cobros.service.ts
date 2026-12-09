@@ -40,6 +40,7 @@ import {
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
 import { exigirObraAccesible } from '../common/acceso-obra';
+import { cambiarEstado } from '../common/cambiar-estado';
 import {
   completarIdempotenciaTx,
   reservarIdempotenciaTx,
@@ -996,22 +997,16 @@ export class AplicacionCobrosService {
       );
       contraId = contra.id;
     }
-    const [hecho] = await tx
-      .update(thirdPartyAdvances)
-      .set({
-        status: 'anulado',
-        cancelReason: motivo,
-        reversalEntryId: contraId,
-        version: sql`${thirdPartyAdvances.version} + 1`,
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(thirdPartyAdvances.id, a.id),
-          eq(thirdPartyAdvances.version, a.version),
-        ),
-      )
-      .returning();
+    const hecho = await cambiarEstado(
+      tx,
+      thirdPartyAdvances,
+      'third_party_advance',
+      a.id,
+      'vigente',
+      'anulado',
+      { cancelReason: motivo, reversalEntryId: contraId },
+      a.version,
+    );
     await this.audit.registrar(tx, {
       entityType: 'third_party_advance',
       entityId: a.id,
