@@ -44,7 +44,12 @@ export async function exigirObraAccesible(
       ),
     )
     .limit(1);
-  const [row] = await (opciones?.bloquear ? consulta.for('update') : consulta);
+  // `NO KEY UPDATE` serializa igual frente a otros bloqueos de la obra, pero
+  // no frena el `KEY SHARE` de las FK: un alta aislada que referencie la obra
+  // (p. ej. la alerta PRL/CAE de un intento bloqueado) no espera a esta tx.
+  const [row] = await (opciones?.bloquear
+    ? consulta.for('no key update')
+    : consulta);
   if (!row) throw obraNoEncontrada();
 }
 
