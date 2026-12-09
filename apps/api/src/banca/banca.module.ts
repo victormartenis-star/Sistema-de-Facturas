@@ -4,6 +4,8 @@ import { ContabilidadModule } from '../contabilidad/contabilidad.module';
 import { GrcModule } from '../grc/grc.module';
 import { BancaController } from './banca.controller';
 import { CreditoService } from './credito.service';
+import { CumplimientoPagosController } from './cumplimiento-pagos.controller';
+import { CumplimientoPagosService } from './cumplimiento-pagos.service';
 import { LiquidezService } from './liquidez.service';
 import { PropuestasPagoController } from './propuestas-pago.controller';
 import { PropuestasPagoService } from './propuestas-pago.service';
@@ -16,7 +18,8 @@ import { TesoreriaObraService } from './tesoreria-obra.service';
  * pain.002, pólizas de crédito y escenarios de liquidez (Fase 15);
  * aprobación multinivel de las remesas de transferencias (Fase 17);
  * tesorería por obra, remesas de obra y Norma 43 exacta (Fase 36);
- * propuestas de pago a proveedores por obra y bloqueos de pago (Opción 1).
+ * propuestas de pago a proveedores por obra y bloqueos de pago (Opción 1);
+ * bloqueo automático de pagos por documentación PRL/CAE caducada (Opción 1).
  */
 @Module({
   imports: [ContabilidadModule, GrcModule, AprobacionesModule],
@@ -24,6 +27,7 @@ import { TesoreriaObraService } from './tesoreria-obra.service';
     BancaController,
     TesoreriaObraController,
     PropuestasPagoController,
+    CumplimientoPagosController,
   ],
   providers: [
     RemesasService,
@@ -31,6 +35,7 @@ import { TesoreriaObraService } from './tesoreria-obra.service';
     CreditoService,
     TesoreriaObraService,
     PropuestasPagoService,
+    CumplimientoPagosService,
   ],
 })
 export class BancaModule {}
