@@ -61,6 +61,7 @@ import {
 import { getRequestContext } from '../common/request-context';
 import { exigirIfMatchPositivo } from '../common/version';
 import { DbService } from '../db/db.service';
+import { CumplimientoPagosService } from './cumplimiento-pagos.service';
 import { TesoreriaObraService } from './tesoreria-obra.service';
 
 const CONFLICTOS = new Set<string>(CODIGOS_CONFLICTO_PROPUESTA_PAGO);
@@ -108,6 +109,7 @@ export class PropuestasPagoService {
     private readonly dbs: DbService,
     private readonly audit: AuditService,
     private readonly tesoreriaObra: TesoreriaObraService,
+    private readonly cumplimiento: CumplimientoPagosService,
   ) {}
 
   private usuario(): string {
@@ -385,6 +387,8 @@ export class PropuestasPagoService {
           'Cuenta bancaria no encontrada o inactiva',
         );
       await this.bloquearObra(tx, d.obraId);
+      // PRL/CAE caducada: bloqueos automáticos al día antes de seleccionar.
+      await this.cumplimiento.sincronizarObraEnTx(tx, d.obraId);
       const candidatos = await this.candidatos(tx, d.obraId, {
         fechaCorte: d.fechaCorte,
       });
@@ -501,6 +505,8 @@ export class PropuestasPagoService {
       if (idem.repetida) return propuestaPagoDtoSchema.parse(idem.respuesta);
       if (p.version !== version) throw precondicionFallida(p.version);
       await this.bloquearObra(tx, p.projectId);
+      if (nombre === 'revisar' || nombre === 'remesar')
+        await this.cumplimiento.sincronizarObraEnTx(tx, p.projectId);
       const antes = {
         estado: p.status,
         seleccionadoCentimos: p.selectedCents.toString(),
@@ -609,7 +615,10 @@ export class PropuestasPagoService {
             excluirPropuesta: p.id,
           });
           const ocupados = nuevos.filter(
-            (n) => !vivos.get(n) || vivos.get(n)!.enPropuestaViva,
+            (n) =>
+              !vivos.get(n) ||
+              vivos.get(n)!.enPropuestaViva ||
+              vivos.get(n)!.bloqueoId !== null,
           );
           if (ocupados.length)
             throw errorPropuesta(
@@ -908,6 +917,11 @@ export class PropuestasPagoService {
         throw errorPropuesta(
           'PAY_HOLD_NOT_ACTIVE',
           'El bloqueo ya está levantado',
+        );
+      if (await this.cumplimiento.esAutomaticoEnTx(tx, b.id))
+        throw errorPropuesta(
+          'PAY_HOLD_AUTOMATIC',
+          'Bloqueo automático por PRL/CAE: se levanta al regularizar la documentación o con una exención',
         );
       const act = await cambiarEstado(
         tx,

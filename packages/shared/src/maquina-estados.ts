@@ -83,6 +83,10 @@ import {
   type EstadoAjusteTransito,
 } from './fase23';
 import {
+  BLOQUEO_CUMPLIMIENTO_TRANSITIONS,
+  type EstadoBloqueoCumplimiento,
+} from './cumplimiento-pagos';
+import {
   FACTURA_B2B_TRANSITIONS,
   type EstadoFacturaB2b,
 } from './facturacion-b2b';
@@ -183,6 +187,8 @@ export interface EstadoPorEntidad {
   b2b_invoice: EstadoFacturaB2b;
   /** Bloqueo de pago a proveedor: activo → levantado. */
   supplier_payment_hold: EstadoBloqueoPago;
+  /** Bloqueo automático de pagos por PRL/CAE: activo → resuelto. */
+  compliance_payment_hold: EstadoBloqueoCumplimiento;
 }
 
 export type EntidadConEstado = keyof EstadoPorEntidad;
@@ -298,6 +304,8 @@ function tablaDe(entidad: EntidadConEstado): Record<string, readonly string[]> {
       return FACTURA_B2B_TRANSITIONS;
     case 'supplier_payment_hold':
       return BLOQUEO_PAGO_TRANSITIONS;
+    case 'compliance_payment_hold':
+      return BLOQUEO_CUMPLIMIENTO_TRANSITIONS;
   }
 }
 

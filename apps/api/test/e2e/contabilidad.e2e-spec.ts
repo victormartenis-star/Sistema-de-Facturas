@@ -8,6 +8,7 @@ import {
   createTestApp,
   createUserWithRole,
   registerUser,
+  reabrirPeriodo,
 } from './helpers';
 import { resetTestDb, seedCompany } from './reset-db';
 
@@ -161,9 +162,30 @@ describe('Contabilidad general (integración)', () => {
       .expect(200);
     expect(periodos.body[2].estado).toBe('cerrado');
 
-    await authed(app, token)
-      .post('/contabilidad/periodos/2026/3/reabrir')
+    // Opción 2: la reapertura histórica exige motivo, If-Match y SoD.
+    const reabrir = '/contabilidad/periodos/2026/3/reabrir';
+    const sinMotivo = await authed(app, token).post(reabrir);
+    expect(sinMotivo.status).toBe(400);
+    const motivo = { motivo: 'Asiento de marzo omitido en el cierre' };
+    const sinVersion = await authed(app, token).post(reabrir).send(motivo);
+    expect(sinVersion.status).toBe(428);
+    expect(sinVersion.body.errorCode).toBe('PRECONDITION_REQUIRED');
+    const v = periodos.body[2].version as number;
+    const mismo = await authed(app, token)
+      .post(reabrir)
+      .set('If-Match', `"${v}"`)
+      .send(motivo);
+    expect(mismo.status).toBe(403);
+    expect(mismo.body.errorCode).toBe('SOD_CONFLICT');
+    const r = await reabrirPeriodo(app, token, 2026, 3, motivo.motivo);
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ estado: 'abierto', version: v + 1 });
+    const traza = await authed(app, token)
+      .get('/cierre-mensual/2026/3/reaperturas')
       .expect(200);
+    expect(traza.body).toEqual([
+      expect.objectContaining({ motivo: motivo.motivo }),
+    ]);
     await authed(app, token)
       .post('/contabilidad/asientos')
       .send(

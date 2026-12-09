@@ -7,6 +7,7 @@ import {
   createTestApp,
   createUserWithRole,
   registerUser,
+  reabrirPeriodo,
 } from './helpers';
 import { resetTestDb, seedCompany } from './reset-db';
 
@@ -831,7 +832,7 @@ describe('Cartera AR/AP, lotes y series y alertas de devengo (integración)', ()
     await app.get(DevengoSchedulerService).handleCron('2026-11-15');
     expect(lista(await notifs())).toHaveLength(1);
     // Sin alertas tras reabrir: tampoco notifica.
-    await api().post('/contabilidad/periodos/2026/10/reabrir').expect(200);
+    expect((await reabrirPeriodo(app, token, 2026, 10)).status).toBe(200);
     const r3 = (
       await api()
         .post('/avales/devengos/automatico')

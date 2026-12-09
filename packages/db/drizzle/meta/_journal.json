@@ -736,6 +736,20 @@
       "when": 1796760441459,
       "tag": "0104_propuestas_pago_obra",
       "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1796763597154,
+      "tag": "0105_cumplimiento_pagos_prl_cae",
+      "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1796820122593,
+      "tag": "0106_cierre_mensual_periodificaciones",
+      "breakpoints": true
     }
   ]
 }

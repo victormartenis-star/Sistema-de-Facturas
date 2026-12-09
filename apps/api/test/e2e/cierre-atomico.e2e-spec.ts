@@ -9,6 +9,7 @@ import {
   createUserWithRole,
   loginUser,
   registerUser,
+  reabrirPeriodo,
 } from './helpers';
 import { resetTestDb, seedCompany } from './reset-db';
 
@@ -247,7 +248,7 @@ describe('Cierre atómico y política del cierre técnico (integración)', () =>
       ),
     ).toBe(true);
     // Reabrir no depende de la política.
-    await A().post('/contabilidad/periodos/2026/5/reabrir').expect(200);
+    expect((await reabrirPeriodo(app, token, 2026, 5)).status).toBe(200);
 
     // En estricto, el cockpit sigue cerrando (es la vía prevista).
     await prepararListo(6);

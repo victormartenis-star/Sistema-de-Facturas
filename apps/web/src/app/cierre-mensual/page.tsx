@@ -14,6 +14,7 @@ import { nuevoUuid } from '@/lib/api-error';
 import { useAuth } from '@/lib/auth';
 import { usePermisos } from '@/lib/permisos';
 import { IconAlertTriangle, IconCheck, IconLock } from '@/components/icons';
+import { PanelPeriodificacion, PanelReapertura } from './periodificaciones';
 import { useAvisarError, useToast } from '@/components/toast';
 import {
   ErrorBanner,
@@ -379,6 +380,16 @@ export default function CierreMensualPage() {
               </li>
             ))}
           </ul>
+          <PanelPeriodificacion
+            ejercicio={ejercicio}
+            mes={mes}
+            abierto={abierto}
+          />
+          <PanelReapertura
+            ejercicio={ejercicio}
+            mes={mes}
+            periodo={c.periodo}
+          />
         </>
       )}
 
