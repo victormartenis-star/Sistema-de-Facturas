@@ -9,6 +9,7 @@ import * as b2bTransporte from './schema-b2b-transporte';
 import * as aplicacionCobros from './schema-aplicacion-cobros';
 import * as propuestasPago from './schema-propuestas-pago';
 import * as cumplimientoPagos from './schema-cumplimiento-pagos';
+import * as cierreMensual from './schema-cierre-mensual';
 
 export * from './schema';
 export * from './schema-co-pa';
@@ -19,6 +20,7 @@ export * from './schema-b2b-transporte';
 export * from './schema-aplicacion-cobros';
 export * from './schema-propuestas-pago';
 export * from './schema-cumplimiento-pagos';
+export * from './schema-cierre-mensual';
 export const schema: typeof base &
   typeof coPa &
   typeof planificacion &
@@ -27,7 +29,8 @@ export const schema: typeof base &
   typeof b2bTransporte &
   typeof aplicacionCobros &
   typeof propuestasPago &
-  typeof cumplimientoPagos = {
+  typeof cumplimientoPagos &
+  typeof cierreMensual = {
   ...base,
   ...coPa,
   ...planificacion,
@@ -37,6 +40,7 @@ export const schema: typeof base &
   ...aplicacionCobros,
   ...propuestasPago,
   ...cumplimientoPagos,
+  ...cierreMensual,
 };
 
 export type Db = NodePgDatabase<typeof schema>;

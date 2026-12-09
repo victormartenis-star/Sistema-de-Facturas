@@ -33,6 +33,7 @@ export const CONTROLES_VOLATILES_CIERRE = [
   'amortizacion',
   'extractos_bancarios',
   'stock_negativo',
+  'periodificacion_costes',
 ] as const;
 
 export const MODOS_CIERRE_TECNICO = [
@@ -162,6 +163,42 @@ export const TAREAS_CIERRE: readonly DefinicionTareaCierre[] = [
     admiteExcepcion: true,
   },
   {
+    codigo: 'periodificacion_costes',
+    etiqueta: 'Costes devengados periodificados',
+    descripcion:
+      'Opción 2: albaranes validados hasta fin de mes sin factura cubiertos por la periodificación aprobada del mes (6000/4009 con reversión el día 1).',
+    tipo: 'automatica',
+    obligatoria: true,
+    admiteExcepcion: true,
+  },
+  {
+    codigo: 'facturas_borrador',
+    etiqueta: 'Facturas en borrador',
+    descripcion:
+      'Opción 2: facturas con fecha hasta fin de mes que siguen en borrador (sin aprobar ni contabilizar).',
+    tipo: 'automatica',
+    obligatoria: false,
+    admiteExcepcion: true,
+  },
+  {
+    codigo: 'cobros_sin_aplicar',
+    etiqueta: 'Cobros recibidos aplicados',
+    descripcion:
+      'Opción 2: cobros recibidos hasta fin de mes pendientes de aplicar a facturas.',
+    tipo: 'automatica',
+    obligatoria: false,
+    admiteExcepcion: true,
+  },
+  {
+    codigo: 'alertas_prl_cae',
+    etiqueta: 'Alertas PRL/CAE revisadas',
+    descripcion:
+      'Opción 2: alertas PRL/CAE abiertas con fecha hasta fin de mes.',
+    tipo: 'automatica',
+    obligatoria: false,
+    admiteExcepcion: true,
+  },
+  {
     codigo: 'cadena_auditoria',
     etiqueta: 'Cadena de auditoría íntegra',
     descripcion:
@@ -260,6 +297,9 @@ export interface CockpitCierreDto {
   periodo: {
     estado: 'abierto' | 'cerrado';
     cerradoEn: string | null;
+    /** Opción 2: versión del mes para `If-Match` al reabrir (0 sin fila). */
+    version: number;
+    cerradoPor: string | null;
   };
   estado: EstadoGlobalCierre;
   progresoPct: number;

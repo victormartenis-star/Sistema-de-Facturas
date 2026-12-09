@@ -66,6 +66,7 @@ export const ORIGENES_ASIENTO = [
   'poliza_credito',
   'diferencia_cambio',
   'devolucion_mantenimiento',
+  'periodificacion',
 ] as const;
 export type OrigenAsiento = (typeof ORIGENES_ASIENTO)[number];
 
@@ -96,6 +97,7 @@ export const ORIGEN_ASIENTO_LABELS: Record<OrigenAsiento, string> = {
   poliza_credito: 'Póliza de crédito (dispuesto, intereses o comisión)',
   diferencia_cambio: 'Diferencia de cambio (conciliación en divisa)',
   devolucion_mantenimiento: 'Devolución de repuestos de orden de trabajo',
+  periodificacion: 'Periodificación de costes devengados no facturados',
 };
 
 export const ESTADOS_ASIENTO = ['contabilizado', 'anulado'] as const;
@@ -207,6 +209,11 @@ export function planContableBase(): CuentaPlan[] {
     c('400', 'Proveedores', 'pasivo'),
     c('4000', 'Proveedores', 'pasivo'),
     c('4001', 'Proveedores, retenciones de garantía', 'pasivo'),
+    c(
+      '4009',
+      'Proveedores, facturas pendientes de recibir o formalizar',
+      'pasivo',
+    ),
     c('407', 'Anticipos a proveedores', 'activo'),
     c('4070', 'Anticipos a proveedores', 'activo'),
     c('430', 'Clientes', 'activo'),

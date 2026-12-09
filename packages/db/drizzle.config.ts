@@ -25,6 +25,7 @@ export default defineConfig({
     './src/schema-aplicacion-cobros.ts',
     './src/schema-propuestas-pago.ts',
     './src/schema-cumplimiento-pagos.ts',
+    './src/schema-cierre-mensual.ts',
   ],
   out: './drizzle',
   dbCredentials: {
