@@ -5,6 +5,14 @@ import type {
   ConciliacionCoPaDto,
   CuboCoPaDto,
   CuboCoPaQuery,
+  AlertaDesviacionDto,
+  ControlObraDto,
+  EvaluacionControlObraDto,
+  FotoControlObraDto,
+  ModificacionPresupuestoCreateInput,
+  ModificacionPresupuestoDto,
+  UmbralesObraDto,
+  UmbralesObraInput,
 } from '@erp/shared';
 import {
   expedienteEdtSubcontrataSchema,
@@ -5248,5 +5256,70 @@ export const propuestasPagoApi = {
         clave,
         { motivo },
       ),
+    ),
+};
+
+/** Opción 2 · Tramo 2: control presupuestario por obra (vigente, desviaciones y alertas). */
+export const controlObraApi = {
+  consultar: (projectId: string, ejercicio?: number, mes?: number) =>
+    request<ControlObraDto>(
+      `/control-presupuestario/obras/${projectId}${
+        ejercicio && mes ? `?ejercicio=${ejercicio}&mes=${mes}` : ''
+      }`,
+    ),
+  modificaciones: (projectId: string) =>
+    request<ModificacionPresupuestoDto[]>(
+      `/control-presupuestario/obras/${projectId}/modificaciones`,
+    ),
+  preparar: (
+    projectId: string,
+    body: ModificacionPresupuestoCreateInput,
+    clave: string,
+  ) =>
+    request<ModificacionPresupuestoDto>(
+      `/control-presupuestario/obras/${projectId}/modificaciones`,
+      postCo(body, clave),
+    ),
+  decidir: (
+    id: string,
+    accion: 'aprobar' | 'rechazar' | 'anular',
+    version: number,
+    clave: string,
+    motivo?: string,
+  ) =>
+    request<ModificacionPresupuestoDto>(
+      `/control-presupuestario/modificaciones/${id}/${accion}`,
+      postCo(motivo ? { motivo } : {}, clave, version),
+    ),
+  fijarUmbrales: (
+    projectId: string,
+    body: UmbralesObraInput,
+    version: number,
+  ) =>
+    request<UmbralesObraDto>(
+      `/control-presupuestario/obras/${projectId}/umbrales`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(body),
+        headers: siVersion(version),
+      },
+    ),
+  evaluar: (projectId: string, ejercicio: number, mes: number, clave: string) =>
+    request<EvaluacionControlObraDto>(
+      `/control-presupuestario/obras/${projectId}/evaluar`,
+      postCo({ ejercicio, mes }, clave),
+    ),
+  fotos: (projectId: string) =>
+    request<FotoControlObraDto[]>(
+      `/control-presupuestario/obras/${projectId}/fotos`,
+    ),
+  alertas: (projectId: string) =>
+    request<AlertaDesviacionDto[]>(
+      `/control-presupuestario/obras/${projectId}/alertas`,
+    ),
+  reconocer: (id: string, nota: string, version: number, clave: string) =>
+    request<AlertaDesviacionDto>(
+      `/control-presupuestario/alertas/${id}/reconocer`,
+      postCo({ nota }, clave, version),
     ),
 };
