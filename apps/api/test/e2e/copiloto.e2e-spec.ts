@@ -107,10 +107,10 @@ describe('Copiloto (integración) — desactivado sin ANTHROPIC_API_KEY', () => 
  * los tests.
  *
  * Cada herramienta llama a la API real con el JWT del usuario (igual que en
- * producción); como aquí no hay un servidor HTTP escuchando en un puerto de
- * verdad (esta suite nunca hace `app.listen()`, solo `supertest` contra el
- * `http.Server` en memoria), `global.fetch` se sustituye por un adaptador
- * que reenvía la misma petición a través de `supertest` — así se ejercita el
+ * producción); como la URL base del copiloto no apunta al puerto efímero
+ * en el que escucha la app de pruebas (`createTestApp`), `global.fetch` se
+ * sustituye por un adaptador que reenvía la misma petición a través de
+ * `supertest` — así se ejercita el
  * controlador/servicio/base de datos reales, no una respuesta simulada.
  */
 describe('Copiloto — herramientas de escritura aditivas (Fase 15)', () => {
