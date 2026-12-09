@@ -674,6 +674,25 @@ describe('Opción 2 · Tramo 3 · CO-PA, capítulos y periodificación complemen
     const c2 = complementariaDtoSchema.parse(
       (await crear(administracion, m2, {}).expect(201)).body,
     );
+    // Recalcular: quien recalcula pasa a ser el preparador (SoD).
+    const recalc = (token: string, id: string, ifMatch?: string) => {
+      const r = api(token).post(
+        `/cierre-mensual/complementarias/${id}/recalcular`,
+      );
+      if (ifMatch !== undefined) r.set('If-Match', ifMatch);
+      return r.send({});
+    };
+    problema(await recalc(gerente, c2.id), 'PRECONDITION_REQUIRED', 428);
+    problema(await recalc(lector, c2.id, '"1"'), 'READ_ONLY_PROFILE', 403);
+    const r2 = complementariaDtoSchema.parse(
+      (await recalc(gerente, c2.id, '"1"').expect(200)).body,
+    );
+    expect(r2).toMatchObject({ version: 2, serviciosCentimos: '45000' });
+    problema(
+      await accion(gerente, c2.id, 'aprobar', '"2"'),
+      'SOD_CONFLICT',
+      403,
+    );
     await getDb()
       .update(certificacionesSubcontrata)
       .set({
@@ -683,10 +702,11 @@ describe('Opción 2 · Tramo 3 · CO-PA, capítulos y periodificación complemen
       })
       .where(eq(certificacionesSubcontrata.id, certSubId));
     problema(
-      await accion(gerente, c2.id, 'aprobar', '"1"'),
+      await accion(admin, c2.id, 'aprobar', '"2"'),
       'COMPLEMENTARY_STALE',
       409,
     );
+    problema(await recalc(admin, c2.id, '"2"'), 'COMPLEMENTARY_EMPTY', 422);
     problema(await crear(administracion, m1, {}), 'COMPLEMENTARY_EMPTY', 422);
 
     // Otra empresa: 404 sin filtrar la existencia ni cambiar nada.

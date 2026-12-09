@@ -47,6 +47,17 @@ export class PeriodificacionComplementariaController {
     return this.service.aprobar(id, version, clave);
   }
 
+  @Post('complementarias/:id/recalcular')
+  @HttpCode(200)
+  @Roles('admin', 'gerente', 'administracion')
+  recalcular(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Headers('if-match') version: string | undefined,
+    @Headers('idempotency-key') clave: string | undefined,
+  ) {
+    return this.service.recalcular(id, version, clave);
+  }
+
   @Post('complementarias/:id/anular')
   @HttpCode(200)
   @Roles('admin', 'gerente', 'administracion')

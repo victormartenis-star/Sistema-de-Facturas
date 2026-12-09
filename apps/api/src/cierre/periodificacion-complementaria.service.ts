@@ -517,7 +517,7 @@ export class PeriodificacionComplementariaService {
     id: string,
     ifMatch: string | undefined,
     clave: string | undefined,
-    nombre: 'aprobar' | 'anular',
+    nombre: 'aprobar' | 'anular' | 'recalcular',
     cuerpo: object,
     hacer: (tx: Tx, a: ComplementaryAccrual) => Promise<ComplementaryAccrual>,
   ): Promise<ComplementariaDto> {
@@ -688,6 +688,68 @@ export class PeriodificacionComplementariaService {
         approvedAt: new Date(),
         journalEntryId: original.id,
         reversalEntryId: reversion.id,
+      });
+    });
+  }
+
+  /**
+   * Recalcula un borrador: conserva la producción declarada (ejecutado a
+   * origen por obra) y vuelve a leer lo certificado y los servicios
+   * devengados. Quien recalcula pasa a ser el preparador (SoD al aprobar).
+   */
+  recalcular(id: string, ifMatch?: string, clave?: string) {
+    return this.accion(id, ifMatch, clave, 'recalcular', {}, async (tx, a) => {
+      if (a.status !== 'borrador')
+        throw errorAnalitica(
+          'COMPLEMENTARY_NOT_DRAFT',
+          'Solo se recalcula una periodificación complementaria en borrador',
+        );
+      await this.exigirMesAbierto(tx, a.year, a.month);
+      const previas = await this.lineasDe(tx, a.id);
+      const c = await this.calcular(
+        tx,
+        a.cutOffDate,
+        previas
+          .filter((l) => l.kind === 'produccion')
+          .map((l) => ({
+            projectId: l.projectId,
+            capitulo: l.chapter,
+            ejecutadoOrigen: l.executedCents!,
+            descripcion: l.description,
+          })),
+        true,
+      );
+      await tx
+        .delete(complementaryAccrualLines)
+        .where(
+          and(
+            eq(complementaryAccrualLines.companyId, a.companyId),
+            eq(complementaryAccrualLines.accrualId, a.id),
+          ),
+        );
+      await tx.insert(complementaryAccrualLines).values(
+        c.lineas.map((l) => ({
+          companyId: a.companyId,
+          accrualId: a.id,
+          position: l.posicion,
+          kind: l.tipo,
+          projectId: l.projectId,
+          chapter: l.capitulo,
+          subcontractCertId: l.certId,
+          supplierId: l.proveedorId,
+          description: l.descripcion,
+          executedCents: l.ejecutadoOrigen,
+          certifiedCents: l.certificadoOrigen,
+          amountCents: l.importe,
+          account: l.cuenta,
+        })),
+      );
+      return this.guardar(tx, a, {
+        productionCents: c.produccion,
+        servicesCents: c.servicios,
+        totalCents: c.total,
+        linesCount: c.lineas.length,
+        preparedBy: this.usuario(),
       });
     });
   }
