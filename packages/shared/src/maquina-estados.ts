@@ -82,6 +82,14 @@ import {
   AJUSTE_TRANSITO_TRANSITIONS,
   type EstadoAjusteTransito,
 } from './fase23';
+import {
+  FACTURA_B2B_TRANSITIONS,
+  type EstadoFacturaB2b,
+} from './facturacion-b2b';
+import {
+  BLOQUEO_PAGO_TRANSITIONS,
+  type EstadoBloqueoPago,
+} from './propuestas-pago';
 import type { MilestoneStatus, SettlementStatus } from './treasury';
 import { MILESTONE_TRANSITIONS, SETTLEMENT_TRANSITIONS } from './treasury';
 
@@ -171,6 +179,10 @@ export interface EstadoPorEntidad {
   intercompany_transit_adjustment: EstadoAjusteTransito;
   /** Movimiento contabilizado de una póliza de crédito (Fase 25): vigente → anulado. */
   credit_line_movement: EstadoDocumentoCartera;
+  /** Factura B2B (Fase 37): borrador → emitida | anulada. */
+  b2b_invoice: EstadoFacturaB2b;
+  /** Bloqueo de pago a proveedor: activo → levantado. */
+  supplier_payment_hold: EstadoBloqueoPago;
 }
 
 export type EntidadConEstado = keyof EstadoPorEntidad;
@@ -282,6 +294,10 @@ function tablaDe(entidad: EntidadConEstado): Record<string, readonly string[]> {
       return AJUSTE_TRANSITO_TRANSITIONS;
     case 'credit_line_movement':
       return DOCUMENTO_CARTERA_TRANSITIONS;
+    case 'b2b_invoice':
+      return FACTURA_B2B_TRANSITIONS;
+    case 'supplier_payment_hold':
+      return BLOQUEO_PAGO_TRANSITIONS;
   }
 }
 

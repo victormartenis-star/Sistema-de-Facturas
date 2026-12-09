@@ -21,6 +21,7 @@
  *     pagable, la propuesta está obsoleta (409) y hay que regenerarla.
  */
 import { z } from 'zod';
+import type { Transiciones } from './maquina-estados';
 
 export class ErrorPropuestaPago extends Error {
   constructor(
@@ -81,6 +82,15 @@ export const TIPOS_BLOQUEO_PAGO = [
   'manual',
 ] as const;
 export type TipoBloqueoPago = (typeof TIPOS_BLOQUEO_PAGO)[number];
+
+export const ESTADOS_BLOQUEO_PAGO = ['activo', 'levantado'] as const;
+export type EstadoBloqueoPago = (typeof ESTADOS_BLOQUEO_PAGO)[number];
+
+/** Bloqueo de pago: activo → levantado (terminal; si vuelve a hacer falta, se crea otro). */
+export const BLOQUEO_PAGO_TRANSITIONS: Transiciones<EstadoBloqueoPago> = {
+  activo: ['levantado'],
+  levantado: [],
+};
 
 /* ─────────────────────────────── contratos ─────────────────────────────── */
 
@@ -195,7 +205,7 @@ export const bloqueoPagoDtoSchema = z.object({
   invoiceId: z.string().uuid().nullable(),
   tipo: z.enum(TIPOS_BLOQUEO_PAGO),
   motivo: z.string(),
-  estado: z.enum(['activo', 'levantado']),
+  estado: z.enum(ESTADOS_BLOQUEO_PAGO),
   levantadoEn: z.string().nullable(),
   motivoLevantamiento: z.string().nullable(),
   version,

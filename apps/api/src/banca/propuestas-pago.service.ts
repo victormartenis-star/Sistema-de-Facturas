@@ -53,6 +53,7 @@ import {
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
 import { exigirObraAccesible } from '../common/acceso-obra';
+import { cambiarEstado } from '../common/cambiar-estado';
 import {
   completarIdempotenciaTx,
   reservarIdempotenciaTx,
@@ -908,23 +909,20 @@ export class PropuestasPagoService {
           'PAY_HOLD_NOT_ACTIVE',
           'El bloqueo ya está levantado',
         );
-      const [act] = await tx
-        .update(supplierPaymentHolds)
-        .set({
-          status: 'levantado',
+      const act = await cambiarEstado(
+        tx,
+        supplierPaymentHolds,
+        'supplier_payment_hold',
+        b.id,
+        'activo',
+        'levantado',
+        {
           releasedAt: new Date(),
           releasedBy: this.usuario(),
           releaseReason: motivo,
-          version: sql`${supplierPaymentHolds.version} + 1`,
-          updatedAt: new Date(),
-        })
-        .where(
-          and(
-            eq(supplierPaymentHolds.id, b.id),
-            eq(supplierPaymentHolds.version, b.version),
-          ),
-        )
-        .returning();
+        },
+        b.version,
+      );
       const dto = this.bloqueoDto(act);
       await completarIdempotenciaTx(tx, idem.id, 200, dto);
       await this.audit.registrar(tx, {
