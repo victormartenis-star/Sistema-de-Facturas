@@ -8,6 +8,9 @@ import * as cotejoRecepciones from './schema-cotejo-recepciones';
 import * as b2bTransporte from './schema-b2b-transporte';
 import * as aplicacionCobros from './schema-aplicacion-cobros';
 import * as propuestasPago from './schema-propuestas-pago';
+import * as cumplimientoPagos from './schema-cumplimiento-pagos';
+import * as cierreMensual from './schema-cierre-mensual';
+import * as controlObra from './schema-control-presupuestario-obra';
 
 export * from './schema';
 export * from './schema-co-pa';
@@ -17,6 +20,9 @@ export * from './schema-cotejo-recepciones';
 export * from './schema-b2b-transporte';
 export * from './schema-aplicacion-cobros';
 export * from './schema-propuestas-pago';
+export * from './schema-cumplimiento-pagos';
+export * from './schema-cierre-mensual';
+export * from './schema-control-presupuestario-obra';
 export const schema: typeof base &
   typeof coPa &
   typeof planificacion &
@@ -24,7 +30,10 @@ export const schema: typeof base &
   typeof cotejoRecepciones &
   typeof b2bTransporte &
   typeof aplicacionCobros &
-  typeof propuestasPago = {
+  typeof propuestasPago &
+  typeof cumplimientoPagos &
+  typeof cierreMensual &
+  typeof controlObra = {
   ...base,
   ...coPa,
   ...planificacion,
@@ -33,6 +42,9 @@ export const schema: typeof base &
   ...b2bTransporte,
   ...aplicacionCobros,
   ...propuestasPago,
+  ...cumplimientoPagos,
+  ...cierreMensual,
+  ...controlObra,
 };
 
 export type Db = NodePgDatabase<typeof schema>;

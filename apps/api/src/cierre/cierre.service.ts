@@ -51,6 +51,7 @@ import { ConciliacionCierreService } from '../contabilidad/conciliacion-cierre.s
 import { ContabilidadService } from '../contabilidad/contabilidad.service';
 import { saldosCentros } from '../control-analitico/analitica';
 import { DbService } from '../db/db.service';
+import { CierreMensualService } from './cierre-mensual.service';
 
 interface Periodo {
   ejercicio: number;
@@ -82,6 +83,7 @@ export class CierreService {
     private readonly integridad: AuditIntegrityService,
     private readonly conciliacion: ConciliacionCierreService,
     private readonly contabilidad: ContabilidadService,
+    private readonly cierreMensual: CierreMensualService,
   ) {}
 
   private ctx() {
@@ -429,7 +431,7 @@ export class CierreService {
       case 'cadena_auditoria':
         return this.cadena(filas.get(codigo));
       default:
-        return null;
+        return this.cierreMensual.controlPrevio(codigo, p);
     }
   }
 
@@ -454,6 +456,8 @@ export class CierreService {
       .select({
         estado: fiscalPeriods.status,
         cerradoEn: fiscalPeriods.closedAt,
+        cerradoPor: fiscalPeriods.closedBy,
+        version: fiscalPeriods.version,
       })
       .from(fiscalPeriods)
       .where(
@@ -466,6 +470,8 @@ export class CierreService {
     return {
       estado: (f?.estado ?? 'abierto') as 'abierto' | 'cerrado',
       cerradoEn: f?.cerradoEn?.toISOString() ?? null,
+      cerradoPor: f?.cerradoPor ?? null,
+      version: f?.version ?? 0,
     };
   }
 
@@ -832,6 +838,13 @@ export class CierreService {
           break;
         case 'stock_negativo':
           out[codigo] = await this.stock(tx);
+          break;
+        case 'periodificacion_costes':
+          out[codigo] = (await this.cierreMensual.controlPrevio(
+            codigo,
+            p,
+            tx,
+          ))!;
           break;
       }
     }

@@ -1,5 +1,5 @@
 {
-  "id": "a55c5094-8c6e-46ea-888b-139983421102",
+  "id": "b3b77fd2-c326-4308-a724-de01b30d4c6f",
   "prevId": "4f4d6e4b-edf2-4969-b658-1e8a5ee61090",
   "version": "7",
   "dialect": "postgresql",
@@ -35407,8 +35407,7 @@
           "name": "version",
           "type": "integer",
           "primaryKey": false,
-          "notNull": true,
-          "default": 1
+          "notNull": true
         },
         "orden": {
           "name": "orden",
@@ -35586,8 +35585,7 @@
           "name": "version",
           "type": "integer",
           "primaryKey": false,
-          "notNull": true,
-          "default": 1
+          "notNull": true
         },
         "linea_base_id": {
           "name": "linea_base_id",
@@ -38563,6 +38561,467 @@
         "supplier_payment_holds_estado": {
           "name": "supplier_payment_holds_estado",
           "value": "\"supplier_payment_holds\".\"reason_kind\" IN ('cumplimiento', 'discrepancia', 'embargo', 'manual') AND \"supplier_payment_holds\".\"status\" IN ('activo', 'levantado') AND (\"supplier_payment_holds\".\"status\" = 'levantado') = (\"supplier_payment_holds\".\"released_at\" IS NOT NULL AND \"supplier_payment_holds\".\"release_reason\" IS NOT NULL) AND \"supplier_payment_holds\".\"version\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.compliance_hold_runs": {
+      "name": "compliance_hold_runs",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "origin": {
+          "name": "origin",
+          "type": "varchar(10)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "contact_id": {
+          "name": "contact_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "project_id": {
+          "name": "project_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reference_date": {
+          "name": "reference_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "activated_count": {
+          "name": "activated_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "resolved_count": {
+          "name": "resolved_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "updated_count": {
+          "name": "updated_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "retained_cents": {
+          "name": "retained_cents",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "0"
+        },
+        "executed_by": {
+          "name": "executed_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "compliance_hold_runs_company_idx": {
+          "name": "compliance_hold_runs_company_idx",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "compliance_hold_runs_company_id_companies_id_fk": {
+          "name": "compliance_hold_runs_company_id_companies_id_fk",
+          "tableFrom": "compliance_hold_runs",
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "compliance_hold_runs_contact_id_contacts_id_fk": {
+          "name": "compliance_hold_runs_contact_id_contacts_id_fk",
+          "tableFrom": "compliance_hold_runs",
+          "tableTo": "contacts",
+          "columnsFrom": [
+            "contact_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "compliance_hold_runs_project_id_projects_id_fk": {
+          "name": "compliance_hold_runs_project_id_projects_id_fk",
+          "tableFrom": "compliance_hold_runs",
+          "tableTo": "projects",
+          "columnsFrom": [
+            "project_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "compliance_hold_runs_executed_by_users_id_fk": {
+          "name": "compliance_hold_runs_executed_by_users_id_fk",
+          "tableFrom": "compliance_hold_runs",
+          "tableTo": "users",
+          "columnsFrom": [
+            "executed_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "compliance_hold_runs_valores": {
+          "name": "compliance_hold_runs_valores",
+          "value": "\"compliance_hold_runs\".\"origin\" IN ('manual', 'propuesta', 'revision') AND \"compliance_hold_runs\".\"activated_count\" >= 0 AND \"compliance_hold_runs\".\"resolved_count\" >= 0 AND \"compliance_hold_runs\".\"updated_count\" >= 0 AND \"compliance_hold_runs\".\"retained_cents\" >= 0 AND \"compliance_hold_runs\".\"version\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.compliance_payment_holds": {
+      "name": "compliance_payment_holds",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "contact_id": {
+          "name": "contact_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "project_id": {
+          "name": "project_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "scope": {
+          "name": "scope",
+          "type": "varchar(15)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hold_id": {
+          "name": "hold_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "varchar(10)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'activo'"
+        },
+        "reasons": {
+          "name": "reasons",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "activated_run_id": {
+          "name": "activated_run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "resolved_run_id": {
+          "name": "resolved_run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resolved_at": {
+          "name": "resolved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resolution": {
+          "name": "resolution",
+          "type": "varchar(12)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reviewed_at": {
+          "name": "reviewed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reviewed_by": {
+          "name": "reviewed_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "compliance_payment_holds_hold_unique": {
+          "name": "compliance_payment_holds_hold_unique",
+          "columns": [
+            {
+              "expression": "hold_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "compliance_payment_holds_doc_activo": {
+          "name": "compliance_payment_holds_doc_activo",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "contact_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"compliance_payment_holds\".\"status\" = 'activo' AND \"compliance_payment_holds\".\"project_id\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "compliance_payment_holds_obra_activo": {
+          "name": "compliance_payment_holds_obra_activo",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "contact_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "project_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"compliance_payment_holds\".\"status\" = 'activo' AND \"compliance_payment_holds\".\"project_id\" IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "compliance_payment_holds_company_id_companies_id_fk": {
+          "name": "compliance_payment_holds_company_id_companies_id_fk",
+          "tableFrom": "compliance_payment_holds",
+          "tableTo": "companies",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "compliance_payment_holds_contact_id_contacts_id_fk": {
+          "name": "compliance_payment_holds_contact_id_contacts_id_fk",
+          "tableFrom": "compliance_payment_holds",
+          "tableTo": "contacts",
+          "columnsFrom": [
+            "contact_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "compliance_payment_holds_project_id_projects_id_fk": {
+          "name": "compliance_payment_holds_project_id_projects_id_fk",
+          "tableFrom": "compliance_payment_holds",
+          "tableTo": "projects",
+          "columnsFrom": [
+            "project_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "compliance_payment_holds_hold_id_supplier_payment_holds_id_fk": {
+          "name": "compliance_payment_holds_hold_id_supplier_payment_holds_id_fk",
+          "tableFrom": "compliance_payment_holds",
+          "tableTo": "supplier_payment_holds",
+          "columnsFrom": [
+            "hold_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "compliance_payment_holds_activated_run_id_compliance_hold_runs_id_fk": {
+          "name": "compliance_payment_holds_activated_run_id_compliance_hold_runs_id_fk",
+          "tableFrom": "compliance_payment_holds",
+          "tableTo": "compliance_hold_runs",
+          "columnsFrom": [
+            "activated_run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "compliance_payment_holds_resolved_run_id_compliance_hold_runs_id_fk": {
+          "name": "compliance_payment_holds_resolved_run_id_compliance_hold_runs_id_fk",
+          "tableFrom": "compliance_payment_holds",
+          "tableTo": "compliance_hold_runs",
+          "columnsFrom": [
+            "resolved_run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "compliance_payment_holds_reviewed_by_users_id_fk": {
+          "name": "compliance_payment_holds_reviewed_by_users_id_fk",
+          "tableFrom": "compliance_payment_holds",
+          "tableTo": "users",
+          "columnsFrom": [
+            "reviewed_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "compliance_payment_holds_estado": {
+          "name": "compliance_payment_holds_estado",
+          "value": "\"compliance_payment_holds\".\"scope\" IN ('documentacion', 'cae_obra') AND (\"compliance_payment_holds\".\"scope\" = 'cae_obra') = (\"compliance_payment_holds\".\"project_id\" IS NOT NULL) AND \"compliance_payment_holds\".\"status\" IN ('activo', 'resuelto') AND (\"compliance_payment_holds\".\"status\" = 'resuelto') = (\"compliance_payment_holds\".\"resolved_at\" IS NOT NULL AND \"compliance_payment_holds\".\"resolution\" IS NOT NULL AND \"compliance_payment_holds\".\"resolved_run_id\" IS NOT NULL) AND (\"compliance_payment_holds\".\"resolution\" IS NULL OR \"compliance_payment_holds\".\"resolution\" IN ('regularizada', 'exencion', 'no_aplica')) AND jsonb_typeof(\"compliance_payment_holds\".\"reasons\") = 'array' AND \"compliance_payment_holds\".\"version\" > 0"
         }
       },
       "isRLSEnabled": false

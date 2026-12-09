@@ -166,6 +166,12 @@ export const AUDIT_ENTITY_TYPES = [
   'equipo_coste_operativo',
   'evaluacion_preventivo',
   'stock_item',
+  'cost_accrual',
+  'fiscal_period_reopening',
+  'budget_modification',
+  'budget_threshold',
+  'budget_control_snapshot',
+  'budget_deviation_alert',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 

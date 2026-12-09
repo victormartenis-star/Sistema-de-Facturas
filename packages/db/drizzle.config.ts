@@ -24,6 +24,9 @@ export default defineConfig({
     './src/schema-b2b-transporte.ts',
     './src/schema-aplicacion-cobros.ts',
     './src/schema-propuestas-pago.ts',
+    './src/schema-cumplimiento-pagos.ts',
+    './src/schema-cierre-mensual.ts',
+    './src/schema-control-presupuestario-obra.ts',
   ],
   out: './drizzle',
   dbCredentials: {

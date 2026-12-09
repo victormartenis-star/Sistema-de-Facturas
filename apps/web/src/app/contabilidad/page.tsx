@@ -575,7 +575,7 @@ function Periodos() {
   const m = useMutation({
     mutationFn: (v: {
       mes: number;
-      accion: 'cerrar' | 'reabrir';
+      accion: 'cerrar';
       bypass?: { forzar: true; motivo: string };
     }) => contabilidadApi.cambiarPeriodo(ejercicio, v.mes, v.accion, v.bypass),
     onSuccess: (p) => {
@@ -706,19 +706,19 @@ function Periodos() {
                     </button>
                   )}
                 </div>
+              ) : p.estado === 'cerrado' ? (
+                // Opción 2: reabrir exige motivo, If-Match y SoD (cierre mensual).
+                <Link href="/cierre-mensual" className={` mt-2 text-xs`}>
+                  Reabrir con motivo
+                </Link>
               ) : (
                 <button
                   type="button"
-                  className={`${btnGhostCls} mt-2 text-xs`}
+                  className={` mt-2 text-xs`}
                   disabled={m.isPending}
-                  onClick={() =>
-                    m.mutate({
-                      mes: p.mes,
-                      accion: p.estado === 'cerrado' ? 'reabrir' : 'cerrar',
-                    })
-                  }
+                  onClick={() => m.mutate({ mes: p.mes, accion: 'cerrar' })}
                 >
-                  {p.estado === 'cerrado' ? 'Reabrir' : 'Cerrar'}
+                  Cerrar
                 </button>
               )}
             </Autorizado>

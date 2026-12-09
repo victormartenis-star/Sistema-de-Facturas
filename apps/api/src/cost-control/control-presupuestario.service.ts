@@ -21,6 +21,7 @@ import {
 import {
   auditLog,
   budgetItems,
+  budgetModifications,
   budgets,
   certifications,
   contratosSubcontrata,
@@ -115,7 +116,14 @@ interface Rango {
 interface Magnitudes {
   presupuestoPorPartida: Map<string | null, bigint>;
   realPorPartida: Map<string | null, Record<Origen, bigint>>;
-  pedidos: { phaseId: string | null; importe: string; ejecutado: string }[];
+  pedidos: {
+    id: string;
+    phaseId: string | null;
+    importe: string;
+    ejecutado: string;
+  }[];
+  /** Opción 2 · Tramo 2: modificaciones presupuestarias aprobadas (con signo). */
+  modificaciones: bigint;
   subcontratas: { importe: string; ejecutado: string }[];
   certificado: bigint;
   facturado: bigint;
@@ -129,6 +137,7 @@ function vacias(): Magnitudes {
     presupuestoPorPartida: new Map(),
     realPorPartida: new Map(),
     pedidos: [],
+    modificaciones: 0n,
     subcontratas: [],
     certificado: 0n,
     facturado: 0n,
@@ -399,11 +408,34 @@ export class ControlPresupuestarioService {
     sinPartida('amortizacion', amortizacion);
     sinPartida('avales', avales);
 
+    // Opción 2 · Tramo 2: modificaciones presupuestarias aprobadas (a la
+    // fecha de corte, si la hay) suman al presupuesto vigente.
+    const mods = await ex
+      .select({
+        projectId: budgetModifications.projectId,
+        total: sql<string>`coalesce(sum(${budgetModifications.totalDeltaCents}), 0)::text`,
+      })
+      .from(budgetModifications)
+      .where(
+        and(
+          inArray(budgetModifications.projectId, ids),
+          eq(budgetModifications.status, 'aprobada'),
+          ...(rango.hasta
+            ? [
+                sql`(${budgetModifications.decidedAt} at time zone 'UTC')::date <= ${rango.hasta}`,
+              ]
+            : []),
+        ),
+      )
+      .groupBy(budgetModifications.projectId);
+    for (const r of mods) de(r.projectId)!.modificaciones = BigInt(r.total);
+
     // Comprometido: pedidos abiertos con lo facturado vía albaranes y lo
     // facturado directamente contra sus líneas (cuadre a tres bandas, 0067).
     // Una factura usa una de las dos vías, nunca ambas: no se descuenta dos veces.
     const pedidos = await ex
       .select({
+        id: purchaseOrders.id,
         projectId: purchaseOrders.projectId,
         phaseId: purchaseOrders.phaseId,
         importe: purchaseOrders.amount,
@@ -544,7 +576,7 @@ export class ControlPresupuestarioService {
     return {
       contrato,
       presupuestado: centsToNumeric(
-        sumCents([...d.presupuestoPorPartida.values()]),
+        sumCents([...d.presupuestoPorPartida.values()]) + d.modificaciones,
       ),
       comprometido: {
         pedidos: comprometidoPendiente(d.pedidos),
@@ -613,6 +645,36 @@ export class ControlPresupuestarioService {
   ) {
     const datos = await this.cargar(ex, [projectId], hasta ? { hasta } : {});
     return cuadroMargenesObra(this.entrada(contrato, datos.get(projectId)!));
+  }
+
+  /**
+   * Opción 2 · Tramo 2: magnitudes exactas en céntimos de una obra (a una
+   * fecha de corte) con el mismo criterio que el cuadro de márgenes, para
+   * el control presupuestario con desviaciones y umbrales.
+   */
+  async magnitudesControlObra(ex: DbOrTx, projectId: string, hasta?: string) {
+    const d = (await this.cargar(ex, [projectId], hasta ? { hasta } : {})).get(
+      projectId,
+    )!;
+    let costeReal = 0n;
+    for (const r of d.realPorPartida.values())
+      for (const v of Object.values(r)) costeReal += v;
+    return {
+      original: sumCents([...d.presupuestoPorPartida.values()]),
+      modificaciones: d.modificaciones,
+      pedidos: d.pedidos.map((p) => ({
+        pedidoId: p.id,
+        importe: toCents(p.importe),
+        ejecutado: toCents(p.ejecutado),
+      })),
+      subcontratas: d.subcontratas.map((s) => ({
+        importe: toCents(s.importe),
+        ejecutado: toCents(s.ejecutado),
+      })),
+      costeReal,
+      certificado: d.certificado,
+      facturado: d.facturado,
+    };
   }
 
   /**

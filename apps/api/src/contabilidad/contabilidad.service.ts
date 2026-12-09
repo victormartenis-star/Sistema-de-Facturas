@@ -1134,6 +1134,7 @@ export class ContabilidadService {
         asientos: Number(conteos.find((c) => Number(c.mes) === mes)?.n ?? 0),
         cerradoEn:
           p?.status === 'cerrado' ? (p.closedAt?.toISOString() ?? null) : null,
+        version: p?.version ?? 0,
       };
     });
   }
@@ -1193,7 +1194,11 @@ export class ContabilidadService {
     mes: number,
     estado: 'abierto' | 'cerrado',
     auditoria: Record<string, unknown> = {},
-  ): Promise<{ id: string; estadoAnterior: 'abierto' | 'cerrado' }> {
+  ): Promise<{
+    id: string;
+    estadoAnterior: 'abierto' | 'cerrado';
+    version: number;
+  }> {
     validarPeriodoFiscal(ejercicio, mes);
     const userId = getRequestContext()?.userId ?? null;
     if (estado === 'abierto') {
@@ -1247,6 +1252,8 @@ export class ContabilidadService {
           status: estado,
           closedAt: estado === 'cerrado' ? new Date() : null,
           closedBy: estado === 'cerrado' ? userId : null,
+          // Opción 2: toda transición del mes cambia su versión (If-Match).
+          version: sql`${fiscalPeriods.version} + 1`,
           updatedAt: new Date(),
         },
       })
@@ -1258,7 +1265,7 @@ export class ContabilidadService {
       oldData: { ejercicio, mes, estado: estadoAnterior },
       newData: { ejercicio, mes, estado, ...auditoria },
     });
-    return { id: fila.id, estadoAnterior };
+    return { id: fila.id, estadoAnterior, version: fila.version };
   }
 
   /**

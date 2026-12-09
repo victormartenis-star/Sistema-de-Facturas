@@ -4566,6 +4566,8 @@ export const fiscalPeriods = pgTable(
     status: fiscalPeriodStatusEnum('status').notNull().default('abierto'),
     closedAt: timestamp('closed_at', { withTimezone: true }),
     closedBy: uuid('closed_by').references(() => users.id),
+    /** Opción 2 (0106): +1 en cada cierre o reapertura (If-Match al reabrir). */
+    version: integer('version').notNull().default(1),
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -4577,6 +4579,7 @@ export const fiscalPeriods = pgTable(
       t.month,
     ),
     check('fiscal_periods_month_range', sql`${t.month} BETWEEN 1 AND 12`),
+    check('fiscal_periods_version_positiva', sql`${t.version} > 0`),
   ],
 );
 
@@ -4611,6 +4614,8 @@ export const journalEntrySourceEnum = pgEnum('journal_entry_source', [
   'diferencia_cambio',
   /** Repuestos devueltos al almacén desde una orden de trabajo (0090). */
   'devolucion_mantenimiento',
+  /** Periodificación de costes devengados no facturados al cierre (0106). */
+  'periodificacion',
 ]);
 
 export const journalEntryStatusEnum = pgEnum('journal_entry_status', [

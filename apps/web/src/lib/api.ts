@@ -5,6 +5,14 @@ import type {
   ConciliacionCoPaDto,
   CuboCoPaDto,
   CuboCoPaQuery,
+  AlertaDesviacionDto,
+  ControlObraDto,
+  EvaluacionControlObraDto,
+  FotoControlObraDto,
+  ModificacionPresupuestoCreateInput,
+  ModificacionPresupuestoDto,
+  UmbralesObraDto,
+  UmbralesObraInput,
 } from '@erp/shared';
 import {
   expedienteEdtSubcontrataSchema,
@@ -24,6 +32,10 @@ import {
   cobroRecibidoDtoSchema,
   bloqueoPagoDtoSchema,
   propuestaPagoDtoSchema,
+  bloqueoCumplimientoDtoSchema,
+  evaluacionCumplimientoPagoDtoSchema,
+  sincronizacionCumplimientoDtoSchema,
+  type BloqueoCumplimientoDto,
   type BloqueoPagoCreateInput,
   type EstadoPropuestaPago,
   type PropuestaPagoCreateInput,
@@ -284,6 +296,9 @@ import type {
   SaldoCentroDto,
   SimulacionRepartoDto,
   CockpitCierreDto,
+  PeriodificacionDto,
+  PropuestaPeriodificacionDto,
+  ReaperturaPeriodoDto,
   FirmaTareaCierreInput,
   ModoCierreTecnico,
   PoliticaCierreDto,
@@ -2725,11 +2740,14 @@ export const contabilidadApi = {
     ),
   periodos: (ejercicio: number) =>
     request<PeriodoContableDto[]>(`/contabilidad/periodos/${ejercicio}`),
-  /** `bypass` solo para forzar el cierre técnico en modo estricto (admin). */
+  /**
+   * Cierre técnico. `bypass` solo para forzarlo en modo estricto (admin).
+   * Reabrir va por `cierreMensualApi.reabrir` (motivo, If-Match y SoD).
+   */
   cambiarPeriodo: (
     ejercicio: number,
     mes: number,
-    accion: 'cerrar' | 'reabrir',
+    accion: 'cerrar',
     bypass?: { forzar: true; motivo: string },
   ) =>
     request<PeriodoContableDto>(
@@ -4673,6 +4691,57 @@ export const cierreApi = {
     ),
 };
 
+/**
+ * Opción 2 · Cierre mensual asistido: periodificaciones (6000/4009 con
+ * reversión el día 1) y reapertura justificada. `If-Match` solo con
+ * versión entera positiva; `Idempotency-Key` en las mutaciones.
+ */
+export const cierreMensualApi = {
+  propuesta: (ejercicio: number, mes: number) =>
+    request<PropuestaPeriodificacionDto>(
+      `/cierre-mensual/${ejercicio}/${mes}/periodificacion/propuesta`,
+    ),
+  listar: (ejercicio: number, mes: number) =>
+    request<PeriodificacionDto[]>(
+      `/cierre-mensual/${ejercicio}/${mes}/periodificaciones`,
+    ),
+  preparar: (ejercicio: number, mes: number, clave: string) =>
+    request<PeriodificacionDto>(
+      `/cierre-mensual/${ejercicio}/${mes}/periodificacion`,
+      postCo({}, clave),
+    ),
+  accion: (
+    id: string,
+    accion: 'recalcular' | 'aprobar',
+    version: number,
+    clave: string,
+  ) =>
+    request<PeriodificacionDto>(
+      `/cierre-mensual/periodificaciones/${id}/${accion}`,
+      postCo({}, clave, version),
+    ),
+  anular: (id: string, motivo: string, version: number, clave: string) =>
+    request<PeriodificacionDto>(
+      `/cierre-mensual/periodificaciones/${id}/anular`,
+      postCo({ motivo }, clave, version),
+    ),
+  reabrir: (
+    ejercicio: number,
+    mes: number,
+    motivo: string,
+    version: number,
+    clave: string,
+  ) =>
+    request<ReaperturaPeriodoDto>(
+      `/cierre-mensual/${ejercicio}/${mes}/reabrir`,
+      postCo({ motivo }, clave, version),
+    ),
+  reaperturas: (ejercicio: number, mes: number) =>
+    request<ReaperturaPeriodoDto[]>(
+      `/cierre-mensual/${ejercicio}/${mes}/reaperturas`,
+    ),
+};
+
 /* ──────────── Fase 28: e-factura, registro fiscal y liquidación automática ──────────── */
 
 /**
@@ -5079,6 +5148,49 @@ export const aplicacionCobrosApi = {
     ),
 };
 
+/** Opción 1: bloqueo automático de pagos por PRL/CAE caducada. */
+export const cumplimientoPagosApi = {
+  bloqueos: async (
+    q: { contactId?: string; estado?: BloqueoCumplimientoDto['estado'] } = {},
+  ) => {
+    const p = new URLSearchParams();
+    if (q.contactId) p.set('contactId', q.contactId);
+    if (q.estado) p.set('estado', q.estado);
+    const s = p.toString();
+    return bloqueoCumplimientoDtoSchema
+      .array()
+      .parse(
+        await request<unknown>(
+          `/cumplimiento-pagos/bloqueos${s ? `?${s}` : ''}`,
+        ),
+      );
+  },
+  evaluacion: async (contactId?: string) =>
+    evaluacionCumplimientoPagoDtoSchema
+      .array()
+      .parse(
+        await request<unknown>(
+          `/cumplimiento-pagos/evaluacion${contactId ? `?contactId=${contactId}` : ''}`,
+        ),
+      ),
+  sincronizar: async (clave: string, contactId?: string) =>
+    sincronizacionCumplimientoDtoSchema.parse(
+      await request<unknown>('/cumplimiento-pagos/sincronizar', {
+        method: 'POST',
+        body: JSON.stringify(contactId ? { contactId } : {}),
+        headers: idempotencyKey(clave),
+      }),
+    ),
+  revisar: async (id: string, version: number, clave: string) =>
+    bloqueoCumplimientoDtoSchema.parse(
+      await postVersionado(
+        `/cumplimiento-pagos/bloqueos/${id}/revisar`,
+        version,
+        clave,
+      ),
+    ),
+};
+
 /** Opción 1: propuestas de pago a proveedores por obra y bloqueos de pago. */
 export const propuestasPagoApi = {
   propuestas: async (
@@ -5144,5 +5256,70 @@ export const propuestasPagoApi = {
         clave,
         { motivo },
       ),
+    ),
+};
+
+/** Opción 2 · Tramo 2: control presupuestario por obra (vigente, desviaciones y alertas). */
+export const controlObraApi = {
+  consultar: (projectId: string, ejercicio?: number, mes?: number) =>
+    request<ControlObraDto>(
+      `/control-presupuestario/obras/${projectId}${
+        ejercicio && mes ? `?ejercicio=${ejercicio}&mes=${mes}` : ''
+      }`,
+    ),
+  modificaciones: (projectId: string) =>
+    request<ModificacionPresupuestoDto[]>(
+      `/control-presupuestario/obras/${projectId}/modificaciones`,
+    ),
+  preparar: (
+    projectId: string,
+    body: ModificacionPresupuestoCreateInput,
+    clave: string,
+  ) =>
+    request<ModificacionPresupuestoDto>(
+      `/control-presupuestario/obras/${projectId}/modificaciones`,
+      postCo(body, clave),
+    ),
+  decidir: (
+    id: string,
+    accion: 'aprobar' | 'rechazar' | 'anular',
+    version: number,
+    clave: string,
+    motivo?: string,
+  ) =>
+    request<ModificacionPresupuestoDto>(
+      `/control-presupuestario/modificaciones/${id}/${accion}`,
+      postCo(motivo ? { motivo } : {}, clave, version),
+    ),
+  fijarUmbrales: (
+    projectId: string,
+    body: UmbralesObraInput,
+    version: number,
+  ) =>
+    request<UmbralesObraDto>(
+      `/control-presupuestario/obras/${projectId}/umbrales`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(body),
+        headers: siVersion(version),
+      },
+    ),
+  evaluar: (projectId: string, ejercicio: number, mes: number, clave: string) =>
+    request<EvaluacionControlObraDto>(
+      `/control-presupuestario/obras/${projectId}/evaluar`,
+      postCo({ ejercicio, mes }, clave),
+    ),
+  fotos: (projectId: string) =>
+    request<FotoControlObraDto[]>(
+      `/control-presupuestario/obras/${projectId}/fotos`,
+    ),
+  alertas: (projectId: string) =>
+    request<AlertaDesviacionDto[]>(
+      `/control-presupuestario/obras/${projectId}/alertas`,
+    ),
+  reconocer: (id: string, nota: string, version: number, clave: string) =>
+    request<AlertaDesviacionDto>(
+      `/control-presupuestario/alertas/${id}/reconocer`,
+      postCo({ nota }, clave, version),
     ),
 };

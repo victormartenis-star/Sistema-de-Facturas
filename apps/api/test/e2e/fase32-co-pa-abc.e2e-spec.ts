@@ -30,6 +30,7 @@ import {
   createUserWithRole,
   ifMatch,
   registerUser,
+  reabrirPeriodo,
 } from './helpers';
 import { resetTestDb, seedCompany } from './reset-db';
 
@@ -243,7 +244,7 @@ describe('Fase 32 — CO-PA, ABC y conciliación WIP–PyG', () => {
     expect(
       (await api().get(`/co-pa/abc/${simulada.id}`).expect(200)).body.version,
     ).toBe(2);
-    await api().post('/contabilidad/periodos/2026/10/reabrir').expect(200);
+    expect((await reabrirPeriodo(app, token, 2026, 10)).status).toBe(200);
     await getDb()
       .update(projects)
       .set({ deletedAt: new Date() })

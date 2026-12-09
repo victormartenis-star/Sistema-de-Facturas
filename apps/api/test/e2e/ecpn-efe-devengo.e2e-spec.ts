@@ -5,6 +5,7 @@ import {
   createProject,
   createTestApp,
   registerUser,
+  reabrirPeriodo,
 } from './helpers';
 import { resetTestDb, seedCompany } from './reset-db';
 import { DevengoSchedulerService } from '../../src/avales/devengo-scheduler.service';
@@ -414,7 +415,7 @@ describe('ECPN, EFE, EVM BigInt, devengo por tramos y conciliación (integració
 
     // La tarea programada devenga octubre al reabrirlo, con el usuario de
     // sistema (fecha de referencia fija: el mes anterior es octubre).
-    await api().post('/contabilidad/periodos/2026/10/reabrir').expect(200);
+    expect((await reabrirPeriodo(app, token, 2026, 10)).status).toBe(200);
     await app.get(DevengoSchedulerService).handleCron('2026-11-15');
     const devOct = (
       await api().get('/avales/devengos?periodo=2026-10').expect(200)
