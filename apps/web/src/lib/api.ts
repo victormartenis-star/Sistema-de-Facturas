@@ -24,6 +24,10 @@ import {
   cobroRecibidoDtoSchema,
   bloqueoPagoDtoSchema,
   propuestaPagoDtoSchema,
+  bloqueoCumplimientoDtoSchema,
+  evaluacionCumplimientoPagoDtoSchema,
+  sincronizacionCumplimientoDtoSchema,
+  type BloqueoCumplimientoDto,
   type BloqueoPagoCreateInput,
   type EstadoPropuestaPago,
   type PropuestaPagoCreateInput,
@@ -5075,6 +5079,49 @@ export const aplicacionCobrosApi = {
         version,
         clave,
         datos ?? {},
+      ),
+    ),
+};
+
+/** Opción 1: bloqueo automático de pagos por PRL/CAE caducada. */
+export const cumplimientoPagosApi = {
+  bloqueos: async (
+    q: { contactId?: string; estado?: BloqueoCumplimientoDto['estado'] } = {},
+  ) => {
+    const p = new URLSearchParams();
+    if (q.contactId) p.set('contactId', q.contactId);
+    if (q.estado) p.set('estado', q.estado);
+    const s = p.toString();
+    return bloqueoCumplimientoDtoSchema
+      .array()
+      .parse(
+        await request<unknown>(
+          `/cumplimiento-pagos/bloqueos${s ? `?${s}` : ''}`,
+        ),
+      );
+  },
+  evaluacion: async (contactId?: string) =>
+    evaluacionCumplimientoPagoDtoSchema
+      .array()
+      .parse(
+        await request<unknown>(
+          `/cumplimiento-pagos/evaluacion${contactId ? `?contactId=${contactId}` : ''}`,
+        ),
+      ),
+  sincronizar: async (clave: string, contactId?: string) =>
+    sincronizacionCumplimientoDtoSchema.parse(
+      await request<unknown>('/cumplimiento-pagos/sincronizar', {
+        method: 'POST',
+        body: JSON.stringify(contactId ? { contactId } : {}),
+        headers: idempotencyKey(clave),
+      }),
+    ),
+  revisar: async (id: string, version: number, clave: string) =>
+    bloqueoCumplimientoDtoSchema.parse(
+      await postVersionado(
+        `/cumplimiento-pagos/bloqueos/${id}/revisar`,
+        version,
+        clave,
       ),
     ),
 };

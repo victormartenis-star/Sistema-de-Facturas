@@ -5,6 +5,8 @@ import { useRef, useState } from 'react';
 import {
   CRITERIOS_PROPUESTA_PAGO,
   TIPOS_BLOQUEO_PAGO,
+  textoMotivosCumplimiento,
+  type BloqueoCumplimientoDto,
   type BloqueoPagoDto,
   type CriterioPropuestaPago,
   type PropuestaPagoDto,
@@ -12,6 +14,7 @@ import {
 } from '@erp/shared';
 import {
   contactsApi,
+  cumplimientoPagosApi,
   formatEur,
   projectsApi,
   propuestasPagoApi,
@@ -21,6 +24,16 @@ import { nuevoUuid } from '@/lib/api-error';
 import { useAuth } from '@/lib/auth';
 import { aEscalado, euros } from '@/lib/facturacion-b2b';
 import { usePermisos } from '@/lib/permisos';
+import {
+  AMBITO_LABELS,
+  RESOLUCION_LABELS,
+  SEMAFORO_CLS,
+  SEMAFORO_LABELS,
+  bloqueosAutomaticos,
+  filasCumplimiento,
+  puedeRevisarCumplimiento,
+  semaforoCumplimiento,
+} from '@/lib/cumplimiento-pagos';
 import {
   MOTIVO_EXCLUSION_LABELS,
   lineaRevisable,
@@ -81,8 +94,200 @@ export default function PropuestasPagoPage() {
       {ver && (
         <Propuestas puedeAccion={puedeAccion} usuarioId={user?.id ?? null} />
       )}
+      {ver && <Cumplimiento puedeAccion={puedeAccion} />}
       {ver && <Bloqueos puedeCrear={puedeCrear} puedeAccion={puedeAccion} />}
     </div>
+  );
+}
+
+const CLAVE_CUMPLIMIENTO = ['propuestas-pago', 'cumplimiento'] as const;
+
+/**
+ * Semáforo PRL/CAE por proveedor y obra: documentación del proveedor (todas
+ * sus obras) y CAE de cada obra. Un bloqueo automático retiene sus
+ * vencimientos en las propuestas y la remesa; se resuelve al regularizar.
+ */
+function Cumplimiento({ puedeAccion }: { puedeAccion: boolean }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const avisarError = useAvisarError();
+  const clave = useClaves();
+  const sincro = useRef(nuevoUuid());
+  const [verResueltos, setVerResueltos] = useState(false);
+  const evaluacion = useQuery({
+    queryKey: [...CLAVE_CUMPLIMIENTO, 'evaluacion'],
+    queryFn: () => cumplimientoPagosApi.evaluacion(),
+  });
+  const bloqueos = useQuery({
+    queryKey: [...CLAVE_CUMPLIMIENTO, 'bloqueos'],
+    queryFn: () => cumplimientoPagosApi.bloqueos(),
+  });
+  const obras = useQuery({
+    queryKey: ['projects', 'todas'],
+    queryFn: () => projectsApi.list('', ''),
+  });
+  const obra = (id: string | null) => {
+    if (!id) return 'Todas las obras';
+    const o = (obras.data ?? []).find((p) => p.id === id);
+    return o ? `${o.code} · ${o.name}` : id;
+  };
+  const sincronizar = useMutation({
+    mutationFn: () => {
+      if (!puedeAccion) throw new Error('Acción no disponible');
+      return cumplimientoPagosApi.sincronizar(sincro.current);
+    },
+    onSuccess: (r) => {
+      sincro.current = nuevoUuid();
+      toast(
+        `Cumplimiento sincronizado: ${r.activados} activados, ${r.resueltos} resueltos, ${r.actualizados} actualizados`,
+      );
+      void qc.invalidateQueries({ queryKey: ['propuestas-pago'] });
+    },
+    onError: (e) => avisarError(e),
+  });
+  const revisar = useMutation({
+    mutationFn: (b: BloqueoCumplimientoDto) => {
+      if (!puedeRevisarCumplimiento(b, puedeAccion))
+        throw new Error('Acción no disponible');
+      return cumplimientoPagosApi.revisar(
+        b.id,
+        b.version,
+        clave(`${b.id}:${b.version}`),
+      );
+    },
+    onSuccess: (b) => {
+      toast(
+        b.estado === 'resuelto'
+          ? 'Bloqueo resuelto: los pagos vuelven a ser elegibles'
+          : 'El proveedor sigue incumpliendo',
+      );
+      void qc.invalidateQueries({ queryKey: ['propuestas-pago'] });
+    },
+    onError: (e) => avisarError(e),
+  });
+  const lista = bloqueos.data ?? [];
+  const historico = lista.filter((b) => b.estado === 'resuelto');
+  return (
+    <section aria-label="Cumplimiento PRL/CAE" className={seccionCls}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold">Cumplimiento PRL/CAE</h2>
+        {puedeAccion && (
+          <button
+            type="button"
+            className={btnGhostCls}
+            disabled={sincronizar.isPending}
+            onClick={() => sincronizar.mutate()}
+          >
+            Sincronizar cumplimiento
+          </button>
+        )}
+      </div>
+      <p className="text-xs text-gray-500">
+        La documentación caducada, rechazada o ausente bloquea los pagos al
+        proveedor en todas sus obras; la CAE suspendida o caducada, solo en esa
+        obra. Sus vencimientos quedan fuera de las propuestas y de la remesa
+        hasta regularizar.
+      </p>
+      {evaluacion.isError && <ErrorBanner message={evaluacion.error.message} />}
+      {bloqueos.isError && <ErrorBanner message={bloqueos.error.message} />}
+      <table className="w-full text-left">
+        <thead className="text-xs text-gray-500">
+          <tr>
+            <th className="py-1">Proveedor</th>
+            <th>Semáforo</th>
+            <th>Ámbito</th>
+            <th>Motivos</th>
+            <th className="text-right">Vencimientos retenidos</th>
+            <th className="text-right">Importe retenido</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {(evaluacion.data ?? []).map((e) => {
+            const color = semaforoCumplimiento(e);
+            return filasCumplimiento(e, lista).map((a, i) => {
+              const b = a.bloqueo;
+              return (
+                <tr
+                  key={`${e.contactId}:${a.ambito ?? 'ok'}:${a.obraId ?? ''}`}
+                  data-cumplimiento-contacto={e.contactId}
+                  data-semaforo={color}
+                  className="border-t align-top"
+                >
+                  <td className="py-1">{i === 0 ? e.proveedor : ''}</td>
+                  <td>
+                    {i === 0 && (
+                      <span
+                        className={`rounded px-2 py-0.5 text-xs ${SEMAFORO_CLS[color]}`}
+                      >
+                        {SEMAFORO_LABELS[color]}
+                        {e.exento ? ' · exento' : ''}
+                      </span>
+                    )}
+                  </td>
+                  <td>
+                    {a.ambito
+                      ? `${AMBITO_LABELS[a.ambito]}${a.ambito === 'cae_obra' ? ` · ${obra(a.obraId)}` : ''}`
+                      : e.requiere
+                        ? 'Documentación al día'
+                        : 'Sin homologación exigida'}
+                  </td>
+                  <td className="text-xs">
+                    {a.motivos.length
+                      ? textoMotivosCumplimiento(a.motivos)
+                      : a.cumpleYa
+                        ? 'Ya cumple: pendiente de revisar'
+                        : ''}
+                  </td>
+                  <td className="text-right">
+                    {i === 0 ? e.vencimientosAfectados : ''}
+                  </td>
+                  <td className="text-right">
+                    {i === 0 ? eur(e.retenidoCentimos) : ''}
+                  </td>
+                  <td className="text-right">
+                    {b && puedeRevisarCumplimiento(b, puedeAccion) && (
+                      <button
+                        type="button"
+                        className={btnGhostCls}
+                        disabled={revisar.isPending}
+                        onClick={() => revisar.mutate(b)}
+                      >
+                        Revisar
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              );
+            });
+          })}
+        </tbody>
+      </table>
+      {(evaluacion.data ?? []).length === 0 && !evaluacion.isLoading && (
+        <p className="text-gray-500">
+          Sin proveedores sujetos a homologación PRL o CAE.
+        </p>
+      )}
+      <label className="flex items-center gap-2 text-xs">
+        <input
+          type="checkbox"
+          checked={verResueltos}
+          onChange={(e) => setVerResueltos(e.target.checked)}
+        />
+        Ver bloqueos resueltos ({historico.length})
+      </label>
+      {verResueltos && (
+        <ul aria-label="Bloqueos PRL/CAE resueltos" className="space-y-1">
+          {historico.map((b) => (
+            <li key={b.id} data-cumplimiento-id={b.id} className="text-xs">
+              {b.proveedor} · {AMBITO_LABELS[b.ambito]} · {obra(b.obraId)} ·{' '}
+              {b.resolucion ? RESOLUCION_LABELS[b.resolucion] : ''} ·{' '}
+              {b.resueltoEn?.slice(0, 10)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -488,6 +693,12 @@ function Bloqueos({
     queryKey: ['propuestas-pago', 'bloqueos'],
     queryFn: () => propuestasPagoApi.bloqueos(),
   });
+  // Los bloqueos del cumplimiento PRL/CAE se resuelven solos (409 si se levantan).
+  const cumplimiento = useQuery({
+    queryKey: [...CLAVE_CUMPLIMIENTO, 'bloqueos'],
+    queryFn: () => cumplimientoPagosApi.bloqueos(),
+  });
+  const automaticos = bloqueosAutomaticos(cumplimiento.data ?? []);
   const nombre = (id: string) =>
     (proveedores.data ?? []).find((c) => c.id === id)?.legalName ?? id;
   const bloquear = useMutation({
@@ -604,7 +815,12 @@ function Bloqueos({
               {nombre(b.contactId)} · {b.tipo} · {b.estado}
             </span>
             <span className="text-xs text-gray-500">{b.motivo}</span>
-            {puedeLevantar(b, puedeAccion) && (
+            {automaticos.has(b.id) && (
+              <span className="rounded bg-red-100 px-2 py-0.5 text-xs text-red-800">
+                Automático PRL/CAE
+              </span>
+            )}
+            {puedeLevantar(b, puedeAccion) && !automaticos.has(b.id) && (
               <button
                 type="button"
                 className={btnGhostCls}
