@@ -34,6 +34,7 @@ import { registrarFacturacionB2b } from './tools/facturacion-b2b';
 import { registrarAplicacionCobros } from './tools/aplicacion-cobros';
 import { registrarPropuestasPago } from './tools/propuestas-pago';
 import { registrarCumplimientoPagos } from './tools/cumplimiento-pagos';
+import { registrarCierreMensual } from './tools/cierre-mensual';
 import { registrarPlanificacion } from './tools/planificacion';
 import { registrarCoPa } from './tools/co-pa';
 import { registrarContabilidad } from './tools/contabilidad';
@@ -97,6 +98,7 @@ async function main() {
   registrarAplicacionCobros(server);
   registrarPropuestasPago(server);
   registrarCumplimientoPagos(server);
+  registrarCierreMensual(server);
   registrarPlanificacion(server);
   registrarCoPa(server);
   registrarContabilidad(server);
