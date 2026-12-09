@@ -750,6 +750,13 @@
       "when": 1796820122593,
       "tag": "0106_cierre_mensual_periodificaciones",
       "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1796834957512,
+      "tag": "0107_control_presupuestario_obra",
+      "breakpoints": true
     }
   ]
 }
