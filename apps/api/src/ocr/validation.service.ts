@@ -27,7 +27,16 @@ import { DbService } from '../db/db.service';
 import { InvoicesService } from '../invoices/invoices.service';
 import { PurchaseOrdersService } from '../purchase-orders/purchase-orders.service';
 import { DeliveryNotesService } from '../delivery-notes/delivery-notes.service';
+import { exigirObraAccesible } from '../common/acceso-obra';
 import { ExtractionService } from './extraction.service';
+
+function documentoDeEmpresa(doc: Pick<Document, 'id' | 'companyId'>) {
+  return and(
+    eq(documents.id, doc.id),
+    eq(documents.companyId, doc.companyId),
+    isNull(documents.deletedAt),
+  );
+}
 
 function toExtractionDto(row: Extraction): ExtractionDto {
   return {
@@ -75,7 +84,10 @@ export class ValidationService {
       .orderBy(desc(documents.createdAt));
     if (docs.length === 0) return [];
 
-    const latest = await this.latestByDocument(docs.map((d) => d.id));
+    const latest = await this.latestByDocument(
+      companyId,
+      docs.map((d) => d.id),
+    );
     const items: ValidationItemDto[] = [];
 
     for (const doc of docs) {
@@ -139,10 +151,13 @@ export class ValidationService {
   ): Promise<ValidationResultDto> {
     const doc = await this.findDocument(documentId);
     const data = extractionValidateSchema.parse(input);
+    // La FK de `project_id` no comprueba la empresa: sin esto se podía colgar
+    // el documento (y la factura/albarán) de una obra de otra empresa.
+    if (data.projectId) await exigirObraAccesible(this.dbs, data.projectId);
     const [latest] = await this.dbs.db
       .select()
       .from(extractions)
-      .where(eq(extractions.documentId, documentId))
+      .where(eq(extractions.documentId, doc.id))
       .orderBy(desc(extractions.createdAt))
       .limit(1);
     if (!latest) {
@@ -169,7 +184,7 @@ export class ValidationService {
         ...(data.projectId !== undefined && { projectId: data.projectId }),
         updatedAt: new Date(),
       })
-      .where(eq(documents.id, documentId));
+      .where(documentoDeEmpresa(doc));
 
     const messages: string[] = ['Documento validado'];
     if (invoiceId) messages.push('factura creada en borrador');
@@ -186,11 +201,11 @@ export class ValidationService {
 
   /** Descarta el documento: no es un gasto contable o la lectura no sirve. */
   async reject(documentId: string): Promise<void> {
-    await this.findDocument(documentId);
+    const doc = await this.findDocument(documentId);
     await this.dbs.db
       .update(documents)
       .set({ status: 'rechazado', updatedAt: new Date() })
-      .where(eq(documents.id, documentId));
+      .where(documentoDeEmpresa(doc));
   }
 
   private async createInvoiceFrom(
@@ -307,16 +322,25 @@ export class ValidationService {
     );
   }
 
+  /** Última lectura de cada documento, solo de documentos de `companyId`. */
   private async latestByDocument(
+    companyId: string,
     ids: string[],
   ): Promise<Map<string, Extraction>> {
     const rows = await this.dbs.db
-      .select()
+      .select({ extraccion: extractions })
       .from(extractions)
-      .where(inArray(extractions.documentId, ids))
+      .innerJoin(documents, eq(extractions.documentId, documents.id))
+      .where(
+        and(
+          inArray(extractions.documentId, ids),
+          eq(documents.companyId, companyId),
+          isNull(documents.deletedAt),
+        ),
+      )
       .orderBy(desc(extractions.createdAt));
     const map = new Map<string, Extraction>();
-    for (const row of rows) {
+    for (const { extraccion: row } of rows) {
       if (!map.has(row.documentId)) map.set(row.documentId, row);
     }
     return map;

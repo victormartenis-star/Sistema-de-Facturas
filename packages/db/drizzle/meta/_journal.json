@@ -757,6 +757,13 @@
       "when": 1796834957512,
       "tag": "0107_control_presupuestario_obra",
       "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1796837685608,
+      "tag": "0108_edt_subcontrata_version_default",
+      "breakpoints": true
     }
   ]
 }
