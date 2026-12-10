@@ -205,7 +205,7 @@ describe('Opción 2 · cierre mensual asistido y periodificaciones', () => {
     await albaran(obraA, proveedor1, '2026-11-01', '999.00');
 
     const c = await cockpit();
-    expect(c.tareas).toHaveLength(16);
+    expect(c.tareas).toHaveLength(18);
     expect(tarea(c, 'periodificacion_costes')).toMatchObject({
       satisfecha: false,
       automatico: { estado: 'pendiente', incidencias: 3, importe: 1100.13 },

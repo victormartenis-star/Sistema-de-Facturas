@@ -66,6 +66,8 @@ import {
 import { getRequestContext } from '../common/request-context';
 import { exigirIfMatchPositivo } from '../common/version';
 import { ContabilidadService } from '../contabilidad/contabilidad.service';
+import { DevengoInteresesPolizasService } from '../devengo-intereses-polizas/devengo-intereses-polizas.service';
+import { RevaloracionDivisasService } from '../revaloracion-divisas/revaloracion-divisas.service';
 import { DbService } from '../db/db.service';
 
 const CONFLICTOS = new Set<string>(CODIGOS_CONFLICTO_CIERRE_MENSUAL);
@@ -119,6 +121,8 @@ export class CierreMensualService {
     private readonly dbs: DbService,
     private readonly audit: AuditService,
     private readonly contabilidad: ContabilidadService,
+    private readonly revaloracion: RevaloracionDivisasService,
+    private readonly devengoIntereses: DevengoInteresesPolizasService,
   ) {}
 
   private usuario(): string {
@@ -231,6 +235,14 @@ export class CierreMensualService {
           }),
         );
       }
+      case 'revaloracion_divisas':
+        return enEuros(
+          await this.revaloracion.controlCierre(ex, p.ejercicio, p.mes),
+        );
+      case 'devengo_intereses_polizas':
+        return enEuros(
+          await this.devengoIntereses.controlCierre(ex, p.ejercicio, p.mes),
+        );
       case 'facturas_borrador': {
         const [f] = await ex
           .select({

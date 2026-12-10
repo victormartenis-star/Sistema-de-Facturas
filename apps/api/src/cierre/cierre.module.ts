@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { ContabilidadModule } from '../contabilidad/contabilidad.module';
 import { CostControlModule } from '../cost-control/cost-control.module';
+import { DevengoInteresesPolizasModule } from '../devengo-intereses-polizas/devengo-intereses-polizas.module';
+import { RevaloracionDivisasModule } from '../revaloracion-divisas/revaloracion-divisas.module';
 import { CierreMensualController } from './cierre-mensual.controller';
 import { CierreMensualService } from './cierre-mensual.service';
 import { CierreController } from './cierre.controller';
@@ -14,7 +16,12 @@ import { ReaperturaContableController } from './reapertura-contable.controller';
  * Opción 2: cierre mensual asistido (periodificaciones y reapertura).
  */
 @Module({
-  imports: [ContabilidadModule, CostControlModule],
+  imports: [
+    ContabilidadModule,
+    CostControlModule,
+    RevaloracionDivisasModule,
+    DevengoInteresesPolizasModule,
+  ],
   controllers: [
     CierreController,
     CierreMensualController,

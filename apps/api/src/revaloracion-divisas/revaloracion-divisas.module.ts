@@ -8,5 +8,6 @@ import { RevaloracionDivisasService } from './revaloracion-divisas.service';
   imports: [ContabilidadModule],
   controllers: [RevaloracionDivisasController],
   providers: [RevaloracionDivisasService],
+  exports: [RevaloracionDivisasService],
 })
 export class RevaloracionDivisasModule {}

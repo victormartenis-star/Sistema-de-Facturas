@@ -29,6 +29,7 @@ import {
   comisionesAvalPrevistas,
   disponibleCreditoEn,
   escenariosLiquidez,
+  flujosInteresesPolizas,
   flujosVencimientoCredito,
   fromCents,
   liquidezQuerySchema,
@@ -43,6 +44,7 @@ import {
 } from '@erp/shared';
 import { ContabilidadService } from '../contabilidad/contabilidad.service';
 import { DbService } from '../db/db.service';
+import { DevengoInteresesPolizasService } from '../devengo-intereses-polizas/devengo-intereses-polizas.service';
 import { reglaBanca } from './comun';
 import { CreditoService } from './credito.service';
 
@@ -73,6 +75,7 @@ export class LiquidezService {
     private readonly dbs: DbService,
     private readonly contabilidad: ContabilidadService,
     private readonly credito: CreditoService,
+    private readonly devengoIntereses: DevengoInteresesPolizasService,
   ) {}
 
   async prevision(input: LiquidezQuery): Promise<LiquidezDto> {
@@ -342,6 +345,26 @@ export class LiquidezService {
     }));
     flujos.push(...flujosVencimientoCredito(lineasCredito, desde, hasta));
 
+    // 7. Fase 38.2: intereses de las pólizas activas (lo devengado sin
+    // liquidar más lo previsto por mes con el dispuesto actual), pagados a
+    // fin de mes o al vencimiento. Supuesto `interesesPolizas` (por defecto sí).
+    const interesesPolizas = ajustes.interesesPolizas;
+    const activas = new Set(polizas.filter((l) => l.isActive).map((l) => l.id));
+    if (interesesPolizas && activas.size > 0) {
+      const alCorte = (
+        await this.devengoIntereses.polizasAlCorte(db, addDays(desde, -1))
+      ).filter((x) => activas.has(x.creditLineId));
+      const intereses = reglaBanca(() =>
+        flujosInteresesPolizas({ polizas: alCorte, desde, hasta, base: 360 }),
+      );
+      for (const f of intereses.flujos)
+        flujos.push({
+          fecha: f.fecha,
+          importe: centsToNumeric(-f.importe),
+          categoria: 'intereses_polizas',
+        });
+    }
+
     const proyeccion = proyectarLiquidez({
       desde,
       horizontes,
@@ -368,7 +391,13 @@ export class LiquidezService {
         nombre: c.name,
         saldo: Number(c.saldo),
       })),
-      supuestos: { plazoCobroDias, plazoPagoDias, horizontes, origen },
+      supuestos: {
+        plazoCobroDias,
+        plazoPagoDias,
+        interesesPolizas,
+        horizontes,
+        origen,
+      },
       credito: {
         lineas: polizas.map((l) => this.credito.dto(l)),
         limiteTotal: fromCents(suma((l) => l.limitAmount)),

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AprobacionesModule } from '../aprobaciones/aprobaciones.module';
 import { ContabilidadModule } from '../contabilidad/contabilidad.module';
+import { DevengoInteresesPolizasModule } from '../devengo-intereses-polizas/devengo-intereses-polizas.module';
 import { GrcModule } from '../grc/grc.module';
 import { BancaController } from './banca.controller';
 import { CreditoService } from './credito.service';
@@ -22,7 +23,12 @@ import { TesoreriaObraService } from './tesoreria-obra.service';
  * bloqueo automático de pagos por documentación PRL/CAE caducada (Opción 1).
  */
 @Module({
-  imports: [ContabilidadModule, GrcModule, AprobacionesModule],
+  imports: [
+    ContabilidadModule,
+    GrcModule,
+    AprobacionesModule,
+    DevengoInteresesPolizasModule,
+  ],
   controllers: [
     BancaController,
     TesoreriaObraController,

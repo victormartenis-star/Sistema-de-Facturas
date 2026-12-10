@@ -23,6 +23,7 @@ import {
   ErrorDevengoIntereses,
   asientoDevengoIntereses,
   calcularDevengoIntereses,
+  controlDevengoInteresesCierre,
   cuadreAsiento,
   devengoInteresesDtoSchema,
   exigirDevengoInteresesContabilizable,
@@ -36,6 +37,7 @@ import {
   validarAprobacionDevengoIntereses,
   type BaseDevengoIntereses,
   type CalculoDevengoIntereses,
+  type ControlPrevio,
   type DevengoInteresesDto,
   type EstadoDevengoIntereses,
   type PolizaAlCorte,
@@ -148,7 +150,7 @@ export class DevengoInteresesPolizasService {
    * Pólizas de la empresa con su dispuesto actual, los movimientos vigentes
    * que lo mueven y el fin del último periodo de intereses liquidado.
    */
-  private async polizas(ex: DbOrTx, corte: string): Promise<PolizaAlCorte[]> {
+  async polizasAlCorte(ex: DbOrTx, corte: string): Promise<PolizaAlCorte[]> {
     const companyId = this.dbs.getCompanyId();
     const lineas = await ex
       .select()
@@ -212,7 +214,7 @@ export class DevengoInteresesPolizasService {
     corte: string,
     base: BaseDevengoIntereses,
   ): Promise<CalculoDevengoIntereses> {
-    const polizas = await this.polizas(ex, corte);
+    const polizas = await this.polizasAlCorte(ex, corte);
     return regla(() => calcularDevengoIntereses({ polizas, corte, base }));
   }
 
@@ -234,6 +236,36 @@ export class DevengoInteresesPolizasService {
       polizasSinTipo: c.polizasSinTipo,
       polizasSinIntereses: c.polizasSinIntereses,
       avisos: c.avisos,
+    });
+  }
+
+  /**
+   * Fase 38.2 — control `devengo_intereses_polizas` del checklist de cierre
+   * (con `ex` se recalcula dentro de la transacción del cierre).
+   */
+  async controlCierre(
+    ex: DbOrTx,
+    ejercicio: number,
+    mes: number,
+  ): Promise<ControlPrevio> {
+    const f = this.fechas(ejercicio, mes);
+    const [aprobado] = await ex
+      .select({ total: creditInterestAccruals.totalCents })
+      .from(creditInterestAccruals)
+      .where(
+        and(
+          eq(creditInterestAccruals.companyId, this.dbs.getCompanyId()),
+          eq(creditInterestAccruals.year, ejercicio),
+          eq(creditInterestAccruals.month, mes),
+          eq(creditInterestAccruals.status, 'aprobado'),
+        ),
+      );
+    const calculo = aprobado
+      ? { lineas: [], total: 0n, polizasSinTipo: [] }
+      : await this.calcular(ex, f.hasta, BASE_POR_DEFECTO);
+    return controlDevengoInteresesCierre({
+      calculo,
+      aprobado: aprobado ?? null,
     });
   }
 

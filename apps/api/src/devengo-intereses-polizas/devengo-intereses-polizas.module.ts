@@ -8,5 +8,6 @@ import { DevengoInteresesPolizasService } from './devengo-intereses-polizas.serv
   imports: [ContabilidadModule],
   controllers: [DevengoInteresesPolizasController],
   providers: [DevengoInteresesPolizasService],
+  exports: [DevengoInteresesPolizasService],
 })
 export class DevengoInteresesPolizasModule {}

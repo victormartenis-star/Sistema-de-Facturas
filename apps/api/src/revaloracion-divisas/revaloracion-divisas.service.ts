@@ -26,6 +26,7 @@ import {
   MONEDA_FUNCIONAL_REVALORACION,
   asientoRevaloracion,
   calcularRevaloracion,
+  controlRevaloracionCierre,
   cuadreAsiento,
   exigirRevaloracionContabilizable,
   fechasCierreMes,
@@ -39,6 +40,7 @@ import {
   toCents,
   validarAprobacionRevaloracion,
   type CalculoRevaloracion,
+  type ControlPrevio,
   type EstadoRevaloracion,
   type PropuestaRevaloracionDto,
   type RevaloracionDto,
@@ -363,6 +365,33 @@ export class RevaloracionDivisasService {
       }),
     );
     return { calculo, tipos };
+  }
+
+  /**
+   * Fase 38.2 — control `revaloracion_divisas` del checklist de cierre
+   * (con `ex` se recalcula dentro de la transacción del cierre).
+   */
+  async controlCierre(
+    ex: DbOrTx,
+    ejercicio: number,
+    mes: number,
+  ): Promise<ControlPrevio> {
+    const f = this.fechas(ejercicio, mes);
+    const [aprobada] = await ex
+      .select({ neto: fxRevaluations.netCents })
+      .from(fxRevaluations)
+      .where(
+        and(
+          eq(fxRevaluations.companyId, this.dbs.getCompanyId()),
+          eq(fxRevaluations.year, ejercicio),
+          eq(fxRevaluations.month, mes),
+          eq(fxRevaluations.status, 'aprobada'),
+        ),
+      );
+    const calculo = aprobada
+      ? { lineas: [], ganancias: 0n, perdidas: 0n, monedasSinTipo: [] }
+      : (await this.calcular(ex, ejercicio, mes, f.hasta)).calculo;
+    return controlRevaloracionCierre({ calculo, aprobada: aprobada ?? null });
   }
 
   async propuesta(

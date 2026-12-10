@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { HttpException, Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import {
   bankAccounts,
@@ -43,7 +43,11 @@ import {
 import { AuditService } from '../audit/audit.service';
 import { cambiarEstado } from '../common/cambiar-estado';
 import { usuarioPersistible } from '../common/request-context';
-import { conflictoVersion, verificarVersion } from '../common/version';
+import {
+  conflictoVersion,
+  exigirVersionActivo,
+  verificarVersion,
+} from '../common/version';
 import { ContabilidadService } from '../contabilidad/contabilidad.service';
 import { DbService } from '../db/db.service';
 import { errorBanca, reglaBanca } from './comun';
@@ -681,6 +685,7 @@ export class CreditoService {
       pesimistaCobrosPct: Number(s.pessimisticCollectionPct),
       pesimistaRetrasoDias: s.pessimisticDelayDays,
       optimistaComprasPct: Number(s.optimisticPurchasesPct),
+      interesesPolizas: s.includeCreditInterest,
       version: s.version,
     };
   }
@@ -716,6 +721,7 @@ export class CreditoService {
       pessimisticCollectionPct: d.pesimistaCobrosPct.toFixed(2),
       pessimisticDelayDays: d.pesimistaRetrasoDias,
       optimisticPurchasesPct: d.optimistaComprasPct.toFixed(2),
+      includeCreditInterest: d.interesesPolizas ?? true,
       updatedBy: usuarioPersistible(),
     };
     const fila = await this.dbs.db.transaction(async (tx) => {
@@ -741,6 +747,17 @@ export class CreditoService {
         });
         return s;
       }
+      // Edición: If-Match obligatorio (política `EXIGIR_VERSION`); evita que un
+      // cliente sin el supuesto `interesesPolizas` lo pise sin saberlo.
+      if (version === undefined && exigirVersionActivo())
+        throw new HttpException(
+          {
+            code: 'PRECONDITION_REQUIRED',
+            message:
+              'Falta la cabecera If-Match con la versión de la configuración de liquidez',
+          },
+          428,
+        );
       verificarVersion(actual.version, version);
       const [s] = await tx
         .update(liquiditySettings)

@@ -842,6 +842,8 @@ export class CierreService {
           out[codigo] = await this.stock(tx);
           break;
         case 'periodificacion_costes':
+        case 'revaloracion_divisas':
+        case 'devengo_intereses_polizas':
           out[codigo] = (await this.cierreMensual.controlPrevio(
             codigo,
             p,
