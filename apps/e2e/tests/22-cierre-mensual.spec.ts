@@ -6,6 +6,7 @@ import type {
   PoliticaCierreDto,
   ReaperturaPeriodoDto,
 } from '@erp/shared';
+import { buscarMesLibre } from './mes-libre';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -95,11 +96,21 @@ test('cierre mensual asistido: periodificación con SoD, cierre y reapertura con
   });
   const gerente = await login(emailGerente);
 
-  // Mes anterior: un albarán validado sin factura a mitad de mes.
-  const hoy = new Date();
-  const ejercicio =
-    hoy.getMonth() === 0 ? hoy.getFullYear() - 1 : hoy.getFullYear();
-  const mes = hoy.getMonth() === 0 ? 12 : hoy.getMonth();
+  // Mes abierto más reciente sin periodificación viva (el anterior al actual
+  // en la primera pasada; ver `buscarMesLibre`): un albarán validado sin
+  // factura a mitad de mes.
+  const { ejercicio, mes } = await buscarMesLibre(
+    request,
+    apiUrl,
+    auth(admin),
+    1,
+    async (m) =>
+      (
+        await leer<PeriodificacionDto[]>(
+          `/cierre-mensual/${m.ejercicio}/${m.mes}/periodificaciones`,
+        )
+      ).every((p) => p.estado === 'anulada'),
+  );
   const fecha = `${ejercicio}-${String(mes).padStart(2, '0')}-15`;
   const obra = await post<{ id: string }>('/projects', {
     code: `CM-${id}`,
