@@ -5,6 +5,7 @@ import type {
   CierreCopaDto,
   ComplementariaDto,
 } from '@erp/shared';
+import { buscarMesLibre } from './mes-libre';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -137,8 +138,25 @@ test('cierre de la Opción 2: complementaria con SoD, desglose por capítulo y c
     legalName: `Hormigones ${id}`,
   });
   const hoy = new Date().toISOString().slice(0, 10);
-  const ejercicio = Number(hoy.slice(0, 4));
-  const mes = Number(hoy.slice(5, 7));
+  // Mes más reciente (el actual en la primera pasada) sin complementaria viva
+  // ni cierre CO-PA: los dos son únicos por mes (ver `buscarMesLibre`).
+  const { ejercicio, mes } = await buscarMesLibre(
+    request,
+    apiUrl,
+    auth,
+    0,
+    async (m) =>
+      (
+        await leer<ComplementariaDto[]>(
+          `/cierre-mensual/${m.ejercicio}/${m.mes}/complementarias`,
+        )
+      ).every((c) => c.estado === 'anulada') &&
+      (
+        await leer<CierreCopaDto>(
+          `/control-presupuestario/copa/cierres?ejercicio=${m.ejercicio}&mes=${m.mes}`,
+        )
+      ).cierres.length === 0,
+  );
   await enviar('post', '/compras/pedidos', {
     projectId: obra.id,
     contactId: proveedor.id,
