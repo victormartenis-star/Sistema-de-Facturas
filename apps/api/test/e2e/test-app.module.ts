@@ -46,6 +46,7 @@ import { HoldingModule } from '../../src/holding/holding.module';
 import { ControlAnaliticoModule } from '../../src/control-analitico/control-analitico.module';
 import { CierreModule } from '../../src/cierre/cierre.module';
 import { RevaloracionDivisasModule } from '../../src/revaloracion-divisas/revaloracion-divisas.module';
+import { DevengoInteresesPolizasModule } from '../../src/devengo-intereses-polizas/devengo-intereses-polizas.module';
 import { WipModule } from '../../src/wip/wip.module';
 import { AvalesModule } from '../../src/avales/avales.module';
 import { CarteraModule } from '../../src/cartera/cartera.module';
@@ -131,6 +132,7 @@ import { SubcontratasModule } from '../../src/modules/subcontratas/subcontratas.
     ControlAnaliticoModule,
     CierreModule,
     RevaloracionDivisasModule,
+    DevengoInteresesPolizasModule,
     WipModule,
     AvalesModule,
     CarteraModule,
