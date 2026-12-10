@@ -293,7 +293,10 @@ export default function LiquidezPage() {
             ): certificaciones cobradas a {d.supuestos.plazoCobroDias} días y
             pedidos pagados a {d.supuestos.plazoPagoDias} días de su fecha. Con
             una cuenta elegida solo cuentan las remesas, talones, avales y
-            pólizas de esa cuenta.
+            pólizas de esa cuenta.{' '}
+            {d.supuestos.interesesPolizas
+              ? 'Incluye los intereses previstos de las pólizas (lo devengado sin liquidar y lo de cada mes, pagado a fin de mes).'
+              : 'Sin intereses de pólizas (supuesto desactivado).'}
           </p>
           <Escenarios d={d} />
         </>
@@ -994,7 +997,7 @@ function Supuestos() {
   }, [guardar.isPending, guarda]);
   if (!form) return null;
   const campo = (
-    k: Exclude<keyof typeof form, 'horizontes'>,
+    k: Exclude<keyof typeof form, 'horizontes' | 'interesesPolizas'>,
     texto: string,
   ) => (
     <label className="text-xs text-gray-600">
@@ -1039,6 +1042,16 @@ function Supuestos() {
           {campo('pesimistaCobrosPct', 'Pesimista: % cobrado')}
           {campo('pesimistaRetrasoDias', 'Pesimista: retraso (días)')}
           {campo('optimistaComprasPct', 'Optimista: % compras')}
+          <label className="flex items-center gap-1 text-xs text-gray-600">
+            <input
+              type="checkbox"
+              checked={form.interesesPolizas}
+              onChange={(e) =>
+                setForm({ ...form, interesesPolizas: e.target.checked })
+              }
+            />
+            Restar intereses de pólizas
+          </label>
           <button
             type="submit"
             className={btnPrimaryCls}
