@@ -68,6 +68,7 @@ export const ORIGENES_ASIENTO = [
   'devolucion_mantenimiento',
   'periodificacion',
   'revaloracion_divisa',
+  'devengo_intereses_poliza',
 ] as const;
 export type OrigenAsiento = (typeof ORIGENES_ASIENTO)[number];
 
@@ -100,6 +101,8 @@ export const ORIGEN_ASIENTO_LABELS: Record<OrigenAsiento, string> = {
   devolucion_mantenimiento: 'Devolución de repuestos de orden de trabajo',
   periodificacion: 'Periodificación de costes devengados no facturados',
   revaloracion_divisa: 'Revaloración de saldos en divisa al cierre',
+  devengo_intereses_poliza:
+    'Devengo de intereses de pólizas de crédito al cierre',
 };
 
 export const ESTADOS_ASIENTO = ['contabilizado', 'anulado'] as const;
@@ -182,6 +185,16 @@ export function planContableBase(): CuentaPlan[] {
     c('5201', 'Deudas a corto plazo por crédito dispuesto', 'pasivo'),
     c('526', 'Dividendo activo a pagar', 'pasivo'),
     c('5260', 'Dividendo activo a pagar', 'pasivo'),
+    c(
+      '527',
+      'Intereses a corto plazo de deudas con entidades de crédito',
+      'pasivo',
+    ),
+    c(
+      '5270',
+      'Intereses a corto plazo de deudas con entidades de crédito',
+      'pasivo',
+    ),
     c('410', 'Acreedores por prestaciones de servicios', 'pasivo'),
     c('4100', 'Acreedores por prestaciones de servicios', 'pasivo'),
     c('212', 'Instalaciones técnicas', 'activo'),

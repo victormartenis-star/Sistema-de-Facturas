@@ -4618,6 +4618,8 @@ export const journalEntrySourceEnum = pgEnum('journal_entry_source', [
   'periodificacion',
   /** Revaloración de saldos bancarios en divisa al cierre (0110). */
   'revaloracion_divisa',
+  /** Devengo de intereses de pólizas de crédito al cierre (0111). */
+  'devengo_intereses_poliza',
 ]);
 
 export const journalEntryStatusEnum = pgEnum('journal_entry_status', [

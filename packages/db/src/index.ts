@@ -13,6 +13,7 @@ import * as cierreMensual from './schema-cierre-mensual';
 import * as controlObra from './schema-control-presupuestario-obra';
 import * as analiticaObra from './schema-analitica-obra';
 import * as revaloracionDivisas from './schema-revaloracion-divisas';
+import * as devengoInteresesPolizas from './schema-devengo-intereses-polizas';
 
 export * from './schema';
 export * from './schema-co-pa';
@@ -27,6 +28,7 @@ export * from './schema-cierre-mensual';
 export * from './schema-control-presupuestario-obra';
 export * from './schema-analitica-obra';
 export * from './schema-revaloracion-divisas';
+export * from './schema-devengo-intereses-polizas';
 export const schema: typeof base &
   typeof coPa &
   typeof planificacion &
@@ -39,7 +41,8 @@ export const schema: typeof base &
   typeof cierreMensual &
   typeof controlObra &
   typeof analiticaObra &
-  typeof revaloracionDivisas = {
+  typeof revaloracionDivisas &
+  typeof devengoInteresesPolizas = {
   ...base,
   ...coPa,
   ...planificacion,
@@ -53,6 +56,7 @@ export const schema: typeof base &
   ...controlObra,
   ...analiticaObra,
   ...revaloracionDivisas,
+  ...devengoInteresesPolizas,
 };
 
 export type Db = NodePgDatabase<typeof schema>;
