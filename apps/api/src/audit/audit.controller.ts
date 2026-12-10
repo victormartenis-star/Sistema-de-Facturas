@@ -1,6 +1,10 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { auditQuerySchema } from '@erp/shared';
+import {
+  auditQuerySchema,
+  ROLES_DIRECCION,
+  ROLES_SOLO_ADMIN,
+} from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { AuditIntegrityService } from './audit-integrity.service';
@@ -8,7 +12,7 @@ import { AuditService } from './audit.service';
 import type { AuditQuery } from '@erp/shared';
 
 @Controller('audit')
-@Roles('admin', 'gerente')
+@Roles(...ROLES_DIRECCION)
 export class AuditController {
   constructor(
     private readonly service: AuditService,
@@ -21,7 +25,7 @@ export class AuditController {
    * `@Roles('admin')` en el handler prevalece sobre el de la clase.
    */
   @Get('verify-integrity')
-  @Roles('admin')
+  @Roles(...ROLES_SOLO_ADMIN)
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   verifyIntegrity() {
     return this.integrity.verificar();

@@ -17,3 +17,6 @@ apps/e2e/test-results/
 coverage/
 .coverage-merge-input/
 apps/api/dist-test/
+
+# Grafo de conocimiento generado por Graphify (/graphify)
+graphify-out/

@@ -16,6 +16,8 @@ import {
   type EjecucionLiquidacionAutoInput,
   type ReglaLiquidacionAutoCreateInput,
   type ReglaLiquidacionAutoUpdateInput,
+  ROLES_ADMINISTRACION,
+  ROLES_DIRECCION,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
@@ -29,7 +31,7 @@ import { LiquidacionAutomaticaService } from './liquidacion-automatica.service';
  * El rol obra no ve ni ejecuta nada de aquí.
  */
 @Controller('treasury/liquidacion-automatica')
-@Roles('admin', 'gerente', 'administracion')
+@Roles(...ROLES_ADMINISTRACION)
 export class LiquidacionAutomaticaController {
   constructor(private readonly service: LiquidacionAutomaticaService) {}
 
@@ -39,7 +41,7 @@ export class LiquidacionAutomaticaController {
   }
 
   @Post('reglas')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @Idempotente()
   crearRegla(
     @Body(new ZodValidationPipe(reglaLiquidacionAutoCreateSchema))
@@ -49,7 +51,7 @@ export class LiquidacionAutomaticaController {
   }
 
   @Patch('reglas/:id')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   actualizarRegla(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(reglaLiquidacionAutoUpdateSchema))

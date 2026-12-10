@@ -35,6 +35,9 @@ import {
   type SociedadUpdateInput,
   type TipoCambioCreateInput,
   type TipoCambioUpdateInput,
+  ROLES_LECTURA_ADMINISTRACION,
+  ROLES_DIRECCION,
+  ROLES_SOLO_ADMIN,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
@@ -61,7 +64,7 @@ const fechaQuery = z.object({
  * edición de sociedades: solo admin. Tipos de cambio: admin y gerente.
  */
 @Controller('holding')
-@Roles('admin', 'gerente', 'administracion', 'lector')
+@Roles(...ROLES_LECTURA_ADMINISTRACION)
 export class HoldingController {
   constructor(
     private readonly service: HoldingService,
@@ -75,13 +78,13 @@ export class HoldingController {
 
   /** La propia sociedad y las dadas de alta por ella. */
   @Get('sociedades/gestionadas')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   sociedadesGestionadas() {
     return this.service.sociedadesGestionadas();
   }
 
   @Post('sociedades')
-  @Roles('admin')
+  @Roles(...ROLES_SOLO_ADMIN)
   @Idempotente()
   crearSociedad(
     @Body(new ZodValidationPipe(sociedadCreateSchema))
@@ -91,7 +94,7 @@ export class HoldingController {
   }
 
   @Patch('sociedades/:id')
-  @Roles('admin')
+  @Roles(...ROLES_SOLO_ADMIN)
   actualizarSociedad(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(sociedadUpdateSchema))
@@ -107,7 +110,7 @@ export class HoldingController {
   }
 
   @Post('grupos/:id/tipos-cambio')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @Idempotente()
   crearTipoCambio(
     @Param('id', ParseUUIDPipe) id: string,
@@ -118,7 +121,7 @@ export class HoldingController {
   }
 
   @Patch('grupos/:id/tipos-cambio/:tipoId')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   actualizarTipoCambio(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('tipoId', ParseUUIDPipe) tipoId: string,
@@ -130,13 +133,13 @@ export class HoldingController {
   }
 
   @Get('permisos')
-  @Roles('admin')
+  @Roles(...ROLES_SOLO_ADMIN)
   permisos() {
     return this.service.permisos();
   }
 
   @Post('permisos')
-  @Roles('admin')
+  @Roles(...ROLES_SOLO_ADMIN)
   @Idempotente()
   conceder(
     @Body(new ZodValidationPipe(permisoConsolidacionSchema))
@@ -146,7 +149,7 @@ export class HoldingController {
   }
 
   @Post('permisos/:id/revocar')
-  @Roles('admin')
+  @Roles(...ROLES_SOLO_ADMIN)
   @HttpCode(200)
   revocar(@Param('id', ParseUUIDPipe) id: string) {
     return this.service.revocar(id);
@@ -158,7 +161,7 @@ export class HoldingController {
   }
 
   @Post('grupos')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @Idempotente()
   crearGrupo(
     @Body(new ZodValidationPipe(grupoCreateSchema)) body: GrupoCreateInput,
@@ -172,7 +175,7 @@ export class HoldingController {
   }
 
   @Patch('grupos/:id')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   actualizarGrupo(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(grupoUpdateSchema)) body: GrupoUpdateInput,
@@ -182,7 +185,7 @@ export class HoldingController {
   }
 
   @Post('grupos/:id/miembros')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @Idempotente()
   integrar(
     @Param('id', ParseUUIDPipe) id: string,
@@ -192,7 +195,7 @@ export class HoldingController {
   }
 
   @Patch('grupos/:id/miembros/:miembroId')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   actualizarMiembro(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('miembroId', ParseUUIDPipe) miembroId: string,
@@ -236,7 +239,7 @@ export class HoldingController {
   }
 
   @Post('grupos/:id/ajustes')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @Idempotente()
   crearAjuste(
     @Param('id', ParseUUIDPipe) id: string,
@@ -247,7 +250,7 @@ export class HoldingController {
   }
 
   @Post('grupos/:id/ajustes/:ajusteId/anular')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @Idempotente()
   @HttpCode(200)
   anularAjuste(
@@ -265,7 +268,7 @@ export class HoldingController {
   }
 
   @Post('grupos/:id/cierres')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @Idempotente()
   cerrar(
     @Param('id', ParseUUIDPipe) id: string,

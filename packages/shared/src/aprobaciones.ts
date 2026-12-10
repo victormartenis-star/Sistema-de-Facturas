@@ -17,8 +17,8 @@ import type {
   EstadoSolicitudAprobacion,
   EvaluacionAprobacion,
   OperacionAprobacion,
-  RolAprobador,
 } from './calculo';
+import { ROLES_APROBADOR, type RolAprobador } from './roles';
 import type { Transiciones } from './maquina-estados';
 import {
   MAX_NIVELES_APROBACION,
@@ -27,11 +27,7 @@ import {
   type PasoAprobacionDto,
 } from './grc';
 
-export type {
-  EstadoSolicitudAprobacion,
-  OperacionAprobacion,
-  RolAprobador,
-} from './calculo';
+export type { EstadoSolicitudAprobacion, OperacionAprobacion } from './calculo';
 
 export const OPERACIONES_APROBACION = [
   'pedido_compra',
@@ -75,17 +71,8 @@ export const PUERTA_APROBACION_LABELS: Record<OperacionAprobacion, string> = {
   hoja_servicio: 'aceptar la hoja de servicios (conformidad)',
 };
 
-export const ROLES_APROBADOR = [
-  'administracion',
-  'gerente',
-  'admin',
-] as const satisfies readonly RolAprobador[];
-
-export const ROL_APROBADOR_LABELS: Record<RolAprobador, string> = {
-  administracion: 'Administración',
-  gerente: 'Gerencia',
-  admin: 'Dirección (admin)',
-};
+// `ROLES_APROBADOR`, `RolAprobador`, `NIVEL_ROL_APROBADOR` y
+// `ROL_APROBADOR_LABELS` viven en `./roles`.
 
 export const ESTADOS_SOLICITUD_APROBACION = [
   'pendiente',

@@ -1,44 +1,6 @@
 import { z } from 'zod';
-
-export const USER_ROLES = [
-  'admin',
-  'gerente',
-  'administracion',
-  'obra',
-  'subcontrata',
-  'cliente',
-  'lector',
-] as const;
-
-export type UserRole = (typeof USER_ROLES)[number];
-
-export const USER_ROLE_LABELS: Record<UserRole, string> = {
-  admin: 'Administrador',
-  gerente: 'Gerente',
-  administracion: 'Administración',
-  obra: 'Obra',
-  subcontrata: 'Subcontrata (portal)',
-  cliente: 'Cliente (portal)',
-  lector: 'Lector (solo lectura)',
-};
-
-/** Roles de solo-portal (Fase 14): no ven la app principal, solo `apps/web/src/app/portals`. */
-export const PORTAL_ROLES = ['subcontrata', 'cliente'] as const;
-export type PortalRole = (typeof PORTAL_ROLES)[number];
-
-export function isPortalRole(role: UserRole): role is PortalRole {
-  return (PORTAL_ROLES as readonly UserRole[]).includes(role);
-}
-
-/**
- * Roles de solo lectura: ven lo mismo que `gerente` pero el `ReadOnlyGuard`
- * de la API les bloquea toda escritura (POST/PUT/PATCH/DELETE).
- */
-export const READ_ONLY_ROLES = ['lector'] as const;
-
-export function isReadOnlyRole(role: UserRole): boolean {
-  return (READ_ONLY_ROLES as readonly UserRole[]).includes(role);
-}
+// Los roles (lista, tipos, grupos y helpers) viven en `./roles`.
+import { USER_ROLES, type UserRole } from './roles';
 
 const email = z.string().trim().toLowerCase().email('Email no válido').max(200);
 

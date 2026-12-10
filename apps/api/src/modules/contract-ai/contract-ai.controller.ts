@@ -11,6 +11,7 @@ import {
   AccessTokenPayload,
   ContractAuditRequestInput,
   contractAuditRequestSchema,
+  ROLES_ADMINISTRACION,
 } from '@erp/shared';
 import { CurrentUser, Roles } from '../../auth/roles';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
@@ -21,7 +22,7 @@ export class ContractAiController {
   constructor(private readonly service: ContractAiService) {}
 
   @Post('auditar')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   auditar(
     @Body(new ZodValidationPipe(contractAuditRequestSchema))
     body: ContractAuditRequestInput,
@@ -31,7 +32,7 @@ export class ContractAiController {
   }
 
   @Get('auditorias')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   list(
     @Query('projectId', new ParseUUIDPipe({ optional: true }))
     projectId?: string,
@@ -40,7 +41,7 @@ export class ContractAiController {
   }
 
   @Get('auditorias/:id')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   get(@Param('id', ParseUUIDPipe) id: string) {
     return this.service.get(id);
   }

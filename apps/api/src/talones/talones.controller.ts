@@ -21,6 +21,8 @@ import {
   type TalonesQuery,
   marcarImpresionTalonesSchema,
   type MarcarImpresionTalonesInput,
+  ROLES_LECTURA_ADMINISTRACION,
+  ROLES_ADMINISTRACION,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
@@ -34,7 +36,7 @@ import { TalonesService } from './talones.service';
  * emitir; `If-Match` en las transiciones).
  */
 @Controller('tesoreria')
-@Roles('admin', 'gerente', 'administracion', 'lector')
+@Roles(...ROLES_LECTURA_ADMINISTRACION)
 export class TalonesController {
   constructor(private readonly service: TalonesService) {}
 
@@ -44,7 +46,7 @@ export class TalonesController {
   }
 
   @Post('talonarios')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   crearTalonario(
     @Body(new ZodValidationPipe(talonarioCreateSchema))
@@ -55,7 +57,7 @@ export class TalonesController {
 
   @Post('talonarios/:id/anular')
   @Idempotente()
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(200)
   anularTalonario(
     @Param('id', ParseUUIDPipe) id: string,
@@ -84,7 +86,7 @@ export class TalonesController {
    * Versión de cada talón en el cuerpo; reimpresión con motivo.
    */
   @Post('soporte-talones/marcar')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   marcarImpresion(
@@ -100,7 +102,7 @@ export class TalonesController {
   }
 
   @Post('talones')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   emitir(
     @Body(new ZodValidationPipe(talonCreateSchema)) body: TalonCreateInput,
@@ -109,7 +111,7 @@ export class TalonesController {
   }
 
   @Post('talones/:id/acciones')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   accion(

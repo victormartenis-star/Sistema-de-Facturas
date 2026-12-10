@@ -1,17 +1,9 @@
 import { z } from 'zod';
-import type { UserRole } from './auth';
+import { ROLES_ADMINISTRACION, ROLES_OBRA } from './roles';
 
-export const ROLES_GENERAR_LINEA_BASE = [
-  'admin',
-  'gerente',
-  'administracion',
-  'obra',
-] as const satisfies readonly UserRole[];
-export const ROLES_APROBAR_LINEA_BASE = [
-  'admin',
-  'gerente',
-  'administracion',
-] as const satisfies readonly UserRole[];
+/** Alias de dominio de los grupos de `./roles`. */
+export const ROLES_GENERAR_LINEA_BASE = ROLES_OBRA;
+export const ROLES_APROBAR_LINEA_BASE = ROLES_ADMINISTRACION;
 
 export const LINEA_BASE_TRANSICIONES = {
   borrador: ['aprobada'],

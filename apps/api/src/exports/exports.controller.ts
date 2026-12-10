@@ -1,6 +1,12 @@
 import { Controller, Get, Param, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
-import { ExportQuery, ExportRecurso, exportQuerySchema } from '@erp/shared';
+import {
+  ExportQuery,
+  ExportRecurso,
+  exportQuerySchema,
+  ROLES_INTERNOS,
+  ROLES_LECTURA_ADMINISTRACION,
+} from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { ExportResult, ExportsService } from './exports.service';
@@ -12,13 +18,13 @@ import { ExportResult, ExportsService } from './exports.service';
  * El rol `obra` solo exporta datos de sus obras.
  */
 @Controller('exports')
-@Roles('admin', 'gerente', 'administracion', 'obra', 'lector')
+@Roles(...ROLES_INTERNOS)
 export class ExportsController {
   constructor(private readonly service: ExportsService) {}
 
   // Resúmenes de empresa: fuera del rol `obra`. Van antes que `:recurso`.
   @Get('economia-resumen')
-  @Roles('admin', 'gerente', 'administracion', 'lector')
+  @Roles(...ROLES_LECTURA_ADMINISTRACION)
   resumen(
     @Query(new ZodValidationPipe(exportQuerySchema)) query: ExportQuery,
     @Res({ passthrough: true }) res: Response,
@@ -27,7 +33,7 @@ export class ExportsController {
   }
 
   @Get('economia-iva')
-  @Roles('admin', 'gerente', 'administracion', 'lector')
+  @Roles(...ROLES_LECTURA_ADMINISTRACION)
   iva(
     @Query(new ZodValidationPipe(exportQuerySchema)) query: ExportQuery,
     @Res({ passthrough: true }) res: Response,

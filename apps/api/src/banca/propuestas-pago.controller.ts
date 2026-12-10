@@ -17,8 +17,10 @@ import {
   propuestaPagoCreateSchema,
   propuestaPagoRevisarSchema,
   propuestasPagoQuerySchema,
+  ROLES_LECTURA_ADMINISTRACION,
+  ROLES_ADMINISTRACION,
 } from '@erp/shared';
-import { Roles, ROLES_ADMINISTRACION } from '../auth/roles';
+import { Roles } from '../auth/roles';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { PropuestasPagoService } from './propuestas-pago.service';
 
@@ -34,7 +36,7 @@ const filtroBloqueos = z.object({
  * operaciones financieras (admin, gerente, administración).
  */
 @Controller('propuestas-pago')
-@Roles('admin', 'gerente', 'administracion', 'lector')
+@Roles(...ROLES_LECTURA_ADMINISTRACION)
 export class PropuestasPagoController {
   constructor(private readonly service: PropuestasPagoService) {}
 

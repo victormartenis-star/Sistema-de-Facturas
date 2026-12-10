@@ -2,6 +2,8 @@ import { Body, Controller, Get, Headers, Post, Query } from '@nestjs/common';
 import {
   periodoAnaliticaSchema,
   type PeriodoAnaliticaInput,
+  ROLES_INTERNOS,
+  ROLES_ADMINISTRACION,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
@@ -13,7 +15,7 @@ import { CopaObraService } from './copa-obra.service';
  * Cierre ejecutivo del mes: admin, gerente y administración.
  */
 @Controller('control-presupuestario/copa')
-@Roles('admin', 'gerente', 'administracion', 'lector', 'obra')
+@Roles(...ROLES_INTERNOS)
 export class CopaObraController {
   constructor(private readonly service: CopaObraService) {}
 
@@ -34,7 +36,7 @@ export class CopaObraController {
   }
 
   @Post('cierres')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   cerrar(
     @Body(new ZodValidationPipe(periodoAnaliticaSchema))
     body: PeriodoAnaliticaInput,

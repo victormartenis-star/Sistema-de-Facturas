@@ -22,6 +22,8 @@ import {
   type AmortizarInput,
   type CategoriaActivo,
   type EstadoActivo,
+  ROLES_LECTURA_ADMINISTRACION,
+  ROLES_ADMINISTRACION,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
@@ -34,7 +36,7 @@ import { ActivosService } from './activos.service';
  * mutaciones: admin, gerente y administración (como la contabilidad).
  */
 @Controller('activos')
-@Roles('admin', 'gerente', 'administracion', 'lector')
+@Roles(...ROLES_LECTURA_ADMINISTRACION)
 export class ActivosController {
   constructor(private readonly service: ActivosService) {}
 
@@ -61,7 +63,7 @@ export class ActivosController {
   }
 
   @Post()
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   crear(
     @Body(new ZodValidationPipe(activoCreateSchema)) body: ActivoCreateInput,
@@ -70,7 +72,7 @@ export class ActivosController {
   }
 
   @Patch(':id')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   actualizar(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(activoUpdateSchema)) body: ActivoUpdateInput,
@@ -82,7 +84,7 @@ export class ActivosController {
   /** Contabiliza las cuotas pendientes de todos los activos hasta un mes (idempotente). */
   @Post('amortizar')
   @Idempotente()
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(200)
   amortizar(
     @Body(new ZodValidationPipe(amortizarSchema)) body: AmortizarInput,
@@ -92,7 +94,7 @@ export class ActivosController {
 
   /** Baja (venta o desguace) con su asiento de resultado. */
   @Post(':id/baja')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   baja(

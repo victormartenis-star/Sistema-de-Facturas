@@ -16,6 +16,8 @@ import {
   PermisoUpdateInput,
   permisoCreateSchema,
   permisoUpdateSchema,
+  ROLES_OBRA,
+  ROLES_ADMINISTRACION,
 } from '@erp/shared';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { Roles } from '../../auth/roles';
@@ -49,7 +51,7 @@ export class PermisosController {
 
   /** Fase 21: el jefe de obra tramita los permisos de sus obras; borrar es de dirección. */
   @Post()
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   @Idempotente()
   create(
     @Body(new ZodValidationPipe(permisoCreateSchema))
@@ -59,7 +61,7 @@ export class PermisosController {
   }
 
   @Patch(':id')
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(permisoUpdateSchema))
@@ -70,7 +72,7 @@ export class PermisosController {
   }
 
   @Delete(':id')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(204)
   remove(
     @Param('id', ParseUUIDPipe) id: string,

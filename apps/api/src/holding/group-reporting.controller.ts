@@ -27,6 +27,8 @@ import {
   type DeterioroFondoComercioCreateInput,
   type ExportarNofcacQuery,
   type PeriodoConsolidacion,
+  ROLES_LECTURA_ADMINISTRACION,
+  ROLES_DIRECCION,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
@@ -40,7 +42,7 @@ import { GroupReportingService } from './group-reporting.service';
  * y gerente (con `Idempotency-Key` e `If-Match`).
  */
 @Controller('holding/grupos/:id')
-@Roles('admin', 'gerente', 'administracion', 'lector')
+@Roles(...ROLES_LECTURA_ADMINISTRACION)
 export class GroupReportingController {
   constructor(private readonly service: GroupReportingService) {}
 
@@ -64,7 +66,7 @@ export class GroupReportingController {
   }
 
   @Post('intercompania/eliminaciones')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @Idempotente()
   @HttpCode(200)
   aplicar(
@@ -76,7 +78,7 @@ export class GroupReportingController {
   }
 
   @Post('intercompania/eliminaciones/:eliminacionId/anular')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @Idempotente()
   @HttpCode(200)
   anularEliminacion(
@@ -104,7 +106,7 @@ export class GroupReportingController {
   }
 
   @Post('fondo-comercio/deterioros')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @Idempotente()
   registrarDeterioro(
     @Param('id', ParseUUIDPipe) id: string,
@@ -115,7 +117,7 @@ export class GroupReportingController {
   }
 
   @Post('fondo-comercio/deterioros/:deterioroId/anular')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @Idempotente()
   @HttpCode(200)
   anularDeterioro(
@@ -168,7 +170,7 @@ export class GroupReportingController {
   }
 
   @Post('intercompania/ajustes-transito')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @Idempotente()
   @HttpCode(200)
   aplicarAjustesTransito(
@@ -180,7 +182,7 @@ export class GroupReportingController {
   }
 
   @Post('intercompania/ajustes-transito/:ajusteId/anular')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @Idempotente()
   @HttpCode(200)
   anularAjusteTransito(

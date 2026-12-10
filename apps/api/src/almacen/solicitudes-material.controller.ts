@@ -19,6 +19,9 @@ import {
   type ServirSolicitudInput,
   type SolicitudMaterialCreateInput,
   type SolicitudesMaterialQuery,
+  ROLES_INTERNOS,
+  ROLES_OBRA,
+  ROLES_ADMINISTRACION,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
@@ -32,7 +35,7 @@ import { SolicitudesMaterialService } from './solicitudes-material.service';
  * Convertir el faltante en pedido de compra: admin, gerente y administración.
  */
 @Controller('almacen/solicitudes')
-@Roles('admin', 'gerente', 'administracion', 'obra', 'lector')
+@Roles(...ROLES_INTERNOS)
 export class SolicitudesMaterialController {
   constructor(private readonly service: SolicitudesMaterialService) {}
 
@@ -50,7 +53,7 @@ export class SolicitudesMaterialController {
   }
 
   @Post()
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   @Idempotente()
   crear(
     @Body(new ZodValidationPipe(solicitudMaterialCreateSchema))
@@ -61,7 +64,7 @@ export class SolicitudesMaterialController {
 
   /** Reserva el faltante con el stock libre actual. `If-Match` opcional. */
   @Post(':id/reservar')
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   @HttpCode(200)
   reservar(
     @Param('id', ParseUUIDPipe) id: string,
@@ -71,7 +74,7 @@ export class SolicitudesMaterialController {
   }
 
   @Post(':id/servir')
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   @Idempotente()
   @HttpCode(200)
   servir(
@@ -84,7 +87,7 @@ export class SolicitudesMaterialController {
   }
 
   @Post(':id/cancelar')
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   @Idempotente()
   @HttpCode(200)
   cancelar(
@@ -97,7 +100,7 @@ export class SolicitudesMaterialController {
   }
 
   @Post(':id/pedido')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   pedido(
     @Param('id', ParseUUIDPipe) id: string,

@@ -19,6 +19,8 @@ import {
   type ProvisionPerdidasContabilizarInput,
   type ProvisionPerdidasPropuestaQuery,
   type ProvisionPerdidasQuery,
+  ROLES_LECTURA_ADMINISTRACION,
+  ROLES_ADMINISTRACION,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
@@ -33,7 +35,7 @@ import { ProvisionPerdidasService } from './provision-perdidas.service';
  * accede.
  */
 @Controller('provision-perdidas')
-@Roles('admin', 'gerente', 'administracion', 'lector')
+@Roles(...ROLES_LECTURA_ADMINISTRACION)
 export class ProvisionPerdidasController {
   constructor(private readonly service: ProvisionPerdidasService) {}
 
@@ -56,7 +58,7 @@ export class ProvisionPerdidasController {
 
   /** Cierre de una obra y periodo. */
   @Post()
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   contabilizar(
     @Body(new ZodValidationPipe(provisionPerdidasContabilizarSchema))
@@ -67,7 +69,7 @@ export class ProvisionPerdidasController {
 
   /** Cierre del periodo para todas las obras con pérdida o provisión vigente. */
   @Post('cierre')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   cierre(
@@ -78,7 +80,7 @@ export class ProvisionPerdidasController {
   }
 
   @Post(':id/anular')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   anular(

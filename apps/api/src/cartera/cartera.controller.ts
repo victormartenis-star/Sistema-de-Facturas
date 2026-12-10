@@ -27,6 +27,8 @@ import {
   type CompensacionCreateInput,
   type ConciliacionCarteraQuery,
   type DocumentoCarteraAnularInput,
+  ROLES_LECTURA_ADMINISTRACION,
+  ROLES_ADMINISTRACION,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
@@ -41,7 +43,7 @@ import { CarteraService } from './cartera.service';
  * `If-Match` (opcional) al aplicar o anular.
  */
 @Controller('cartera')
-@Roles('admin', 'gerente', 'administracion', 'lector')
+@Roles(...ROLES_LECTURA_ADMINISTRACION)
 export class CarteraController {
   constructor(private readonly service: CarteraService) {}
 
@@ -99,7 +101,7 @@ export class CarteraController {
   }
 
   @Post('anticipos')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   crearAnticipo(
     @Body(new ZodValidationPipe(anticipoCreateSchema))
@@ -109,7 +111,7 @@ export class CarteraController {
   }
 
   @Post('anticipos/:id/aplicar')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   aplicarAnticipo(
@@ -123,7 +125,7 @@ export class CarteraController {
 
   @Post('anticipos/:id/desaplicar')
   @Idempotente()
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(200)
   desaplicarAnticipo(
     @Param('id', ParseUUIDPipe) id: string,
@@ -136,7 +138,7 @@ export class CarteraController {
 
   @Post('anticipos/:id/anular')
   @Idempotente()
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(200)
   anularAnticipo(
     @Param('id', ParseUUIDPipe) id: string,
@@ -160,7 +162,7 @@ export class CarteraController {
   }
 
   @Post('compensaciones')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   crearCompensacion(
     @Body(new ZodValidationPipe(compensacionCreateSchema))
@@ -171,7 +173,7 @@ export class CarteraController {
 
   @Post('compensaciones/:id/anular')
   @Idempotente()
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(200)
   anularCompensacion(
     @Param('id', ParseUUIDPipe) id: string,

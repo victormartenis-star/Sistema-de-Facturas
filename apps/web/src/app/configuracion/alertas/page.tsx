@@ -19,6 +19,8 @@ import {
   ALERT_CHANNEL_LABELS,
   ALERT_RULE_TYPE_LABELS,
   ALERT_RULE_TYPES_BY_DAYS,
+  ROLES_ADMINISTRACION,
+  tieneRol,
   type AlertChannel,
   type AlertRuleDto,
   type AlertRuleType,
@@ -37,8 +39,6 @@ import {
   fieldCls,
   labelCls,
 } from '@/components/ui';
-
-const MANAGE_ROLES = ['admin', 'gerente', 'administracion'];
 
 function RuleRow({ rule, canEdit }: { rule: AlertRuleDto; canEdit: boolean }) {
   const queryClient = useQueryClient();
@@ -179,8 +179,7 @@ export default function AlertasConfigPage() {
   const { user } = useAuth();
   const toast = useToast();
   const { can: puede } = usePermisos();
-  const canEdit =
-    Boolean(user?.role && MANAGE_ROLES.includes(user.role)) && puede('editar');
+  const canEdit = tieneRol(user?.role, ROLES_ADMINISTRACION) && puede('editar');
 
   const query = useQuery({
     queryKey: ['alerts-rules'],

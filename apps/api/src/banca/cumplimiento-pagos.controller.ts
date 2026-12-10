@@ -14,8 +14,10 @@ import {
   bloqueosCumplimientoQuerySchema,
   evaluacionCumplimientoQuerySchema,
   sincronizarCumplimientoSchema,
+  ROLES_LECTURA_ADMINISTRACION,
+  ROLES_ADMINISTRACION,
 } from '@erp/shared';
-import { Roles, ROLES_ADMINISTRACION } from '../auth/roles';
+import { Roles } from '../auth/roles';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { CumplimientoPagosService } from './cumplimiento-pagos.service';
 
@@ -26,7 +28,7 @@ import { CumplimientoPagosService } from './cumplimiento-pagos.service';
  * no entra.
  */
 @Controller('cumplimiento-pagos')
-@Roles('admin', 'gerente', 'administracion', 'lector')
+@Roles(...ROLES_LECTURA_ADMINISTRACION)
 export class CumplimientoPagosController {
   constructor(private readonly service: CumplimientoPagosService) {}
 

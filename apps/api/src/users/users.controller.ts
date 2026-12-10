@@ -17,6 +17,8 @@ import {
   resetPasswordSchema,
   userCreateSchema,
   userUpdateSchema,
+  ROLES_DIRECCION,
+  ROLES_SOLO_ADMIN,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { VersionEsperada } from '../common/version';
@@ -42,14 +44,14 @@ export class UsersController {
 
   /** Lista todos los usuarios de la empresa. */
   @Get()
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   list() {
     return this.service.list();
   }
 
   /** Crea un usuario nuevo (admin asigna contraseña inicial). */
   @Post()
-  @Roles('admin')
+  @Roles(...ROLES_SOLO_ADMIN)
   create(
     @Body(new ZodValidationPipe(userCreateSchema))
     body: UserCreateInput,
@@ -59,7 +61,7 @@ export class UsersController {
 
   /** Actualiza nombre, rol o estado activo de un usuario. */
   @Patch(':id')
-  @Roles('admin')
+  @Roles(...ROLES_SOLO_ADMIN)
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(userUpdateSchema)) body: UserUpdateInput,
@@ -71,7 +73,7 @@ export class UsersController {
   /** Borrado lógico del usuario. */
   @Delete(':id')
   @HttpCode(204)
-  @Roles('admin')
+  @Roles(...ROLES_SOLO_ADMIN)
   async remove(
     @Param('id', ParseUUIDPipe) id: string,
     @VersionEsperada({ exigible: true }) version?: number,
@@ -82,7 +84,7 @@ export class UsersController {
   /** Resetea la contraseña de otro usuario (sin pedir la actual) y cierra sus sesiones abiertas. */
   @Patch(':id/password')
   @HttpCode(204)
-  @Roles('admin')
+  @Roles(...ROLES_SOLO_ADMIN)
   async resetPassword(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(resetPasswordSchema))
@@ -93,7 +95,7 @@ export class UsersController {
 
   /** Lista de obras a las que tiene acceso el usuario (rol obra). */
   @Get(':id/acceso-obras')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   listAccess(@Param('id', ParseUUIDPipe) id: string) {
     return this.service.listAccess(id);
   }
@@ -101,7 +103,7 @@ export class UsersController {
   /** Reemplaza el acceso a obras de un usuario (rol obra). */
   @Put(':id/acceso-obras')
   @HttpCode(204)
-  @Roles('admin')
+  @Roles(...ROLES_SOLO_ADMIN)
   async setAccess(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(projectIdsSchema))

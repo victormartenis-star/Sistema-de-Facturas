@@ -44,6 +44,8 @@ import {
   type AvalProrrogaInput,
   type AvalUpdateInput,
   type AvalVencerInput,
+  ROLES_INTERNOS,
+  ROLES_ADMINISTRACION,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
@@ -60,7 +62,7 @@ import { DevengoAvalesService } from './devengo-avales.service';
  * `Idempotency-Key` e `If-Match` (opcional); el PATCH exige `If-Match`.
  */
 @Controller('avales')
-@Roles('admin', 'gerente', 'administracion', 'lector', 'obra')
+@Roles(...ROLES_INTERNOS)
 export class AvalesController {
   constructor(
     private readonly service: AvalesService,
@@ -111,7 +113,7 @@ export class AvalesController {
    * la tarea programada del día 1.
    */
   @Post('devengos/automatico')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   devengoAutomatico(
@@ -123,7 +125,7 @@ export class AvalesController {
 
   /** Devenga un mes: un aval o todos los emitidos vivos con tasa. */
   @Post('devengos')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   devengar(
@@ -133,7 +135,7 @@ export class AvalesController {
   }
 
   @Post('devengos/:id/anular')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   anularDevengo(
@@ -151,7 +153,7 @@ export class AvalesController {
   }
 
   @Post('lineas')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   crearLinea(
     @Body(new ZodValidationPipe(lineaAvalCreateSchema))
@@ -161,7 +163,7 @@ export class AvalesController {
   }
 
   @Patch('lineas/:id')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   actualizarLinea(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(lineaAvalUpdateSchema))
@@ -177,7 +179,7 @@ export class AvalesController {
   }
 
   @Post()
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   crear(@Body(new ZodValidationPipe(avalCreateSchema)) body: AvalCreateInput) {
     return this.service.crear(body);
@@ -185,7 +187,7 @@ export class AvalesController {
 
   /** Avisos de vencimiento en la bandeja (deduplicados por aval y fecha). */
   @Post('avisos-vencimiento')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   avisos(
@@ -195,7 +197,7 @@ export class AvalesController {
   }
 
   @Patch(':id')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   actualizar(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(avalUpdateSchema)) body: AvalUpdateInput,
@@ -205,7 +207,7 @@ export class AvalesController {
   }
 
   @Post(':id/liberar')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   liberar(
@@ -217,7 +219,7 @@ export class AvalesController {
   }
 
   @Post(':id/ejecutar')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   ejecutar(
@@ -229,7 +231,7 @@ export class AvalesController {
   }
 
   @Post(':id/prorrogar')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   prorrogar(
@@ -241,7 +243,7 @@ export class AvalesController {
   }
 
   @Post(':id/comision')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   comision(
@@ -253,7 +255,7 @@ export class AvalesController {
   }
 
   @Post(':id/vencer')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   vencer(
@@ -265,7 +267,7 @@ export class AvalesController {
   }
 
   @Post(':id/anular')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   anular(

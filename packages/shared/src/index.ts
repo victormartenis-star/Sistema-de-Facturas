@@ -1,5 +1,6 @@
 export * from './access';
 export * from './json-canonico';
+export * from './roles';
 export * from './auth';
 export * from './audit';
 export * from './audit-hash';

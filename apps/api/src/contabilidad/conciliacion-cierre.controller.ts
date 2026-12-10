@@ -4,6 +4,8 @@ import {
   conciliacionCierreRegistrarSchema,
   type ConciliacionCierreQuery,
   type ConciliacionCierreRegistrarInput,
+  ROLES_LECTURA_ADMINISTRACION,
+  ROLES_ADMINISTRACION,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
@@ -17,7 +19,7 @@ import { ConciliacionCierreService } from './conciliacion-cierre.service';
  * (`Idempotency-Key`).
  */
 @Controller('contabilidad/conciliacion')
-@Roles('admin', 'gerente', 'administracion', 'lector')
+@Roles(...ROLES_LECTURA_ADMINISTRACION)
 export class ConciliacionCierreController {
   constructor(private readonly service: ConciliacionCierreService) {}
 
@@ -36,7 +38,7 @@ export class ConciliacionCierreController {
   }
 
   @Post()
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   registrar(

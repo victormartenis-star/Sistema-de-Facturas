@@ -1,0 +1,14 @@
+# Exclusiones para Graphify (además de .gitignore, que ya respeta).
+# Snapshots JSON de Drizzle: ~56 MB generados, sin valor estructural.
+packages/db/drizzle/meta/
+# Configuración de agentes/editores y vault de Obsidian, no son código del ERP.
+.agents/
+.claude/
+.cursor/
+.obsidian/
+# Iconos de la PWA y reglas de Cursor: no aportan relaciones al grafo.
+apps/web/public/icons/
+.cursorrules.txt
+# Restos de cobertura y compilación por si no estuvieran ignorados.
+.coverage-merge-input/
+*.tsbuildinfo

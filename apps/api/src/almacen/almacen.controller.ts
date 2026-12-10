@@ -35,6 +35,9 @@ import {
   type MovimientosQuery,
   type RegularizacionStockInput,
   type TraspasoStockInput,
+  ROLES_INTERNOS,
+  ROLES_ADMINISTRACION,
+  ROLES_OBRA,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
@@ -54,7 +57,7 @@ function booleano(v?: string): boolean | undefined {
  * traspasos: además el jefe de obra, sobre sus obras.
  */
 @Controller('almacen')
-@Roles('admin', 'gerente', 'administracion', 'obra', 'lector')
+@Roles(...ROLES_INTERNOS)
 export class AlmacenController {
   constructor(
     private readonly service: AlmacenService,
@@ -74,7 +77,7 @@ export class AlmacenController {
   }
 
   @Post('almacenes')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   crearAlmacen(
     @Body(new ZodValidationPipe(almacenCreateSchema)) body: AlmacenCreateInput,
@@ -83,7 +86,7 @@ export class AlmacenController {
   }
 
   @Patch('almacenes/:id')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   actualizarAlmacen(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(almacenUpdateSchema)) body: AlmacenUpdateInput,
@@ -103,7 +106,7 @@ export class AlmacenController {
   }
 
   @Post('articulos')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   crearArticulo(
     @Body(new ZodValidationPipe(articuloCreateSchema))
@@ -113,7 +116,7 @@ export class AlmacenController {
   }
 
   @Patch('articulos/:id')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   actualizarArticulo(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(articuloUpdateSchema))
@@ -134,7 +137,7 @@ export class AlmacenController {
 
   /** Stock mínimo (alerta de reposición) de un saldo. */
   @Patch('existencias/:id')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   actualizarExistencia(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(existenciaUpdateSchema))
@@ -154,7 +157,7 @@ export class AlmacenController {
   }
 
   @Post('entradas')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   entrada(
     @Body(new ZodValidationPipe(entradaStockSchema)) body: EntradaStockInput,
@@ -163,7 +166,7 @@ export class AlmacenController {
   }
 
   @Post('consumos')
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   @Idempotente()
   consumo(
     @Body(new ZodValidationPipe(consumoObraSchema)) body: ConsumoObraInput,
@@ -172,7 +175,7 @@ export class AlmacenController {
   }
 
   @Post('devoluciones')
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   @Idempotente()
   devolucion(
     @Body(new ZodValidationPipe(devolucionObraSchema))
@@ -183,7 +186,7 @@ export class AlmacenController {
 
   /** `If-Match` (opcional): versión del saldo de origen. */
   @Post('traspasos')
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   @Idempotente()
   traspaso(
     @Body(new ZodValidationPipe(traspasoStockSchema)) body: TraspasoStockInput,
@@ -194,7 +197,7 @@ export class AlmacenController {
 
   /** `If-Match` (opcional): versión del saldo leída al contar. */
   @Post('regularizaciones')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   regularizacion(
     @Body(new ZodValidationPipe(regularizacionStockSchema))

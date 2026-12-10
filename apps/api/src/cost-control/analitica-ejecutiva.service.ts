@@ -53,6 +53,8 @@ import {
   type SemaforoEjecutivo,
   type TotalesEjecutivosDto,
   type VerificacionWhatIfDto,
+  ROLES_RESTRINGIDOS_POR_OBRA,
+  tieneRol,
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
 import {
@@ -189,7 +191,7 @@ export class AnaliticaEjecutivaService {
 
   private async sociedades(alcance: 'propia' | 'todas') {
     const ctx = this.dbs.getContext();
-    const restringido = ctx.role === 'obra' || ctx.role === 'cliente';
+    const restringido = tieneRol(ctx.role, ROLES_RESTRINGIDOS_POR_OBRA);
     const filas = await this.dbs.db
       .select({
         id: companies.id,

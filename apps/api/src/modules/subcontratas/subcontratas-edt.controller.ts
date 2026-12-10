@@ -9,9 +9,10 @@ import {
 } from '@nestjs/common';
 import type { AsignarEdtSubcontrataInput } from '@erp/shared';
 import type { Response } from 'express';
-import { Roles, ROLES_OBRA } from '../../auth/roles';
+import { Roles } from '../../auth/roles';
 import { SubcontratasEdtService } from './subcontratas-edt.service';
 import { SubcontratasService } from './subcontratas.service';
+import { ROLES_OBRA } from '@erp/shared';
 
 @Controller()
 export class SubcontratasEdtController {

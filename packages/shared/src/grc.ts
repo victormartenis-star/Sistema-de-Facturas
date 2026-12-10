@@ -17,9 +17,13 @@
  */
 
 import { z } from 'zod';
-import { NIVEL_ROL_APROBADOR, type RolAprobador } from './calculo';
 import { toCents } from './dinero';
 import type { Transiciones } from './maquina-estados';
+import {
+  NIVEL_ROL_APROBADOR,
+  ROLES_APROBADOR,
+  type RolAprobador,
+} from './roles';
 
 type Importe = string | number;
 
@@ -33,7 +37,6 @@ export class ErrorGrc extends Error {
   }
 }
 
-const ROLES: readonly RolAprobador[] = ['administracion', 'gerente', 'admin'];
 const rango = (rol: string | null | undefined) =>
   NIVEL_ROL_APROBADOR[rol as RolAprobador] ?? 0;
 
@@ -47,8 +50,10 @@ export function rolMaximo(roles: readonly RolAprobador[]): RolAprobador {
 
 /** Rol inmediatamente superior (escalado); null si ya es el máximo. */
 export function escalarRol(rol: RolAprobador): RolAprobador | null {
-  const i = ROLES.indexOf(rol);
-  return i >= 0 && i < ROLES.length - 1 ? ROLES[i + 1] : null;
+  const i = ROLES_APROBADOR.indexOf(rol);
+  return i >= 0 && i < ROLES_APROBADOR.length - 1
+    ? ROLES_APROBADOR[i + 1]
+    : null;
 }
 
 /* ───────────────────────────── niveles ───────────────────────────── */
@@ -456,11 +461,10 @@ export function destinatariosPaso(p: {
 /* ──────────────────────────── contratos (Zod) ──────────────────────────── */
 
 const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha AAAA-MM-DD');
-const ROLES_ENUM = ['administracion', 'gerente', 'admin'] as const;
 
 export const nivelAprobacionSchema = z.object({
   importeMinimo: z.number().min(0).max(999_999_999_999.99).default(0),
-  rolRequerido: z.enum(ROLES_ENUM),
+  rolRequerido: z.enum(ROLES_APROBADOR),
   aprobadorId: z.string().uuid().nullish(),
   plazoHoras: z
     .number()

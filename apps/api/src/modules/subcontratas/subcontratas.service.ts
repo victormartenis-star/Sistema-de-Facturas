@@ -78,10 +78,12 @@ import {
   seleccionarPartesCertificables,
   toCents,
   validarActividadCertificacion,
+  ROLES_ADMINISTRACION,
+  ROLES_OBRA,
+  tieneRol,
 } from '@erp/shared';
 import { AprobacionesService } from '../../aprobaciones/aprobaciones.service';
 import { AuditService, type EntradaAuditoria } from '../../audit/audit.service';
-import { ROLES_ADMINISTRACION, ROLES_OBRA } from '../../auth/roles';
 import { exigirObraAccesible } from '../../common/acceso-obra';
 import {
   completarIdempotenciaTx,
@@ -418,8 +420,9 @@ export class SubcontratasService {
     const version = exigirIfMatchPositivo(ifMatch, 'la certificación');
     const { companyId, userId, role } = this.dbs.getContext();
     if (
-      !(data.tipo === 'historica' ? ROLES_ADMINISTRACION : ROLES_OBRA).includes(
+      !tieneRol(
         role,
+        data.tipo === 'historica' ? ROLES_ADMINISTRACION : ROLES_OBRA,
       )
     ) {
       throw new ForbiddenException({

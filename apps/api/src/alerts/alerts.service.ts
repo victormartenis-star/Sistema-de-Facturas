@@ -32,6 +32,7 @@ import {
   overSobrecosteThreshold,
   todayIso,
   withinAlertWindow,
+  ROLES_DIRECCION,
 } from '@erp/shared';
 import {
   getRequestContext,
@@ -419,7 +420,7 @@ export class AlertsService {
       .where(
         and(
           eq(users.companyId, companyId),
-          inArray(users.role, ['admin', 'gerente']),
+          inArray(users.role, [...ROLES_DIRECCION]),
           eq(users.isActive, true),
         ),
       );

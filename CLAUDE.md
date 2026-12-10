@@ -16,6 +16,7 @@
 - La base de datos es PostgreSQL en `pgdata-erp` (BD `erp_dev`, usuario `erp`).
 - Todo el código debe estar en español y usar componentes con Tailwind CSS.
 - La documentación de diseño (`01-arquitectura.md` … `06-hoja-de-ruta.md`) es el contrato de alcance; el esquema sigue `02-base-de-datos.md`.
+- Antes de un cambio estructural en módulos grandes (mover o renombrar archivos, cambiar dependencias entre `apps/*` y `packages/*`, refactors que crucen carpetas), lee `graphify-out/GRAPH_REPORT.md`; si no existe o está desfasado, regenéralo con `/graphify`. `graphify-out/` es local y está en `.gitignore`.
 
 ## Entornos de desarrollo
 

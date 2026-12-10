@@ -16,6 +16,9 @@ import {
   type ImportarNorma43Input,
   type PrevisionTesoreriaObraQuery,
   type RemesaObraCreateInput,
+  ROLES_LECTURA_ADMINISTRACION,
+  ROLES_INTERNOS,
+  ROLES_ADMINISTRACION,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
@@ -23,12 +26,12 @@ import { TesoreriaObraService } from './tesoreria-obra.service';
 
 /** Fase 36: tesorería por obra, remesas pain.001 de obra y Norma 43. */
 @Controller('tesoreria')
-@Roles('admin', 'gerente', 'administracion', 'lector')
+@Roles(...ROLES_LECTURA_ADMINISTRACION)
 export class TesoreriaObraController {
   constructor(private readonly service: TesoreriaObraService) {}
 
   @Get('obras/:obraId/prevision')
-  @Roles('admin', 'gerente', 'administracion', 'lector', 'obra')
+  @Roles(...ROLES_INTERNOS)
   prevision(
     @Param('obraId', ParseUUIDPipe) obraId: string,
     @Query(new ZodValidationPipe(previsionTesoreriaObraQuerySchema))
@@ -38,7 +41,7 @@ export class TesoreriaObraController {
   }
 
   @Post('obras/:obraId/remesas')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   crearRemesa(
     @Param('obraId', ParseUUIDPipe) obraId: string,
     @Body(new ZodValidationPipe(remesaObraCreateSchema))
@@ -60,7 +63,7 @@ export class TesoreriaObraController {
 
   @Post('remesas-obra/:id/aprobar')
   @HttpCode(200)
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   aprobar(
     @Param('id', ParseUUIDPipe) id: string,
     @Headers('if-match') version: string | undefined,
@@ -71,7 +74,7 @@ export class TesoreriaObraController {
 
   @Post('remesas-obra/:id/emitir')
   @HttpCode(200)
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   emitir(
     @Param('id', ParseUUIDPipe) id: string,
     @Headers('if-match') version: string | undefined,
@@ -81,7 +84,7 @@ export class TesoreriaObraController {
   }
 
   @Post('extractos-norma43')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   importar(
     @Body(new ZodValidationPipe(importarNorma43Schema))
     body: ImportarNorma43Input,
@@ -92,7 +95,7 @@ export class TesoreriaObraController {
 
   @Post('extractos-norma43/:id/conciliar')
   @HttpCode(200)
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   conciliar(
     @Param('id', ParseUUIDPipe) id: string,
     @Headers('if-match') version: string | undefined,

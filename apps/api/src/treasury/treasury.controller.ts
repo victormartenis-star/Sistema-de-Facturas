@@ -28,8 +28,9 @@ import {
   bankAccountCreateSchema,
   bankAccountUpdateSchema,
   setPaymentInstrumentSchema,
+  ROLES_ADMINISTRACION,
 } from '@erp/shared';
-import { ROLES_ADMINISTRACION, Roles } from '../auth/roles';
+import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
 import { VersionEsperada } from '../common/version';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
@@ -120,7 +121,7 @@ export class TreasuryController {
 
   /** Marca a mano el instrumento de cobro/pago (transferencia/confirming/pagaré…) de un vencimiento. */
   @Patch('milestones/:id/instrumento')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(204)
   async setPaymentInstrument(
     @Param('id', ParseUUIDPipe) id: string,
@@ -171,7 +172,7 @@ export class TreasuryController {
   }
 
   @Post('cuentas')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   createBankAccount(
     @Body(new ZodValidationPipe(bankAccountCreateSchema))
@@ -181,7 +182,7 @@ export class TreasuryController {
   }
 
   @Patch('cuentas/:id')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   updateBankAccount(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(bankAccountUpdateSchema))

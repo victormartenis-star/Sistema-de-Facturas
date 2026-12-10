@@ -14,6 +14,9 @@ import {
   complementariaCreateSchema,
   type ComplementariaAnularInput,
   type ComplementariaCreateInput,
+  ROLES_LECTURA_ADMINISTRACION,
+  ROLES_DIRECCION,
+  ROLES_ADMINISTRACION,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
@@ -27,7 +30,7 @@ import { PeriodificacionComplementariaService } from './periodificacion-compleme
  * gerente, distinto de quien la preparó.
  */
 @Controller('cierre-mensual')
-@Roles('admin', 'gerente', 'administracion', 'lector')
+@Roles(...ROLES_LECTURA_ADMINISTRACION)
 export class PeriodificacionComplementariaController {
   constructor(private readonly service: PeriodificacionComplementariaService) {}
 
@@ -38,7 +41,7 @@ export class PeriodificacionComplementariaController {
 
   @Post('complementarias/:id/aprobar')
   @HttpCode(200)
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   aprobar(
     @Param('id', ParseUUIDPipe) id: string,
     @Headers('if-match') version: string | undefined,
@@ -49,7 +52,7 @@ export class PeriodificacionComplementariaController {
 
   @Post('complementarias/:id/recalcular')
   @HttpCode(200)
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   recalcular(
     @Param('id', ParseUUIDPipe) id: string,
     @Headers('if-match') version: string | undefined,
@@ -60,7 +63,7 @@ export class PeriodificacionComplementariaController {
 
   @Post('complementarias/:id/anular')
   @HttpCode(200)
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   anular(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(complementariaAnularSchema))
@@ -88,7 +91,7 @@ export class PeriodificacionComplementariaController {
   }
 
   @Post(':ejercicio/:mes/complementaria')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   crear(
     @Param('ejercicio', ParseIntPipe) ejercicio: number,
     @Param('mes', ParseIntPipe) mes: number,

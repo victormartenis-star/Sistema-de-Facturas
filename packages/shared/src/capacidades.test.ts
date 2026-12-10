@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { READ_ONLY_ROLES, USER_ROLES, type UserRole } from './auth';
+import { READ_ONLY_ROLES, USER_ROLES, type UserRole } from './roles';
 import { ACCIONES_UI, RECURSOS_UI, can } from './capacidades';
 
 describe('can', () => {

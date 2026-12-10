@@ -34,6 +34,8 @@ import {
   alertasPrlCaeQuerySchema,
   configPrlCaeUpdateSchema,
   imputacionLaboralQuerySchema,
+  ROLES_DIRECCION_Y_OBRA,
+  ROLES_DIRECCION,
 } from '@erp/shared';
 import { Roles } from '../../auth/roles';
 import { Idempotente } from '../../common/idempotencia/idempotente.decorator';
@@ -64,7 +66,7 @@ export class LaboralController {
   }
 
   @Post('trabajadores/:id/prl')
-  @Roles('admin', 'gerente', 'obra')
+  @Roles(...ROLES_DIRECCION_Y_OBRA)
   @Idempotente()
   createRequisito(
     @Param('id', ParseUUIDPipe) id: string,
@@ -75,7 +77,7 @@ export class LaboralController {
   }
 
   @Patch('prl/:id')
-  @Roles('admin', 'gerente', 'obra')
+  @Roles(...ROLES_DIRECCION_Y_OBRA)
   updateRequisito(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(requisitoPrlUpdateSchema))
@@ -86,7 +88,7 @@ export class LaboralController {
   }
 
   @Delete('prl/:id')
-  @Roles('admin', 'gerente', 'obra')
+  @Roles(...ROLES_DIRECCION_Y_OBRA)
   @HttpCode(204)
   async removeRequisito(
     @Param('id', ParseUUIDPipe) id: string,
@@ -103,7 +105,7 @@ export class LaboralController {
   }
 
   @Post('obras/:projectId/asignaciones')
-  @Roles('admin', 'gerente', 'obra')
+  @Roles(...ROLES_DIRECCION_Y_OBRA)
   @Idempotente()
   createAsignacion(
     @Param('projectId', ParseUUIDPipe) projectId: string,
@@ -114,7 +116,7 @@ export class LaboralController {
   }
 
   @Post('asignaciones/:id/finalizar')
-  @Roles('admin', 'gerente', 'obra')
+  @Roles(...ROLES_DIRECCION_Y_OBRA)
   @Idempotente()
   @HttpCode(200)
   finalizarAsignacion(
@@ -134,7 +136,7 @@ export class LaboralController {
   }
 
   @Post('obras/:projectId/cae')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @Idempotente()
   createCae(
     @Param('projectId', ParseUUIDPipe) projectId: string,
@@ -145,7 +147,7 @@ export class LaboralController {
   }
 
   @Patch('cae/:id')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   updateCae(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(caeHabilitacionUpdateSchema))
@@ -158,7 +160,7 @@ export class LaboralController {
   /* ── obra: control bloqueante y panel ── */
 
   @Patch('obras/:projectId/control')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   setControl(
     @Param('projectId', ParseUUIDPipe) projectId: string,
     @Body(new ZodValidationPipe(controlPrlCaeObraSchema))
@@ -196,7 +198,7 @@ export class LaboralController {
 
   /** Modo de bloqueo PRL/CAE por acción: admin/gerente; If-Match si ya existe. */
   @Patch('configuracion')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   updateConfiguracion(
     @Body(new ZodValidationPipe(configPrlCaeUpdateSchema))
     body: ConfigPrlCaeUpdateInput,
@@ -214,7 +216,7 @@ export class LaboralController {
   }
 
   @Post('alertas/:id/revisar')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @Idempotente()
   @HttpCode(200)
   revisarAlerta(

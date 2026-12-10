@@ -19,14 +19,14 @@ import {
   type PropuestaLiberacionInput,
   type LiberacionRetencionInput,
   type ModificadoSubcontrataInput,
+  ROLES_INTERNOS,
+  ROLES_ADMINISTRACION,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
 import { VersionEsperada } from '../common/version';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { ProjectSystemService } from './project-system.service';
-
-const ADMINISTRACION = ['admin', 'gerente', 'administracion'] as const;
 
 /**
  * Project System: retenciones de garantía por obra, su liberación por hito o
@@ -35,7 +35,7 @@ const ADMINISTRACION = ['admin', 'gerente', 'administracion'] as const;
  * gerente y administración.
  */
 @Controller('project-system')
-@Roles('admin', 'gerente', 'administracion', 'obra', 'lector')
+@Roles(...ROLES_INTERNOS)
 export class ProjectSystemController {
   constructor(private readonly service: ProjectSystemService) {}
 
@@ -56,7 +56,7 @@ export class ProjectSystemController {
   }
 
   @Post('obras/:projectId/liberaciones')
-  @Roles(...ADMINISTRACION)
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   liberar(
     @Param('projectId', ParseUUIDPipe) projectId: string,
@@ -68,7 +68,7 @@ export class ProjectSystemController {
 
   @Post('liberaciones/:id/anular')
   @Idempotente()
-  @Roles(...ADMINISTRACION)
+  @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(200)
   anular(
     @Param('id', ParseUUIDPipe) id: string,
@@ -87,7 +87,7 @@ export class ProjectSystemController {
   }
 
   @Post('obras/:projectId/liberaciones/propuestas')
-  @Roles(...ADMINISTRACION)
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   proponer(
     @Param('projectId', ParseUUIDPipe) projectId: string,
@@ -98,7 +98,7 @@ export class ProjectSystemController {
   }
 
   @Post('liberaciones/propuestas/:id/ejecutar')
-  @Roles(...ADMINISTRACION)
+  @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(200)
   @Idempotente()
   ejecutarPropuesta(
@@ -109,7 +109,7 @@ export class ProjectSystemController {
   }
 
   @Post('liberaciones/propuestas/:id/anular')
-  @Roles(...ADMINISTRACION)
+  @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(200)
   @Idempotente()
   anularPropuesta(
@@ -127,7 +127,7 @@ export class ProjectSystemController {
   }
 
   @Post('subcontratas/:contratoId/modificados')
-  @Roles(...ADMINISTRACION)
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   crearModificado(
     @Param('contratoId', ParseUUIDPipe) contratoId: string,

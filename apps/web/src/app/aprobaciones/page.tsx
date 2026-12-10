@@ -9,7 +9,9 @@ import {
   OPERACION_APROBACION_LABELS,
   PUERTA_APROBACION_LABELS,
   ROLES_APROBADOR,
+  ROLES_DIRECCION,
   ROL_APROBADOR_LABELS,
+  tieneRol,
   CONFLICTO_SOD_LABELS,
   MODOS_SOD,
   type ConflictoSod,
@@ -72,8 +74,7 @@ export default function AprobacionesPage() {
   const { can } = usePermisos();
   // Reglas: la API solo deja a admin y gerente (cosmético aquí).
   const gestionaReglas =
-    can('editar', 'contabilidad') &&
-    (user?.role === 'admin' || user?.role === 'gerente');
+    can('editar', 'contabilidad') && tieneRol(user?.role, ROLES_DIRECCION);
 
   return (
     <div>
@@ -797,14 +798,9 @@ function Delegaciones() {
     },
     onError: (e) => avisarError(e, refrescar),
   });
-  const aprueba =
-    user?.role === 'admin' ||
-    user?.role === 'gerente' ||
-    user?.role === 'administracion';
+  const aprueba = tieneRol(user?.role, ROLES_APROBADOR);
   const candidatos = (usuarios.data ?? []).filter(
-    (x) =>
-      x.id !== user?.id &&
-      ['admin', 'gerente', 'administracion'].includes(x.role),
+    (x) => x.id !== user?.id && tieneRol(x.role, ROLES_APROBADOR),
   );
   const valido =
     f.delegadoId !== '' && f.hasta >= f.desde && f.motivo.trim().length >= 3;
