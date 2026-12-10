@@ -18,8 +18,12 @@ import {
   transporteCreateSchema,
   transporteEntregarSchema,
   transporteVincularSchema,
+  ROLES_LECTURA_ADMINISTRACION,
+  ROLES_ADMINISTRACION,
+  ROLES_INTERNOS,
+  ROLES_OBRA,
 } from '@erp/shared';
-import { Roles, ROLES_ADMINISTRACION, ROLES_OBRA } from '../auth/roles';
+import { Roles } from '../auth/roles';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { FacturacionB2bService } from './facturacion-b2b.service';
 
@@ -33,7 +37,7 @@ const filtroTransportes = z.object({ obraId: z.string().uuid().optional() });
  * obras.
  */
 @Controller('facturacion-b2b')
-@Roles('admin', 'gerente', 'administracion', 'lector')
+@Roles(...ROLES_LECTURA_ADMINISTRACION)
 export class FacturacionB2bController {
   constructor(private readonly service: FacturacionB2bService) {}
 
@@ -107,7 +111,7 @@ export class FacturacionB2bController {
   }
 
   @Get('transportes')
-  @Roles('admin', 'gerente', 'administracion', 'lector', 'obra')
+  @Roles(...ROLES_INTERNOS)
   transportes(
     @Query(new ZodValidationPipe(filtroTransportes))
     q: z.output<typeof filtroTransportes>,
@@ -116,7 +120,7 @@ export class FacturacionB2bController {
   }
 
   @Get('transportes/:id')
-  @Roles('admin', 'gerente', 'administracion', 'lector', 'obra')
+  @Roles(...ROLES_INTERNOS)
   transporte(@Param('id', ParseUUIDPipe) id: string) {
     return this.service.transporte(id);
   }

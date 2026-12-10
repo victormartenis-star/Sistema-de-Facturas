@@ -29,6 +29,10 @@ import {
   type ReglaAprobacionUpdateInput,
   type SolicitudAprobacionCreateInput,
   type SolicitudesQuery,
+  ROLES_INTERNOS,
+  ROLES_DIRECCION,
+  ROLES_OBRA,
+  ROLES_ADMINISTRACION,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
@@ -48,7 +52,7 @@ const escalarSchema = z.object({
  * nunca quien solicitó (segregación de funciones, en el servicio).
  */
 @Controller('aprobaciones')
-@Roles('admin', 'gerente', 'administracion', 'obra', 'lector')
+@Roles(...ROLES_INTERNOS)
 export class AprobacionesController {
   constructor(private readonly service: AprobacionesService) {}
 
@@ -62,7 +66,7 @@ export class AprobacionesController {
   }
 
   @Post('reglas')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @Idempotente()
   crearRegla(
     @Body(new ZodValidationPipe(reglaAprobacionCreateSchema))
@@ -72,7 +76,7 @@ export class AprobacionesController {
   }
 
   @Patch('reglas/:id')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   actualizarRegla(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(reglaAprobacionUpdateSchema))
@@ -99,7 +103,7 @@ export class AprobacionesController {
   }
 
   @Post('solicitudes')
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   @Idempotente()
   solicitar(
     @Body(new ZodValidationPipe(solicitudAprobacionCreateSchema))
@@ -109,7 +113,7 @@ export class AprobacionesController {
   }
 
   @Post('solicitudes/:id/aprobar')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   aprobar(
@@ -122,7 +126,7 @@ export class AprobacionesController {
   }
 
   @Post('solicitudes/:id/rechazar')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   rechazar(
@@ -135,7 +139,7 @@ export class AprobacionesController {
   }
 
   @Post('solicitudes/:id/anular')
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   @Idempotente()
   @HttpCode(200)
   anular(
@@ -149,7 +153,7 @@ export class AprobacionesController {
 
   /** Reasigna el nivel activo a otro aprobador (admin o gerente). */
   @Post('solicitudes/:id/reasignar')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @Idempotente()
   @HttpCode(200)
   reasignar(
@@ -163,7 +167,7 @@ export class AprobacionesController {
 
   /** Escala los niveles activos con el plazo vencido al rol superior. */
   @Post('escalar')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   escalar(

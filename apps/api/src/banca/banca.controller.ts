@@ -36,6 +36,9 @@ import {
   type AnularMovimientoPolizaInput,
   type InteresesPolizaQuery,
   type MovimientoPolizaInput,
+  ROLES_LECTURA_ADMINISTRACION,
+  ROLES_ADMINISTRACION,
+  ROLES_INTERNOS,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
@@ -52,7 +55,7 @@ import { RemesasService } from './remesas.service';
  * con la versión). La previsión la ve también el rol obra, solo de sus obras.
  */
 @Controller('tesoreria')
-@Roles('admin', 'gerente', 'administracion', 'lector')
+@Roles(...ROLES_LECTURA_ADMINISTRACION)
 export class BancaController {
   constructor(
     private readonly remesas: RemesasService,
@@ -83,7 +86,7 @@ export class BancaController {
   }
 
   @Post('remesas')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   crear(
     @Body(new ZodValidationPipe(remesaCreateSchema)) body: RemesaCreateInput,
@@ -92,7 +95,7 @@ export class BancaController {
   }
 
   @Post('remesas/:id/generar')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   generar(
@@ -103,7 +106,7 @@ export class BancaController {
   }
 
   @Post('remesas/:id/remitir')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   remitir(
@@ -116,7 +119,7 @@ export class BancaController {
   }
 
   @Post('remesas/:id/anular')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   anular(
@@ -128,7 +131,7 @@ export class BancaController {
   }
 
   @Post('remesas/:id/partidas/:partidaId/devolver')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   devolver(
@@ -153,7 +156,7 @@ export class BancaController {
    * Mismo fichero dos veces: el informe ya registrado, sin cambios.
    */
   @Post('remesas/:id/estado-banco')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   estadoBanco(
@@ -171,7 +174,7 @@ export class BancaController {
 
   /** Previsión de liquidez por horizontes (`?horizontes=7,30,60,90`). */
   @Get('liquidez')
-  @Roles('admin', 'gerente', 'administracion', 'lector', 'obra')
+  @Roles(...ROLES_INTERNOS)
   prevision(
     @Query(new ZodValidationPipe(liquidezQuerySchema)) q: LiquidezQuery,
   ) {
@@ -185,7 +188,7 @@ export class BancaController {
   }
 
   @Put('liquidez/configuracion')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   guardarConfiguracion(
     @Body(new ZodValidationPipe(configuracionLiquidezSchema))
     body: ConfiguracionLiquidezInput,
@@ -201,7 +204,7 @@ export class BancaController {
   }
 
   @Post('polizas')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   crearPoliza(
     @Body(new ZodValidationPipe(lineaCreditoCreateSchema))
@@ -211,7 +214,7 @@ export class BancaController {
   }
 
   @Patch('polizas/:id')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   actualizarPoliza(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(lineaCreditoUpdateSchema))
@@ -244,7 +247,7 @@ export class BancaController {
    * con la versión de la póliza.
    */
   @Post('polizas/:id/movimientos')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   registrarMovimientoPoliza(
     @Param('id', ParseUUIDPipe) id: string,
@@ -257,7 +260,7 @@ export class BancaController {
 
   /** Anula un movimiento (contraasiento y dispuesto revertido); `If-Match` del movimiento. */
   @Post('polizas/:id/movimientos/:movimientoId/anular')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   anularMovimientoPoliza(

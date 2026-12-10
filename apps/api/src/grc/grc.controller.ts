@@ -17,6 +17,10 @@ import {
   type ConflictoSod,
   type DelegacionCreateInput,
   type ModoSod,
+  ROLES_LECTURA_ADMINISTRACION,
+  ROLES_DIRECCION,
+  ROLES_ADMINISTRACION,
+  tieneRol,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
@@ -38,7 +42,7 @@ const delegacionBodySchema = delegacionCreateSchema.extend({
  * aprobador las suyas.
  */
 @Controller('grc')
-@Roles('admin', 'gerente', 'administracion', 'lector')
+@Roles(...ROLES_LECTURA_ADMINISTRACION)
 export class GrcController {
   constructor(private readonly grc: GrcService) {}
 
@@ -48,7 +52,7 @@ export class GrcController {
   }
 
   @Put('sod/politicas/:conflicto')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @Idempotente()
   actualizar(
     @Param('conflicto', conflictoPipe) conflicto: ConflictoSod,
@@ -59,22 +63,22 @@ export class GrcController {
   }
 
   @Get('sod/eventos')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   eventos() {
     return this.grc.eventos();
   }
 
   @Get('delegaciones')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   delegaciones(@Query('todas') todas?: string) {
     const rol = getRequestContext()?.role;
     return this.grc.listarDelegaciones(
-      todas === 'true' && (rol === 'admin' || rol === 'gerente'),
+      todas === 'true' && tieneRol(rol, ROLES_DIRECCION),
     );
   }
 
   @Post('delegaciones')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   crearDelegacion(
     @Body(new ZodValidationPipe(delegacionBodySchema))
@@ -84,7 +88,7 @@ export class GrcController {
   }
 
   @Post('delegaciones/:id/revocar')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(200)
   revocar(
     @Param('id', ParseUUIDPipe) id: string,

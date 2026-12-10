@@ -20,6 +20,8 @@ import {
   actaRecepcionUpdateSchema,
   repasoCreateSchema,
   repasoUpdateSchema,
+  ROLES_OBRA,
+  ROLES_DIRECCION,
 } from '@erp/shared';
 import { Roles } from '../../auth/roles';
 import { Idempotente } from '../../common/idempotencia/idempotente.decorator';
@@ -50,7 +52,7 @@ export class ActasRecepcionController {
   }
 
   @Post()
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   @Idempotente()
   create(
     @Body(new ZodValidationPipe(actaRecepcionCreateSchema))
@@ -60,7 +62,7 @@ export class ActasRecepcionController {
   }
 
   @Patch(':id')
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(actaRecepcionUpdateSchema))
@@ -71,7 +73,7 @@ export class ActasRecepcionController {
   }
 
   @Delete(':id')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @HttpCode(204)
   remove(
     @Param('id', ParseUUIDPipe) id: string,
@@ -91,7 +93,7 @@ export class ActasRecepcionController {
   }
 
   @Post(':id/repasos')
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   @Idempotente()
   addRepaso(
     @Param('id', ParseUUIDPipe) id: string,
@@ -101,7 +103,7 @@ export class ActasRecepcionController {
   }
 
   @Patch('repasos/:repasoId')
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   updateRepaso(
     @Param('repasoId', ParseUUIDPipe) repasoId: string,
     @Body(new ZodValidationPipe(repasoUpdateSchema)) body: RepasoUpdateInput,
@@ -112,7 +114,7 @@ export class ActasRecepcionController {
 
   /** Firma el acta: sin reservas si no quedan repasos pendientes. */
   @Post(':id/firmar')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @Idempotente()
   firmar(
     @Param('id', ParseUUIDPipe) id: string,

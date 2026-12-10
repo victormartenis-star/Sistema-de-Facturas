@@ -5,7 +5,7 @@ description: Aplica el RBAC de erp-dintel (roles de negocio, niveles ADMIN/EDITO
 
 # RBAC y permisos (erp-dintel)
 
-> **Estado de ramas (08-dic-2026):** los niveles ADMIN/EDITOR/VIEWER (`packages/shared/src/rbac.ts`, `NIVEL_POR_ROL`, `puede()`), el rol `lector`, `@OperacionFinanciera()` y el `PERMISO_DENEGADO` están en `feat/rbac-permisos` (worktree `C:\dev\erp-dintel-rbac`, con `rbac.test.ts` y `blindaje.e2e-spec.ts`). **En `main` no existen** (`apps/api/src/auth/roles.ts` solo tiene las constantes `ROLES_*`). Verifica la rama antes de usar estos nombres.
+> **Estado de ramas (08-dic-2026):** los niveles ADMIN/EDITOR/VIEWER (`packages/shared/src/rbac.ts`, `NIVEL_POR_ROL`, `puede()`), el rol `lector`, `@OperacionFinanciera()` y el `PERMISO_DENEGADO` están en `feat/rbac-permisos` (worktree `C:\dev\erp-dintel-rbac`, con `rbac.test.ts` y `blindaje.e2e-spec.ts`). **En `main` no existen**. Los grupos `ROLES_*` viven en `packages/shared/src/roles.ts` desde `refactor/roles-centralizados`; antes estaban en `apps/api/src/auth/roles.ts`. Verifica la rama antes de usar estos nombres.
 
 ## Capas (en orden de evaluación)
 1. `JwtAuthGuard` (`@Public()` para excepciones como `auth/login`).
@@ -14,10 +14,12 @@ description: Aplica el RBAC de erp-dintel (roles de negocio, niveles ADMIN/EDITO
    - `EDITOR` = `gerente`, `administracion`, `obra` → leer/crear/editar; **no** eliminar ni administrar.
    - `VIEWER` = `lector` (por defecto), portales → solo leer.
    - La acción se deduce del verbo HTTP; `@Accion('…')` la corrige cuando no encaja.
-3. `@Roles(...)` por controlador, con las constantes de `apps/api/src/auth/roles.ts`:
+3. `@Roles(...GRUPO)` por controlador, siempre con un grupo de `@erp/shared` (`packages/shared/src/roles.ts`, fuente única; nunca listas literales):
    - `ROLES_ADMINISTRACION` (admin, gerente, administracion): maestros, contratos, liquidar/pagar tesorería.
    - `ROLES_OBRA` (+ obra): operativa de campo en obras accesibles (PRL, actas, permisos, trabajadores).
    - `ROLES_DIRECCION` (admin, gerente): firmar/borrar actas y borrar incidencias.
+   - También `ROLES_SOLO_ADMIN`, `ROLES_DIRECCION_Y_OBRA`, `ROLES_LECTURA_ADMINISTRACION` (+ lector), `ROLES_INTERNOS` (todos menos portal), `ROLES_RESTRINGIDOS_POR_OBRA` y `ROLES_APROBADOR`.
+   - Fuera de decoradores, «¿pertenece al grupo?» se pregunta con `tieneRol(rol, GRUPO)` (API y web).
 4. `@OperacionFinanciera()` (admin, gerente, administracion): aprobar, pagar, anular facturas; facturar certificaciones; pagar/reabrir hitos de tesorería. El rol `obra` **no** puede aprobar gasto ni registrar cobros/pagos.
 5. Restricción por obra (`user_project_access`, solo rol `obra`), vía `packages/shared/src/access.ts` (`isProjectAllowed`, `hasAllowedProject`):
    - `invoices`: visible si **alguna** línea está en obra accesible. Lectura centralizada en `findWithContact()`.

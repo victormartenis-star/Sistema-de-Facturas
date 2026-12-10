@@ -25,6 +25,7 @@ import {
   type RegistroFiscalCreateInput,
   type RegistroFiscalRespuestaInput,
   type RegistrosFiscalesQuery,
+  ROLES_ADMINISTRACION,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
@@ -32,8 +33,6 @@ import { VersionEsperada } from '../common/version';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { EFacturaService } from './efactura.service';
 import { RegistrosFiscalesService } from './registros-fiscales.service';
-
-const ROLES_FISCALES = ['admin', 'gerente', 'administracion'] as const;
 
 /**
  * Fase 28: e-factura (Facturae) con validación previa, estado de envío y
@@ -58,7 +57,7 @@ export class FacturacionElectronicaController {
 
   /** Genera (o devuelve la viva, `reutilizada: true`) la e-factura de la factura. */
   @Post('invoices/:id/efactura')
-  @Roles(...ROLES_FISCALES)
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   generar(@Param('id', ParseUUIDPipe) id: string) {
     return this.efactura.generar(id);
@@ -89,7 +88,7 @@ export class FacturacionElectronicaController {
   }
 
   @Post('efacturas/:id/envio')
-  @Roles(...ROLES_FISCALES)
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   enviar(
@@ -101,7 +100,7 @@ export class FacturacionElectronicaController {
   }
 
   @Post('efacturas/:id/acuse')
-  @Roles(...ROLES_FISCALES)
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   acuse(
@@ -113,7 +112,7 @@ export class FacturacionElectronicaController {
   }
 
   @Post('efacturas/:id/anular')
-  @Roles(...ROLES_FISCALES)
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   anular(
@@ -137,7 +136,7 @@ export class FacturacionElectronicaController {
 
   /** Integridad de la cadena VeriFactu (recalcula todas las huellas). */
   @Get('registros-fiscales/verificar')
-  @Roles(...ROLES_FISCALES)
+  @Roles(...ROLES_ADMINISTRACION)
   verificar() {
     return this.registros.verificar();
   }
@@ -148,7 +147,7 @@ export class FacturacionElectronicaController {
   }
 
   @Post('registros-fiscales')
-  @Roles(...ROLES_FISCALES)
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   crearRegistro(
     @Body(new ZodValidationPipe(registroFiscalCreateSchema))
@@ -158,7 +157,7 @@ export class FacturacionElectronicaController {
   }
 
   @Post('registros-fiscales/:id/remitir')
-  @Roles(...ROLES_FISCALES)
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   remitir(
@@ -169,7 +168,7 @@ export class FacturacionElectronicaController {
   }
 
   @Post('registros-fiscales/:id/respuesta')
-  @Roles(...ROLES_FISCALES)
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   respuesta(
@@ -182,7 +181,7 @@ export class FacturacionElectronicaController {
   }
 
   @Post('registros-fiscales/:id/subsanar')
-  @Roles(...ROLES_FISCALES)
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   subsanar(
     @Param('id', ParseUUIDPipe) id: string,

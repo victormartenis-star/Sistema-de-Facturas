@@ -23,6 +23,9 @@ import {
   esgRegistroUpdateSchema,
   rcdValeCreateSchema,
   rcdValeUpdateSchema,
+  ROLES_DIRECCION,
+  ROLES_OBRA,
+  ROLES_ADMINISTRACION,
 } from '@erp/shared';
 import { Roles } from '../../auth/roles';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
@@ -40,7 +43,7 @@ export class EsgController {
   }
 
   @Post('factores')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   createFactor(
     @Body(new ZodValidationPipe(esgFactorCreateSchema))
     body: EsgFactorCreateInput,
@@ -49,7 +52,7 @@ export class EsgController {
   }
 
   @Patch('factores/:id')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   updateFactor(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(esgFactorUpdateSchema))
@@ -112,7 +115,7 @@ export class EsgController {
   }
 
   @Post('rcd/vales')
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   createVale(
     @Body(new ZodValidationPipe(rcdValeCreateSchema))
     body: RcdValeCreateInput,
@@ -121,7 +124,7 @@ export class EsgController {
   }
 
   @Patch('rcd/vales/:id')
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   updateVale(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(rcdValeUpdateSchema))
@@ -131,7 +134,7 @@ export class EsgController {
   }
 
   @Delete('rcd/vales/:id')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(204)
   async removeVale(@Param('id', ParseUUIDPipe) id: string) {
     await this.service.removeVale(id);

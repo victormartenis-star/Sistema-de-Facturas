@@ -14,6 +14,9 @@ import {
   devengoInteresesAnularSchema,
   devengoInteresesCreateSchema,
   previsionInteresesQuerySchema,
+  ROLES_ADMINISTRACION,
+  ROLES_DIRECCION,
+  ROLES_LECTURA_ADMINISTRACION,
   propuestaDevengoInteresesQuerySchema,
   type BaseDevengoIntereses,
   type DevengoInteresesAnularInput,
@@ -33,7 +36,7 @@ import { DevengoInteresesPolizasService } from './devengo-intereses-polizas.serv
  * Sin perímetro de obra: el rol `obra` no accede.
  */
 @Controller('devengo-intereses-polizas')
-@Roles('admin', 'gerente', 'administracion', 'lector')
+@Roles(...ROLES_LECTURA_ADMINISTRACION)
 export class DevengoInteresesPolizasController {
   constructor(private readonly service: DevengoInteresesPolizasService) {}
 
@@ -68,7 +71,7 @@ export class DevengoInteresesPolizasController {
   }
 
   @Post('periodos/:ejercicio/:mes/devengos')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   crear(
     @Param('ejercicio', ParseIntPipe) ejercicio: number,
     @Param('mes', ParseIntPipe) mes: number,
@@ -91,7 +94,7 @@ export class DevengoInteresesPolizasController {
 
   @Post('devengos/:id/aprobar')
   @HttpCode(200)
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   aprobar(
     @Param('id', ParseUUIDPipe) id: string,
     @Headers('if-match') version: string | undefined,
@@ -102,7 +105,7 @@ export class DevengoInteresesPolizasController {
 
   @Post('devengos/:id/recalcular')
   @HttpCode(200)
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   recalcular(
     @Param('id', ParseUUIDPipe) id: string,
     @Headers('if-match') version: string | undefined,
@@ -113,7 +116,7 @@ export class DevengoInteresesPolizasController {
 
   @Post('devengos/:id/anular')
   @HttpCode(200)
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   anular(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(devengoInteresesAnularSchema))

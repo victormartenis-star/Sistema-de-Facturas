@@ -5,6 +5,8 @@ import { useRef, useState } from 'react';
 import {
   FAMILIAS_COSTE_WHAT_IF,
   FAMILIA_COSTE_WHAT_IF_LABELS,
+  ROLES_LECTURA_ADMINISTRACION,
+  tieneRol,
   type AlertaEjecutivaDto,
   type CuadroEjecutivoQuery,
   type EscenarioWhatIfDto,
@@ -120,11 +122,7 @@ export default function AnaliticaEjecutivaPage() {
   const puedeEscenarios = can('crear', 'escenario_what_if');
   const puedeCalcular = can('editar', 'escenario_what_if');
   const puedeBorrar = can('borrar', 'escenario_what_if');
-  const verEscenarios =
-    user?.role === 'admin' ||
-    user?.role === 'gerente' ||
-    user?.role === 'administracion' ||
-    user?.role === 'lector';
+  const verEscenarios = tieneRol(user?.role, ROLES_LECTURA_ADMINISTRACION);
   const verCuadro = verEscenarios || user?.role === 'obra';
 
   const [filtro, setFiltro] = useState<CuadroEjecutivoQuery>({

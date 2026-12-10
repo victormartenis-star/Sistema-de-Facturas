@@ -17,6 +17,7 @@ import {
   signatureRequestCreateSchema,
   signerFirmarSchema,
   signerRechazarSchema,
+  ROLES_OBRA,
 } from '@erp/shared';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { Roles } from '../../auth/roles';
@@ -43,7 +44,7 @@ export class ESignatureController {
   }
 
   @Post('requests')
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   @Idempotente()
   create(
     @Body(new ZodValidationPipe(signatureRequestCreateSchema))
@@ -54,7 +55,7 @@ export class ESignatureController {
 
   /** Fase 21: If-Match obligatorio (versión de la solicitud). */
   @Patch('requests/:id/cancelar')
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   cancelar(
     @Param('id', ParseUUIDPipe) id: string,
     @VersionEsperada({ exigible: true }) version?: number,

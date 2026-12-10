@@ -31,6 +31,8 @@ import {
   realEstateReservationDeedSchema,
   realEstateUnitCreateSchema,
   realEstateUnitUpdateSchema,
+  ROLES_ADMINISTRACION,
+  ROLES_OBRA,
 } from '@erp/shared';
 import { Roles } from '../../auth/roles';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
@@ -54,7 +56,7 @@ export class RealEstateController {
   }
 
   @Post('units')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   createUnit(
     @Body(new ZodValidationPipe(realEstateUnitCreateSchema))
     body: RealEstateUnitCreateInput,
@@ -63,7 +65,7 @@ export class RealEstateController {
   }
 
   @Patch('units/:id')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   updateUnit(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(realEstateUnitUpdateSchema))
@@ -73,7 +75,7 @@ export class RealEstateController {
   }
 
   @Delete('units/:id')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(204)
   async removeUnit(@Param('id', ParseUUIDPipe) id: string) {
     await this.service.removeUnit(id);
@@ -92,7 +94,7 @@ export class RealEstateController {
   }
 
   @Post('reservations')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   createReservation(
     @Body(new ZodValidationPipe(realEstateReservationCreateSchema))
     body: RealEstateReservationCreateInput,
@@ -101,7 +103,7 @@ export class RealEstateController {
   }
 
   @Post('reservations/:id/cancelar')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   cancelReservation(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(realEstateReservationCancelSchema))
@@ -111,7 +113,7 @@ export class RealEstateController {
   }
 
   @Post('reservations/:id/contrato')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   signContract(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(realEstateReservationContractSchema))
@@ -121,7 +123,7 @@ export class RealEstateController {
   }
 
   @Post('reservations/:id/escritura')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   signDeed(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(realEstateReservationDeedSchema))
@@ -139,7 +141,7 @@ export class RealEstateController {
 
   @Post('reservations/:id/cobros')
   @Idempotente()
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   createPayment(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(realEstatePaymentMilestoneCreateSchema))
@@ -150,7 +152,7 @@ export class RealEstateController {
 
   @Post('cobros/:id/cobrar')
   @Idempotente()
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(204)
   async payPayment(@Param('id', ParseUUIDPipe) id: string) {
     await this.service.payPayment(id);
@@ -164,7 +166,7 @@ export class RealEstateController {
   }
 
   @Post('reservations/:id/entrega-llaves')
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   createKeyHandover(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(realEstateKeyHandoverCreateSchema))
@@ -181,7 +183,7 @@ export class RealEstateController {
   }
 
   @Post('postventa')
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   createIncident(
     @Body(new ZodValidationPipe(postventaIncidentCreateSchema))
     body: PostventaIncidentCreateInput,
@@ -190,7 +192,7 @@ export class RealEstateController {
   }
 
   @Patch('postventa/:id/estado')
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   updateIncidentStatus(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(postventaIncidentUpdateStatusSchema))

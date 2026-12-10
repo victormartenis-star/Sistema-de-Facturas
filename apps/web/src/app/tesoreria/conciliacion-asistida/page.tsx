@@ -20,7 +20,7 @@ import {
 } from '@/lib/api';
 import { nuevoUuid } from '@/lib/api-error';
 import { crearGuardaEnvio } from '@/lib/envio-unico';
-import { ROLES_LECTURA_BANCA } from '@erp/shared';
+import { ROLES_LECTURA_BANCA, tieneRol } from '@erp/shared';
 import { useAuth } from '@/lib/auth';
 import { usePermisos } from '@/lib/permisos';
 import { Autorizado } from '@/components/autorizado';
@@ -57,7 +57,7 @@ function useRefrescar() {
  */
 export default function ConciliacionAsistidaPage() {
   const { user } = useAuth();
-  const autorizado = Boolean(user && ROLES_LECTURA_BANCA.includes(user.role));
+  const autorizado = tieneRol(user?.role, ROLES_LECTURA_BANCA);
   const [cuentaId, setCuentaId] = useState('');
   const cuentas = useQuery({
     queryKey: ['treasury', 'cuentas', 'activas'],

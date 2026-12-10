@@ -18,6 +18,7 @@ import {
   contratoObraAnexoCreateSchema,
   contratoObraCreateSchema,
   contratoObraUpdateSchema,
+  ROLES_ADMINISTRACION,
 } from '@erp/shared';
 import { Roles } from '../../auth/roles';
 import { Idempotente } from '../../common/idempotencia/idempotente.decorator';
@@ -48,7 +49,7 @@ export class ContratosObraController {
   }
 
   @Post()
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   create(
     @Body(new ZodValidationPipe(contratoObraCreateSchema))
@@ -59,7 +60,7 @@ export class ContratosObraController {
 
   /** Actualiza el contrato; pasar `estadoFirma: 'firmado'` valida PDF + fecha + CAE. */
   @Patch(':id')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(contratoObraUpdateSchema))
@@ -70,7 +71,7 @@ export class ContratosObraController {
   }
 
   @Delete(':id')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(204)
   remove(
     @Param('id', ParseUUIDPipe) id: string,
@@ -85,7 +86,7 @@ export class ContratosObraController {
   }
 
   @Post(':id/anexos')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   addAnexo(
     @Param('id', ParseUUIDPipe) id: string,

@@ -23,6 +23,9 @@ import {
   type AsientoCreateInput,
   type CuentaCreateInput,
   type CuentaUpdateInput,
+  ROLES_LECTURA_ADMINISTRACION,
+  ROLES_ADMINISTRACION,
+  ROLES_DIRECCION,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
@@ -42,7 +45,7 @@ const uuid = (v?: string) => (UUID.test(v ?? '') ? v : undefined);
  * admin/gerente). El rol obra no ve la contabilidad de la empresa.
  */
 @Controller('contabilidad')
-@Roles('admin', 'gerente', 'administracion', 'lector')
+@Roles(...ROLES_LECTURA_ADMINISTRACION)
 export class ContabilidadController {
   constructor(private readonly service: ContabilidadService) {}
 
@@ -57,14 +60,14 @@ export class ContabilidadController {
   }
 
   @Post('cuentas/inicializar')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(200)
   inicializar() {
     return this.service.inicializarPlan();
   }
 
   @Post('cuentas')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   crearCuenta(
     @Body(new ZodValidationPipe(cuentaCreateSchema)) body: CuentaCreateInput,
   ) {
@@ -72,7 +75,7 @@ export class ContabilidadController {
   }
 
   @Patch('cuentas/:id')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   actualizarCuenta(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(cuentaUpdateSchema)) body: CuentaUpdateInput,
@@ -110,7 +113,7 @@ export class ContabilidadController {
   }
 
   @Post('asientos')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   crearAsiento(
     @Body(new ZodValidationPipe(asientoCreateSchema)) body: AsientoCreateInput,
@@ -119,7 +122,7 @@ export class ContabilidadController {
   }
 
   @Post('asientos/:id/anular')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   anular(
     @Param('id', ParseUUIDPipe) id: string,
@@ -132,7 +135,7 @@ export class ContabilidadController {
   /** Interfaz contable: contabiliza facturas y cobros/pagos pendientes. */
   @Post('interfaz/contabilizar')
   @Idempotente()
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(200)
   contabilizarPendientes() {
     return this.service.contabilizarPendientes();
@@ -181,7 +184,7 @@ export class ContabilidadController {
    * admin; siempre queda auditado con su vía (`tecnico` / `excepcion`).
    */
   @Post('periodos/:ejercicio/:mes/cerrar')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @HttpCode(200)
   cerrar(
     @Param('ejercicio', ParseIntPipe) ejercicio: number,

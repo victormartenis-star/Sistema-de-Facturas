@@ -19,9 +19,10 @@ import {
   equipoUpdateSchema,
   mantenimientoCreateSchema,
   mantenimientoUpdateSchema,
+  ROLES_ADMINISTRACION,
 } from '@erp/shared';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
-import { ROLES_ADMINISTRACION, Roles } from '../../auth/roles';
+import { Roles } from '../../auth/roles';
 import { EquiposService } from './equipos.service';
 
 @Controller('equipos')

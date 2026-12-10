@@ -1,3 +1,4 @@
+import { ROLES_APROBADOR, USER_ROLES } from '@erp/shared';
 import { sql } from 'drizzle-orm';
 import {
   AnyPgColumn,
@@ -1003,17 +1004,9 @@ export const extractions = pgTable(
  * vía `users.contact_id`; uno `cliente` solo las obras de
  * `user_project_access`, igual que `obra` pero de solo lectura.
  */
-export const userRoleEnum = pgEnum('user_role', [
-  'admin',
-  'gerente',
-  'administracion',
-  'obra',
-  'subcontrata',
-  'cliente',
-  // Fase 2: solo lectura sobre toda la empresa (como `gerente`); la API
-  // (`ReadOnlyGuard`) le bloquea cualquier escritura.
-  'lector',
-]);
+// Valores y orden definidos en `@erp/shared` (`packages/shared/src/roles.ts`):
+// cambiar la lista allí exige generar una migración aquí.
+export const userRoleEnum = pgEnum('user_role', USER_ROLES);
 
 export const users = pgTable(
   'users',
@@ -6086,11 +6079,8 @@ export const approvalOperationEnum = pgEnum('approval_operation', [
   'hoja_servicio',
 ]);
 
-export const approvalRoleEnum = pgEnum('approval_role', [
-  'administracion',
-  'gerente',
-  'admin',
-]);
+// Jerarquía de aprobación de `@erp/shared` (`ROLES_APROBADOR`, menor a mayor).
+export const approvalRoleEnum = pgEnum('approval_role', ROLES_APROBADOR);
 
 export const approvalRequestStatusEnum = pgEnum('approval_request_status', [
   'pendiente',

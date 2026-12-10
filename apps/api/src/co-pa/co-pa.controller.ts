@@ -16,6 +16,8 @@ import {
   coPaCuboQuerySchema,
   type AbcSimularInput,
   type CuboCoPaQuery,
+  ROLES_INTERNOS,
+  ROLES_ADMINISTRACION,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
@@ -23,8 +25,6 @@ import { VersionEsperada } from '../common/version';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { AbcService } from './abc.service';
 import { MargenCoPaService } from './margen-co-pa.service';
-
-const FINANZAS = ['admin', 'gerente', 'administracion'] as const;
 
 function exigirClave(clave: string | undefined) {
   if (!clave?.trim())
@@ -42,7 +42,7 @@ export class CoPaController {
   ) {}
 
   @Get('cubo')
-  @Roles(...FINANZAS, 'lector', 'obra')
+  @Roles(...ROLES_INTERNOS)
   cubo(
     @Query(new ZodValidationPipe(coPaCuboQuerySchema))
     q: CuboCoPaQuery,
@@ -51,13 +51,13 @@ export class CoPaController {
   }
 
   @Get('abc/:id')
-  @Roles(...FINANZAS, 'lector', 'obra')
+  @Roles(...ROLES_INTERNOS)
   detalle(@Param('id', ParseUUIDPipe) id: string) {
     return this.abc.obtener(id);
   }
 
   @Post('abc/simular')
-  @Roles(...FINANZAS)
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   simular(
     @Body(new ZodValidationPipe(abcSimularSchema)) b: AbcSimularInput,
@@ -68,7 +68,7 @@ export class CoPaController {
   }
 
   @Post('abc/:id/contabilizar')
-  @Roles(...FINANZAS)
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   contabilizar(
     @Param('id', ParseUUIDPipe) id: string,
@@ -80,7 +80,7 @@ export class CoPaController {
   }
 
   @Post('abc/:id/revertir')
-  @Roles(...FINANZAS)
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   revertir(
     @Param('id', ParseUUIDPipe) id: string,
@@ -93,7 +93,7 @@ export class CoPaController {
   }
 
   @Post('conciliaciones')
-  @Roles(...FINANZAS)
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   conciliar(
     @Body(new ZodValidationPipe(coPaConciliacionSchema)) b: { periodo: string },

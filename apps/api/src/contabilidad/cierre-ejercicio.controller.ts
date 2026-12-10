@@ -19,6 +19,8 @@ import {
   type AplicacionResultadoInput,
   type CierreEjercicioRevertirInput,
   type ExportacionCuentasQuery,
+  ROLES_LECTURA_ADMINISTRACION,
+  ROLES_DIRECCION,
 } from '@erp/shared';
 import { AplicacionResultadoService } from './aplicacion-resultado.service';
 import { Roles } from '../auth/roles';
@@ -34,7 +36,7 @@ import { CierreEjercicioService } from './cierre-ejercicio.service';
  * revertir, también `If-Match` con la versión del cierre.
  */
 @Controller('contabilidad/ejercicios')
-@Roles('admin', 'gerente', 'administracion', 'lector')
+@Roles(...ROLES_LECTURA_ADMINISTRACION)
 export class CierreEjercicioController {
   constructor(
     private readonly service: CierreEjercicioService,
@@ -56,7 +58,7 @@ export class CierreEjercicioController {
   }
 
   @Post(':ejercicio/cerrar')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @Idempotente()
   @HttpCode(200)
   cerrar(
@@ -119,7 +121,7 @@ export class CierreEjercicioController {
   }
 
   @Post(':ejercicio/aplicar-resultado')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @Idempotente()
   @HttpCode(200)
   aplicarResultado(
@@ -132,7 +134,7 @@ export class CierreEjercicioController {
   }
 
   @Post(':ejercicio/aplicacion-resultado/anular')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @Idempotente()
   @HttpCode(200)
   anularAplicacion(
@@ -146,7 +148,7 @@ export class CierreEjercicioController {
   }
 
   @Post(':ejercicio/revertir')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @Idempotente()
   @HttpCode(200)
   revertir(

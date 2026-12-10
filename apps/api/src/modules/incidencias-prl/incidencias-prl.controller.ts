@@ -16,6 +16,8 @@ import {
   IncidenciaPRLUpdateInput,
   incidenciaPRLCreateSchema,
   incidenciaPRLUpdateSchema,
+  ROLES_OBRA,
+  ROLES_DIRECCION,
 } from '@erp/shared';
 import { Roles } from '../../auth/roles';
 import { Idempotente } from '../../common/idempotencia/idempotente.decorator';
@@ -52,7 +54,7 @@ export class IncidenciasPRLController {
   }
 
   @Post()
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   @Idempotente()
   create(
     @Body(new ZodValidationPipe(incidenciaPRLCreateSchema))
@@ -62,7 +64,7 @@ export class IncidenciasPRLController {
   }
 
   @Patch(':id')
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(incidenciaPRLUpdateSchema))
@@ -73,7 +75,7 @@ export class IncidenciasPRLController {
   }
 
   @Delete(':id')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @HttpCode(204)
   remove(
     @Param('id', ParseUUIDPipe) id: string,

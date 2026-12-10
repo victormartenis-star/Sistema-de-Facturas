@@ -5,6 +5,8 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   CO_PA_DIMENSIONES,
   coPaPeriodoSchema,
+  ROLES_INTERNOS,
+  tieneRol,
   type CuboCoPaDto,
   type DimensionCoPa,
 } from '@erp/shared';
@@ -115,8 +117,7 @@ export default function CoPaPage() {
   const { user } = useAuth();
   const { can } = usePermisos();
   const finanzas = puedeGestionarDinero(user?.role);
-  const puedeLeer =
-    finanzas || user?.role === 'obra' || user?.role === 'lector';
+  const puedeLeer = tieneRol(user?.role, ROLES_INTERNOS);
   const puedeConciliar = finanzas && can('crear');
   const toast = useToast();
   const avisar = useAvisarError();

@@ -30,6 +30,8 @@ import {
   certSubcontrataUpdateSchema,
   contratosSubcontrataQuerySchema,
   devolucionGarantiaCreateSchema,
+  ROLES_OBRA,
+  ROLES_ADMINISTRACION,
 } from '@erp/shared';
 import { Roles } from '../../auth/roles';
 import { Idempotente } from '../../common/idempotencia/idempotente.decorator';
@@ -38,9 +40,7 @@ import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { SubcontratasService } from './subcontratas.service';
 
 /** Mide la producción (borradores): también el jefe de obra. */
-const ROLES_MEDICION = ['admin', 'gerente', 'administracion', 'obra'] as const;
 /** Compromete dinero (aprobar, pagar, anular, devolver garantía). */
-const ROLES_FINANZAS = ['admin', 'gerente', 'administracion'] as const;
 
 /**
  * Certificaciones de subcontrata y retención de garantía.
@@ -69,7 +69,7 @@ export class SubcontratasController {
   }
 
   @Post('contratos/:contratoId/acopios')
-  @Roles(...ROLES_MEDICION)
+  @Roles(...ROLES_OBRA)
   @Idempotente()
   registrarAcopio(
     @Param('contratoId', ParseUUIDPipe) id: string,
@@ -80,7 +80,7 @@ export class SubcontratasController {
   }
 
   @Post('contratos/:contratoId/acopios/:id/anular')
-  @Roles(...ROLES_FINANZAS)
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   anularAcopio(
     @Param('contratoId', ParseUUIDPipe) contratoId: string,
@@ -92,7 +92,7 @@ export class SubcontratasController {
   }
 
   @Post('contratos/:contratoId/mediciones')
-  @Roles(...ROLES_MEDICION)
+  @Roles(...ROLES_OBRA)
   @Idempotente()
   crearMedicion(
     @Param('contratoId', ParseUUIDPipe) id: string,
@@ -113,7 +113,7 @@ export class SubcontratasController {
   }
 
   @Post('contratos/:contratoId/certificaciones')
-  @Roles(...ROLES_MEDICION)
+  @Roles(...ROLES_OBRA)
   @Idempotente()
   create(
     @Param('contratoId', ParseUUIDPipe) contratoId: string,
@@ -129,7 +129,7 @@ export class SubcontratasController {
   }
 
   @Post('contratos/:contratoId/devoluciones-garantia')
-  @Roles(...ROLES_FINANZAS)
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   devolverGarantia(
     @Param('contratoId', ParseUUIDPipe) contratoId: string,
@@ -151,7 +151,7 @@ export class SubcontratasController {
   }
 
   @Patch('certificaciones/:id')
-  @Roles(...ROLES_MEDICION)
+  @Roles(...ROLES_OBRA)
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(certSubcontrataUpdateSchema))
@@ -162,7 +162,7 @@ export class SubcontratasController {
   }
 
   @Delete('certificaciones/:id')
-  @Roles(...ROLES_MEDICION)
+  @Roles(...ROLES_OBRA)
   @HttpCode(204)
   async remove(
     @Param('id', ParseUUIDPipe) id: string,
@@ -173,7 +173,7 @@ export class SubcontratasController {
 
   @Post('certificaciones/:id/aprobar')
   @Idempotente()
-  @Roles(...ROLES_FINANZAS)
+  @Roles(...ROLES_ADMINISTRACION)
   aprobar(
     @Param('id', ParseUUIDPipe) id: string,
     @VersionEsperada() version?: number,
@@ -183,7 +183,7 @@ export class SubcontratasController {
 
   @Post('certificaciones/:id/pagar')
   @Idempotente()
-  @Roles(...ROLES_FINANZAS)
+  @Roles(...ROLES_ADMINISTRACION)
   pagar(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(certSubcontrataPagarSchema))
@@ -199,7 +199,7 @@ export class SubcontratasController {
    * certificación); Idempotency-Key para reintentos seguros.
    */
   @Post('certificaciones/:id/factura-compra')
-  @Roles(...ROLES_FINANZAS)
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   facturar(
     @Param('id', ParseUUIDPipe) id: string,
@@ -212,7 +212,7 @@ export class SubcontratasController {
 
   @Post('certificaciones/:id/anular')
   @Idempotente()
-  @Roles(...ROLES_FINANZAS)
+  @Roles(...ROLES_ADMINISTRACION)
   anular(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(certSubcontrataAnularSchema))

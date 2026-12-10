@@ -25,6 +25,9 @@ import {
   type RechazoModificacionInput,
   type ReconocerAlertaInput,
   type UmbralesObraInput,
+  ROLES_INTERNOS,
+  ROLES_DIRECCION,
+  ROLES_ADMINISTRACION,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
@@ -38,7 +41,7 @@ import { ControlObraService } from './control-obra.service';
  * modificaciones y fijar umbrales: admin y gerente (con SoD al decidir).
  */
 @Controller('control-presupuestario')
-@Roles('admin', 'gerente', 'administracion', 'lector', 'obra')
+@Roles(...ROLES_INTERNOS)
 export class ControlObraController {
   constructor(private readonly service: ControlObraService) {}
 
@@ -67,7 +70,7 @@ export class ControlObraController {
   }
 
   @Put('obras/:id/umbrales')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   fijarUmbrales(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(umbralesObraSchema)) body: UmbralesObraInput,
@@ -82,7 +85,7 @@ export class ControlObraController {
   }
 
   @Post('obras/:id/modificaciones')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   crearModificacion(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(modificacionPresupuestoCreateSchema))
@@ -99,7 +102,7 @@ export class ControlObraController {
 
   @Post('modificaciones/:id/aprobar')
   @HttpCode(200)
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   aprobar(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(decisionModificacionSchema))
@@ -118,7 +121,7 @@ export class ControlObraController {
 
   @Post('modificaciones/:id/rechazar')
   @HttpCode(200)
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   rechazar(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(rechazoModificacionSchema))
@@ -137,7 +140,7 @@ export class ControlObraController {
 
   @Post('modificaciones/:id/anular')
   @HttpCode(200)
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   anular(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(rechazoModificacionSchema))
@@ -160,7 +163,7 @@ export class ControlObraController {
   }
 
   @Post('obras/:id/evaluar')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   evaluar(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(evaluarControlObraSchema))
@@ -177,7 +180,7 @@ export class ControlObraController {
 
   @Post('alertas/:id/reconocer')
   @HttpCode(200)
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   reconocer(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(reconocerAlertaSchema))

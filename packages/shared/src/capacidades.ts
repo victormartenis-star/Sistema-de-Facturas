@@ -1,4 +1,12 @@
-import { isPortalRole, isReadOnlyRole, type UserRole } from './auth';
+import {
+  isPortalRole,
+  isReadOnlyRole,
+  ROLES_ADMINISTRACION,
+  ROLES_DIRECCION,
+  ROLES_DIRECCION_Y_OBRA,
+  tieneRol,
+  type UserRole,
+} from './roles';
 
 /**
  * Capacidades de interfaz por rol. SOLO COSMÉTICO: decide qué botones se
@@ -108,11 +116,7 @@ export const RECURSOS_UI = [
 export type RecursoUi = (typeof RECURSOS_UI)[number];
 
 /** Roles que la API deja rectificar/devolver (espejo de `@Roles`). */
-const ROLES_RECTIFICAR: readonly UserRole[] = [
-  'admin',
-  'gerente',
-  'administracion',
-];
+const ROLES_RECTIFICAR = ROLES_ADMINISTRACION;
 
 export function can(
   rol: UserRole | null | undefined,
@@ -139,9 +143,8 @@ export function can(
     recurso === 'acta_firma' ||
     recurso === 'regla_liquidacion'
   )
-    return rol === 'admin' || rol === 'gerente';
-  if (recurso === 'personal_obra')
-    return rol === 'admin' || rol === 'gerente' || rol === 'obra';
+    return tieneRol(rol, ROLES_DIRECCION);
+  if (recurso === 'personal_obra') return tieneRol(rol, ROLES_DIRECCION_Y_OBRA);
   const restringida =
     (accion === 'rectificar' &&
       (recurso === 'factura' || recurso === 'certificacion')) ||
@@ -169,6 +172,6 @@ export function can(
     recurso === 'cierre_copa' ||
     recurso === 'revaloracion_divisas' ||
     recurso === 'devengo_intereses_poliza';
-  if (restringida) return ROLES_RECTIFICAR.includes(rol);
+  if (restringida) return tieneRol(rol, ROLES_RECTIFICAR);
   return true;
 }

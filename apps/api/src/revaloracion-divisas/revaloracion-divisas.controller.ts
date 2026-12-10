@@ -18,6 +18,9 @@ import {
   tipoCierreUpsertSchema,
   type RevaloracionAnularInput,
   type TipoCierreUpsertInput,
+  ROLES_LECTURA_ADMINISTRACION,
+  ROLES_ADMINISTRACION,
+  ROLES_DIRECCION,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
@@ -35,7 +38,7 @@ const tipoParamsSchema = periodoRevaloracionSchema.merge(
  * la preparó. Sin perímetro de obra: el rol `obra` no accede.
  */
 @Controller('revaloracion-divisas')
-@Roles('admin', 'gerente', 'administracion', 'lector')
+@Roles(...ROLES_LECTURA_ADMINISTRACION)
 export class RevaloracionDivisasController {
   constructor(private readonly service: RevaloracionDivisasService) {}
 
@@ -48,7 +51,7 @@ export class RevaloracionDivisasController {
   }
 
   @Put('periodos/:ejercicio/:mes/tipos/:moneda')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   fijarTipo(
     @Param(new ZodValidationPipe(tipoParamsSchema))
     p: { ejercicio: number; mes: number; moneda: string },
@@ -84,7 +87,7 @@ export class RevaloracionDivisasController {
   }
 
   @Post('periodos/:ejercicio/:mes/revaloraciones')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   crear(
     @Param('ejercicio', ParseIntPipe) ejercicio: number,
     @Param('mes', ParseIntPipe) mes: number,
@@ -101,7 +104,7 @@ export class RevaloracionDivisasController {
 
   @Post('revaloraciones/:id/aprobar')
   @HttpCode(200)
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   aprobar(
     @Param('id', ParseUUIDPipe) id: string,
     @Headers('if-match') version: string | undefined,
@@ -112,7 +115,7 @@ export class RevaloracionDivisasController {
 
   @Post('revaloraciones/:id/recalcular')
   @HttpCode(200)
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   recalcular(
     @Param('id', ParseUUIDPipe) id: string,
     @Headers('if-match') version: string | undefined,
@@ -123,7 +126,7 @@ export class RevaloracionDivisasController {
 
   @Post('revaloraciones/:id/anular')
   @HttpCode(200)
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   anular(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(revaloracionAnularSchema))

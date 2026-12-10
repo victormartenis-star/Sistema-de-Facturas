@@ -19,6 +19,8 @@ import {
   type WipContabilizarInput,
   type WipPropuestaQuery,
   type WipQuery,
+  ROLES_LECTURA_ADMINISTRACION,
+  ROLES_ADMINISTRACION,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
@@ -32,7 +34,7 @@ import { WipService } from './wip.service';
  * administración (como el resto del cierre contable). El rol obra no accede.
  */
 @Controller('wip')
-@Roles('admin', 'gerente', 'administracion', 'lector')
+@Roles(...ROLES_LECTURA_ADMINISTRACION)
 export class WipController {
   constructor(private readonly service: WipService) {}
 
@@ -52,7 +54,7 @@ export class WipController {
 
   /** Cierre de una obra y periodo. */
   @Post()
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   contabilizar(
     @Body(new ZodValidationPipe(wipContabilizarSchema))
@@ -63,7 +65,7 @@ export class WipController {
 
   /** Cierre del periodo para todas las obras con actividad. */
   @Post('cierre')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   cierre(@Body(new ZodValidationPipe(wipCierreSchema)) body: WipCierreInput) {
@@ -71,7 +73,7 @@ export class WipController {
   }
 
   @Post(':id/anular')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   anular(

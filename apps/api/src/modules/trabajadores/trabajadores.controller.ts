@@ -15,9 +15,11 @@ import {
   TrabajadorUpdateInput,
   trabajadorCreateSchema,
   trabajadorUpdateSchema,
+  ROLES_OBRA,
+  ROLES_ADMINISTRACION,
 } from '@erp/shared';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
-import { ROLES_ADMINISTRACION, ROLES_OBRA, Roles } from '../../auth/roles';
+import { Roles } from '../../auth/roles';
 import { TrabajadoresService } from './trabajadores.service';
 
 @Controller('trabajadores')

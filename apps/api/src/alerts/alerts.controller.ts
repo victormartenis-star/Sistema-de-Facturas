@@ -15,6 +15,7 @@ import {
   AlertRuleType,
   AlertRuleUpdateInput,
   alertRuleUpdateSchema,
+  ROLES_ADMINISTRACION,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { DbService } from '../db/db.service';
@@ -34,7 +35,7 @@ export class AlertsController {
   }
 
   @Patch('rules/:type')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   updateRule(
     @Param('type', new ParseEnumPipe(ALERT_RULE_TYPES))
     type: AlertRuleType,
@@ -68,7 +69,7 @@ export class AlertsController {
 
   /** Dispara la evaluación de la empresa actual sin esperar al cron diario — útil para probar reglas recién cambiadas. */
   @Post('run')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   run() {
     return this.service.runForCompany(this.dbs.getCompanyId());
   }

@@ -37,6 +37,7 @@ import {
   type PosicionDivisasQuery,
   type ReglaConciliacionCreateInput,
   type ReglaConciliacionUpdateInput,
+  ROLES_ADMINISTRACION,
 } from '@erp/shared';
 import { Roles } from '../../auth/roles';
 import { Idempotente } from '../../common/idempotencia/idempotente.decorator';
@@ -59,7 +60,7 @@ export class BankReconciliationController {
    * exige `tipoCambio` (divisa por 1 EUR). Deduplica fichero y apuntes.
    */
   @Post('importar-camt')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   importarCamtIso(
     @Body(new ZodValidationPipe(importarCamtIsoSchema))
@@ -76,7 +77,7 @@ export class BankReconciliationController {
   }
 
   @Post('reglas')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   crearRegla(
     @Body(new ZodValidationPipe(reglaConciliacionCreateSchema))
@@ -86,7 +87,7 @@ export class BankReconciliationController {
   }
 
   @Patch('reglas/:id')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   actualizarRegla(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(reglaConciliacionUpdateSchema))
@@ -98,7 +99,7 @@ export class BankReconciliationController {
 
   /** Ejecuta o simula (`simular: true`) la conciliación automática de la cuenta. */
   @Post('automatica')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   conciliacionAutomatica(
@@ -120,7 +121,7 @@ export class BankReconciliationController {
   /** Multipart: `file` (el extracto), `bankAccountId`, `format` (`csv`|`norma43`|`camt053`). */
   @Post('importar')
   @UseInterceptors(FileInterceptor('file'))
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   async importar(
     @UploadedFile() file: Express.Multer.File,
     @Body('bankAccountId', ParseUUIDPipe) bankAccountId: string,
@@ -149,7 +150,7 @@ export class BankReconciliationController {
    * web. El fichero grande puede ir también por `importar` con `format=camt053`.
    */
   @Post('importar-camt053')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   importarCamt(
     @Body(new ZodValidationPipe(importarCamtSchema)) body: ImportarCamtInput,
@@ -171,7 +172,7 @@ export class BankReconciliationController {
   }
 
   @Post('transacciones/:id/conciliar')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(204)
   async reconcile(
     @Param('id', ParseUUIDPipe) id: string,
@@ -182,7 +183,7 @@ export class BankReconciliationController {
   }
 
   @Post('transacciones/:id/desconciliar')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(204)
   async unreconcile(@Param('id', ParseUUIDPipe) id: string) {
     await this.service.unreconcile(id);
@@ -202,7 +203,7 @@ export class BankReconciliationController {
   }
 
   @Post('transacciones/:id/conciliacion')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   conciliar(
@@ -214,7 +215,7 @@ export class BankReconciliationController {
   }
 
   @Post('transacciones/:id/desconciliacion')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   desconciliar(

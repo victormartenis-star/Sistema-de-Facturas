@@ -38,6 +38,9 @@ import {
   type RechazoInput,
   type SolicitudCompraCreateInput,
   type SolicitudesCompraQuery,
+  ROLES_INTERNOS,
+  ROLES_OBRA,
+  ROLES_ADMINISTRACION,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
@@ -46,7 +49,6 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { ComprasAvanzadasService } from './compras-avanzadas.service';
 import { ComprasService } from './compras.service';
 
-const ADMINISTRACION = ['admin', 'gerente', 'administracion'] as const;
 const uuidOpcional = (v?: string) =>
   v && /^[0-9a-f-]{36}$/i.test(v) ? v : undefined;
 
@@ -57,7 +59,7 @@ const uuidOpcional = (v?: string) =>
  * admin, gerente y administración.
  */
 @Controller('compras')
-@Roles('admin', 'gerente', 'administracion', 'obra', 'lector')
+@Roles(...ROLES_INTERNOS)
 export class ComprasController {
   constructor(
     private readonly service: ComprasService,
@@ -80,7 +82,7 @@ export class ComprasController {
   }
 
   @Post('solicitudes')
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   @Idempotente()
   crearSolicitud(
     @Body(new ZodValidationPipe(solicitudCompraCreateSchema))
@@ -90,7 +92,7 @@ export class ComprasController {
   }
 
   @Post('solicitudes/:id/enviar')
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   @HttpCode(200)
   enviar(
     @Param('id', ParseUUIDPipe) id: string,
@@ -100,7 +102,7 @@ export class ComprasController {
   }
 
   @Post('solicitudes/:id/aprobar')
-  @Roles(...ADMINISTRACION)
+  @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(200)
   aprobar(
     @Param('id', ParseUUIDPipe) id: string,
@@ -110,7 +112,7 @@ export class ComprasController {
   }
 
   @Post('solicitudes/:id/rechazar')
-  @Roles(...ADMINISTRACION)
+  @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(200)
   rechazar(
     @Param('id', ParseUUIDPipe) id: string,
@@ -121,7 +123,7 @@ export class ComprasController {
   }
 
   @Post('solicitudes/:id/pedido')
-  @Roles(...ADMINISTRACION)
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   convertirEnPedido(
     @Param('id', ParseUUIDPipe) id: string,
@@ -133,7 +135,7 @@ export class ComprasController {
   }
 
   @Post('solicitudes/:id/peticion')
-  @Roles(...ADMINISTRACION)
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   convertirEnPeticion(
     @Param('id', ParseUUIDPipe) id: string,
@@ -157,7 +159,7 @@ export class ComprasController {
   }
 
   @Post('peticiones/:id/ofertas')
-  @Roles(...ADMINISTRACION)
+  @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(200)
   registrarOferta(
     @Param('id', ParseUUIDPipe) id: string,
@@ -168,7 +170,7 @@ export class ComprasController {
   }
 
   @Post('peticiones/:id/adjudicar')
-  @Roles(...ADMINISTRACION)
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   adjudicar(
@@ -193,7 +195,7 @@ export class ComprasController {
   }
 
   @Post('pedidos')
-  @Roles(...ADMINISTRACION)
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   crearPedido(
     @Body(new ZodValidationPipe(pedidoLineasCreateSchema))
@@ -203,7 +205,7 @@ export class ComprasController {
   }
 
   @Post('pedidos/:id/recepciones')
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   @Idempotente()
   recibir(
     @Param('id', ParseUUIDPipe) id: string,
@@ -214,7 +216,7 @@ export class ComprasController {
   }
 
   @Post('pedidos/:id/factura')
-  @Roles(...ADMINISTRACION)
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   factura(
     @Param('id', ParseUUIDPipe) id: string,
@@ -225,7 +227,7 @@ export class ComprasController {
   }
 
   @Post('pedidos/:id/recepciones-obra')
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   recibirEnObra(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(recepcionObraSchema)) body: RecepcionObraInput,
@@ -257,7 +259,7 @@ export class ComprasController {
 
   /** El jefe de obra registra lo ejecutado; queda pendiente de conformidad. */
   @Post('pedidos/:id/hojas-servicio')
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   @Idempotente()
   crearHoja(
     @Param('id', ParseUUIDPipe) id: string,
@@ -268,7 +270,7 @@ export class ComprasController {
   }
 
   @Post('hojas-servicio/:id/aceptar')
-  @Roles(...ADMINISTRACION)
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   aceptarHoja(
@@ -279,7 +281,7 @@ export class ComprasController {
   }
 
   @Post('hojas-servicio/:id/rechazar')
-  @Roles(...ADMINISTRACION)
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   rechazarHoja(
@@ -293,7 +295,7 @@ export class ComprasController {
   /* ─────────── anulación de recepciones ─────────── */
 
   @Post('recepciones/:id/anular')
-  @Roles(...ADMINISTRACION)
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   anularRecepcion(

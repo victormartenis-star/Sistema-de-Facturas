@@ -45,6 +45,10 @@ import {
   type PeriodoReparto,
   type PrevisionQuery,
   type RevertirRepartoInput,
+  ROLES_LECTURA_ADMINISTRACION,
+  ROLES_DIRECCION,
+  ROLES_INTERNOS,
+  ROLES_ADMINISTRACION,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
@@ -78,7 +82,7 @@ const ejercicioCentroQuery = ejercicioQuery.extend({
  * Fotos de previsión: además administración.
  */
 @Controller('control-analitico')
-@Roles('admin', 'gerente', 'administracion', 'lector')
+@Roles(...ROLES_LECTURA_ADMINISTRACION)
 export class ControlAnaliticoController {
   constructor(
     private readonly centros: CentrosCosteService,
@@ -109,7 +113,7 @@ export class ControlAnaliticoController {
   }
 
   @Post('centros')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @Idempotente()
   crearCentro(
     @Body(new ZodValidationPipe(centroCosteCreateSchema))
@@ -119,7 +123,7 @@ export class ControlAnaliticoController {
   }
 
   @Patch('centros/:id')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   actualizarCentro(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(centroCosteUpdateSchema))
@@ -142,7 +146,7 @@ export class ControlAnaliticoController {
   }
 
   @Post('ciclos')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @Idempotente()
   crearCiclo(
     @Body(new ZodValidationPipe(cicloRepartoCreateSchema))
@@ -152,7 +156,7 @@ export class ControlAnaliticoController {
   }
 
   @Patch('ciclos/:id')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   actualizarCiclo(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(cicloRepartoUpdateSchema))
@@ -167,7 +171,7 @@ export class ControlAnaliticoController {
    * ciclo simple. `If-Match` con la versión del ciclo.
    */
   @Post('ciclos/:id/segmentos')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @Idempotente()
   @HttpCode(200)
   definirSegmentos(
@@ -198,7 +202,7 @@ export class ControlAnaliticoController {
   }
 
   @Post('presupuestos')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @Idempotente()
   crearPresupuesto(
     @Body(new ZodValidationPipe(presupuestoCentroCreateSchema))
@@ -208,7 +212,7 @@ export class ControlAnaliticoController {
   }
 
   @Patch('presupuestos/:id')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   actualizarPresupuesto(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(presupuestoCentroUpdateSchema))
@@ -241,7 +245,7 @@ export class ControlAnaliticoController {
   }
 
   @Post('presupuestos-clase')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @Idempotente()
   crearPresupuestoClase(
     @Body(new ZodValidationPipe(presupuestoClaseCreateSchema))
@@ -251,7 +255,7 @@ export class ControlAnaliticoController {
   }
 
   @Patch('presupuestos-clase/:id')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   actualizarPresupuestoClase(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(presupuestoClaseUpdateSchema))
@@ -272,7 +276,7 @@ export class ControlAnaliticoController {
   }
 
   @Post('ciclos/:id/ejecutar')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @Idempotente()
   ejecutar(
     @Param('id', ParseUUIDPipe) id: string,
@@ -289,13 +293,13 @@ export class ControlAnaliticoController {
   }
 
   @Get('ejecuciones/:id')
-  @Roles('admin', 'gerente', 'administracion', 'lector', 'obra')
+  @Roles(...ROLES_INTERNOS)
   ejecucion(@Param('id', ParseUUIDPipe) id: string) {
     return this.repartos.ejecucion(id);
   }
 
   @Post('ejecuciones/:id/revertir')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @Idempotente()
   @HttpCode(200)
   revertir(
@@ -310,19 +314,19 @@ export class ControlAnaliticoController {
   /* ─────────────────────── coste completo y previsión ─────────────────────── */
 
   @Get('coste-obras')
-  @Roles('admin', 'gerente', 'administracion', 'lector', 'obra')
+  @Roles(...ROLES_INTERNOS)
   costeObras(@Query(new ZodValidationPipe(fechaQuery)) q: { hasta: string }) {
     return this.forecast.costeObras(q.hasta);
   }
 
   @Get('escenarios')
-  @Roles('admin', 'gerente', 'administracion', 'lector', 'obra')
+  @Roles(...ROLES_INTERNOS)
   escenarios() {
     return this.forecast.escenarios();
   }
 
   @Post('escenarios')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @Idempotente()
   crearEscenario(
     @Body(new ZodValidationPipe(escenarioCreateSchema))
@@ -332,14 +336,14 @@ export class ControlAnaliticoController {
   }
 
   @Post('escenarios/predeterminados')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @HttpCode(200)
   predeterminados() {
     return this.forecast.escenariosPredeterminados();
   }
 
   @Patch('escenarios/:id')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   actualizarEscenario(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(escenarioUpdateSchema))
@@ -351,7 +355,7 @@ export class ControlAnaliticoController {
 
   /** Rolling forecast por escenario, con varianza frente a la línea base. */
   @Get('forecast')
-  @Roles('admin', 'gerente', 'administracion', 'lector', 'obra')
+  @Roles(...ROLES_INTERNOS)
   prevision(
     @Query(new ZodValidationPipe(previsionQuerySchema)) q: PrevisionQuery,
   ) {
@@ -366,7 +370,7 @@ export class ControlAnaliticoController {
   }
 
   @Post('fotos')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   crearFoto(
     @Body(new ZodValidationPipe(fotoPrevisionCreateSchema))

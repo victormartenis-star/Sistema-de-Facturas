@@ -24,7 +24,7 @@ import {
   treasuryApi,
   type BankTransactionSuggestionDto,
 } from '@/lib/api';
-import { ROLES_LECTURA_BANCA } from '@erp/shared';
+import { ROLES_LECTURA_BANCA, tieneRol } from '@erp/shared';
 import { useAuth } from '@/lib/auth';
 import { useToast } from '@/components/toast';
 import { Autorizado } from '@/components/autorizado';
@@ -226,7 +226,7 @@ function ReconcileCell({
 
 export default function ConciliacionPage() {
   const { user } = useAuth();
-  const autorizado = Boolean(user && ROLES_LECTURA_BANCA.includes(user.role));
+  const autorizado = tieneRol(user?.role, ROLES_LECTURA_BANCA);
   const [bankAccountId, setBankAccountId] = useState('');
   const [onlyPending, setOnlyPending] = useState(true);
 

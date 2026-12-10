@@ -23,6 +23,7 @@ import {
   normalizarPaginacion,
   paginacionQuerySchema,
   type PaginacionQuery,
+  ROLES_ADMINISTRACION,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
@@ -91,7 +92,7 @@ export class DeliveryNotesController {
 
   /** Devuelve un albarán validado (sin factura) a pendiente, con motivo. */
   @Post(':id/devolver')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   returnToPending(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(deliveryNoteReturnSchema))
