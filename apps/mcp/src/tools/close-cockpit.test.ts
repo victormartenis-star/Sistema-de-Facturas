@@ -89,6 +89,30 @@ describe('herramientas MCP del Close Cockpit', () => {
     expect(cabeceras(1)['If-Match']).toBe('"2"');
   });
 
+  it('Fase 38.2: excepción justificada del devengo de intereses con su versión', async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        json({
+          tareas: [
+            { codigo: 'revaloracion_divisas', version: 0 },
+            { codigo: 'devengo_intereses_polizas', version: 1 },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(json({ estado: 'listo' }));
+    await herramientas().get('firmar_tarea_cierre')!({
+      ejercicio: 2026,
+      mes: 11,
+      codigo: 'devengo_intereses_polizas',
+      estado: 'completada',
+      evidencia: 'Póliza liquidada por el banco el día 30',
+    });
+    expect(new URL(fetchMock.mock.calls[1][0] as string).pathname).toBe(
+      '/cierre/2026/11/tareas/devengo_intereses_polizas',
+    );
+    expect(cabeceras(1)['If-Match']).toBe('"1"');
+  });
+
   it('firma sin evidencia: falla sin llamar a la API', async () => {
     const r = await herramientas().get('firmar_tarea_cierre')!({
       ejercicio: 2026,

@@ -214,7 +214,7 @@ export function registrarBanca(server: McpServer) {
     {
       title: 'Previsión de liquidez',
       description:
-        'Por horizontes (p. ej. 7,30,60,90) y semanas: saldo de bancos (572x sin 5729), cartera, talones en tránsito, certificaciones por facturar, pedidos comprometidos y comisiones de avales; tensión si el saldo baja de cero.',
+        'Por horizontes (p. ej. 7,30,60,90) y semanas: saldo de bancos (572x sin 5729), cartera, talones en tránsito, certificaciones por facturar, pedidos comprometidos, comisiones de avales e intereses de pólizas (categoría intereses_polizas: lo devengado sin liquidar más lo previsto por mes, pagado a fin de mes; según el supuesto interesesPolizas, devuelto en supuestos); tensión si el saldo baja de cero.',
       inputSchema: liquidezQuerySchema.shape,
       annotations: { readOnlyHint: true },
     },

@@ -182,15 +182,25 @@ export function registrarBancaElectronica(server: McpServer) {
     {
       title: 'Guardar los supuestos de la previsión de liquidez',
       description:
-        'Horizontes (hasta 8, de 1 a 365 días), plazos y escenarios. La primera vez se crea sin If-Match; después con la versión leída. Errores: LIQ_HORIZON_INVALID, VERSION_CONFLICT.',
-      inputSchema: configuracionLiquidezSchema.shape,
+        'Horizontes (hasta 8, de 1 a 365 días), plazos, escenarios y si se restan los intereses previstos de las pólizas (interesesPolizas; si se omite, se conserva el guardado). La primera vez se crea sin If-Match; después con la versión leída (la API exige If-Match al editar: PRECONDITION_REQUIRED). Errores: LIQ_HORIZON_INVALID, VERSION_CONFLICT.',
+      inputSchema: {
+        ...configuracionLiquidezSchema.shape,
+        interesesPolizas: z.boolean().optional(),
+      },
       annotations: { readOnlyHint: false, idempotentHint: true },
     },
     async (body) =>
       ejecutar(async () => {
-        const datos = JSON.stringify(configuracionLiquidezSchema.parse(body));
         const actual = await pedir<ConfiguracionLiquidezDto>(
           '/tesoreria/liquidez/configuracion',
+        );
+        // Supuesto omitido: se conserva el guardado (no vuelve al defecto).
+        const datos = JSON.stringify(
+          configuracionLiquidezSchema.parse({
+            ...body,
+            interesesPolizas:
+              body.interesesPolizas ?? actual.interesesPolizas ?? true,
+          }),
         );
         // Sin versión guardada no se envía If-Match "0" (la API lo rechaza).
         if (!actual.version) {

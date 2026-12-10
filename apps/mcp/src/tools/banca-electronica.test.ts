@@ -116,6 +116,53 @@ describe('herramientas MCP de banca electrónica (Fase 15)', () => {
     expect(r1.structuredContent).toMatchObject({ version: 1 });
     await h.get('guardar_configuracion_liquidez')!(cfg);
     expect(cabeceras(3, fetchMock)['If-Match']).toBe('"1"');
+    // Alta: sin el supuesto, por defecto se restan los intereses de pólizas.
+    expect(
+      JSON.parse((fetchMock.mock.calls[1][1] as RequestInit).body as string),
+    ).toMatchObject({ interesesPolizas: true });
+    expect(
+      JSON.parse((fetchMock.mock.calls[3][1] as RequestInit).body as string),
+    ).toMatchObject({ interesesPolizas: true });
+  });
+
+  it('configuración: el supuesto interesesPolizas omitido conserva el guardado; explícito, lo cambia', async () => {
+    const cfg = {
+      horizontes: '7,30',
+      plazoCobroDias: 60,
+      plazoPagoDias: 60,
+      pesimistaCobrosPct: 80,
+      pesimistaRetrasoDias: 30,
+      optimistaComprasPct: 90,
+    };
+    fetchMock
+      .mockResolvedValueOnce(
+        json({ ...cfg, interesesPolizas: false, version: 3 }),
+      )
+      .mockResolvedValueOnce(
+        json({ ...cfg, interesesPolizas: false, version: 4 }),
+      )
+      .mockResolvedValueOnce(
+        json({ ...cfg, interesesPolizas: false, version: 4 }),
+      )
+      .mockResolvedValueOnce(
+        json({ ...cfg, interesesPolizas: true, version: 5 }),
+      );
+    const h = herramientas();
+    const r1 = await h.get('guardar_configuracion_liquidez')!(cfg);
+    expect(r1.structuredContent).toMatchObject({
+      interesesPolizas: false,
+      version: 4,
+    });
+    const cuerpo = (i: number) =>
+      JSON.parse((fetchMock.mock.calls[i][1] as RequestInit).body as string);
+    expect(cuerpo(1)).toMatchObject({ interesesPolizas: false });
+    expect(cabeceras(1, fetchMock)['If-Match']).toBe('"3"');
+    await h.get('guardar_configuracion_liquidez')!({
+      ...cfg,
+      interesesPolizas: true,
+    });
+    expect(cuerpo(3)).toMatchObject({ interesesPolizas: true });
+    expect(cabeceras(3, fetchMock)['If-Match']).toBe('"4"');
   });
 
   it('pólizas: lista envuelta en structuredContent y actualización versionada', async () => {

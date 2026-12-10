@@ -42,7 +42,8 @@ export function registrarCloseCockpit(server: McpServer) {
         'Checklist de cierre de un mes: estado global (listo, bloqueado, cerrado), ' +
         'progreso, bloqueos y avisos, y por tarea el control automático (interfaz ' +
         'contable, asientos cuadrados, amortización, auxiliares ↔ mayor, extractos, ' +
-        'remesas, stock negativo, repartos CO, cadena de auditoría), la firma y su ' +
+        'remesas, stock negativo, repartos CO, periodificación, revaloración de divisas ' +
+        'y devengo de intereses de pólizas aprobados, cadena de auditoría), la firma y su ' +
         'versión. Sin mes, el resumen de los 12 meses del ejercicio.',
       inputSchema: { ejercicio, mes: mes.optional() },
       annotations: { readOnlyHint: true },
