@@ -72,6 +72,7 @@ import { registrarObraDocumental } from './tools/obra-documental';
 import { registrarFacturacionElectronica } from './tools/facturacion-electronica';
 import { registrarAnaliticaEjecutiva } from './tools/analitica-ejecutiva';
 import { registrarRevaloracionDivisas } from './tools/revaloracion-divisas';
+import { registrarDevengoInteresesPolizas } from './tools/devengo-intereses-polizas';
 
 async function main() {
   const server = new McpServer({
@@ -139,6 +140,7 @@ async function main() {
   registrarFacturacionElectronica(server);
   registrarAnaliticaEjecutiva(server);
   registrarRevaloracionDivisas(server);
+  registrarDevengoInteresesPolizas(server);
 
   await server.connect(new StdioServerTransport());
   console.error(`[erp-mcp] conectado. API: ${BASE_URL}`);
