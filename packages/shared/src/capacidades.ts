@@ -102,6 +102,8 @@ export const RECURSOS_UI = [
   'cierre_copa',
   /** Revaloración de saldos bancarios en divisa al cierre (Opción 3 · Fase 38): tipos de cierre, preparar, recalcular y anular admin, gerente y administración; aprobar solo admin y gerente. */
   'revaloracion_divisas',
+  /** Devengo de intereses de pólizas al cierre (Opción 3 · Fase 38.1): preparar, recalcular y anular admin, gerente y administración; aprobar solo admin y gerente. */
+  'devengo_intereses_poliza',
 ] as const;
 export type RecursoUi = (typeof RECURSOS_UI)[number];
 
@@ -130,6 +132,7 @@ export function can(
       accion === 'cambiarEstado') ||
     (recurso === 'periodificacion' && accion === 'cambiarEstado') ||
     (recurso === 'revaloracion_divisas' && accion === 'cambiarEstado') ||
+    (recurso === 'devengo_intereses_poliza' && accion === 'cambiarEstado') ||
     recurso === 'control_analitico' ||
     recurso === 'tarifa_interna' ||
     recurso === 'cae' ||
@@ -164,7 +167,8 @@ export function can(
     recurso === 'control_presupuesto_obra' ||
     recurso === 'periodificacion_complementaria' ||
     recurso === 'cierre_copa' ||
-    recurso === 'revaloracion_divisas';
+    recurso === 'revaloracion_divisas' ||
+    recurso === 'devengo_intereses_poliza';
   if (restringida) return ROLES_RECTIFICAR.includes(rol);
   return true;
 }

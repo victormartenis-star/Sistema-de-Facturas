@@ -13,6 +13,9 @@ import type {
   DesgloseCapitulosDto,
   PropuestaComplementariaDto,
   PropuestaRevaloracionDto,
+  DevengoInteresesDto,
+  PrevisionInteresesDto,
+  PropuestaDevengoInteresesDto,
   RevaloracionDto,
   TipoCierreDto,
   TipoCierreUpsertInput,
@@ -5437,6 +5440,48 @@ export const revaloracionDivisasApi = {
   anular: (id: string, motivo: string, version: number, clave: string) =>
     request<RevaloracionDto>(
       `/revaloracion-divisas/revaloraciones/${id}/anular`,
+      postCo({ motivo }, clave, version),
+    ),
+};
+
+/**
+ * Opción 3 · Fase 38.1: devengo de intereses de pólizas al cierre (borrador →
+ * aprobado con asiento 6623 ↔ 5270 y reversión el día 1, o anulado) y
+ * previsión de intereses futuros. Las acciones llevan la versión vigente.
+ */
+export const devengoInteresesPolizasApi = {
+  prevision: (hasta: string, desde?: string) =>
+    request<PrevisionInteresesDto>(
+      `/devengo-intereses-polizas/prevision?${new URLSearchParams(
+        desde ? { desde, hasta } : { hasta },
+      )}`,
+    ),
+  propuesta: (ejercicio: number, mes: number) =>
+    request<PropuestaDevengoInteresesDto>(
+      `/devengo-intereses-polizas/periodos/${ejercicio}/${mes}/propuesta`,
+    ),
+  listar: (ejercicio: number, mes: number) =>
+    request<DevengoInteresesDto[]>(
+      `/devengo-intereses-polizas/periodos/${ejercicio}/${mes}/devengos`,
+    ),
+  preparar: (ejercicio: number, mes: number, clave: string) =>
+    request<DevengoInteresesDto>(
+      `/devengo-intereses-polizas/periodos/${ejercicio}/${mes}/devengos`,
+      postCo({}, clave),
+    ),
+  accion: (
+    id: string,
+    accion: 'recalcular' | 'aprobar',
+    version: number,
+    clave: string,
+  ) =>
+    request<DevengoInteresesDto>(
+      `/devengo-intereses-polizas/devengos/${id}/${accion}`,
+      postCo({}, clave, version),
+    ),
+  anular: (id: string, motivo: string, version: number, clave: string) =>
+    request<DevengoInteresesDto>(
+      `/devengo-intereses-polizas/devengos/${id}/anular`,
       postCo({ motivo }, clave, version),
     ),
 };

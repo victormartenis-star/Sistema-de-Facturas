@@ -44,6 +44,7 @@ describe('can', () => {
                   a === 'cambiarEstado') ||
                 (r === 'periodificacion' && a === 'cambiarEstado') ||
                 (r === 'revaloracion_divisas' && a === 'cambiarEstado') ||
+                (r === 'devengo_intereses_poliza' && a === 'cambiarEstado') ||
                 r === 'control_analitico' ||
                 r === 'tarifa_interna' ||
                 r === 'cae' ||
@@ -77,6 +78,17 @@ describe('can', () => {
     expect(can('administracion', 'crear', 'revaloracion_divisas')).toBe(true);
     expect(can('administracion', 'cambiarEstado', 'revaloracion_divisas')).toBe(
       false,
+    );
+    expect(can('obra', 'crear', 'devengo_intereses_poliza')).toBe(false);
+    expect(can('lector', 'crear', 'devengo_intereses_poliza')).toBe(false);
+    expect(can('administracion', 'crear', 'devengo_intereses_poliza')).toBe(
+      true,
+    );
+    expect(
+      can('administracion', 'cambiarEstado', 'devengo_intereses_poliza'),
+    ).toBe(false);
+    expect(can('gerente', 'cambiarEstado', 'devengo_intereses_poliza')).toBe(
+      true,
     );
     expect(can('gerente', 'cambiarEstado', 'revaloracion_divisas')).toBe(true);
   });

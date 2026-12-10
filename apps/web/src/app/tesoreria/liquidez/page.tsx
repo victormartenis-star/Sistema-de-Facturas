@@ -16,6 +16,7 @@ import {
 } from '@erp/shared';
 import {
   bancaApi,
+  devengoInteresesPolizasApi,
   formatDate,
   formatEur,
   projectsApi,
@@ -23,6 +24,7 @@ import {
 } from '@/lib/api';
 import { nuevoUuid } from '@/lib/api-error';
 import { crearGuardaEnvio } from '@/lib/envio-unico';
+import { eurosCentimos } from '@/lib/importes';
 import { usePermisos } from '@/lib/permisos';
 import { Autorizado } from '@/components/autorizado';
 import { useAvisarError, useToast } from '@/components/toast';
@@ -298,6 +300,7 @@ export default function LiquidezPage() {
       )}
       {veTesoreria && (
         <>
+          <PrevisionIntereses desde={desde} />
           <Polizas cuentas={cuentas.data ?? []} />
           <Supuestos />
         </>
@@ -1050,6 +1053,83 @@ function Supuestos() {
           </span>
         </form>
       </Autorizado>
+    </section>
+  );
+}
+
+/** Primer día del mes `n` meses después del de `iso` (YYYY-MM-DD). */
+function inicioMesMas(iso: string, n: number): string {
+  const total = Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7)) - 1 + n;
+  return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, '0')}-01`;
+}
+
+/**
+ * Opción 3 · Fase 38.1: intereses futuros de las pólizas activas por mes con
+ * el dispuesto actual y su tipo pactado (base 360), del día elegido al
+ * cierre del tercer mes. Importes en céntimos sin flotantes.
+ */
+function PrevisionIntereses({ desde }: { desde: string }) {
+  const valida = /^\d{4}-\d{2}-\d{2}$/.test(desde);
+  const hasta = valida ? inicioMesMas(desde, 3) : '';
+  const q = useQuery({
+    queryKey: ['devengo-intereses-polizas', 'prevision', desde, hasta],
+    queryFn: () => devengoInteresesPolizasApi.prevision(hasta, desde),
+    enabled: valida,
+    retry: false,
+  });
+  const d = q.data;
+  return (
+    <section className="mt-8" aria-label="Previsión de intereses de pólizas">
+      <h2 className="mb-2 text-sm font-semibold">
+        Intereses previstos de pólizas
+      </h2>
+      {q.error && <ErrorBanner message={q.error.message} />}
+      {d && d.tramos.length === 0 && (
+        <p className="text-sm text-gray-500">
+          Sin intereses previstos: ninguna póliza activa con dispuesto y tipo
+          pactado.
+        </p>
+      )}
+      {d && d.tramos.length > 0 && (
+        <div className="overflow-x-auto rounded-xl border bg-white shadow-sm">
+          <table className="w-full text-sm" data-testid="prevision-intereses">
+            <thead className="bg-gray-50 text-left text-xs text-gray-500">
+              <tr>
+                <th className="px-3 py-2">Póliza</th>
+                <th className="px-3 py-2">Mes</th>
+                <th className="px-3 py-2">Periodo</th>
+                <th className="px-3 py-2 text-right">Días</th>
+                <th className="px-3 py-2 text-right">Intereses</th>
+              </tr>
+            </thead>
+            <tbody>
+              {d.tramos.map((t) => (
+                <tr key={`${t.creditLineId}-${t.mes}`} className="border-t">
+                  <td className="px-3 py-1.5">{t.referencia}</td>
+                  <td className="px-3 py-1.5">{t.mes}</td>
+                  <td className="px-3 py-1.5">
+                    {formatDate(t.desde)} → {formatDate(t.hasta)}
+                  </td>
+                  <td className="px-3 py-1.5 text-right tabular-nums">
+                    {t.dias}
+                  </td>
+                  <td className="px-3 py-1.5 text-right tabular-nums">
+                    {eurosCentimos(t.importeCentimos)}
+                  </td>
+                </tr>
+              ))}
+              <tr className="border-t font-semibold">
+                <td className="px-3 py-1.5" colSpan={4}>
+                  Total hasta {formatDate(d.hasta)} (excluido)
+                </td>
+                <td className="px-3 py-1.5 text-right tabular-nums">
+                  {eurosCentimos(d.totalCentimos)}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      )}
     </section>
   );
 }
