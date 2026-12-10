@@ -1,7 +1,8 @@
 /**
  * `globalSetup` de Jest: corre una sola vez, en un proceso aparte de los
  * workers que ejecutan los specs, antes de que arranque ningún test.
- * Deja `erp_test` lista para usarse: la crea si no existe (mismo criterio
+ * Deja la base de pruebas (`erp_test` o la `erp_<slug>_test` que indique
+ * `TEST_DATABASE_URL`) lista para usarse: la crea si no existe (mismo criterio
  * de collation determinista que `erp_dev`, ver `infra/bd.ps1`) y le aplica
  * las migraciones de Drizzle si le faltan alguna — así la suite es
  * autocontenida desde un checkout limpio, sin depender de que alguien haya
@@ -32,7 +33,8 @@ async function ensureDatabaseExists(): Promise<void> {
     );
     if (rowCount === 0) {
       // No se puede parametrizar el nombre de una base en CREATE DATABASE;
-      // es una constante fija de este fichero, no entrada de usuario.
+      // `nombreBaseDePruebas()` ya lo ha validado (`erp_*_test`, solo
+      // a-z/0-9/_), así que interpolarlo aquí es seguro.
       await admin.query(
         `CREATE DATABASE ${TEST_DATABASE_NAME} OWNER erp ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE 'C' TEMPLATE template0`,
       );
