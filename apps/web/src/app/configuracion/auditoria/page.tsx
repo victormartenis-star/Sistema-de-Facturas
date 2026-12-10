@@ -13,6 +13,8 @@ import { useAuth } from '@/lib/auth';
 import {
   AUDIT_ACTIONS,
   AUDIT_ENTITY_TYPES,
+  ROLES_DIRECCION,
+  tieneRol,
   type AuditAction,
   type AuditEntityType,
   type AuditLogDto,
@@ -143,7 +145,7 @@ const LIMIT_OPTIONS = [25, 50, 100, 200];
 
 export default function AuditoriaPage() {
   const { user } = useAuth();
-  const puedeConsultar = user?.role === 'admin' || user?.role === 'gerente';
+  const puedeConsultar = tieneRol(user?.role, ROLES_DIRECCION);
   const [entityType, setEntityType] = useState<AuditEntityType | ''>('');
   const [action, setAction] = useState<AuditAction | ''>('');
   const [limit, setLimit] = useState(50);

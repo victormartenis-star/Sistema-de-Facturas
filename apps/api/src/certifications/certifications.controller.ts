@@ -22,6 +22,7 @@ import {
   normalizarPaginacion,
   paginacionQuerySchema,
   type PaginacionQuery,
+  ROLES_ADMINISTRACION,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
@@ -63,7 +64,7 @@ export class CertificationsController {
   /** Crea la certificación rectificativa (nuevo acumulado a origen, puede bajar). */
   @Post(':id/rectificar')
   @Idempotente()
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   rectify(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(certificationRectifySchema))
@@ -76,7 +77,7 @@ export class CertificationsController {
   /** Genera y aprueba la factura de venta de la certificación. */
   @Post(':id/facturar')
   @Idempotente()
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   invoice(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(certificationInvoiceSchema))

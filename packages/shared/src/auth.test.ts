@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { userCreateSchema, userUpdateSchema } from './auth';
 import {
   isPortalRole,
   isReadOnlyRole,
   USER_ROLE_LABELS,
   USER_ROLES,
-  userCreateSchema,
-  userUpdateSchema,
-} from './auth';
+} from './roles';
 
 describe('rol lector', () => {
   it('está en USER_ROLES y conserva los 6 roles anteriores', () => {

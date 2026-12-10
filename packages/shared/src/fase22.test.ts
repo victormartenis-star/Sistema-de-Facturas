@@ -5,7 +5,8 @@ import {
   OPERACION_APROBACION_LABELS,
   PUERTA_APROBACION_LABELS,
 } from './aprobaciones';
-import { reglaAplicable, type RolAprobador } from './calculo';
+import { reglaAplicable } from './calculo';
+import type { RolAprobador } from './roles';
 import { TITULO_POR_CODIGO } from './errores';
 import {
   CODIGOS_ERROR_FASE22,

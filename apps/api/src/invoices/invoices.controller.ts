@@ -32,6 +32,8 @@ import {
   reimputarCentrosFacturaSchema,
   type PaginacionQuery,
   type ReimputarCentrosFacturaInput,
+  ROLES_ADMINISTRACION,
+  ROLES_INTERNOS,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
@@ -105,7 +107,7 @@ export class InvoicesController {
    * el alcance no verificado de la rama de envío.
    */
   @Post(':id/verifactu/enviar')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   enviarVerifactu(@Param('id', ParseUUIDPipe) id: string) {
     return this.verifactuService.send(id);
   }
@@ -120,7 +122,7 @@ export class InvoicesController {
   }
 
   @Patch(':id')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(invoiceUpdateSchema))
@@ -135,7 +137,7 @@ export class InvoicesController {
    * Si ya está contabilizada, storno y nuevo asiento con los centros nuevos.
    */
   @Post(':id/imputacion-centros')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   reimputarCentros(
@@ -150,7 +152,7 @@ export class InvoicesController {
   /** Aprueba la factura (con matching de albaranes si es de compra). */
   @Post(':id/aprobar')
   @Idempotente()
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   approve(
     @Param('id', ParseUUIDPipe) id: string,
     @VersionEsperada() version?: number,
@@ -159,14 +161,14 @@ export class InvoicesController {
   }
 
   @Get(':id/cotejo-recepciones')
-  @Roles('admin', 'gerente', 'administracion', 'obra', 'lector')
+  @Roles(...ROLES_INTERNOS)
   cotejoRecepciones(@Param('id', ParseUUIDPipe) id: string) {
     return this.service.cotejoRecepciones(id);
   }
 
   @Post(':id/aprobar-cotejo-recepciones')
   @HttpCode(200)
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   aprobarCotejoRecepciones(
     @Param('id', ParseUUIDPipe) id: string,
     @Headers('if-match') version: string | undefined,
@@ -178,7 +180,7 @@ export class InvoicesController {
   /** Marca como pagada/cobrada y liquida sus vencimientos. */
   @Post(':id/pagar')
   @Idempotente()
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   markPaid(
     @Param('id', ParseUUIDPipe) id: string,
     @VersionEsperada() version?: number,
@@ -192,7 +194,7 @@ export class InvoicesController {
    */
   @Post(':id/anular')
   @Idempotente()
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   cancel(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(invoiceCancelSchema))
@@ -205,7 +207,7 @@ export class InvoicesController {
   /** Crea la rectificativa (total o por diferencias) en borrador. */
   @Post(':id/rectificar')
   @Idempotente()
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   rectify(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(invoiceRectifySchema))
@@ -216,7 +218,7 @@ export class InvoicesController {
   }
 
   @Delete(':id')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(204)
   async remove(
     @Param('id', ParseUUIDPipe) id: string,

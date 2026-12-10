@@ -13,6 +13,10 @@ import {
   politicaCierreSchema,
   type FirmaTareaCierreInput,
   type PoliticaCierreInput,
+  ROLES_LECTURA_ADMINISTRACION,
+  ROLES_SOLO_ADMIN,
+  ROLES_ADMINISTRACION,
+  ROLES_DIRECCION,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
@@ -27,7 +31,7 @@ import { CierreService } from './cierre.service';
  * Cerrar el periodo: admin y gerente (como el cierre de periodos).
  */
 @Controller('cierre')
-@Roles('admin', 'gerente', 'administracion', 'lector')
+@Roles(...ROLES_LECTURA_ADMINISTRACION)
 export class CierreController {
   constructor(private readonly service: CierreService) {}
 
@@ -41,7 +45,7 @@ export class CierreController {
   }
 
   @Put('politica')
-  @Roles('admin')
+  @Roles(...ROLES_SOLO_ADMIN)
   fijarPolitica(
     @Body(new ZodValidationPipe(politicaCierreSchema))
     body: PoliticaCierreInput,
@@ -67,7 +71,7 @@ export class CierreController {
 
   /** Firma (o excepción justificada) de una tarea; `pendiente` la retira. */
   @Put(':ejercicio/:mes/tareas/:codigo')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   firmar(
     @Param('ejercicio', ParseIntPipe) ejercicio: number,
     @Param('mes', ParseIntPipe) mes: number,
@@ -80,7 +84,7 @@ export class CierreController {
   }
 
   @Post(':ejercicio/:mes/verificar')
-  @Roles('admin')
+  @Roles(...ROLES_SOLO_ADMIN)
   @Idempotente()
   @HttpCode(200)
   verificar(
@@ -91,7 +95,7 @@ export class CierreController {
   }
 
   @Post(':ejercicio/:mes/cerrar')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @Idempotente()
   @HttpCode(200)
   cerrar(

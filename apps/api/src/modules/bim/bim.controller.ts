@@ -22,6 +22,7 @@ import {
   BimModelCreateMeta,
   bimElementLinkUpsertSchema,
   bimModelCreateMetaSchema,
+  ROLES_OBRA,
 } from '@erp/shared';
 import { Roles } from '../../auth/roles';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
@@ -69,7 +70,7 @@ export class BimController {
   }
 
   @Post()
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   @UseInterceptors(
     FileInterceptor('file', {
       limits: { fileSize: MAX_SIZE_MB * 1024 * 1024 },
@@ -90,7 +91,7 @@ export class BimController {
   }
 
   @Delete(':id')
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   @HttpCode(204)
   async remove(@Param('id', ParseUUIDPipe) id: string) {
     await this.service.removeModel(id);
@@ -102,7 +103,7 @@ export class BimController {
   }
 
   @Put(':id/links/:globalId')
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   upsertLink(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('globalId') globalId: string,

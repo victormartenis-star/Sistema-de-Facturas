@@ -15,8 +15,10 @@ import {
   cobroRecibidoCreateSchema,
   cobroRecibidoRevertirSchema,
   propuestaAplicacionQuerySchema,
+  ROLES_LECTURA_ADMINISTRACION,
+  ROLES_ADMINISTRACION,
 } from '@erp/shared';
-import { Roles, ROLES_ADMINISTRACION } from '../auth/roles';
+import { Roles } from '../auth/roles';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { AplicacionCobrosService } from './aplicacion-cobros.service';
 
@@ -31,7 +33,7 @@ const filtroCobros = z.object({
  * anular son operaciones financieras (admin, gerente, administración).
  */
 @Controller('aplicacion-cobros')
-@Roles('admin', 'gerente', 'administracion', 'lector')
+@Roles(...ROLES_LECTURA_ADMINISTRACION)
 export class AplicacionCobrosController {
   constructor(private readonly service: AplicacionCobrosService) {}
 

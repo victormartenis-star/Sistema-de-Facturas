@@ -13,6 +13,7 @@ import {
   userProjectAccess,
   users,
 } from '@erp/db';
+import { ROLES_RESTRINGIDOS_POR_OBRA, tieneRol } from '@erp/shared';
 import { getRequestContext } from '../common/request-context';
 
 @Injectable()
@@ -69,7 +70,7 @@ export class DbService implements OnModuleDestroy {
    */
   async getObrasAccesibles(db?: DbOrTx): Promise<string[] | null> {
     const ctx = this.getContext();
-    if (ctx.role !== 'obra' && ctx.role !== 'cliente') return null;
+    if (!tieneRol(ctx.role, ROLES_RESTRINGIDOS_POR_OBRA)) return null;
     const rows = await (db ?? this.db)
       .select({ projectId: userProjectAccess.projectId })
       .from(userProjectAccess)

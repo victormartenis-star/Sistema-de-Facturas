@@ -21,6 +21,9 @@ import {
   type EscenarioWhatIfUpdateInput,
   type EscenariosWhatIfQuery,
   type EvmObraQuery,
+  ROLES_INTERNOS,
+  ROLES_LECTURA_ADMINISTRACION,
+  ROLES_ADMINISTRACION,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
@@ -39,7 +42,7 @@ export class AnaliticaEjecutivaController {
 
   /** Serie EVM (PV, EV, AC, CV, SV, CPI, SPI, EAC, ETC) hasta el periodo de corte. */
   @Get('projects/:id/evm')
-  @Roles('admin', 'gerente', 'administracion', 'lector', 'obra')
+  @Roles(...ROLES_INTERNOS)
   evm(
     @Param('id', ParseUUIDPipe) id: string,
     @Query(new ZodValidationPipe(evmObraQuerySchema)) q: EvmObraQuery,
@@ -49,7 +52,7 @@ export class AnaliticaEjecutivaController {
 
   /** Cuadro ejecutivo: márgenes, desviaciones, EVM, concentraciones y semáforos. */
   @Get('analitica-ejecutiva/cuadro')
-  @Roles('admin', 'gerente', 'administracion', 'lector', 'obra')
+  @Roles(...ROLES_INTERNOS)
   cuadro(
     @Query(new ZodValidationPipe(cuadroEjecutivoQuerySchema))
     q: CuadroEjecutivoQuery,
@@ -58,7 +61,7 @@ export class AnaliticaEjecutivaController {
   }
 
   @Get('analitica-ejecutiva/escenarios')
-  @Roles('admin', 'gerente', 'administracion', 'lector')
+  @Roles(...ROLES_LECTURA_ADMINISTRACION)
   escenarios(
     @Query(new ZodValidationPipe(escenariosWhatIfQuerySchema))
     q: EscenariosWhatIfQuery,
@@ -67,20 +70,20 @@ export class AnaliticaEjecutivaController {
   }
 
   @Get('analitica-ejecutiva/escenarios/:id')
-  @Roles('admin', 'gerente', 'administracion', 'lector')
+  @Roles(...ROLES_LECTURA_ADMINISTRACION)
   escenario(@Param('id', ParseUUIDPipe) id: string) {
     return this.service.obtenerEscenario(id);
   }
 
   /** Comprueba que el cálculo guardado se reproduce igual desde su instantánea. */
   @Get('analitica-ejecutiva/escenarios/:id/verificar')
-  @Roles('admin', 'gerente', 'administracion', 'lector')
+  @Roles(...ROLES_LECTURA_ADMINISTRACION)
   verificar(@Param('id', ParseUUIDPipe) id: string) {
     return this.service.verificarEscenario(id);
   }
 
   @Post('analitica-ejecutiva/escenarios')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   crear(
     @Body(new ZodValidationPipe(escenarioWhatIfCreateSchema))
@@ -90,7 +93,7 @@ export class AnaliticaEjecutivaController {
   }
 
   @Patch('analitica-ejecutiva/escenarios/:id')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   actualizar(
     @Param('id', ParseUUIDPipe) id: string,
@@ -103,7 +106,7 @@ export class AnaliticaEjecutivaController {
 
   /** Calcula sobre la foto actual de las obras y guarda la instantánea. */
   @Post('analitica-ejecutiva/escenarios/:id/calcular')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   calcular(
@@ -114,7 +117,7 @@ export class AnaliticaEjecutivaController {
   }
 
   @Delete('analitica-ejecutiva/escenarios/:id')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(204)
   async eliminar(

@@ -12,6 +12,7 @@
     "seed": "node --env-file-if-exists=../../.env dist/seed.js"
   },
   "dependencies": {
+    "@erp/shared": "*",
     "drizzle-orm": "^0.38.3",
     "pg": "^8.13.1"
   },

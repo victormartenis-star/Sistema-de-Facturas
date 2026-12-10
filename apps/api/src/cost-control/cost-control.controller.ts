@@ -18,6 +18,9 @@ import {
   type CuadroMargenesQuery,
   type EstimacionCierreSetInput,
   type MargenesObraQuery,
+  ROLES_DIRECCION,
+  ROLES_INTERNOS,
+  ROLES_OBRA,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
@@ -85,7 +88,7 @@ export class CostControlController {
 
   /** Modo (observación / aviso / bloqueo), tolerancia y umbral de aviso. */
   @Put('projects/:id/control-presupuestario')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   configurarControl(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(controlPresupuestarioUpdateSchema))
@@ -97,7 +100,7 @@ export class CostControlController {
 
   /** Estimación al cierre (EAC) vigente, automática, efectiva e historial. */
   @Get('projects/:id/estimacion-cierre')
-  @Roles('admin', 'gerente', 'administracion', 'lector', 'obra')
+  @Roles(...ROLES_INTERNOS)
   estimacionCierre(@Param('id', ParseUUIDPipe) id: string) {
     return this.eac.obtener(id);
   }
@@ -109,7 +112,7 @@ export class CostControlController {
    * obra, en sus obras.
    */
   @Post('projects/:id/estimacion-cierre')
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   @Idempotente()
   @HttpCode(200)
   fijarEstimacionCierre(

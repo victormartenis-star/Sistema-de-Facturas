@@ -14,6 +14,9 @@ import {
   reaperturaPeriodoSchema,
   type PeriodificacionAnularInput,
   type ReaperturaPeriodoInput,
+  ROLES_LECTURA_ADMINISTRACION,
+  ROLES_ADMINISTRACION,
+  ROLES_DIRECCION,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
@@ -26,7 +29,7 @@ import { CierreMensualService } from './cierre-mensual.service';
  * admin y gerente, con segregación de funciones.
  */
 @Controller('cierre-mensual')
-@Roles('admin', 'gerente', 'administracion', 'lector')
+@Roles(...ROLES_LECTURA_ADMINISTRACION)
 export class CierreMensualController {
   constructor(private readonly service: CierreMensualService) {}
 
@@ -37,7 +40,7 @@ export class CierreMensualController {
 
   @Post('periodificaciones/:id/recalcular')
   @HttpCode(200)
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   recalcular(
     @Param('id', ParseUUIDPipe) id: string,
     @Headers('if-match') version: string | undefined,
@@ -48,7 +51,7 @@ export class CierreMensualController {
 
   @Post('periodificaciones/:id/aprobar')
   @HttpCode(200)
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   aprobar(
     @Param('id', ParseUUIDPipe) id: string,
     @Headers('if-match') version: string | undefined,
@@ -59,7 +62,7 @@ export class CierreMensualController {
 
   @Post('periodificaciones/:id/anular')
   @HttpCode(200)
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   anular(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(periodificacionAnularSchema))
@@ -88,7 +91,7 @@ export class CierreMensualController {
   }
 
   @Post(':ejercicio/:mes/periodificacion')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   preparar(
     @Param('ejercicio', ParseIntPipe) ejercicio: number,
     @Param('mes', ParseIntPipe) mes: number,
@@ -107,7 +110,7 @@ export class CierreMensualController {
 
   @Post(':ejercicio/:mes/reabrir')
   @HttpCode(200)
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   reabrir(
     @Param('ejercicio', ParseIntPipe) ejercicio: number,
     @Param('mes', ParseIntPipe) mes: number,

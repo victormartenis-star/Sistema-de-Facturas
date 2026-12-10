@@ -19,9 +19,11 @@ import {
   complianceDocCreateSchema,
   complianceDocUpdateSchema,
   complianceWaiverSchema,
+  ROLES_ADMINISTRACION,
+  ROLES_DIRECCION,
 } from '@erp/shared';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
-import { ROLES_ADMINISTRACION, ROLES_DIRECCION, Roles } from '../auth/roles';
+import { Roles } from '../auth/roles';
 import { ComplianceService } from './compliance.service';
 
 @Controller()

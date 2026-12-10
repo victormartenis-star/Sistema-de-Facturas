@@ -43,6 +43,8 @@ import {
   type FirmaTareaCierreInput,
   type ResumenCierreEjercicioDto,
   type TareaCierreDto,
+  ROLES_DIRECCION,
+  tieneRol,
 } from '@erp/shared';
 import { AuditIntegrityService } from '../audit/audit-integrity.service';
 import { AuditService } from '../audit/audit.service';
@@ -623,7 +625,7 @@ export class CierreService {
     const d = firmaTareaCierreSchema.parse(input);
     const def = this.definicion(codigo);
     const { companyId, userId, role } = this.ctx();
-    if (def.soloDireccion && role !== 'admin' && role !== 'gerente') {
+    if (def.soloDireccion && !tieneRol(role, ROLES_DIRECCION)) {
       throw new ForbiddenException({
         code: 'CLOSE_TASK_FORBIDDEN',
         message: `«${def.etiqueta}» solo la firman admin o gerente`,

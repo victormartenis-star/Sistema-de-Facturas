@@ -12,27 +12,12 @@ import type { AuthenticatedRequest } from './jwt-auth.guard';
 
 export const ROLES_KEY = 'roles';
 
-/** Restringe un handler/controlador a los roles indicados (requiere JwtAuthGuard antes). */
-export const Roles = (...roles: UserRole[]) => SetMetadata(ROLES_KEY, roles);
-
 /**
- * Matriz de segregación (Fase 21). `ROLES_ADMINISTRACION`: maestros y
- * operaciones con impacto económico (proveedores, homologación, tesorería,
- * contratos). `ROLES_OBRA`: operativa de campo que el jefe de obra hace en
- * sus obras. `ROLES_DIRECCION`: borrados y actos contractuales.
+ * Restringe un handler/controlador a los roles indicados (requiere JwtAuthGuard antes).
+ * Usa siempre un grupo de `@erp/shared` (`packages/shared/src/roles.ts`),
+ * p. ej. `@Roles(...ROLES_ADMINISTRACION)`; no escribas listas de roles a mano.
  */
-export const ROLES_ADMINISTRACION: UserRole[] = [
-  'admin',
-  'gerente',
-  'administracion',
-];
-export const ROLES_OBRA: UserRole[] = [
-  'admin',
-  'gerente',
-  'administracion',
-  'obra',
-];
-export const ROLES_DIRECCION: UserRole[] = ['admin', 'gerente'];
+export const Roles = (...roles: UserRole[]) => SetMetadata(ROLES_KEY, roles);
 
 /** Inyecta los claims del usuario autenticado (`req.user`). */
 export const CurrentUser = createParamDecorator(

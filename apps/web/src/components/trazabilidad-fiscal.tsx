@@ -18,6 +18,8 @@ import { useQuery } from '@tanstack/react-query';
 import {
   RECTIFICATION_MOTIVE_LABELS,
   RECTIFICATION_TYPE_LABELS,
+  ROLES_DIRECCION,
+  tieneRol,
   type AuditAction,
   type AuditIntegrityReportDto,
   type AuditLogDto,
@@ -280,7 +282,7 @@ export function TrazabilidadFiscal({
 }) {
   const { user } = useAuth();
   const esAdmin = user?.role === 'admin';
-  const veHistorial = esAdmin || user?.role === 'gerente';
+  const veHistorial = tieneRol(user?.role, ROLES_DIRECCION);
   return (
     <section
       aria-label="Trazabilidad fiscal y auditoría"

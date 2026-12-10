@@ -4,6 +4,7 @@ import {
   PrlChecklistCreateInput,
   fichajeCreateSchema,
   prlChecklistCreateSchema,
+  ROLES_OBRA,
 } from '@erp/shared';
 import { Roles } from '../../auth/roles';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
@@ -19,7 +20,7 @@ export class OfflineFieldController {
   }
 
   @Post('fichajes')
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   createFichaje(
     @Body(new ZodValidationPipe(fichajeCreateSchema)) body: FichajeCreateInput,
   ) {
@@ -32,7 +33,7 @@ export class OfflineFieldController {
   }
 
   @Post('checklist-prl')
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   createChecklist(
     @Body(new ZodValidationPipe(prlChecklistCreateSchema))
     body: PrlChecklistCreateInput,

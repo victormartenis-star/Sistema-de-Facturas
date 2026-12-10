@@ -22,8 +22,11 @@ import {
   CONFLICTO_SOD_LABELS,
   ErrorGrc,
   POLITICA_SOD_DEFECTO,
+  ROLES_APROBADOR,
+  ROLES_DIRECCION,
   delegacionCreateSchema,
   evaluarSod,
+  tieneRol,
   todayIso,
   validarDelegacion,
   validarPoliticaSod,
@@ -40,8 +43,6 @@ import { AuditService } from '../audit/audit.service';
 import { getRequestContext } from '../common/request-context';
 import { verificarVersion } from '../common/version';
 import { DbService } from '../db/db.service';
-
-const ROLES_APROBADOR = ['administracion', 'gerente', 'admin'];
 
 /** Rechazo de una regla pura GRC → RFC 7807. */
 export function reglaGrc<T>(fn: () => T): T {
@@ -433,11 +434,7 @@ export class GrcService {
     const ctx = getRequestContext();
     const companyId = this.dbs.getCompanyId();
     const deleganteId = input.deleganteId ?? ctx?.userId ?? '';
-    if (
-      deleganteId !== ctx?.userId &&
-      ctx?.role !== 'admin' &&
-      ctx?.role !== 'gerente'
-    ) {
+    if (deleganteId !== ctx?.userId && !tieneRol(ctx?.role, ROLES_DIRECCION)) {
       throw new ForbiddenException({
         code: 'FORBIDDEN',
         message: 'Solo admin o gerente delegan en nombre de otro',
@@ -467,9 +464,9 @@ export class GrcService {
       const delegado = personas.find((p) => p.id === d.delegadoId);
       if (
         !quien ||
-        !ROLES_APROBADOR.includes(quien.rol) ||
+        !tieneRol(quien.rol, ROLES_APROBADOR) ||
         !delegado?.activo ||
-        !ROLES_APROBADOR.includes(delegado.rol)
+        !tieneRol(delegado.rol, ROLES_APROBADOR)
       ) {
         throw new UnprocessableEntityException({
           code: 'APPROVAL_USER_INVALID',
@@ -547,8 +544,7 @@ export class GrcService {
         });
       if (
         d.delegatorId !== ctx?.userId &&
-        ctx?.role !== 'admin' &&
-        ctx?.role !== 'gerente'
+        !tieneRol(ctx?.role, ROLES_DIRECCION)
       ) {
         throw new ForbiddenException({
           code: 'FORBIDDEN',

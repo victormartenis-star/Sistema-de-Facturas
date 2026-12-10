@@ -15,10 +15,10 @@ import {
   isPortalRole,
   ROLES_APROBAR_LINEA_BASE,
   ROLES_GENERAR_LINEA_BASE,
+  tieneRol,
   versionLineaBaseSchema,
   type CurvaSDto,
   type ResumenLineaBaseDto,
-  type UserRole,
 } from '@erp/shared';
 import { planificacionApi, formatEur } from '@/lib/api';
 import { ApiError, nuevoUuid } from '@/lib/api-error';
@@ -208,15 +208,11 @@ export function PlanificacionObra({
   const rol = user?.role;
   const puedeVer = Boolean(rol && !isPortalRole(rol));
   const puedeGenerar =
-    gestionar &&
-    can('crear') &&
-    !!rol &&
-    (ROLES_GENERAR_LINEA_BASE as readonly UserRole[]).includes(rol);
+    gestionar && can('crear') && tieneRol(rol, ROLES_GENERAR_LINEA_BASE);
   const puedeAprobar =
     gestionar &&
     can('cambiarEstado') &&
-    !!rol &&
-    (ROLES_APROBAR_LINEA_BASE as readonly UserRole[]).includes(rol);
+    tieneRol(rol, ROLES_APROBAR_LINEA_BASE);
   const queryKey = planificacionObraQueryKey(obraId);
   const refrescar = () => qc.invalidateQueries({ queryKey });
   const lineas = useQuery({

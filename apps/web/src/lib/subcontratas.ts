@@ -1,6 +1,8 @@
 import {
   isPortalRole,
   isReadOnlyRole,
+  ROLES_ADMINISTRACION,
+  tieneRol,
   type CertSubcontrataDto,
   type CertSubcontrataStatus,
   type UserRole,
@@ -8,15 +10,9 @@ import {
 
 /**
  * Reglas de presentación de la vista de subcontratas. SOLO COSMÉTICO: la
- * autoridad es la API (`@Roles` y reglas del servicio). Espejo de
- * `ROLES_MEDICION` y `ROLES_FINANZAS` en `subcontratas.controller.ts`.
+ * autoridad es la API (`@Roles` y reglas del servicio). Usa los mismos
+ * grupos de `@erp/shared` que `subcontratas.controller.ts`.
  */
-const ROLES_FINANZAS: readonly UserRole[] = [
-  'admin',
-  'gerente',
-  'administracion',
-];
-
 export function puedeMedir(rol: UserRole | null | undefined): boolean {
   return !!rol && !isPortalRole(rol) && !isReadOnlyRole(rol);
 }
@@ -24,7 +20,7 @@ export function puedeMedir(rol: UserRole | null | undefined): boolean {
 export function puedeGestionarDinero(
   rol: UserRole | null | undefined,
 ): boolean {
-  return !!rol && ROLES_FINANZAS.includes(rol);
+  return tieneRol(rol, ROLES_ADMINISTRACION);
 }
 
 export type AccionCert =

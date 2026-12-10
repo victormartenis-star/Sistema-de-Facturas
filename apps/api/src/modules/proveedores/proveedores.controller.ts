@@ -21,9 +21,10 @@ import {
   documentoPRLUploadSchema,
   proveedorCreateSchema,
   proveedorUpdateSchema,
+  ROLES_ADMINISTRACION,
 } from '@erp/shared';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
-import { ROLES_ADMINISTRACION, Roles } from '../../auth/roles';
+import { Roles } from '../../auth/roles';
 import { ProveedoresService } from './proveedores.service';
 
 @Controller('proveedores')

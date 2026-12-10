@@ -1,13 +1,9 @@
 import { z } from 'zod';
-import type { UserRole } from './auth';
 import { ventanaPagina } from './resiliencia';
+import { ROLES_LECTURA_ADMINISTRACION } from './roles';
 
-export const ROLES_LECTURA_BANCA: readonly UserRole[] = [
-  'admin',
-  'gerente',
-  'administracion',
-  'lector',
-];
+/** Quién consulta la conciliación bancaria (alias de dominio). */
+export const ROLES_LECTURA_BANCA = ROLES_LECTURA_ADMINISTRACION;
 
 export const movimientosBancariosQuerySchema = z
   .object({

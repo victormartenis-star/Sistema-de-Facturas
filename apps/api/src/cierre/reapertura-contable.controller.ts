@@ -11,6 +11,7 @@ import {
   reaperturaPeriodoSchema,
   type PeriodoContableDto,
   type ReaperturaPeriodoInput,
+  ROLES_DIRECCION,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
@@ -34,7 +35,7 @@ export class ReaperturaContableController {
   ) {}
 
   @Post(':ejercicio/:mes/reabrir')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @HttpCode(200)
   async reabrir(
     @Param('ejercicio', ParseIntPipe) ejercicio: number,

@@ -52,6 +52,11 @@ import {
   type OrdenesQuery,
   type PlanCreateInput,
   type PlanUpdateInput,
+  ROLES_INTERNOS,
+  ROLES_ADMINISTRACION,
+  ROLES_OBRA,
+  ROLES_LECTURA_ADMINISTRACION,
+  ROLES_DIRECCION,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
@@ -76,7 +81,7 @@ const generarSchema = z.object({
  * administración. Lecturas de contador y avisos de avería: también obra.
  */
 @Controller('eam')
-@Roles('admin', 'gerente', 'administracion', 'lector', 'obra')
+@Roles(...ROLES_INTERNOS)
 export class EamController {
   constructor(
     private readonly equipos: EquiposEamService,
@@ -96,7 +101,7 @@ export class EamController {
   }
 
   @Patch('equipos/:id/ficha')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   ficha(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(fichaEquipoSchema)) body: FichaEquipoInput,
@@ -111,7 +116,7 @@ export class EamController {
   }
 
   @Post('equipos/:id/lecturas')
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   @Idempotente()
   registrarLectura(
     @Param('id', ParseUUIDPipe) id: string,
@@ -128,7 +133,7 @@ export class EamController {
   }
 
   @Post('equipos/:id/asignaciones')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   asignar(
     @Param('id', ParseUUIDPipe) id: string,
@@ -139,7 +144,7 @@ export class EamController {
   }
 
   @Post('asignaciones/:id/cerrar')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(200)
   cerrarAsignacion(
     @Param('id', ParseUUIDPipe) id: string,
@@ -156,7 +161,7 @@ export class EamController {
   }
 
   @Post('equipos/:id/planes')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   crearPlan(
     @Param('id', ParseUUIDPipe) id: string,
@@ -166,7 +171,7 @@ export class EamController {
   }
 
   @Patch('planes/:id')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   actualizarPlan(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(planUpdateSchema)) body: PlanUpdateInput,
@@ -177,7 +182,7 @@ export class EamController {
 
   /** Órdenes preventivas de los planes vencidos o próximos sin orden viva. */
   @Post('planes/generar-ordenes')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   generar(
@@ -199,7 +204,7 @@ export class EamController {
   }
 
   @Post('ordenes')
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   @Idempotente()
   crearOrden(
     @Body(new ZodValidationPipe(ordenCreateSchema)) body: OrdenCreateInput,
@@ -208,7 +213,7 @@ export class EamController {
   }
 
   @Post('ordenes/:id/acciones')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   accion(
@@ -221,7 +226,7 @@ export class EamController {
 
   /** Repuestos del almacén consumidos en la orden (Fase 16): 6220, sin obra. */
   @Post('ordenes/:id/repuestos')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   consumirRepuestos(
@@ -235,7 +240,7 @@ export class EamController {
 
   /** Ingesta de lecturas de telemetría con validación de plausibilidad (Fase 16). */
   @Post('equipos/:id/telemetria')
-  @Roles('admin', 'gerente', 'administracion', 'obra')
+  @Roles(...ROLES_OBRA)
   @Idempotente()
   @HttpCode(200)
   ingestaTelemetria(
@@ -254,7 +259,7 @@ export class EamController {
 
   /** Tarifa interna sugerida desde el TCO (solo lectura; sin el rol obra). */
   @Get('equipos/:id/tarifa-sugerida')
-  @Roles('admin', 'gerente', 'administracion', 'lector')
+  @Roles(...ROLES_LECTURA_ADMINISTRACION)
   tarifaSugerida(
     @Param('id', ParseUUIDPipe) id: string,
     @Query(new ZodValidationPipe(tarifaSugeridaQuerySchema))
@@ -265,7 +270,7 @@ export class EamController {
 
   /** Fijar la tarifa interna vigente: acción explícita con If-Match. */
   @Post('equipos/:id/tarifa')
-  @Roles('admin', 'gerente')
+  @Roles(...ROLES_DIRECCION)
   @Idempotente()
   @HttpCode(200)
   aplicarTarifa(
@@ -291,7 +296,7 @@ export class EamController {
    * las órdenes de los planes que vencen sin duplicar una orden viva.
    */
   @Post('preventivo/evaluar')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   evaluarPreventivo(
@@ -303,7 +308,7 @@ export class EamController {
 
   /** Reserva de repuestos del almacén para la orden. */
   @Post('ordenes/:id/reservas')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   reservarRepuestos(
@@ -317,7 +322,7 @@ export class EamController {
 
   /** Libera (parte de) lo pendiente de una reserva de la orden. */
   @Post('ordenes/:id/reservas/liberar')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   liberarReserva(
@@ -331,7 +336,7 @@ export class EamController {
 
   /** Devolución al almacén de repuestos consumidos en la orden (revierte 6220). */
   @Post('ordenes/:id/repuestos/devolucion')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   devolverRepuestos(
@@ -345,7 +350,7 @@ export class EamController {
 
   /** Costes operativos del equipo (combustible, seguro, otros) para el TCO. */
   @Get('equipos/:id/costes-operativos')
-  @Roles('admin', 'gerente', 'administracion', 'lector')
+  @Roles(...ROLES_LECTURA_ADMINISTRACION)
   costesOperativos(
     @Param('id', ParseUUIDPipe) id: string,
     @Query(new ZodValidationPipe(costesOperativosQuerySchema))
@@ -355,7 +360,7 @@ export class EamController {
   }
 
   @Post('equipos/:id/costes-operativos')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   crearCosteOperativo(
     @Param('id', ParseUUIDPipe) id: string,
@@ -366,7 +371,7 @@ export class EamController {
   }
 
   @Post('costes-operativos/:id/anular')
-  @Roles('admin', 'gerente', 'administracion')
+  @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(200)
   anularCosteOperativo(

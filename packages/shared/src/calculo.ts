@@ -22,6 +22,7 @@ import {
   toScaled,
 } from './dinero';
 import { tipoCuentaPorCodigo, type TipoCuenta } from './contabilidad';
+import { NIVEL_ROL_APROBADOR, type RolAprobador } from './roles';
 
 /* ───────────────────────────── importes ───────────────────────────── */
 
@@ -1576,14 +1577,7 @@ export type OperacionAprobacion =
   /** Fase 22: umbral P2P de la hoja de entrada de servicios (al aceptarla). */
   | 'hoja_servicio';
 
-/** Roles que pueden aprobar, de menor a mayor nivel. */
-export type RolAprobador = 'administracion' | 'gerente' | 'admin';
-
-export const NIVEL_ROL_APROBADOR: Readonly<Record<RolAprobador, number>> = {
-  administracion: 1,
-  gerente: 2,
-  admin: 3,
-};
+// `RolAprobador` y `NIVEL_ROL_APROBADOR` viven en `./roles`.
 
 export interface ReglaUmbral {
   id: string;
