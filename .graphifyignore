@@ -1,0 +1,21 @@
+# Graphify: mapa del código de producto, sin ruido.
+node_modules/
+graphify-out/
+**/dist/
+**/.next/
+**/.turbo/
+**/coverage/
+**/build/
+**/test-results/
+**/playwright-report/
+**/*.spec.ts
+**/*.test.ts
+**/*.e2e-spec.ts
+**/test/
+**/tests/
+**/fixtures/
+**/__fixtures__/
+**/seed*/
+**/seed*.ts
+packages/db/drizzle/meta/
+docs/generated/
