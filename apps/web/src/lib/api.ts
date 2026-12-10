@@ -12,6 +12,10 @@ import type {
   CopaDto,
   DesgloseCapitulosDto,
   PropuestaComplementariaDto,
+  PropuestaRevaloracionDto,
+  RevaloracionDto,
+  TipoCierreDto,
+  TipoCierreUpsertInput,
   ControlObraDto,
   EvaluacionControlObraDto,
   FotoControlObraDto,
@@ -5383,5 +5387,56 @@ export const analiticaObraApi = {
     request<CierreCopaDto>(
       '/control-presupuestario/copa/cierres',
       postCo({ ejercicio, mes }, clave),
+    ),
+};
+
+/**
+ * Opción 3 · Fase 38: revaloración de saldos bancarios en divisa al cierre.
+ * El alta de un tipo va sin If-Match; la corrección lleva la versión vigente.
+ */
+export const revaloracionDivisasApi = {
+  tipos: (ejercicio: number, mes: number) =>
+    request<TipoCierreDto[]>(
+      `/revaloracion-divisas/periodos/${ejercicio}/${mes}/tipos`,
+    ),
+  fijarTipo: (
+    ejercicio: number,
+    mes: number,
+    moneda: string,
+    body: TipoCierreUpsertInput,
+    clave: string,
+    version?: number,
+  ) =>
+    request<TipoCierreDto>(
+      `/revaloracion-divisas/periodos/${ejercicio}/${mes}/tipos/${encodeURIComponent(moneda)}`,
+      { ...postCo(body, clave, version), method: 'PUT' },
+    ),
+  propuesta: (ejercicio: number, mes: number) =>
+    request<PropuestaRevaloracionDto>(
+      `/revaloracion-divisas/periodos/${ejercicio}/${mes}/propuesta`,
+    ),
+  listar: (ejercicio: number, mes: number) =>
+    request<RevaloracionDto[]>(
+      `/revaloracion-divisas/periodos/${ejercicio}/${mes}/revaloraciones`,
+    ),
+  preparar: (ejercicio: number, mes: number, clave: string) =>
+    request<RevaloracionDto>(
+      `/revaloracion-divisas/periodos/${ejercicio}/${mes}/revaloraciones`,
+      postCo({}, clave),
+    ),
+  accion: (
+    id: string,
+    accion: 'recalcular' | 'aprobar',
+    version: number,
+    clave: string,
+  ) =>
+    request<RevaloracionDto>(
+      `/revaloracion-divisas/revaloraciones/${id}/${accion}`,
+      postCo({}, clave, version),
+    ),
+  anular: (id: string, motivo: string, version: number, clave: string) =>
+    request<RevaloracionDto>(
+      `/revaloracion-divisas/revaloraciones/${id}/anular`,
+      postCo({ motivo }, clave, version),
     ),
 };

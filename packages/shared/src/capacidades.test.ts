@@ -43,6 +43,7 @@ describe('can', () => {
                 (r === 'periodificacion_complementaria' &&
                   a === 'cambiarEstado') ||
                 (r === 'periodificacion' && a === 'cambiarEstado') ||
+                (r === 'revaloracion_divisas' && a === 'cambiarEstado') ||
                 r === 'control_analitico' ||
                 r === 'tarifa_interna' ||
                 r === 'cae' ||
@@ -71,6 +72,13 @@ describe('can', () => {
     expect(can('obra', 'crear', 'propuesta_pago')).toBe(false);
     expect(can('gerente', 'cambiarEstado', 'propuesta_pago')).toBe(true);
     expect(can('obra', 'devolver', 'albaran')).toBe(false);
+    expect(can('obra', 'crear', 'revaloracion_divisas')).toBe(false);
+    expect(can('lector', 'crear', 'revaloracion_divisas')).toBe(false);
+    expect(can('administracion', 'crear', 'revaloracion_divisas')).toBe(true);
+    expect(can('administracion', 'cambiarEstado', 'revaloracion_divisas')).toBe(
+      false,
+    );
+    expect(can('gerente', 'cambiarEstado', 'revaloracion_divisas')).toBe(true);
   });
 
   it('los roles de portal no ven acciones', () => {

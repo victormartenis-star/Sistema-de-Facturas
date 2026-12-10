@@ -16,6 +16,7 @@ import { usePermisos } from '@/lib/permisos';
 import { IconAlertTriangle, IconCheck, IconLock } from '@/components/icons';
 import { PanelPeriodificacion, PanelReapertura } from './periodificaciones';
 import { PanelComplementaria } from './complementaria';
+import { PanelRevaloracionDivisas } from './revaloracion-divisas';
 import { useAvisarError, useToast } from '@/components/toast';
 import {
   ErrorBanner,
@@ -387,6 +388,11 @@ export default function CierreMensualPage() {
             abierto={abierto}
           />
           <PanelComplementaria
+            ejercicio={ejercicio}
+            mes={mes}
+            abierto={abierto}
+          />
+          <PanelRevaloracionDivisas
             ejercicio={ejercicio}
             mes={mes}
             abierto={abierto}

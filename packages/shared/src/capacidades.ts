@@ -108,6 +108,8 @@ export const RECURSOS_UI = [
   'periodificacion_complementaria',
   /** Cierre ejecutivo CO-PA del mes: admin, gerente y administración. */
   'cierre_copa',
+  /** Revaloración de saldos bancarios en divisa al cierre (Opción 3 · Fase 38): tipos de cierre, preparar, recalcular y anular admin, gerente y administración; aprobar solo admin y gerente. */
+  'revaloracion_divisas',
 ] as const;
 export type RecursoUi = (typeof RECURSOS_UI)[number];
 
@@ -131,6 +133,7 @@ export function can(
     (recurso === 'periodificacion_complementaria' &&
       accion === 'cambiarEstado') ||
     (recurso === 'periodificacion' && accion === 'cambiarEstado') ||
+    (recurso === 'revaloracion_divisas' && accion === 'cambiarEstado') ||
     recurso === 'control_analitico' ||
     recurso === 'tarifa_interna' ||
     recurso === 'cae' ||
@@ -163,7 +166,8 @@ export function can(
     recurso === 'modificacion_presupuesto' ||
     recurso === 'control_presupuesto_obra' ||
     recurso === 'periodificacion_complementaria' ||
-    recurso === 'cierre_copa';
+    recurso === 'cierre_copa' ||
+    recurso === 'revaloracion_divisas';
   if (restringida) return tieneRol(rol, ROLES_RECTIFICAR);
   return true;
 }
