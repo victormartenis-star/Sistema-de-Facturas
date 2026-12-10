@@ -13,6 +13,7 @@
  *    siempre frente al histórico (sin acumular revaloraciones).
  */
 import { z } from 'zod';
+import type { ControlPrevio } from './cierre-mensual';
 import type { LineaPropuesta } from './contabilidad';
 import { centsToNumeric, mulDivRound } from './dinero';
 
@@ -437,5 +438,47 @@ export function lineaRevaloracionTexto(
     contravalorCierreCentimos: l.contravalorCierre.toString(),
     diferenciaCentimos: l.diferencia.toString(),
     cuenta: l.cuenta,
+  };
+}
+
+/**
+ * Opción 3 · Fase 38.2 — control del checklist de cierre
+ * `revaloracion_divisas`: con saldos en divisa que generan diferencia (o sin
+ * tipo de cierre para alguna moneda con saldo), el mes exige una
+ * revaloración aprobada (o una excepción firmada).
+ */
+export function controlRevaloracionCierre(p: {
+  calculo: Pick<
+    CalculoRevaloracion,
+    'lineas' | 'ganancias' | 'perdidas' | 'monedasSinTipo'
+  >;
+  aprobada: { neto: bigint } | null;
+}): ControlPrevio {
+  if (p.aprobada)
+    return {
+      estado: 'ok',
+      detalle: `Revaloración aprobada (neto ${centsToNumeric(p.aprobada.neto)} €)`,
+      incidencias: 0,
+      importe: null,
+    };
+  if (p.calculo.monedasSinTipo.length > 0)
+    return {
+      estado: 'pendiente',
+      detalle: `Falta tipo de cierre para: ${p.calculo.monedasSinTipo.join(', ')}`,
+      incidencias: p.calculo.monedasSinTipo.length,
+      importe: null,
+    };
+  if (p.calculo.lineas.length === 0)
+    return {
+      estado: 'ok',
+      detalle: 'Sin saldos en divisa que revalorar',
+      incidencias: 0,
+      importe: null,
+    };
+  return {
+    estado: 'pendiente',
+    detalle: `${p.calculo.lineas.length} cuenta(s) en divisa sin revalorar`,
+    incidencias: p.calculo.lineas.length,
+    importe: p.calculo.ganancias + p.calculo.perdidas,
   };
 }

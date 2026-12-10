@@ -16,6 +16,7 @@
  */
 import { z } from 'zod';
 import { addDays, daysBetween } from './calculo';
+import type { ControlPrevio } from './cierre-mensual';
 import type { LineaPropuesta } from './contabilidad';
 import { centsToNumeric, mulDivRound } from './dinero';
 
@@ -552,5 +553,144 @@ export function lineaDevengoInteresesTexto(
     importeCentimos: l.importe.toString(),
     cuenta: CUENTAS_DEVENGO_INTERESES.gasto,
     contrapartida: CUENTAS_DEVENGO_INTERESES.acreedora,
+  };
+}
+
+/* ───────────────────── Fase 38.2: liquidez y cierre ───────────────────── */
+
+/** Salida de caja prevista por intereses de una póliza (céntimos > 0). */
+export interface FlujoInteresesPoliza {
+  creditLineId: string;
+  referencia: string;
+  /** Fin del mes (o día de vencimiento) en que el banco liquida. */
+  fecha: string;
+  importe: bigint;
+  /** Parte devengada antes de `desde` aún no liquidada. */
+  pendiente: bigint;
+}
+
+/** Último día del mes de `iso`, o el vencimiento si es anterior. */
+function fechaLiquidacion(iso: string, vencimiento: string): string {
+  const [y, m] = iso.split('-').map(Number);
+  const primeroSiguiente =
+    m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
+  const finMes = addDays(primeroSiguiente, -1);
+  return vencimiento < finMes ? vencimiento : finMes;
+}
+
+/**
+ * Pagos previstos de intereses de pólizas entre `desde` y `hasta` (ambos
+ * incluidos) para la previsión de liquidez: lo devengado y no liquidado
+ * hasta la víspera de `desde` (reconstruido con los movimientos) más los
+ * intereses futuros por mes natural con el dispuesto actual. El banco
+ * liquida a fin de mes (o al vencimiento): un tramo cuya liquidación cae
+ * después de `hasta` queda fuera. Agrupado por póliza y fecha, en céntimos.
+ */
+export function flujosInteresesPolizas(p: {
+  polizas: readonly PolizaAlCorte[];
+  desde: string;
+  hasta: string;
+  base: BaseDevengoIntereses;
+}): { flujos: FlujoInteresesPoliza[]; total: bigint } {
+  if (p.hasta < p.desde)
+    throw new ErrorDevengoIntereses(
+      'CREDIT_ACCRUAL_INVALID',
+      'El horizonte de la previsión debe terminar después de empezar',
+    );
+  const vencimientos = new Map(
+    p.polizas.map((x) => [x.creditLineId, x.vencimiento]),
+  );
+  const acumulado = new Map<string, FlujoInteresesPoliza>();
+  const sumar = (
+    creditLineId: string,
+    referencia: string,
+    fecha: string,
+    importe: bigint,
+    pendiente: bigint,
+  ) => {
+    if (fecha > p.hasta || importe <= 0n) return;
+    const k = `${creditLineId}|${fecha}`;
+    const f = acumulado.get(k) ?? {
+      creditLineId,
+      referencia,
+      fecha,
+      importe: 0n,
+      pendiente: 0n,
+    };
+    f.importe += importe;
+    f.pendiente += pendiente;
+    acumulado.set(k, f);
+  };
+  const devengado = calcularDevengoIntereses({
+    polizas: p.polizas,
+    corte: addDays(p.desde, -1),
+    base: p.base,
+  });
+  for (const l of devengado.lineas) {
+    const venc = vencimientos.get(l.creditLineId)!;
+    // Vencida y sin liquidar: el banco la cobra ya (el primer día).
+    const fecha = venc < p.desde ? p.desde : fechaLiquidacion(p.desde, venc);
+    sumar(l.creditLineId, l.referencia, fecha, l.importe, l.importe);
+  }
+  const futura = previsionInteresesPolizas({
+    polizas: p.polizas,
+    desde: p.desde,
+    hasta: addDays(p.hasta, 1),
+    base: p.base,
+  });
+  for (const t of futura.tramos)
+    sumar(
+      t.creditLineId,
+      t.referencia,
+      fechaLiquidacion(t.desde, vencimientos.get(t.creditLineId)!),
+      t.importe,
+      0n,
+    );
+  const flujos = [...acumulado.values()].sort((a, b) =>
+    a.fecha !== b.fecha
+      ? a.fecha < b.fecha
+        ? -1
+        : 1
+      : a.referencia < b.referencia
+        ? -1
+        : a.referencia > b.referencia
+          ? 1
+          : 0,
+  );
+  return { flujos, total: flujos.reduce((s, f) => s + f.importe, 0n) };
+}
+
+/**
+ * Control del checklist de cierre `devengo_intereses_polizas`: si hay
+ * intereses de pólizas que devengar al corte, el mes exige un devengo
+ * aprobado (o una excepción firmada).
+ */
+export function controlDevengoInteresesCierre(p: {
+  calculo: Pick<CalculoDevengoIntereses, 'lineas' | 'total' | 'polizasSinTipo'>;
+  aprobado: { total: bigint } | null;
+}): ControlPrevio {
+  const sinTipo =
+    p.calculo.polizasSinTipo.length > 0
+      ? ` · sin tipo pactado: ${p.calculo.polizasSinTipo.join(', ')}`
+      : '';
+  if (p.aprobado)
+    return {
+      estado: 'ok',
+      detalle: `Devengo de intereses aprobado (${centsToNumeric(p.aprobado.total)} €)`,
+      incidencias: 0,
+      importe: null,
+    };
+  if (p.calculo.lineas.length === 0)
+    return {
+      estado: 'ok',
+      detalle: `Sin intereses de pólizas que devengar${sinTipo}`,
+      incidencias: 0,
+      importe: null,
+    };
+  return {
+    estado: 'pendiente',
+    detalle: `${p.calculo.lineas.length} póliza(s) con intereses sin devengar${sinTipo}`,
+    incidencias: p.calculo.lineas.length,
+    importe: p.calculo.total,
   };
 }

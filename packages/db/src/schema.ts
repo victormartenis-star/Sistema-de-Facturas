@@ -8975,6 +8975,10 @@ export const liquiditySettings = pgTable(
       precision: 5,
       scale: 2,
     }).notNull(),
+    /** Opción 3 · Fase 38.2 (0112): restar los intereses previstos de las pólizas. */
+    includeCreditInterest: boolean('include_credit_interest')
+      .notNull()
+      .default(true),
     updatedBy: uuid('updated_by').references(() => users.id),
     version: integer('version').notNull().default(1),
     createdAt: timestamp('created_at', { withTimezone: true })

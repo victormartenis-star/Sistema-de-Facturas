@@ -34,6 +34,8 @@ export const CONTROLES_VOLATILES_CIERRE = [
   'extractos_bancarios',
   'stock_negativo',
   'periodificacion_costes',
+  'revaloracion_divisas',
+  'devengo_intereses_polizas',
 ] as const;
 
 export const MODOS_CIERRE_TECNICO = [
@@ -167,6 +169,24 @@ export const TAREAS_CIERRE: readonly DefinicionTareaCierre[] = [
     etiqueta: 'Costes devengados periodificados',
     descripcion:
       'Opción 2: albaranes validados hasta fin de mes sin factura cubiertos por la periodificación aprobada del mes (6000/4009 con reversión el día 1).',
+    tipo: 'automatica',
+    obligatoria: true,
+    admiteExcepcion: true,
+  },
+  {
+    codigo: 'revaloracion_divisas',
+    etiqueta: 'Saldos en divisa revalorados',
+    descripcion:
+      'Opción 3: con saldos bancarios en divisa con diferencia al tipo de cierre (o sin tipo), revaloración del mes aprobada (5720 ↔ 7680/6680 con reversión el día 1).',
+    tipo: 'automatica',
+    obligatoria: true,
+    admiteExcepcion: true,
+  },
+  {
+    codigo: 'devengo_intereses_polizas',
+    etiqueta: 'Intereses de pólizas devengados',
+    descripcion:
+      'Opción 3: con intereses de pólizas de crédito sin liquidar al corte, devengo del mes aprobado (6623 ↔ 5270 con reversión el día 1).',
     tipo: 'automatica',
     obligatoria: true,
     admiteExcepcion: true,

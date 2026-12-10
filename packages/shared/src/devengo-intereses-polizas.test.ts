@@ -4,11 +4,13 @@ import {
   ErrorDevengoIntereses,
   asientoDevengoIntereses,
   calcularDevengoIntereses,
+  controlDevengoInteresesCierre,
   devengoInteresesAnularSchema,
   devengoInteresesCreateSchema,
   devengoInteresesDtoSchema,
   exigirDevengoInteresesContabilizable,
   firmaDevengoIntereses,
+  flujosInteresesPolizas,
   interesesDeNumeros,
   lineaDevengoInteresesDtoSchema,
   lineaDevengoInteresesTexto,
@@ -390,5 +392,98 @@ describe('contratos Zod', () => {
       expect(
         devengoInteresesDtoSchema.safeParse({ ...dto, ...cambio }).success,
       ).toBe(false);
+  });
+});
+
+describe('Fase 38.2 · flujosInteresesPolizas', () => {
+  it('lo devengado sin liquidar se paga a fin del primer mes con lo previsto', () => {
+    // Liquidado hasta el 11/12; desde el 15/12: 4 días pendientes + 17 futuros
+    // en diciembre (fin de mes 31/12), enero completo (31/01) y febrero cae
+    // después del horizonte (28/02 > 15/02) y queda fuera.
+    const r = flujosInteresesPolizas({
+      desde: '2026-12-15',
+      hasta: '2027-02-15',
+      base: 360,
+      polizas: [
+        polizaBase({ liquidadoHasta: '2026-12-11' }),
+        polizaBase({ referencia: 'POL-B', tipoInteres: null }),
+      ],
+    });
+    expect(r.flujos.map((f) => [f.fecha, f.importe, f.pendiente])).toEqual([
+      ['2026-12-31', 360n * 21n, 360n * 4n],
+      ['2027-01-31', 360n * 31n, 0n],
+    ]);
+    expect(r.total).toBe(360n * 52n);
+  });
+  it('corta en el vencimiento y cobra el día 1 lo de una póliza ya vencida', () => {
+    const r = flujosInteresesPolizas({
+      desde: '2026-12-15',
+      hasta: '2027-03-31',
+      base: 360,
+      polizas: [
+        polizaBase({ vencimiento: '2027-01-09', liquidadoHasta: '2026-12-15' }),
+        polizaBase({
+          creditLineId: '22222222-2222-4222-8222-222222222222',
+          referencia: 'POL-V',
+          vencimiento: '2026-12-09',
+          liquidadoHasta: '2026-12-01',
+        }),
+      ],
+    });
+    expect(
+      r.flujos.map((f) => [f.referencia, f.fecha, f.importe, f.pendiente]),
+    ).toEqual([
+      ['POL-V', '2026-12-15', 360n * 9n, 360n * 9n],
+      ['POL-A', '2026-12-31', 360n * 17n, 0n],
+      ['POL-A', '2027-01-09', 360n * 9n, 0n],
+    ]);
+    expect(
+      codigo(() =>
+        flujosInteresesPolizas({
+          desde: '2027-01-02',
+          hasta: '2027-01-01',
+          base: 360,
+          polizas: [],
+        }),
+      ),
+    ).toBe('CREDIT_ACCRUAL_INVALID');
+  });
+});
+
+describe('Fase 38.2 · controlDevengoInteresesCierre', () => {
+  const linea = calcularDevengoIntereses({
+    corte: '2026-03-31',
+    base: 360,
+    polizas: [polizaBase({ liquidadoHasta: '2026-03-01' })],
+  });
+  it('pendiente con intereses sin devengar; ok si aprobado o sin intereses', () => {
+    expect(
+      controlDevengoInteresesCierre({ calculo: linea, aprobado: null }),
+    ).toEqual({
+      estado: 'pendiente',
+      detalle: '1 póliza(s) con intereses sin devengar',
+      incidencias: 1,
+      importe: 360n * 31n,
+    });
+    expect(
+      controlDevengoInteresesCierre({
+        calculo: linea,
+        aprobado: { total: 11_160n },
+      }),
+    ).toMatchObject({
+      estado: 'ok',
+      detalle: 'Devengo de intereses aprobado (111.60 €)',
+      importe: null,
+    });
+    expect(
+      controlDevengoInteresesCierre({
+        calculo: { lineas: [], total: 0n, polizasSinTipo: ['POL-B'] },
+        aprobado: null,
+      }),
+    ).toMatchObject({
+      estado: 'ok',
+      detalle:
+        'Sin intereses de pólizas que devengar · sin tipo pactado: POL-B',
+    });
   });
 });

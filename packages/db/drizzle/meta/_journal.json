@@ -785,6 +785,13 @@
       "when": 1796915711729,
       "tag": "0111_devengo_intereses_polizas",
       "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "7",
+      "when": 1796924836491,
+      "tag": "0112_intereses_polizas_liquidez",
+      "breakpoints": true
     }
   ]
 }

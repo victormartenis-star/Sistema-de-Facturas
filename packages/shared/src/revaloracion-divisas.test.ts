@@ -3,6 +3,7 @@ import { cuadreAsiento } from './cierre-mensual';
 import {
   asientoRevaloracion,
   calcularRevaloracion,
+  controlRevaloracionCierre,
   contravalorCierre,
   ErrorRevaloracion,
   exigirRevaloracionContabilizable,
@@ -235,5 +236,51 @@ describe('asiento y aprobación', () => {
     expect(
       revaloracionDtoSchema.safeParse({ ...dto, netoCentimos: '-0' }).success,
     ).toBe(false);
+  });
+});
+
+describe('Fase 38.2 · controlRevaloracionCierre', () => {
+  const vacio = { lineas: [], ganancias: 0n, perdidas: 0n, monedasSinTipo: [] };
+  it('ok si aprobada o sin saldos; pendiente sin tipo o con diferencias', () => {
+    expect(
+      controlRevaloracionCierre({ calculo: vacio, aprobada: { neto: -1234n } }),
+    ).toMatchObject({
+      estado: 'ok',
+      detalle: 'Revaloración aprobada (neto -12.34 €)',
+    });
+    expect(
+      controlRevaloracionCierre({ calculo: vacio, aprobada: null }),
+    ).toEqual({
+      estado: 'ok',
+      detalle: 'Sin saldos en divisa que revalorar',
+      incidencias: 0,
+      importe: null,
+    });
+    expect(
+      controlRevaloracionCierre({
+        calculo: { ...vacio, monedasSinTipo: ['GBP', 'USD'] },
+        aprobada: null,
+      }),
+    ).toEqual({
+      estado: 'pendiente',
+      detalle: 'Falta tipo de cierre para: GBP, USD',
+      incidencias: 2,
+      importe: null,
+    });
+    const r = controlRevaloracionCierre({
+      calculo: {
+        lineas: [{} as never, {} as never],
+        ganancias: 500n,
+        perdidas: 200n,
+        monedasSinTipo: [],
+      },
+      aprobada: null,
+    });
+    expect(r).toEqual({
+      estado: 'pendiente',
+      detalle: '2 cuenta(s) en divisa sin revalorar',
+      incidencias: 2,
+      importe: 700n,
+    });
   });
 });

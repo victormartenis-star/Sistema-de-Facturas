@@ -653,6 +653,7 @@ export const CATEGORIAS_LIQUIDEZ = [
   'compras',
   'avales',
   'polizas',
+  'intereses_polizas',
 ] as const;
 export type CategoriaLiquidez = (typeof CATEGORIAS_LIQUIDEZ)[number];
 
@@ -663,6 +664,8 @@ export const CATEGORIA_LIQUIDEZ_LABELS: Record<CategoriaLiquidez, string> = {
   certificaciones: 'Certificaciones pendientes de facturar',
   compras: 'Pedidos de compra comprometidos',
   avales: 'Comisiones de avales',
+  intereses_polizas:
+    'Intereses de pólizas de crédito (liquidación a fin de mes)',
   polizas: 'Devolución de pólizas de crédito al vencer',
 };
 
@@ -1013,6 +1016,8 @@ export interface LiquidezDto extends ProyeccionLiquidez {
   supuestos: {
     plazoCobroDias: number;
     plazoPagoDias: number;
+    /** Fase 38.2: resta los intereses de pólizas previstos (supuesto guardado). */
+    interesesPolizas: boolean;
     horizontes: number[];
     origen: 'consulta' | 'configuracion' | 'defecto';
   };

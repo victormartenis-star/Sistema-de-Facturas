@@ -916,6 +916,8 @@ export const configuracionLiquidezSchema = z.object({
   pesimistaCobrosPct: pct.max(100),
   pesimistaRetrasoDias: z.number().int().min(0).max(365),
   optimistaComprasPct: pct.max(100),
+  /** Fase 38.2: restar los intereses previstos de las pólizas (por defecto sí). */
+  interesesPolizas: z.boolean().default(true),
 });
 export type ConfiguracionLiquidezInput = z.input<
   typeof configuracionLiquidezSchema
@@ -928,6 +930,7 @@ export const CONFIGURACION_LIQUIDEZ_DEFECTO = {
   pesimistaCobrosPct: 80,
   pesimistaRetrasoDias: 30,
   optimistaComprasPct: 90,
+  interesesPolizas: true,
 } as const;
 
 /** Parámetros de los tres escenarios a partir de la configuración. */
@@ -1019,6 +1022,7 @@ export interface ConfiguracionLiquidezDto {
   pesimistaCobrosPct: number;
   pesimistaRetrasoDias: number;
   optimistaComprasPct: number;
+  interesesPolizas: boolean;
   /** 0 si aún no se ha guardado (valores por defecto). */
   version: number;
 }
