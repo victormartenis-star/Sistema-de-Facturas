@@ -5,6 +5,7 @@ import type {
   RevaloracionDto,
   TipoCierreDto,
 } from '@erp/shared';
+import { buscarMesLibre } from './mes-libre';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -86,9 +87,25 @@ test('Fase 38: revaloración de divisas al cierre con tipos, SoD, contra-asiento
   });
   const gerente = await login(emailGerente);
   const hoy = new Date().toISOString().slice(0, 10);
-  const ejercicio = Number(hoy.slice(0, 4));
-  const mes = Number(hoy.slice(5, 7));
+  // Mes más reciente (el actual en la primera pasada) sin tipos de cierre ni
+  // revaloración viva: una aprobada bloquea el mes (ver `buscarMesLibre`).
+  // El cobro se fecha el día 1 de ese mes, así que las cuentas de pasadas
+  // anteriores (meses posteriores) no tienen saldo a su corte.
+  const { ejercicio, mes } = await buscarMesLibre(
+    request,
+    apiUrl,
+    auth,
+    0,
+    async (m) => {
+      const ruta = `/revaloracion-divisas/periodos/${m.ejercicio}/${m.mes}`;
+      return (
+        (await leer<TipoCierreDto[]>(`${ruta}/tipos`)).length === 0 &&
+        (await leer<RevaloracionDto[]>(`${ruta}/revaloraciones`)).length === 0
+      );
+    },
+  );
   const periodo = `/revaloracion-divisas/periodos/${ejercicio}/${mes}`;
+  const fecha = `${ejercicio}-${String(mes).padStart(2, '0')}-01`;
 
   // Cuenta en USD con un cobro de 1.000,00 USD al tipo 1,25 → 800,00 €.
   const cuenta = await enviar<{ id: string; currency: string }>(
@@ -97,8 +114,8 @@ test('Fase 38: revaloración de divisas al cierre con tipos, SoD, contra-asiento
   );
   expect(cuenta.currency).toBe('USD');
   const bal = (cd: string, importe: string) =>
-    `<Bal><Tp><CdOrPrtry><Cd>${cd}</Cd></CdOrPrtry></Tp><Amt Ccy="USD">${importe}</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>${hoy}</Dt></Dt></Bal>`;
-  const xml = `<?xml version="1.0" encoding="UTF-8"?><Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"><BkToCstmrStmt><GrpHdr><MsgId>FX-${id}</MsgId></GrpHdr><Stmt><Id>FX-${id}-S</Id><Acct><Id><IBAN>ES6000491500051234567892</IBAN></Id><Ccy>USD</Ccy></Acct>${bal('OPBD', '0.00')}${bal('CLBD', '1000.00')}<Ntry><Amt Ccy="USD">1000.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts><BookgDt><Dt>${hoy}</Dt></BookgDt><ValDt><Dt>${hoy}</Dt></ValDt><AcctSvcrRef>FX-REF-${id}</AcctSvcrRef><NtryDtls><TxDtls><RmtInf><Ustrd>Cobro cliente USD ${id}</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry></Stmt></BkToCstmrStmt></Document>`;
+    `<Bal><Tp><CdOrPrtry><Cd>${cd}</Cd></CdOrPrtry></Tp><Amt Ccy="USD">${importe}</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>${fecha}</Dt></Dt></Bal>`;
+  const xml = `<?xml version="1.0" encoding="UTF-8"?><Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"><BkToCstmrStmt><GrpHdr><MsgId>FX-${id}</MsgId></GrpHdr><Stmt><Id>FX-${id}-S</Id><Acct><Id><IBAN>ES6000491500051234567892</IBAN></Id><Ccy>USD</Ccy></Acct>${bal('OPBD', '0.00')}${bal('CLBD', '1000.00')}<Ntry><Amt Ccy="USD">1000.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts><BookgDt><Dt>${fecha}</Dt></BookgDt><ValDt><Dt>${fecha}</Dt></ValDt><AcctSvcrRef>FX-REF-${id}</AcctSvcrRef><NtryDtls><TxDtls><RmtInf><Ustrd>Cobro cliente USD ${id}</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry></Stmt></BkToCstmrStmt></Document>`;
   await enviar('/bank-reconciliation/importar-camt', {
     bankAccountId: cuenta.id,
     xml,
