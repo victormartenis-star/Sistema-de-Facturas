@@ -51,6 +51,7 @@ import { AuditService } from '../audit/audit.service';
 import { cambiarEstado } from '../common/cambiar-estado';
 import { AprobacionesService } from '../aprobaciones/aprobaciones.service';
 import { ControlPresupuestarioService } from '../cost-control/control-presupuestario.service';
+import { PlanCostesService } from '../plan-costes/plan-costes.service';
 import { DbService } from '../db/db.service';
 import {
   condicionVersion,
@@ -82,6 +83,7 @@ export class PurchaseOrdersService {
     private readonly control: ControlPresupuestarioService,
     private readonly aprobaciones: AprobacionesService,
     private readonly audit: AuditService,
+    private readonly planCostes: PlanCostesService,
   ) {}
 
   async list(options: {
@@ -182,6 +184,14 @@ export class PurchaseOrdersService {
         operacion: 'pedido_compra',
         referencia: project.code,
       });
+      // Opción 4 · Fase 41: control preventivo del plan de costes del centro.
+      await this.planCostes.verificarPedidoEnTx(tx, {
+        projectId: data.projectId,
+        importe: data.amount.toFixed(2),
+        fecha: data.orderDate,
+        referencia: project.code,
+        autorizar: data.autorizarExcesoPlan,
+      });
       const [last] = await tx
         .select({ seq: purchaseOrders.seq })
         .from(purchaseOrders)
@@ -263,6 +273,12 @@ export class PurchaseOrdersService {
       operacion: 'pedido_compra',
       referencia: project.code,
     });
+    await this.planCostes.verificarPedidoEnTx(tx, {
+      projectId: d.projectId,
+      importe: d.amount,
+      fecha: d.orderDate,
+      referencia: project.code,
+    });
     const [last] = await tx
       .select({ seq: purchaseOrders.seq })
       .from(purchaseOrders)
@@ -332,6 +348,12 @@ export class PurchaseOrdersService {
           projectId: order.projectId,
           importe: centsToNumeric(toCents(data.amount) - toCents(order.amount)),
           operacion: 'pedido_compra',
+          referencia: order.orderNumber,
+        });
+        await this.planCostes.verificarPedidoEnTx(tx, {
+          projectId: order.projectId,
+          importe: centsToNumeric(toCents(data.amount) - toCents(order.amount)),
+          fecha: data.orderDate ?? order.orderDate,
           referencia: order.orderNumber,
         });
       }

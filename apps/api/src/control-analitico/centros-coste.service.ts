@@ -8,6 +8,7 @@ import { and, asc, eq, inArray, ne } from 'drizzle-orm';
 import {
   costCenterAccounts,
   costCenters,
+  projects,
   users,
   type CostCenter,
   type Tx,
@@ -84,6 +85,7 @@ export class CentrosCosteService {
       cuentas: cuentas
         .filter((a) => a.costCenterId === c.id)
         .map((a) => a.accountPrefix),
+      obraId: c.projectId,
       version: c.version,
     }));
   }
@@ -157,6 +159,44 @@ export class CentrosCosteService {
   }
 
   /** Sustituye las cuentas asignadas; un prefijo de otro centro → 409. */
+  /**
+   * Opción 4 · Fase 41: la obra de un centro de obra es de la empresa (404)
+   * y no tiene ya otro centro (409 COST_CENTER_PROJECT_DUPLICATE).
+   */
+  private async exigirObraLibre(
+    tx: Tx,
+    obraId: string | null | undefined,
+    excluirId?: string,
+  ) {
+    if (!obraId) return;
+    const companyId = this.dbs.getCompanyId();
+    const [p] = await tx
+      .select({ id: projects.id })
+      .from(projects)
+      .where(and(eq(projects.id, obraId), eq(projects.companyId, companyId)));
+    if (!p) {
+      throw new NotFoundException({
+        code: 'PROJECT_NOT_FOUND',
+        message: 'Obra no encontrada',
+      });
+    }
+    const [otro] = await tx
+      .select({ id: costCenters.id, code: costCenters.code })
+      .from(costCenters)
+      .where(
+        and(
+          eq(costCenters.companyId, companyId),
+          eq(costCenters.projectId, obraId),
+        ),
+      );
+    if (otro && otro.id !== excluirId) {
+      throw new ConflictException({
+        code: 'COST_CENTER_PROJECT_DUPLICATE',
+        message: `La obra ya tiene el centro de coste ${otro.code}`,
+      });
+    }
+  }
+
   private async asignarCuentas(tx: Tx, centroId: string, prefijos: string[]) {
     const companyId = this.dbs.getCompanyId();
     const unicos = [...new Set(prefijos)];
@@ -199,6 +239,7 @@ export class CentrosCosteService {
     const id = await this.dbs.db.transaction(async (tx) => {
       await this.exigirPadre(tx, d.padreId);
       await this.exigirResponsable(tx, d.responsableId);
+      await this.exigirObraLibre(tx, d.obraId);
       const [c] = await tx
         .insert(costCenters)
         .values({
@@ -208,6 +249,7 @@ export class CentrosCosteService {
           kind: d.tipo,
           parentId: d.padreId ?? null,
           responsibleUserId: d.responsableId ?? null,
+          projectId: d.obraId ?? null,
           notes: d.notas ?? null,
           createdBy: userId,
         })
@@ -251,6 +293,7 @@ export class CentrosCosteService {
       if (d.padreId !== undefined) await this.exigirPadre(tx, d.padreId, id);
       if (d.responsableId !== undefined)
         await this.exigirResponsable(tx, d.responsableId);
+      if (d.obraId !== undefined) await this.exigirObraLibre(tx, d.obraId, id);
       const antes = (
         await tx
           .select({ p: costCenterAccounts.accountPrefix })
@@ -274,6 +317,7 @@ export class CentrosCosteService {
           }),
           ...(d.notas !== undefined && { notes: d.notas ?? null }),
           ...(d.activo !== undefined && { isActive: d.activo }),
+          ...(d.obraId !== undefined && { projectId: d.obraId ?? null }),
           version: actual.version + 1,
           updatedAt: new Date(),
         })

@@ -27,7 +27,7 @@ import {
  *    `hasta` cae en el periodo (no generan asientos FI: no duplican coste).
  */
 
-const SIN_CIERRE = sql`je.source NOT IN ('regularizacion_ejercicio', 'cierre_ejercicio', 'apertura_ejercicio')
+export const SIN_CIERRE = sql`je.source NOT IN ('regularizacion_ejercicio', 'cierre_ejercicio', 'apertura_ejercicio')
   AND (je.reverses_id IS NULL OR je.reverses_id NOT IN (select x.id from journal_entries x where x.source IN ('regularizacion_ejercicio', 'cierre_ejercicio', 'apertura_ejercicio')))`;
 
 const k = (centro: string, cuenta: string) => `${centro}|${cuenta}`;
