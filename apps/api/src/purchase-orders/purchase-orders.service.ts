@@ -261,6 +261,8 @@ export class PurchaseOrdersService {
         precioImporte?: number;
         cantidadPct?: number;
       };
+      /** Opción 4 · Fase 41: importe de cada línea y su centro (null = obra). */
+      imputaciones?: { centroId: string | null; importe: string }[];
     },
   ): Promise<PurchaseOrder> {
     const companyId = this.dbs.getCompanyId();
@@ -278,6 +280,7 @@ export class PurchaseOrdersService {
       importe: d.amount,
       fecha: d.orderDate,
       referencia: project.code,
+      imputaciones: d.imputaciones,
     });
     const [last] = await tx
       .select({ seq: purchaseOrders.seq })

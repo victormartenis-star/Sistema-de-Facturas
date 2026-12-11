@@ -6,7 +6,10 @@ import { auditLog, companies, getDb, users } from '@erp/db';
 import type { UserRole } from '@erp/shared';
 import { signJwt } from '../../src/auth/jwt';
 import {
+  activateBudget,
+  addBudgetItem,
   authed,
+  createBudget,
   createContact,
   createObraUser,
   createProject,
@@ -644,11 +647,20 @@ describe('Opción 4 · Fase 41: plan de costes por centro y clase', () => {
       403,
     );
 
-    // El rol obra solo ve el centro de su obra.
+    // El rol obra solo ve el centro de su obra, y el total de ese centro.
     const det = await api(obra).get(`/planes-coste/${p.id}`).expect(200);
     expect(
       det.body.lineas.map((x: { centroId: string }) => x.centroId),
     ).toEqual([oa.id]);
+    expect(det.body.totalCentimos).toBe('120000');
+    expect(det.body.notas).toBeNull();
+    const lista = await api(obra).get('/planes-coste').expect(200);
+    expect(lista.body).toEqual([
+      expect.objectContaining({ id: p.id, totalCentimos: '120000' }),
+    ]);
+    expect(
+      (await api().get(`/planes-coste/${p.id}`).expect(200)).body.totalCentimos,
+    ).toBe('360000');
     const seg = await api(obra)
       .get(`/planes-coste/${p.id}/seguimiento?mes=6`)
       .expect(200);
@@ -744,6 +756,184 @@ describe('Opción 4 · Fase 41: plan de costes por centro y clase', () => {
         }),
       'COST_CENTER_NOT_FOUND',
       404,
+    );
+  });
+
+  it('Bloque B: centro de cada línea, aviso de obra con bloqueo del plan y cuenta cajón en facturas', async () => {
+    const estructura = await centro({ codigo: 'EST', nombre: 'Estructura' });
+    const ob = await centro({ codigo: 'OBA', nombre: 'Obra A', obraId: obraA });
+    const p = await plan({ ejercicio: 2026, nombre: 'Plan' });
+    const l = await lineas(p.id, p.version, [
+      {
+        centroId: estructura.id,
+        clase: '6',
+        metodo: 'lineal',
+        anualCentimos: '120000',
+      },
+      {
+        centroId: ob.id,
+        clase: '6',
+        metodo: 'lineal',
+        anualCentimos: '100000000',
+      },
+    ]);
+    await aprobar(p.id, l.version).expect(200);
+    await regla({
+      tipo: 'presupuesto',
+      nivel: 'bloquear',
+      centroId: estructura.id,
+      umbralPct: '0',
+    });
+    const prov = await proveedor();
+    const conLineas = (lineasPedido: Record<string, unknown>[]) =>
+      api().post('/compras/pedidos').set('Idempotency-Key', clave()).send({
+        projectId: obraA,
+        contactId: prov.id,
+        fecha: '2026-03-01',
+        descripcion: 'Mixto F41',
+        lineas: lineasPedido,
+      });
+
+    // La línea cargada a estructura se controla contra su centro (1.200 €).
+    const bloq = await conLineas([
+      {
+        tipo: 'servicio',
+        descripcion: 'Software',
+        cantidad: 1,
+        precioUnitario: 1500,
+        costCenterId: estructura.id,
+      },
+      {
+        tipo: 'servicio',
+        descripcion: 'Grúa',
+        cantidad: 1,
+        precioUnitario: 10,
+      },
+    ]);
+    problema(bloq, 'COST_PLAN_EXCEEDED', 422);
+    expect(bloq.body.centroId).toBe(estructura.id);
+    // Lo mismo, imputado a la obra (con holgura), pasa.
+    await conLineas([
+      {
+        tipo: 'servicio',
+        descripcion: 'Grúa',
+        cantidad: 1,
+        precioUnitario: 1500,
+      },
+    ]).expect(201);
+
+    // Aviso del presupuesto de obra + bloqueo del plan en el mismo pedido:
+    // 422 de negocio, no 503 por la cadena de auditoría.
+    const budget = await createBudget(app, admin, obraA);
+    await addBudgetItem(app, admin, budget.id, { unitPrice: 1, quantity: 1 });
+    await activateBudget(app, admin, budget.id);
+    await api()
+      .put(`/projects/${obraA}/control-presupuestario`)
+      .send({ modo: 'aviso' })
+      .expect(200);
+    const ambos = await conLineas([
+      {
+        tipo: 'servicio',
+        descripcion: 'Software',
+        cantidad: 1,
+        precioUnitario: 1500,
+        costCenterId: estructura.id,
+      },
+    ]);
+    problema(ambos, 'COST_PLAN_EXCEEDED', 422);
+    // El rechazo se audita tras el rollback (asíncrono): espera breve.
+    let bloqueos = 0;
+    for (let i = 0; i < 20 && bloqueos < 2; i++) {
+      bloqueos = (await auditoria(p.id)).filter(
+        (e) => (e.newData as { evento?: string } | null)?.evento === 'bloquear',
+      ).length;
+      if (bloqueos < 2) await new Promise((r) => setTimeout(r, 100));
+    }
+    expect(bloqueos).toBe(2);
+    const integridad = await api().get('/audit/verify-integrity').expect(200);
+    expect(integridad.body.integra).toBe(true);
+
+    // Cuenta cajón en la factura de compra (6000 por encima de 500,00 €).
+    const rc = await regla({
+      tipo: 'cuenta_cajon',
+      nivel: 'avisar',
+      clase: '600',
+      umbralCentimos: '50000',
+    });
+    const factura = (base: number, extra = {}) =>
+      api()
+        .post('/invoices')
+        .send({
+          kind: 'compra',
+          contactId: prov.id,
+          invoiceNumber: `F41-${u()}`,
+          issueDate: '2026-03-05',
+          lines: [
+            { description: 'Material', baseAmount: base, projectId: obraA },
+          ],
+          ...extra,
+        });
+    const bajo = await factura(400).expect(201);
+    expect(bajo.headers['x-budget-warning']).toBeUndefined();
+    const aviso = await factura(600).expect(201);
+    expect(aviso.headers['x-budget-warning']).toContain(
+      'COST_PLAN_CATCH_ALL_ACCOUNT',
+    );
+    expect(aviso.headers['x-budget-warning']).toContain('exceso=10000');
+    // Las ventas no se controlan.
+    const cliente = await createContact(app, admin, {
+      kind: 'cliente',
+      legalName: `Cliente F41 ${u()}`,
+    });
+    const venta = await api()
+      .post('/invoices')
+      .send({
+        kind: 'venta',
+        contactId: cliente.id,
+        invoiceNumber: `V41-${u()}`,
+        issueDate: '2026-03-05',
+        lines: [{ description: 'Cert.', baseAmount: 9000, projectId: obraA }],
+      })
+      .expect(201);
+    expect(venta.headers['x-budget-warning']).toBeUndefined();
+
+    // Bloqueo: 422 y la factura no se crea; editar un borrador también se controla.
+    await api()
+      .patch(`/planes-coste/reglas/${rc.id}`)
+      .set('If-Match', String(rc.version))
+      .send({ nivel: 'bloquear' })
+      .expect(200);
+    const antes = (await api().get('/invoices?kind=compra').expect(200)).body
+      .length;
+    const cajon = await factura(600);
+    problema(cajon, 'COST_PLAN_CATCH_ALL_ACCOUNT', 422);
+    expect(cajon.body.autorizable).toBe(true);
+    expect(
+      (await api().get('/invoices?kind=compra').expect(200)).body,
+    ).toHaveLength(antes);
+    const edit = await api()
+      .patch(`/invoices/${bajo.body.id}`)
+      .set('If-Match', String(bajo.body.version))
+      .send({
+        lines: [{ description: 'Material', baseAmount: 700, projectId: obraA }],
+      });
+    problema(edit, 'COST_PLAN_CATCH_ALL_ACCOUNT', 422);
+    // El aprobador (administración) puede autorizarlo: pasa con aviso.
+    const adm = (await createUserWithRole(app, admin, 'administracion'))
+      .accessToken;
+    const aut = await api(adm)
+      .post('/invoices')
+      .send({
+        kind: 'compra',
+        contactId: prov.id,
+        invoiceNumber: `F41-${u()}`,
+        issueDate: '2026-03-05',
+        lines: [{ description: 'Material', baseAmount: 600, projectId: obraA }],
+        autorizarExcesoPlan: true,
+      })
+      .expect(201);
+    expect(aut.headers['x-budget-warning']).toContain(
+      'COST_PLAN_CATCH_ALL_ACCOUNT',
     );
   });
 });

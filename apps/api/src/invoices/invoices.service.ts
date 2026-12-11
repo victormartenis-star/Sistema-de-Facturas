@@ -94,6 +94,7 @@ import {
   sumarImportes,
   sumCents,
   todayIso,
+  CUENTAS_INTERFAZ,
   toCents,
 } from '@erp/shared';
 import { ComplianceService } from '../compliance/compliance.service';
@@ -111,6 +112,7 @@ import {
   completarIdempotenciaTx,
   reservarIdempotenciaTx,
 } from '../common/idempotencia/idempotencia-transaccional';
+import { PlanCostesService } from '../plan-costes/plan-costes.service';
 import { DbService } from '../db/db.service';
 import { liquidarPendiente } from '../treasury/liquidaciones';
 import {
@@ -168,6 +170,7 @@ export class InvoicesService {
     private readonly audit: AuditService,
     private readonly aprobaciones: AprobacionesService,
     private readonly contabilidad: ContabilidadService,
+    private readonly planCostes: PlanCostesService,
   ) {}
 
   async list(
@@ -253,6 +256,15 @@ export class InvoicesService {
     this.rechazarClasificacionRectificativa(input);
     const { companyId, data, amounts } = await this.prepararCreacion(input);
     const invoiceId = await this.dbs.db.transaction(async (tx) => {
+      // Opción 4 · Fase 41: cuenta cajón (las compras van a 6000).
+      if (data.kind === 'compra') {
+        await this.planCostes.verificarCuentaCajonEnTx(tx, {
+          cuenta: CUENTAS_INTERFAZ.comprasMateriales,
+          importe: toCents(amounts.baseAmount),
+          referencia: data.invoiceNumber,
+          autorizar: data.autorizarExcesoPlan,
+        });
+      }
       const creada = await this.crearEnTx(tx, companyId, data, amounts);
       await this.audit.registrar(tx, {
         entityType: 'invoice',
@@ -477,6 +489,17 @@ export class InvoicesService {
     );
 
     await this.dbs.db.transaction(async (tx) => {
+      // Opción 4 · Fase 41: cuenta cajón al cambiar las líneas de una compra.
+      if (invoice.kind === 'compra' && data.lines) {
+        await this.planCostes.verificarCuentaCajonEnTx(tx, {
+          cuenta: invoice.certSubcontrataId
+            ? CUENTAS_INTERFAZ.trabajosSubcontratas
+            : CUENTAS_INTERFAZ.comprasMateriales,
+          importe: toCents(amounts.baseAmount),
+          referencia: data.invoiceNumber ?? invoice.invoiceNumber,
+          autorizar: data.autorizarExcesoPlan,
+        });
+      }
       let editadas: { id: string }[] = [];
       try {
         editadas = await tx

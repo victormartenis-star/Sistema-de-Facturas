@@ -2,6 +2,7 @@ import {
   ConflictException,
   HttpException,
   Injectable,
+  Logger,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
@@ -66,7 +67,7 @@ import {
   type ReglaControlPlanUpdateInput,
   type SeguimientoPlanCosteDto,
 } from '@erp/shared';
-import { AuditService } from '../audit/audit.service';
+import { AuditService, type EntradaAuditoria } from '../audit/audit.service';
 import { cambiarEstado } from '../common/cambiar-estado';
 import {
   completarIdempotenciaTx,
@@ -79,6 +80,8 @@ import { centroNoEncontrado } from '../control-analitico/centros-coste.service';
 import { DbService } from '../db/db.service';
 
 const META = { opcion: 4, fase: '41' } as const;
+
+type EntradaControl = EntradaAuditoria;
 const PEDIDOS_ABIERTOS = ['emitido', 'servido_parcial', 'servido'] as const;
 const CONFLICTOS = new Set<string>(CODIGOS_CONFLICTO_PLAN_COSTE);
 const MESES = 12;
@@ -145,6 +148,8 @@ type RealCentros = Map<string, Map<string, bigint[]>>;
  */
 @Injectable()
 export class PlanCostesService {
+  private readonly logger = new Logger(PlanCostesService.name);
+
   constructor(
     private readonly dbs: DbService,
     private readonly audit: AuditService,
@@ -281,13 +286,44 @@ export class PlanCostesService {
         ),
       )
       .orderBy(desc(costPlans.year), asc(costPlans.createdAt));
-    return filas.map((r) => this.dto(r));
+    const visibles = await this.conjuntoVisible(this.dbs.db);
+    if (visibles === null) return filas.map((r) => this.dto(r));
+    const out: PlanCosteDto[] = [];
+    for (const r of filas) {
+      out.push(
+        this.acotar(
+          this.dto(r),
+          await this.lineas(this.dbs.db, r.id, visibles),
+        ),
+      );
+    }
+    return out;
+  }
+
+  /**
+   * Rol restringido por obra: el total y las notas del plan son de toda la
+   * empresa; se sustituyen por el total de sus centros y sin notas.
+   */
+  private acotar(
+    dto: PlanCosteDto,
+    lineas: PlanCosteLineaDto[],
+    conLineas = false,
+  ): PlanCosteDto {
+    return planCosteDtoSchema.parse({
+      ...dto,
+      notas: null,
+      totalCentimos: txt(sumCents(lineas.map((l) => BigInt(l.anualCentimos)))),
+      ...(conLineas ? { lineas } : { lineas: undefined }),
+    });
   }
 
   async obtener(id: string): Promise<PlanCosteDto> {
     const r = await this.leerPlan(this.dbs.db, id);
     const visibles = await this.conjuntoVisible(this.dbs.db);
-    return this.dto(r, await this.lineas(this.dbs.db, id, visibles));
+    const lineas = await this.lineas(this.dbs.db, id, visibles);
+    return visibles === null
+      ? this.dto(r, lineas)
+      : this.acotar(this.dto(r), lineas, true);
   }
 
   async comparar(id: string, conId: string): Promise<ComparacionPlanesDto> {
@@ -697,23 +733,27 @@ export class PlanCostesService {
         : (r.centro ?? centroPorCuenta(r.cuenta, asignaciones));
       if (centro) acumula(centro, r.cuenta, Number(r.mes), toCents(r.saldo));
     }
-    const recibidas = await ex.execute(sql`
-      select l.receiver_cost_center_id as centro, l.account_code as cuenta,
-        extract(month from r.period_to)::int as mes,
+    // Repartos contabilizados: el emisor deja de soportar lo repartido y el
+    // receptor lo recibe (primario + recibido − repartido, como saldosCentros).
+    const repartos = await ex.execute(sql`
+      select l.sender_cost_center_id as emisor, l.receiver_cost_center_id as receptor,
+        l.account_code as cuenta, extract(month from r.period_to)::int as mes,
         coalesce(sum(l.amount), 0)::text as importe
       from allocation_run_lines l
       join allocation_runs r on r.id = l.run_id
       where l.company_id = ${companyId} and r.status = 'contabilizado'
-        and l.receiver_cost_center_id is not null
         and r.period_to between ${desde} and ${hasta}
-      group by 1, 2, 3`);
-    for (const r of recibidas.rows as {
-      centro: string;
+      group by 1, 2, 3, 4`);
+    for (const r of repartos.rows as {
+      emisor: string;
+      receptor: string | null;
       cuenta: string;
       mes: number;
       importe: string;
     }[]) {
-      acumula(r.centro, r.cuenta, Number(r.mes), toCents(r.importe));
+      const v = toCents(r.importe);
+      acumula(r.emisor, r.cuenta, Number(r.mes), -v);
+      if (r.receptor) acumula(r.receptor, r.cuenta, Number(r.mes), v);
     }
     return out;
   }
@@ -1504,10 +1544,32 @@ export class PlanCostesService {
   }
 
   /**
+   * Audita un rechazo DESPUÉS de que la transacción de la operación se
+   * deshaga: esa transacción puede tener ya bloqueada la cabeza de la cadena
+   * de auditoría (p. ej. por un aviso del control presupuestario de obra) y
+   * una transacción aparte esperada dentro de ella quedaría bloqueada hasta
+   * el timeout (503 AUDIT_CHAIN_BUSY en lugar del 422 de negocio).
+   */
+  private registrarRechazoDiferido(entradas: EntradaControl[]): void {
+    const { companyId, userId } = this.ctx();
+    void this.dbs.db
+      .transaction((trx) =>
+        this.audit.registrar(trx, entradas, { companyId, actorId: userId }),
+      )
+      .catch((e: unknown) =>
+        this.logger.error(
+          `No se pudo auditar el rechazo del plan de costes: ${(e as Error).message}`,
+        ),
+      );
+  }
+
+  /**
    * Control activo de un pedido de compra dentro de su transacción (antes
-   * de que el pedido escriba en `audit_log`). Sin centro de obra, sin plan
-   * vigente o sin regla: no hace nada. Serializa por centro.
-   *  - bloquear: audita el rechazo en otra transacción y lanza 422
+   * de que el pedido escriba en `audit_log`). Cada imputación se evalúa
+   * contra su centro (línea con centro propio → ese centro; el resto → el
+   * centro de la obra). Sin centro, sin plan vigente o sin regla: no hace
+   * nada. Serializa por centro (bloqueos en orden estable).
+   *  - bloquear: audita el rechazo tras el rollback y lanza 422
    *    COST_PLAN_EXCEEDED (autorizable por `ROLES_APROBADOR` con
    *    `autorizarExcesoPlan`).
    *  - avisar / autorizado / informar: audita en la transacción y, salvo
@@ -1521,63 +1583,189 @@ export class PlanCostesService {
       fecha: string;
       referencia: string;
       autorizar?: boolean;
+      /** Reparto del importe por centro de las líneas (null = la obra). */
+      imputaciones?: { centroId: string | null; importe: string | number }[];
     },
   ): Promise<void> {
-    const importe = toCents(p.importe);
-    if (importe <= 0n) return;
-    const centroId = await this.centroDeObra(tx, p.projectId);
-    if (!centroId) return;
-    const companyId = this.ctx().companyId;
-    await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtext(${`plan-costes-centro:${companyId}:${centroId}`}))`,
-    );
-    const { dto, ev } = await this.evaluar(tx, {
-      fecha: p.fecha,
-      importe,
-      centroId,
-      obraId: p.projectId,
-      cuenta: null,
-      autorizar: p.autorizar ?? false,
-    });
-    if (!ev || !ev.excede || ev.resultado === 'sin_regla') return;
-    const entrada = {
-      entityType: 'cost_plan' as const,
-      entityId: dto.planId!,
-      action: 'create' as const,
-      newData: {
-        evento: ev.resultado,
+    const centroObra = await this.centroDeObra(tx, p.projectId);
+    const porCentro = new Map<string, bigint>();
+    for (const x of p.imputaciones ?? [
+      { centroId: null, importe: p.importe },
+    ]) {
+      const c = x.centroId ?? centroObra;
+      const v = toCents(x.importe);
+      if (c && v > 0n) porCentro.set(c, (porCentro.get(c) ?? 0n) + v);
+    }
+    if (porCentro.size === 0) return;
+    const ids = [...porCentro.keys()].sort();
+    await this.verificarCentrosEnTx(
+      tx,
+      ids.map((centroId) => ({
+        centroId,
+        obraId: centroId === centroObra ? p.projectId : null,
+        importe: porCentro.get(centroId)!,
+      })),
+      {
+        fecha: p.fecha,
         operacion: 'pedido_compra',
         referencia: p.referencia,
-        centroId,
-        planCentimos: txt(ev.plan),
-        limiteCentimos: txt(ev.limite),
-        consumidoCentimos: txt(ev.consumido),
-        comprometidoCentimos: txt(ev.comprometido),
-        importeCentimos: txt(ev.importe),
-        excesoCentimos: txt(ev.exceso),
+        autorizar: p.autorizar ?? false,
+        documento: 'El pedido',
       },
-      meta: { ...META, accion: 'control_preventivo' },
-    };
-    if (ev.bloquea) {
-      await this.dbs.db.transaction(async (trx) => {
-        await this.audit.registrar(trx, entrada, { companyId });
+    );
+  }
+
+  /** Núcleo común del control activo (pedidos y facturas). */
+  private async verificarCentrosEnTx(
+    tx: Tx,
+    partes: { centroId: string; obraId: string | null; importe: bigint }[],
+    o: {
+      fecha: string;
+      operacion: 'pedido_compra' | 'factura_compra';
+      referencia: string;
+      autorizar: boolean;
+      documento: string;
+    },
+  ): Promise<void> {
+    const companyId = this.ctx().companyId;
+    for (const x of partes) {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtext(${`plan-costes-centro:${companyId}:${x.centroId}`}))`,
+      );
+    }
+    const entradas: EntradaControl[] = [];
+    const avisos: string[] = [];
+    let bloqueo: {
+      entrada: EntradaControl;
+      planId: string;
+      centroId: string;
+      ev: EvaluacionControlPlan;
+    } | null = null;
+    for (const x of partes) {
+      const { dto, ev } = await this.evaluar(tx, {
+        fecha: o.fecha,
+        importe: x.importe,
+        centroId: x.centroId,
+        obraId: x.obraId,
+        cuenta: null,
+        autorizar: o.autorizar,
       });
+      if (!ev || !ev.excede || ev.resultado === 'sin_regla') continue;
+      const entrada: EntradaControl = {
+        entityType: 'cost_plan',
+        entityId: dto.planId!,
+        action: 'create',
+        newData: {
+          evento: ev.resultado,
+          operacion: o.operacion,
+          referencia: o.referencia,
+          centroId: x.centroId,
+          planCentimos: txt(ev.plan),
+          limiteCentimos: txt(ev.limite),
+          consumidoCentimos: txt(ev.consumido),
+          comprometidoCentimos: txt(ev.comprometido),
+          importeCentimos: txt(ev.importe),
+          excesoCentimos: txt(ev.exceso),
+        },
+        meta: { ...META, accion: 'control_preventivo' },
+      };
+      if (ev.bloquea) {
+        bloqueo ??= { entrada, planId: dto.planId!, centroId: x.centroId, ev };
+        continue;
+      }
+      entradas.push(entrada);
+      if (ev.resultado !== 'informar') {
+        avisos.push(
+          `${CODIGOS_ERROR_PLAN_COSTE.excedido}; centro=${x.centroId}; exceso=${txt(ev.exceso)}`,
+        );
+      }
+    }
+    if (bloqueo) {
+      this.registrarRechazoDiferido([bloqueo.entrada]);
       throw errorPlan(
         CODIGOS_ERROR_PLAN_COSTE.excedido,
-        `El pedido ${p.referencia} excede el plan de costes del centro en ${txt(ev.exceso)} céntimos`,
+        `${o.documento} ${o.referencia} excede el plan de costes del centro en ${txt(bloqueo.ev.exceso)} céntimos`,
         {
-          planId: dto.planId,
-          centroId,
-          excesoCentimos: txt(ev.exceso),
-          disponibleCentimos: txt(ev.disponibleAntes),
+          planId: bloqueo.planId,
+          centroId: bloqueo.centroId,
+          excesoCentimos: txt(bloqueo.ev.exceso),
+          disponibleCentimos: txt(bloqueo.ev.disponibleAntes),
+          autorizable: true,
+        },
+      );
+    }
+    if (entradas.length > 0) await this.audit.registrar(tx, entradas);
+    for (const a of avisos) anotarAvisoRespuesta(a);
+  }
+
+  /**
+   * Cuenta cajón al registrar una factura de compra (dentro de su
+   * transacción, antes de que la factura escriba en `audit_log`): la base
+   * imputada a la cuenta de gasto de destino se compara con la regla
+   * `cuenta_cajon` de prefijo más largo. Sin regla o bajo el umbral: nada.
+   *  - bloquear: audita el rechazo tras el rollback y lanza 422
+   *    COST_PLAN_CATCH_ALL_ACCOUNT (autorizable por `ROLES_APROBADOR`).
+   *  - avisar / autorizado / informar: audita en la transacción y, salvo
+   *    informar, añade el aviso a `X-Budget-Warning`.
+   */
+  async verificarCuentaCajonEnTx(
+    tx: Tx,
+    p: {
+      cuenta: string;
+      importe: bigint;
+      referencia: string;
+      autorizar?: boolean;
+    },
+  ): Promise<void> {
+    if (p.importe <= 0n) return;
+    const reglas = await this.reglasActivas(tx, 'cuenta_cajon');
+    if (reglas.length === 0) return;
+    const c = evaluarCuentaCajon({
+      cuenta: p.cuenta,
+      importe: p.importe,
+      reglas: reglas.map((r) => ({
+        id: r.id,
+        prefijo: r.accountPrefix!,
+        umbral: r.thresholdCents!,
+        nivel: r.level as NivelControlPlan,
+      })),
+      autorizar: p.autorizar ?? false,
+      puedeAutorizar: tieneRol(this.ctx().role, ROLES_APROBADOR),
+    });
+    if (c.resultado === 'sin_regla' || c.resultado === 'ok') return;
+    const entrada: EntradaControl = {
+      entityType: 'cost_control_rule',
+      entityId: c.reglaId!,
+      action: 'create',
+      newData: {
+        evento: c.resultado,
+        operacion: 'factura_compra',
+        referencia: p.referencia,
+        cuenta: p.cuenta,
+        prefijo: c.prefijo,
+        umbralCentimos: txt(c.umbral!),
+        importeCentimos: txt(c.importe),
+        excesoCentimos: txt(c.exceso),
+      },
+      meta: { ...META, accion: 'cuenta_cajon' },
+    };
+    if (c.bloquea) {
+      this.registrarRechazoDiferido([entrada]);
+      throw errorPlan(
+        CODIGOS_ERROR_PLAN_COSTE.cuentaCajon,
+        `La factura ${p.referencia} imputa ${txt(c.importe)} céntimos a la cuenta ${p.cuenta}, por encima del umbral de ${txt(c.umbral!)}: desglósala en una subcuenta propia`,
+        {
+          reglaId: c.reglaId,
+          prefijo: c.prefijo,
+          excesoCentimos: txt(c.exceso),
           autorizable: true,
         },
       );
     }
     await this.audit.registrar(tx, entrada);
-    if (ev.resultado !== 'informar') {
+    if (c.resultado !== 'informar') {
       anotarAvisoRespuesta(
-        `${CODIGOS_ERROR_PLAN_COSTE.excedido}; centro=${centroId}; exceso=${txt(ev.exceso)}`,
+        `${CODIGOS_ERROR_PLAN_COSTE.cuentaCajon}; cuenta=${p.cuenta}; exceso=${txt(c.exceso)}`,
       );
     }
   }

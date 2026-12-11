@@ -1140,6 +1140,11 @@ export class ComprasService {
       requisitionId: d.requisitionId ?? null,
       rfqId: d.rfqId ?? null,
       tolerancias: d.tolerancias,
+      // Opción 4 · Fase 41: cada línea compromete su centro (o el de la obra).
+      imputaciones: d.lineas.map((l, i) => ({
+        centroId: l.costCenterId ?? null,
+        importe: centsToNumeric(importes[i]),
+      })),
     });
     await tx.insert(purchaseOrderLines).values(
       d.lineas.map((l, i) => ({

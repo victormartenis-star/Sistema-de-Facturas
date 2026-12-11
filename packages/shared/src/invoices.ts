@@ -398,6 +398,11 @@ export const invoiceCreateSchema = z.object({
   lines: z.array(invoiceLineSchema).min(1, 'Añade al menos una línea'),
   /** Solo compra: albaranes validados que soportan esta factura. */
   deliveryNoteIds: z.array(z.string().uuid()).default([]),
+  /**
+   * Opción 4 · Fase 41: autoriza imputar por encima del umbral de una cuenta
+   * cajón cuando la regla bloquea (solo cuenta para `ROLES_APROBADOR`).
+   */
+  autorizarExcesoPlan: z.boolean().optional(),
 });
 
 export const invoiceUpdateSchema = invoiceCreateSchema

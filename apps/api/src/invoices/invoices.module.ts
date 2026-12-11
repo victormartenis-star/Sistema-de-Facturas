@@ -1,3 +1,4 @@
+import { PlanCostesModule } from '../plan-costes/plan-costes.module';
 import { Module } from '@nestjs/common';
 import { AprobacionesModule } from '../aprobaciones/aprobaciones.module';
 import { ComplianceModule } from '../compliance/compliance.module';
@@ -18,6 +19,7 @@ import { VerifactuSubmissionService } from './verifactu-submission.service';
     ProveedoresModule,
     AprobacionesModule,
     ContabilidadModule,
+    PlanCostesModule,
   ],
   controllers: [InvoicesController, FacturacionElectronicaController],
   providers: [
