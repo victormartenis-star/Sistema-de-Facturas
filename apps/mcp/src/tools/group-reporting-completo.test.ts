@@ -108,13 +108,13 @@ describe('herramientas MCP de Group Reporting completo (Fase 23)', () => {
     });
   });
 
-  it('aplicar tránsito: error de dominio con su código', async () => {
+  it('Fase 40: aplicar sin tipo de cierre devuelve FX_RATE_MISSING como error', async () => {
     fetchMock.mockResolvedValueOnce(
       json(
         {
           status: 422,
-          errorCode: 'IC_TRANSIT_CURRENCY_MISMATCH',
-          detail: 'Distinta moneda',
+          errorCode: 'FX_RATE_MISSING',
+          detail: 'Falta el tipo de cierre de consolidación',
         },
         422,
       ),
@@ -123,7 +123,101 @@ describe('herramientas MCP de Group Reporting completo (Fase 23)', () => {
       P,
     );
     expect(r.isError).toBe(true);
-    expect(r.content[0].text).toContain('IC_TRANSIT_CURRENCY_MISMATCH');
+    expect(r.content[0].text).toContain('FX_RATE_MISSING');
+    const init = fetchMock.mock.calls[0][1] as RequestInit;
+    expect(
+      (init.headers as Record<string, string>)['Idempotency-Key'],
+    ).toBeDefined();
+    expect(
+      (init.headers as Record<string, string>)['If-Match'],
+    ).toBeUndefined();
+  });
+
+  it('Fase 40: la casación conserva divisa, faltaTipoCierre y diferencia_cambio', async () => {
+    const divisa = {
+      monedaPresentacion: 'EUR',
+      tasaVendedor: '1.00000000',
+      tasaComprador: '0.92000000',
+      cobrarNativoCentimos: '181500',
+      pagarNativoCentimos: '66550',
+      cobrarCentimos: '181500',
+      pagarCentimos: '61226',
+      diferenciaCentimos: '120274',
+      cobroEnTransitoCentimos: '121000',
+      pagoEnTransitoCentimos: '0',
+      cobroEnTransitoPresentacionCentimos: '121000',
+      pagoEnTransitoPresentacionCentimos: '0',
+      noExplicadoCentimos: '0',
+      diferenciaCambioCentimos: '-726',
+      partidas: [
+        { clase: 'diferencia_cambio', numero: 'FX2', impactoCentimos: '-726' },
+      ],
+    };
+    fetchMock.mockResolvedValueOnce(
+      json({
+        grupoId: G,
+        pares: [
+          { monedasDistintas: true, faltaTipoCierre: false, divisa },
+          { monedasDistintas: true, faltaTipoCierre: true, divisa: null },
+        ],
+      }),
+    );
+    const r = await herramientas().get('casacion_saldos_intragrupo')!(P);
+    expect(r.isError).toBeFalsy();
+    expect(r.structuredContent).toMatchObject({
+      pares: [
+        {
+          faltaTipoCierre: false,
+          divisa: {
+            diferenciaCambioCentimos: '-726',
+            partidas: [{ clase: 'diferencia_cambio' }],
+          },
+        },
+        { faltaTipoCierre: true, divisa: null },
+      ],
+    });
+  });
+
+  it('Fase 40: anular un ajuste en divisa con versión no válida no llama a la API', async () => {
+    fetchMock.mockResolvedValueOnce(json([ajuste({ version: 0 })]));
+    const r = await herramientas().get('anular_ajuste_transito_intragrupo')!({
+      ...P,
+      id: T,
+      motivo: 'Revisión',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(r.isError).toBe(true);
+  });
+
+  it('Fase 40: anular un ajuste en divisa envía If-Match y devuelve su bloque divisa', async () => {
+    const divisa = {
+      monedaVendedor: 'EUR',
+      monedaComprador: 'USD',
+      monedaPresentacion: 'EUR',
+      tasaVendedor: '1.00000000',
+      tasaComprador: '0.92000000',
+      cobroEnTransitoCentimos: '121000',
+      pagoEnTransitoCentimos: '0',
+      diferenciaCambioCentimos: '-726',
+    };
+    fetchMock
+      .mockResolvedValueOnce(json([ajuste({ version: 4, divisa })]))
+      .mockResolvedValueOnce(
+        json(ajuste({ estado: 'anulado', version: 5, divisa })),
+      );
+    const r = await herramientas().get('anular_ajuste_transito_intragrupo')!({
+      ...P,
+      id: T,
+      motivo: 'Tipo revisado',
+    });
+    const init = fetchMock.mock.calls[1][1] as RequestInit;
+    const h = init.headers as Record<string, string>;
+    expect(h['If-Match']).toBe('"4"');
+    expect(h['Idempotency-Key']).toBeDefined();
+    expect(r.structuredContent).toMatchObject({
+      estado: 'anulado',
+      divisa: { diferenciaCambioCentimos: '-726' },
+    });
   });
 
   it('anular tránsito: lee la versión y envía If-Match', async () => {

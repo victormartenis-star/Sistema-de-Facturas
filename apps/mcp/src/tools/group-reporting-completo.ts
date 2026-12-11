@@ -38,7 +38,11 @@ export function registrarGroupReportingCompleto(server: McpServer) {
         'Por par vendedor → comprador, a la fecha `hasta`: pendiente de cobro y de pago, y la ' +
         'diferencia explicada al céntimo por factura (diferencia de importe, factura de un solo lado, ' +
         'cobro o pago en tránsito con su instrumento: transferencia, remesa, talón, compensación o anticipo), ' +
-        'reciprocidad de anticipos, propuesta de ajuste (5790 contra 4300 / 4000) y ajuste ya aplicado.',
+        'reciprocidad de anticipos, propuesta de ajuste (5790 contra 4300 / 4000) y ajuste ya aplicado. ' +
+        'Fase 40: si vendedor y comprador tienen monedas distintas, `divisa` casa el par en la moneda de ' +
+        'presentación con los tipos de cierre del grupo (céntimos en texto): cobro en tránsito en la moneda del ' +
+        'vendedor, pago en tránsito en la del comprador y diferencia de cambio (partidas `diferencia_cambio`, ' +
+        '6680 si el crédito convertido supera a la deuda, 7680 si no); `faltaTipoCierre` = true si falta el tipo.',
       inputSchema: periodo,
       annotations: { readOnlyHint: true },
     },
@@ -56,8 +60,10 @@ export function registrarGroupReportingCompleto(server: McpServer) {
       title: 'Aplicar los ajustes de partidas en tránsito del periodo',
       description:
         'Admin o gerente. Persiste el ajuste de tránsito de cada par; re-ejecutar no duplica (sin cambios, ' +
-        'sustituye o anula) y anula la eliminación de saldos aplicada que quede desfasada. Errores: ' +
-        'CONSOLIDATION_PERIOD_CLOSED, IC_TRANSIT_CURRENCY_MISMATCH, HOLDING_COMPANY_ACCESS_DENIED.',
+        'sustituye o anula) y anula la eliminación de saldos aplicada que quede desfasada. Los pares con ' +
+        'monedas distintas se ajustan en divisa (bloque `divisa` del ajuste, con su diferencia de cambio); ' +
+        'si cambia el tipo de cierre, el ajuste se sustituye. Errores: CONSOLIDATION_PERIOD_CLOSED, ' +
+        'FX_RATE_MISSING (falta el tipo de cierre de consolidación), HOLDING_COMPANY_ACCESS_DENIED.',
       inputSchema: periodo,
       annotations: { readOnlyHint: false, idempotentHint: true },
     },
