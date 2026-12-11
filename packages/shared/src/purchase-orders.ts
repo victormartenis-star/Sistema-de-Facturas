@@ -192,6 +192,11 @@ export const purchaseOrderCreateSchema = z
     requestedBy: z.string().trim().max(120).nullish(),
     urgent: z.boolean().default(false),
     notes: z.string().trim().max(2000).nullish(),
+    /**
+     * Opción 4 · Fase 41: autoriza el exceso sobre el plan de costes cuando
+     * la regla bloquea (solo lo tiene en cuenta un rol de `ROLES_APROBADOR`).
+     */
+    autorizarExcesoPlan: z.boolean().optional(),
   })
   .refine((o) => !o.expectedDate || o.expectedDate >= o.orderDate, {
     message: 'La entrega no puede ser anterior a la fecha del pedido',

@@ -100,6 +100,7 @@ import {
   BLOQUEO_PAGO_TRANSITIONS,
   type EstadoBloqueoPago,
 } from './propuestas-pago';
+import { PLAN_COSTE_TRANSITIONS, type EstadoPlanCoste } from './plan-costes';
 import type { MilestoneStatus, SettlementStatus } from './treasury';
 import { MILESTONE_TRANSITIONS, SETTLEMENT_TRANSITIONS } from './treasury';
 
@@ -199,6 +200,8 @@ export interface EstadoPorEntidad {
   budget_modification: EstadoModificacionPresupuesto;
   /** Alerta de desviación presupuestaria de obra. */
   budget_deviation_alert: EstadoAlertaDesviacion;
+  /** Plan de costes (Opción 4 · Fase 41): borrador → aprobado → sustituido. */
+  cost_plan: EstadoPlanCoste;
 }
 
 export type EntidadConEstado = keyof EstadoPorEntidad;
@@ -320,6 +323,8 @@ function tablaDe(entidad: EntidadConEstado): Record<string, readonly string[]> {
       return MODIFICACION_PRESUPUESTO_TRANSITIONS;
     case 'budget_deviation_alert':
       return ALERTA_DESVIACION_TRANSITIONS;
+    case 'cost_plan':
+      return PLAN_COSTE_TRANSITIONS;
   }
 }
 

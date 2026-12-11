@@ -110,6 +110,8 @@ export const centroCosteCreateSchema = z.object({
   notas: z.string().trim().max(500).nullish(),
   /** Prefijos de cuentas de gasto cuyo coste sin obra va a este centro. */
   cuentas: z.array(prefijoGasto).max(50).default([]),
+  /** Opción 4 · Fase 41: centro de obra (uno por obra). */
+  obraId: z.string().uuid().nullish(),
 });
 export type CentroCosteCreateInput = z.input<typeof centroCosteCreateSchema>;
 
@@ -123,6 +125,8 @@ export const centroCosteUpdateSchema = z
     activo: z.boolean().optional(),
     /** Si viene, sustituye la lista completa. */
     cuentas: z.array(prefijoGasto).max(50).optional(),
+    /** Opción 4 · Fase 41: centro de obra (null = deja de serlo). */
+    obraId: z.string().uuid().nullish(),
   })
   .refine((v) => Object.keys(v).length > 0, {
     message: 'Indica al menos un campo a modificar',
@@ -345,6 +349,8 @@ export interface CentroCosteDto {
   activo: boolean;
   notas: string | null;
   cuentas: string[];
+  /** Opción 4 · Fase 41: obra del centro de obra (o null). */
+  obraId: string | null;
   version: number;
 }
 

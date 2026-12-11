@@ -178,6 +178,8 @@ export const AUDIT_ENTITY_TYPES = [
   'fx_closing_rate',
   'fx_revaluation',
   'credit_interest_accrual',
+  'cost_plan',
+  'cost_control_rule',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 

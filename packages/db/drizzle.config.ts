@@ -30,6 +30,7 @@ export default defineConfig({
     './src/schema-analitica-obra.ts',
     './src/schema-revaloracion-divisas.ts',
     './src/schema-devengo-intereses-polizas.ts',
+    './src/schema-plan-costes.ts',
   ],
   out: './drizzle',
   dbCredentials: {

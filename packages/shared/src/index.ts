@@ -88,6 +88,7 @@ export * from './periodicidad-polizas';
 export * from './cierre-analitico';
 export * from './fase40';
 export * from './participaciones-indirectas';
+export * from './plan-costes';
 export * from './banca-electronica';
 export * from './eam';
 export * from './grc';

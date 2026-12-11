@@ -4769,6 +4769,12 @@ export const costCenters = pgTable(
     kind: costCenterKindEnum('kind').notNull().default('general'),
     parentId: uuid('parent_id').references((): AnyPgColumn => costCenters.id),
     responsibleUserId: uuid('responsible_user_id').references(() => users.id),
+    /**
+     * Opción 4 · Fase 41 (0117): centro de obra (uno por obra). Su coste real
+     * son los apuntes del grupo 6 con esa obra y su comprometido, los pedidos
+     * abiertos de la obra. El rol `obra` solo ve los centros de sus obras.
+     */
+    projectId: uuid('project_id').references(() => projects.id),
     isActive: boolean('is_active').notNull().default(true),
     notes: varchar('notes', { length: 500 }),
     createdBy: uuid('created_by').references(() => users.id),
@@ -4782,6 +4788,9 @@ export const costCenters = pgTable(
   },
   (t) => [
     uniqueIndex('cost_centers_company_code_unique').on(t.companyId, t.code),
+    uniqueIndex('cost_centers_company_project_unique')
+      .on(t.companyId, t.projectId)
+      .where(sql`${t.projectId} IS NOT NULL`),
     index('cost_centers_company_parent_idx').on(t.companyId, t.parentId),
     check(
       'cost_centers_codigo',
