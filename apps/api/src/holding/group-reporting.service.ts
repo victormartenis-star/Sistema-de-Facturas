@@ -19,7 +19,12 @@ import {
 } from '@erp/db';
 import {
   CODIGOS_ERROR_FASE23,
+  ajusteTransitoDivisa,
   ajusteTransitoIntragrupo,
+  casarSaldosIntragrupoDivisa,
+  huellaAjusteTransitoDivisa,
+  type CasacionDivisaDto,
+  type TiposCambioSociedad,
   anularAjusteTransitoSchema,
   aplicarAjustesTransitoSchema,
   casarSaldosIntragrupo,
@@ -939,7 +944,58 @@ export class GroupReportingService {
       motivoAnulacion: a.cancelReason,
       aplicadoEn: a.createdAt.toISOString(),
       version: a.version,
+      divisa: a.buyerCurrency
+        ? {
+            monedaVendedor: a.currency,
+            monedaComprador: a.buyerCurrency,
+            monedaPresentacion: a.presentationCurrency!,
+            tasaVendedor: a.sellerClosingRate!,
+            tasaComprador: a.buyerClosingRate!,
+            cobroEnTransitoCentimos: toCents(a.collectionInTransit).toString(),
+            pagoEnTransitoCentimos: toCents(a.paymentInTransit).toString(),
+            diferenciaCambioCentimos: toCents(a.fxDifference).toString(),
+          }
+        : null,
     };
+  }
+
+  /**
+   * Fase 40: tipos de cierre de las sociedades de los pares con monedas
+   * distintas. Null si falta alguno (la casación lo marca; aplicar lo exige).
+   */
+  private async tiposCierrePares(
+    g: Awaited<ReturnType<HoldingService['cargarGrupo']>>,
+    ms: Awaited<ReturnType<HoldingService['perimetro']>>,
+    p: PeriodoConsolidacion,
+    claves: Iterable<string>,
+  ): Promise<Map<string, TiposCambioSociedad> | null> {
+    const moneda = new Map(ms.map((x) => [x.m.memberCompanyId, x.moneda]));
+    const ids = new Set<string>();
+    for (const k of claves) {
+      const [v, c] = k.split('|');
+      const mv = moneda.get(v) ?? g.baseCurrency;
+      const mc = moneda.get(c) ?? g.baseCurrency;
+      if (mv !== mc) {
+        ids.add(v);
+        ids.add(c);
+      }
+    }
+    if (ids.size === 0) return new Map();
+    try {
+      return await this.holding.tiposPerimetro(
+        g,
+        ms.filter((x) => ids.has(x.m.memberCompanyId)),
+        p,
+        ['cierre'],
+      );
+    } catch (e) {
+      const code =
+        e instanceof UnprocessableEntityException
+          ? (e.getResponse() as { code?: string }).code
+          : undefined;
+      if (code === 'FX_RATE_MISSING') return null;
+      throw e;
+    }
   }
 
   /**
@@ -966,6 +1022,7 @@ export class GroupReportingService {
       ]),
     );
     const claves = new Set([...docs.keys(), ...porPar.keys()]);
+    const tipos = await this.tiposCierrePares(g, ms, p, claves);
     const pares: ParCasacionSaldosDto[] = [];
     for (const k of claves) {
       const [vendedor, comprador] = k.split('|');
@@ -980,8 +1037,32 @@ export class GroupReportingService {
       const monedaVendedor = datos.get(vendedor)?.moneda ?? g.baseCurrency;
       const monedaComprador = datos.get(comprador)?.moneda ?? g.baseCurrency;
       const monedasDistintas = monedaVendedor !== monedaComprador;
+      // Fase 40: con monedas distintas se casa en moneda de presentación.
+      const tasa = (id: string) => String(tipos?.get(id)?.cierre ?? '1');
+      const divisa: CasacionDivisaDto | null =
+        monedasDistintas && tipos
+          ? {
+              monedaPresentacion: g.baseCurrency,
+              ...casarSaldosIntragrupoDivisa({
+                hasta: p.hasta,
+                vendedor: d?.vendedor ?? [],
+                comprador: d?.comprador ?? [],
+                tasaVendedor: tasa(vendedor),
+                tasaComprador: tasa(comprador),
+              }),
+            }
+          : null;
       const ajuste = monedasDistintas
-        ? null
+        ? divisa
+          ? ajusteTransitoDivisa({
+              concepto: 'Partidas en tránsito y diferencia de cambio',
+              cobroEnTransitoPresentacionCentimos:
+                divisa.cobroEnTransitoPresentacionCentimos,
+              pagoEnTransitoPresentacionCentimos:
+                divisa.pagoEnTransitoPresentacionCentimos,
+              diferenciaCambioCentimos: divisa.diferenciaCambioCentimos,
+            })
+          : null
         : ajusteTransitoIntragrupo({
             concepto: 'Partidas en tránsito',
             cobroEnTransito: c.cobroEnTransito,
@@ -989,8 +1070,12 @@ export class GroupReportingService {
           });
       const propuesta = ajuste
         ? {
-            cobroEnTransito: c.cobroEnTransito,
-            pagoEnTransito: c.pagoEnTransito,
+            cobroEnTransito: divisa
+              ? fromCents(BigInt(divisa.cobroEnTransitoCentimos))
+              : c.cobroEnTransito,
+            pagoEnTransito: divisa
+              ? fromCents(BigInt(divisa.pagoEnTransitoCentimos))
+              : c.pagoEnTransito,
             lineas: ajuste.lineas.map((l) => ({
               cuenta: l.cuenta,
               debe: Number(l.debe),
@@ -999,9 +1084,19 @@ export class GroupReportingService {
           }
         : null;
       const aplicado = porPar.get(k) ?? null;
-      const huellaPropuesta = propuesta
-        ? huellaAjusteTransito({ ...propuesta, moneda: monedaVendedor })
-        : null;
+      const huellaPropuesta = !propuesta
+        ? null
+        : divisa
+          ? huellaAjusteTransitoDivisa({
+              monedaVendedor,
+              monedaComprador,
+              tasaVendedor: divisa.tasaVendedor,
+              tasaComprador: divisa.tasaComprador,
+              cobroEnTransitoCentimos: divisa.cobroEnTransitoCentimos,
+              pagoEnTransitoCentimos: divisa.pagoEnTransitoCentimos,
+              diferenciaCambioCentimos: divisa.diferenciaCambioCentimos,
+            })
+          : huellaAjusteTransito({ ...propuesta, moneda: monedaVendedor });
       const anticipos =
         toCents(c.anticiposRecibidos) !== 0n ||
         toCents(c.anticiposEntregados) !== 0n;
@@ -1014,6 +1109,8 @@ export class GroupReportingService {
         monedaVendedor,
         monedaComprador,
         monedasDistintas,
+        divisa,
+        faltaTipoCierre: monedasDistintas && !tipos,
         ...c,
         propuesta,
         aplicado: aplicado ? this.ajusteTransitoDto(aplicado) : null,
@@ -1096,35 +1193,48 @@ export class GroupReportingService {
         .map((x) => x.m.memberCompanyId),
     );
     const casacion = await this.casacionSaldos(groupId, p);
-    const conTransito = casacion.pares.filter(
-      (x) =>
-        integrada.has(x.vendedor) &&
-        integrada.has(x.comprador) &&
-        (toCents(x.cobroEnTransito) > 0n || toCents(x.pagoEnTransito) > 0n),
+    const integrados = casacion.pares.filter(
+      (x) => integrada.has(x.vendedor) && integrada.has(x.comprador),
     );
-    const distintas = conTransito.filter((x) => x.monedasDistintas);
-    if (distintas.length > 0) {
+    // Fase 40: un par en divisa sin tipo de cierre no se puede ajustar.
+    const sinTipo = integrados.filter((x) => x.faltaTipoCierre);
+    if (sinTipo.length > 0) {
       throw new UnprocessableEntityException({
-        code: CODIGOS_ERROR_FASE23.TRANSITO_MONEDA_DISTINTA,
-        message: `Partidas en tránsito entre sociedades con distinta moneda: ${distintas
+        code: 'FX_RATE_MISSING',
+        message: `Falta el tipo de cierre de consolidación a ${p.hasta} para casar en divisa: ${sinTipo
           .map(
             (x) =>
               `${x.vendedorNombre} (${x.monedaVendedor}) → ${x.compradorNombre} (${x.monedaComprador})`,
           )
-          .join('; ')}. Ajústalas con un ajuste manual de consolidación`,
-        pares: distintas.map((x) => ({
+          .join('; ')}`,
+        pares: sinTipo.map((x) => ({
           vendedor: x.vendedor,
           comprador: x.comprador,
         })),
       });
     }
+    const conTransito = integrados.filter((x) =>
+      x.divisa
+        ? x.propuesta !== null
+        : toCents(x.cobroEnTransito) > 0n || toCents(x.pagoEnTransito) > 0n,
+    );
     const propuestas = conTransito.map((x) => ({
       clave: claveAjusteTransito(x.vendedor, x.comprador),
-      huella: huellaAjusteTransito({
-        cobroEnTransito: x.cobroEnTransito,
-        pagoEnTransito: x.pagoEnTransito,
-        moneda: x.monedaVendedor,
-      }),
+      huella: x.divisa
+        ? huellaAjusteTransitoDivisa({
+            monedaVendedor: x.monedaVendedor,
+            monedaComprador: x.monedaComprador,
+            tasaVendedor: x.divisa.tasaVendedor,
+            tasaComprador: x.divisa.tasaComprador,
+            cobroEnTransitoCentimos: x.divisa.cobroEnTransitoCentimos,
+            pagoEnTransitoCentimos: x.divisa.pagoEnTransitoCentimos,
+            diferenciaCambioCentimos: x.divisa.diferenciaCambioCentimos,
+          })
+        : huellaAjusteTransito({
+            cobroEnTransito: x.cobroEnTransito,
+            pagoEnTransito: x.pagoEnTransito,
+            moneda: x.monedaVendedor,
+          }),
       par: x,
     }));
     const { userId } = this.dbs.getContext();
@@ -1185,11 +1295,45 @@ export class GroupReportingService {
       ]);
       for (const x of propuestas.filter((c) => aCrear.has(c.clave))) {
         const par = x.par;
-        const ajuste = ajusteTransitoIntragrupo({
-          concepto: 'Partidas en tránsito',
-          cobroEnTransito: par.cobroEnTransito,
-          pagoEnTransito: par.pagoEnTransito,
-        })!;
+        const dv = par.divisa;
+        const ajuste = dv
+          ? ajusteTransitoDivisa({
+              concepto: 'Partidas en tránsito y diferencia de cambio',
+              cobroEnTransitoPresentacionCentimos:
+                dv.cobroEnTransitoPresentacionCentimos,
+              pagoEnTransitoPresentacionCentimos:
+                dv.pagoEnTransitoPresentacionCentimos,
+              diferenciaCambioCentimos: dv.diferenciaCambioCentimos,
+            })!
+          : ajusteTransitoIntragrupo({
+              concepto: 'Partidas en tránsito',
+              cobroEnTransito: par.cobroEnTransito,
+              pagoEnTransito: par.pagoEnTransito,
+            })!;
+        const valoresDivisa = dv
+          ? {
+              buyerCurrency: par.monedaComprador,
+              presentationCurrency: dv.monedaPresentacion,
+              sellerClosingRate: dv.tasaVendedor,
+              buyerClosingRate: dv.tasaComprador,
+              fxDifference: centsToNumeric(BigInt(dv.diferenciaCambioCentimos)),
+              collectionInTransit: centsToNumeric(
+                BigInt(dv.cobroEnTransitoCentimos),
+              ),
+              paymentInTransit: centsToNumeric(
+                BigInt(dv.pagoEnTransitoCentimos),
+              ),
+              items: dv.partidas
+                .filter((y) => y.clase !== 'casada')
+                .map((y) => ({
+                  numero: y.numero,
+                  clase: y.clase,
+                  instrumento: y.instrumento,
+                  fechaMovimiento: y.fechaMovimiento,
+                  importe: fromCents(BigInt(y.impactoCentimos)),
+                })),
+            }
+          : {};
         const [nuevo] = await tx
           .insert(intercompanyTransitAdjustments)
           .values({
@@ -1218,6 +1362,7 @@ export class GroupReportingService {
               })),
             fingerprint: x.huella,
             createdBy: userId,
+            ...valoresDivisa,
           })
           .returning();
         await this.audit.registrar(tx, {

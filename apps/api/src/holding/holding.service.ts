@@ -1135,7 +1135,8 @@ export class HoldingService {
    * presentación del grupo. Si falta alguno: 422 `FX_RATE_MISSING` con la
    * lista completa (el consolidado nunca sale con un tipo inventado).
    */
-  private async tiposPerimetro(
+  /** Tipos de cambio por sociedad extranjera del perímetro (Fase 40: público). */
+  async tiposPerimetro(
     g: CorporateGroup,
     ms: MiembroCargado[],
     p: PeriodoConsolidacion,
@@ -1473,6 +1474,7 @@ export class HoldingService {
       ms,
       descontarTransito(ops.pares, transitos),
       tipos,
+      transitos,
     );
     const ajustesTransito = this.lineasTransito(ms, transitos, tipos);
     const aplicadas = await this.dbs.db
@@ -1599,7 +1601,18 @@ export class HoldingService {
     ms: MiembroCargado[],
     paresBrutos: OperacionesIntragrupo[],
     tipos: Map<string, TiposCambioSociedad>,
+    transitos: readonly IntercompanyTransitAdjustment[] = [],
   ) {
+    // Fase 40: la diferencia de cambio de un ajuste en divisa aplicado se
+    // lleva a 668/768 (líneas del ajuste): la eliminación no la manda a 5550.
+    const cambio = new Map(
+      transitos
+        .filter((t) => t.buyerCurrency)
+        .map((t) => [
+          `${t.sellerCompanyId}|${t.buyerCompanyId}`,
+          toCents(t.fxDifference),
+        ]),
+    );
     const datos = new Map(ms.map(({ m }) => [m.memberCompanyId, m]));
     const integrada = (id: string) =>
       datos.get(id)!.method !== 'puesta_equivalencia';
@@ -1615,7 +1628,14 @@ export class HoldingService {
         compras: conv(o.comprador, 'medio', o.compras),
         cobrar: conv(o.vendedor, 'cierre', o.cobrar),
         pagar: conv(o.comprador, 'cierre', o.pagar),
-      }));
+      }))
+      .map((o) => {
+        const d = cambio.get(`${o.vendedor}|${o.comprador}`) ?? 0n;
+        if (d === 0n) return o;
+        return d > 0n
+          ? { ...o, cobrar: fromCents(toCents(o.cobrar) - d) }
+          : { ...o, pagar: fromCents(toCents(o.pagar) + d) };
+      });
     const pctDe = (id: string) =>
       datos.get(id)!.method === 'proporcional'
         ? toCents(datos.get(id)!.ownershipPct)
@@ -1667,6 +1687,7 @@ export class HoldingService {
       ms,
       descontarTransito(ops.pares, transitos),
       tipos,
+      transitos,
     ).propuestas;
   }
 
@@ -1713,6 +1734,24 @@ export class HoldingService {
       const pct = (m: CorporateGroupMember) =>
         m.method === 'proporcional' ? toCents(m.ownershipPct) : 10_000n;
       const minimo = pct(v) < pct(c) ? pct(v) : pct(c);
+      // Fase 40: en divisa las líneas ya están en moneda de presentación
+      // (tipos de cierre fijados al aplicar): solo se escalan.
+      if (a.buyerCurrency) {
+        const lineas = a.lines as AjusteConsolidacion['lineas'];
+        const divisa: AjusteConsolidacion = {
+          concepto: `Partidas en tránsito y diferencia de cambio intragrupo ${a.sellerCompanyId} → ${a.buyerCompanyId}`,
+          origen: 'automatico',
+          lineas,
+        };
+        out.push(
+          minimo === 10_000n
+            ? divisa
+            : escalarAjuste(divisa, (cents) =>
+                applyPct(cents, fromCents(minimo)),
+              ),
+        );
+        continue;
+      }
       const t = tipos.get(a.sellerCompanyId);
       const base = ajusteTransitoIntragrupo({
         concepto: `Partidas en tránsito intragrupo ${a.sellerCompanyId} → ${a.buyerCompanyId}`,
