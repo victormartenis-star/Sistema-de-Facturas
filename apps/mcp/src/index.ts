@@ -73,6 +73,7 @@ import { registrarFacturacionElectronica } from './tools/facturacion-electronica
 import { registrarAnaliticaEjecutiva } from './tools/analitica-ejecutiva';
 import { registrarRevaloracionDivisas } from './tools/revaloracion-divisas';
 import { registrarDevengoInteresesPolizas } from './tools/devengo-intereses-polizas';
+import { registrarPlanCostes } from './tools/plan-costes';
 
 async function main() {
   const server = new McpServer({
@@ -104,6 +105,7 @@ async function main() {
   registrarCumplimientoPagos(server);
   registrarCierreMensual(server);
   registrarControlPresupuestarioObra(server);
+  registrarPlanCostes(server);
   registrarAnaliticaObra(server);
   registrarPlanificacion(server);
   registrarCoPa(server);
