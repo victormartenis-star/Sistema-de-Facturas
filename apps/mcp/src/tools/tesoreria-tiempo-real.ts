@@ -215,7 +215,7 @@ export function registrarTesoreriaTiempoReal(server: McpServer) {
     {
       title: 'Contabilizar un movimiento de póliza de crédito',
       description:
-        'Disposición (5720 a 5201), amortización (5201 a 5720), intereses (6623 a 5720; sin importe se calculan del período) o comisión (6260 a 5720) a su fecha, actualizando el dispuesto. Lee la versión de la póliza y envía If-Match. Errores: CREDIT_LINE_LIMIT_EXCEEDED, CREDIT_LINE_REPAYMENT_EXCEEDED, CREDIT_LINE_CANCELLED, CREDIT_MOVEMENT_DATE_INVALID, CREDIT_INTEREST_ALREADY_SETTLED, CREDIT_INTEREST_RATE_MISSING, FISCAL_PERIOD_CLOSED, VERSION_CONFLICT.',
+        'Disposición (5720 a 5201), amortización (5201 a 5720), intereses (6623 a 5720; sin importe se calculan del período; con periodoPactado: true y sin periodoDesde/periodoHasta liquida el siguiente periodo pactado de la póliza según su periodicidadIntereses, solo si la fecha alcanza su fin) o comisión (6260 a 5720) a su fecha, actualizando el dispuesto. Lee la versión de la póliza y envía If-Match. Errores: CREDIT_LINE_LIMIT_EXCEEDED, CREDIT_LINE_REPAYMENT_EXCEEDED, CREDIT_LINE_CANCELLED, CREDIT_MOVEMENT_DATE_INVALID, CREDIT_INTEREST_PERIOD_OPEN (periodo pactado aún abierto: periodoDesde, periodoHasta, fechaLiquidacion), CREDIT_INTEREST_ALREADY_SETTLED, CREDIT_INTEREST_RATE_MISSING, FISCAL_PERIOD_CLOSED, VERSION_CONFLICT.',
       inputSchema: {
         id: id.describe('Id de la póliza'),
         ...movimientoPolizaSchema.innerType().innerType().innerType().shape,

@@ -193,4 +193,48 @@ describe('herramientas MCP de banca electrónica (Fase 15)', () => {
       errorCode: 'CREDIT_LINE_DRAWN',
     });
   });
+
+  it('Fase 39: periodicidad de liquidación en alta (Idempotency-Key) y edición (If-Match)', async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        json({ id: C, version: 1, periodicidadIntereses: 'trimestral' }, 201),
+      )
+      .mockResolvedValueOnce(json([{ id: C, version: 1 }]))
+      .mockResolvedValueOnce(
+        json({ id: C, version: 2, periodicidadIntereses: 'anual' }),
+      );
+    const h = herramientas();
+    const alta = await h.get('crear_poliza_credito')!({
+      entidad: 'Banco Uno',
+      referencia: 'POL-T',
+      limite: 100000,
+      inicio: '2026-01-01',
+      vencimiento: '2027-12-31',
+      periodicidadIntereses: 'trimestral',
+    });
+    const cuerpo = (n: number) =>
+      JSON.parse(String((fetchMock.mock.calls[n][1] as RequestInit).body));
+    expect(cuerpo(0)).toMatchObject({ periodicidadIntereses: 'trimestral' });
+    expect(cabeceras(0, fetchMock)['Idempotency-Key']).toBeDefined();
+    expect(cabeceras(0, fetchMock)['If-Match']).toBeUndefined();
+    expect(alta.structuredContent).toMatchObject({
+      periodicidadIntereses: 'trimestral',
+    });
+    const ed = await h.get('actualizar_poliza_credito')!({
+      id: C,
+      periodicidadIntereses: 'anual',
+    });
+    expect(cuerpo(2)).toEqual({ periodicidadIntereses: 'anual' });
+    expect(cabeceras(2, fetchMock)['If-Match']).toBe('"1"');
+    expect(ed.structuredContent).toMatchObject({ version: 2 });
+  });
+
+  it('Fase 39: periodicidad inválida falla sin llamar a la API', async () => {
+    const r = await herramientas().get('actualizar_poliza_credito')!({
+      id: C,
+      periodicidadIntereses: 'quincenal',
+    });
+    expect(r.isError).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });

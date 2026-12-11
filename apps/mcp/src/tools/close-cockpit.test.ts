@@ -113,6 +113,42 @@ describe('herramientas MCP del Close Cockpit', () => {
     expect(cabeceras(1)['If-Match']).toBe('"1"');
   });
 
+  it('Fase 39: excepción de periodificacion_complementaria y cierre_copa; código inexistente rechazado', async () => {
+    for (const [codigo, version] of [
+      ['periodificacion_complementaria', 0],
+      ['cierre_copa', 3],
+    ] as const) {
+      fetchMock.mockReset();
+      fetchMock
+        .mockResolvedValueOnce(json({ tareas: [{ codigo, version }] }))
+        .mockResolvedValueOnce(json({ estado: 'listo' }));
+      const r = await herramientas().get('firmar_tarea_cierre')!({
+        ejercicio: 2026,
+        mes: 12,
+        codigo,
+        estado: 'completada',
+        evidencia: 'CO-PA congelado antes de la complementaria; revisado',
+      });
+      expect(r.isError).toBeFalsy();
+      expect(new URL(fetchMock.mock.calls[1][0] as string).pathname).toBe(
+        `/cierre/2026/12/tareas/${codigo}`,
+      );
+      expect(cabeceras(1)['If-Match']).toBe(
+        version > 0 ? `"${version}"` : undefined,
+      );
+    }
+    fetchMock.mockReset();
+    const ko = await herramientas().get('firmar_tarea_cierre')!({
+      ejercicio: 2026,
+      mes: 12,
+      codigo: 'tarea_inventada',
+      estado: 'completada',
+      evidencia: 'x',
+    });
+    expect(ko.isError).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('firma sin evidencia: falla sin llamar a la API', async () => {
     const r = await herramientas().get('firmar_tarea_cierre')!({
       ejercicio: 2026,

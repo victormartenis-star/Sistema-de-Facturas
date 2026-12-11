@@ -54,7 +54,7 @@ export function registrarDevengoInteresesPolizas(server: McpServer) {
     'propuesta_devengo_intereses_polizas',
     {
       description:
-        'Propuesta en vivo del devengo de intereses del mes: por póliza, periodo desde la última liquidación hasta el corte, días, números, tipo e importe (6623 a 5270) en céntimos (texto); pólizas sin tipo pactado y sin intereses.',
+        'Propuesta en vivo del devengo de intereses del mes: por póliza, periodo desde la última liquidación hasta el corte, días, números, tipo, importe (6623 a 5270) en céntimos (texto) y liquidacionPrevista (fin del periodo pactado según la periodicidad de la póliza); pólizas sin tipo pactado y sin intereses.',
       inputSchema: { ejercicio, mes, base: baseDias },
       outputSchema: salidaConProblema(propuestaDevengoInteresesDtoSchema),
       annotations: { readOnlyHint: true },

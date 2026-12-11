@@ -190,6 +190,53 @@ describe('herramientas MCP de tesorería en tiempo real (Fase 25)', () => {
     expect(i.structuredContent).toMatchObject({ intereses: 60 });
   });
 
+  it('Fase 39: liquidación del periodo pactado; periodo abierto con errorCode', async () => {
+    fetchMock
+      .mockResolvedValueOnce(json([{ id: P, version: 4 }]))
+      .mockResolvedValueOnce(
+        json({ poliza: { id: P, version: 5 }, movimiento: { id: M } }, 201),
+      )
+      .mockResolvedValueOnce(json([{ id: P, version: 5 }]))
+      .mockResolvedValueOnce(
+        json(
+          {
+            status: 422,
+            errorCode: 'CREDIT_INTEREST_PERIOD_OPEN',
+            detail: 'El periodo pactado no ha terminado',
+            periodoDesde: '2027-01-01',
+            periodoHasta: '2027-04-01',
+            fechaLiquidacion: '2027-03-31',
+          },
+          422,
+        ),
+      );
+    const h = herramientas();
+    const ok = await h.get('registrar_movimiento_poliza')!({
+      id: P,
+      tipo: 'intereses',
+      fecha: '2026-12-31',
+      periodoPactado: true,
+    });
+    expect(cuerpo(1)).toEqual({
+      tipo: 'intereses',
+      fecha: '2026-12-31',
+      periodoPactado: true,
+    });
+    expect(cabeceras(1)['If-Match']).toBe('"4"');
+    expect(cabeceras(1)['Idempotency-Key']).toBeDefined();
+    expect(ok.isError).toBeFalsy();
+    const ko = await h.get('registrar_movimiento_poliza')!({
+      id: P,
+      tipo: 'intereses',
+      fecha: '2027-01-15',
+      periodoPactado: true,
+    });
+    expect(ko.isError).toBe(true);
+    expect(ko.structuredContent).toMatchObject({
+      errorCode: 'CREDIT_INTEREST_PERIOD_OPEN',
+    });
+  });
+
   it('marcar impresión: lee la versión de cada talón si falta', async () => {
     fetchMock
       .mockResolvedValueOnce(json({ id: M, version: 5 }))

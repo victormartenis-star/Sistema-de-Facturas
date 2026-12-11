@@ -96,7 +96,7 @@ export function registrarBancaElectronica(server: McpServer) {
     {
       title: 'Pólizas (líneas) de crédito',
       description:
-        'Límite, dispuesto, disponible, vigencia y estado de cada póliza; la previsión de liquidez suma su disponible.',
+        'Límite, dispuesto, disponible, vigencia, estado y periodicidad pactada de liquidación de intereses (periodicidadIntereses: mensual, trimestral, semestral o anual) de cada póliza; la previsión de liquidez suma su disponible.',
       inputSchema: {},
       annotations: { readOnlyHint: true },
     },
@@ -111,7 +111,7 @@ export function registrarBancaElectronica(server: McpServer) {
     {
       title: 'Dar de alta una póliza de crédito',
       description:
-        'Entidad, referencia única, límite, dispuesto (≤ límite), inicio y vencimiento. Error: CREDIT_LINE_DUPLICATE.',
+        'Entidad, referencia única, límite, dispuesto (≤ límite), inicio, vencimiento y periodicidadIntereses (mensual por defecto; trimestral, semestral o anual liquidan a fin de trimestre, semestre o año naturales y siempre en el vencimiento). Error: CREDIT_LINE_DUPLICATE.',
       inputSchema: lineaCreditoCreateSchema.innerType().innerType().shape,
       annotations: { readOnlyHint: false, idempotentHint: false },
     },
@@ -130,7 +130,7 @@ export function registrarBancaElectronica(server: McpServer) {
     {
       title: 'Modificar o cancelar una póliza de crédito',
       description:
-        'Cambia límite, dispuesto, vencimiento o tipo, o la cancela (solo sin dispuesto). Lee la versión y envía If-Match. Errores: CREDIT_LINE_DRAWN, CREDIT_LINE_CANCELLED, CREDIT_LINE_INVALID.',
+        'Cambia límite, dispuesto, vencimiento, tipo o periodicidadIntereses (mensual, trimestral, semestral, anual), o la cancela (solo sin dispuesto). Lee la versión y envía If-Match. Errores: CREDIT_LINE_DRAWN, CREDIT_LINE_CANCELLED, CREDIT_LINE_INVALID.',
       inputSchema: {
         id: id.describe('Id de la póliza'),
         ...lineaCreditoUpdateSchema.innerType().shape,

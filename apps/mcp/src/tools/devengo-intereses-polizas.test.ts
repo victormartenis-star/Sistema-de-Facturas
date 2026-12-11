@@ -19,6 +19,7 @@ it('expone el devengo de intereses de pólizas con contratos, If-Match, idempote
     importeCentimos: '10800',
     cuenta: '6623',
     contrapartida: '5270',
+    liquidacionPrevista: '2026-12-31',
   };
   const prevision = {
     desde: '2026-12-10',
