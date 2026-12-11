@@ -205,7 +205,7 @@ describe('Opción 2 · cierre mensual asistido y periodificaciones', () => {
     await albaran(obraA, proveedor1, '2026-11-01', '999.00');
 
     const c = await cockpit();
-    expect(c.tareas).toHaveLength(18);
+    expect(c.tareas).toHaveLength(20);
     expect(tarea(c, 'periodificacion_costes')).toMatchObject({
       satisfecha: false,
       automatico: { estado: 'pendiente', incidencias: 3, importe: 1100.13 },
@@ -445,6 +445,11 @@ describe('Opción 2 · cierre mensual asistido y periodificaciones', () => {
   });
 
   it('(f) cierre efectivo, asientos rechazados y reapertura auditada', async () => {
+    // Fase 39: con presupuesto activo, el CO-PA del mes es obligatorio.
+    await api()
+      .post('/control-presupuestario/copa/cierres')
+      .send({ ejercicio: 2026, mes: 10 })
+      .expect(201);
     await api().post('/cierre/2026/10/verificar').send({}).expect(200);
     await api(gerente)
       .put('/cierre/2026/10/tareas/revision_gerencia')

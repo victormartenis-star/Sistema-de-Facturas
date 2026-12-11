@@ -273,7 +273,7 @@ describe('Opción 3 · Fase 38.2 · Intereses de pólizas en liquidez y checklis
       403,
     );
     const c0 = await cockpit(lector);
-    expect(c0.tareas).toHaveLength(18);
+    expect(c0.tareas).toHaveLength(20);
     const t0 = tarea(c0, 'devengo_intereses_polizas');
     expect(t0).toMatchObject({
       tipo: 'automatica',

@@ -221,6 +221,8 @@ describe('Opción 3 · Fase 38.1 · Devengo de intereses de pólizas al cierre',
         importeCentimos: String(360 * D),
         cuenta: '6623',
         contrapartida: '5270',
+        // Fase 39: póliza mensual (por defecto) → liquida a fin de mes.
+        liquidacionPrevista: sumarDias(dia1(m0), -1),
       },
     ]);
     const p365 = propuestaDevengoInteresesDtoSchema.parse(

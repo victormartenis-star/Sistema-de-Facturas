@@ -30,6 +30,7 @@ import {
   fechasCierreMes,
   firmaDevengoIntereses,
   lineaDevengoInteresesTexto,
+  periodicidadIntereses,
   previsionInteresesDtoSchema,
   previsionInteresesPolizas,
   propuestaDevengoInteresesDtoSchema,
@@ -205,6 +206,7 @@ export class DevengoInteresesPolizasService {
                 : -toCents(m.importe),
           })),
         liquidadoHasta: liquidados.at(-1) ?? null,
+        periodicidad: periodicidadIntereses(l.interestSettlementFrequency),
       };
     });
   }

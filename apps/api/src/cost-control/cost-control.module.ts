@@ -28,6 +28,6 @@ import { EstimacionCierreService } from './estimacion-cierre.service';
     CopaObraService,
   ],
   // El control presupuestario lo aplican pedidos y almacén en sus transacciones.
-  exports: [CostControlService, ControlPresupuestarioService],
+  exports: [CostControlService, ControlPresupuestarioService, CopaObraService],
 })
 export class CostControlModule {}

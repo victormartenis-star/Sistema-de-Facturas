@@ -28,6 +28,7 @@ import {
   asientoComplementaria,
   calcularComplementaria,
   complementariaDtoSchema,
+  controlComplementariaCierre,
   cuadreAsiento,
   fechasCierreMes,
   propuestaComplementariaDtoSchema,
@@ -35,6 +36,7 @@ import {
   validarAprobacionComplementaria,
   type ComplementariaCreateInput,
   type ComplementariaDto,
+  type ControlPrevio,
   type DatosProduccionObra,
   type EstadoComplementaria,
   type LineaComplementaria,
@@ -364,6 +366,45 @@ export class PeriodificacionComplementariaService {
       serviciosCentimos: servicios
         .reduce((t, s) => t + s.importe, 0n)
         .toString(),
+    });
+  }
+
+  /**
+   * Fase 39 — control `periodificacion_complementaria` del checklist de
+   * cierre (con `ex` se recalcula dentro de la transacción del cierre).
+   */
+  async controlCierre(
+    ex: DbOrTx,
+    ejercicio: number,
+    mes: number,
+  ): Promise<ControlPrevio> {
+    const f = this.fechas(ejercicio, mes);
+    const vivas = await ex
+      .select({
+        status: complementaryAccruals.status,
+        total: complementaryAccruals.totalCents,
+      })
+      .from(complementaryAccruals)
+      .where(
+        and(
+          eq(complementaryAccruals.companyId, this.dbs.getCompanyId()),
+          eq(complementaryAccruals.year, ejercicio),
+          eq(complementaryAccruals.month, mes),
+          inArray(complementaryAccruals.status, VIVAS),
+        ),
+      );
+    const aprobada = vivas.find((v) => v.status === 'aprobada') ?? null;
+    const borrador = vivas.find((v) => v.status === 'borrador') ?? null;
+    const servicios = aprobada
+      ? []
+      : await this.serviciosDevengados(ex, f.hasta);
+    return controlComplementariaCierre({
+      servicios: {
+        numero: servicios.length,
+        importe: servicios.reduce((s, x) => s + x.importe, 0n),
+      },
+      borrador,
+      aprobada,
     });
   }
 

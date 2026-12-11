@@ -844,6 +844,8 @@ export class CierreService {
         case 'periodificacion_costes':
         case 'revaloracion_divisas':
         case 'devengo_intereses_polizas':
+        case 'periodificacion_complementaria':
+        case 'cierre_copa':
           out[codigo] = (await this.cierreMensual.controlPrevio(
             codigo,
             p,

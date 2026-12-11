@@ -39,6 +39,8 @@ import {
   type MovimientoPolizaDto,
   type MovimientoPolizaInput,
   type TipoMovimientoPoliza,
+  periodicidadIntereses,
+  periodoLiquidacionPactado,
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
 import { cambiarEstado } from '../common/cambiar-estado';
@@ -105,6 +107,9 @@ export class CreditoService {
       inicio: l.startDate,
       vencimiento: l.maturityDate,
       tipoInteresPct: pct(l.interestRatePct),
+      periodicidadIntereses: periodicidadIntereses(
+        l.interestSettlementFrequency,
+      ),
       activa: l.isActive,
       canceladaEl: l.cancelledOn,
       motivoCancelacion: l.cancelReason,
@@ -166,6 +171,7 @@ export class CreditoService {
               d.tipoInteresPct === null || d.tipoInteresPct === undefined
                 ? null
                 : d.tipoInteresPct.toFixed(3),
+            interestSettlementFrequency: d.periodicidadIntereses ?? 'mensual',
             createdBy: usuarioPersistible(),
           })
           .returning();
@@ -255,6 +261,10 @@ export class CreditoService {
             : d.tipoInteresPct === null
               ? null
               : d.tipoInteresPct.toFixed(3),
+        // Fase 39 (0113): solo se toca si viene (la auditoría registra el cambio).
+        ...(d.periodicidadIntereses !== undefined && {
+          interestSettlementFrequency: d.periodicidadIntereses,
+        }),
         isActive: !d.cancelar,
         cancelledOn: d.cancelar?.fecha ?? null,
         cancelReason: d.cancelar?.motivo ?? null,
@@ -276,6 +286,9 @@ export class CreditoService {
           drawnAmount: l.drawnAmount,
           maturityDate: l.maturityDate,
           interestRatePct: l.interestRatePct,
+          ...(d.periodicidadIntereses !== undefined && {
+            interestSettlementFrequency: l.interestSettlementFrequency,
+          }),
           isActive: l.isActive,
         },
         newData: diferenciasAuditoria(
@@ -284,6 +297,9 @@ export class CreditoService {
             drawnAmount: l.drawnAmount,
             maturityDate: l.maturityDate,
             interestRatePct: l.interestRatePct,
+            ...(d.periodicidadIntereses !== undefined && {
+              interestSettlementFrequency: l.interestSettlementFrequency,
+            }),
             isActive: l.isActive,
             cancelledOn: l.cancelledOn,
             cancelReason: l.cancelReason,
@@ -384,6 +400,38 @@ export class CreditoService {
     );
   }
 
+  /**
+   * Fase 39 — siguiente periodo pactado por liquidar: la liquidación se
+   * registra el día del fin del periodo o después (el banco liquida ese día).
+   */
+  private async periodoPactado(tx: Tx, l: CreditLine) {
+    const [ultima] = await tx
+      .select({ hasta: creditLineMovements.periodTo })
+      .from(creditLineMovements)
+      .where(
+        and(
+          eq(creditLineMovements.companyId, l.companyId),
+          eq(creditLineMovements.creditLineId, l.id),
+          eq(creditLineMovements.kind, 'intereses'),
+          eq(creditLineMovements.status, 'vigente'),
+        ),
+      )
+      .orderBy(desc(creditLineMovements.periodTo))
+      .limit(1);
+    const p = periodoLiquidacionPactado({
+      inicio: l.startDate,
+      vencimiento: l.maturityDate,
+      liquidadoHasta: ultima?.hasta ?? null,
+      periodicidad: periodicidadIntereses(l.interestSettlementFrequency),
+    });
+    if (!p)
+      throw errorBanca(
+        'CREDIT_INTEREST_ALREADY_SETTLED',
+        'Los intereses de la póliza están liquidados hasta el vencimiento',
+      );
+    return p;
+  }
+
   /** Propuesta de liquidación de intereses del período (sin contabilizar). */
   async intereses(
     id: string,
@@ -447,6 +495,23 @@ export class CreditoService {
           throw errorBanca('CREDIT_LINE_CANCELLED', 'La póliza está cancelada');
         }
         this.fechaValida(l, d.tipo, d.fecha);
+        // Fase 39: periodo pactado (desde la última liquidación vigente hasta
+        // el fin del mes/trimestre/semestre/año natural o el vencimiento).
+        if (d.periodoPactado) {
+          const pactado = await this.periodoPactado(tx, l);
+          if (d.fecha < pactado.fechaLiquidacion)
+            throw errorBanca(
+              'CREDIT_INTEREST_PERIOD_OPEN',
+              `El periodo pactado ${pactado.desde} a ${pactado.fechaLiquidacion} aún no ha terminado`,
+              {
+                periodoDesde: pactado.desde,
+                periodoHasta: pactado.hasta,
+                fechaLiquidacion: pactado.fechaLiquidacion,
+              },
+            );
+          d.periodoDesde = pactado.desde;
+          d.periodoHasta = pactado.hasta;
+        }
         let importe: bigint;
         let calculo: InteresesPolizaDto | null = null;
         if (d.importe !== undefined) {

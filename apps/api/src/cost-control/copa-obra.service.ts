@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { and, asc, eq, inArray, isNull, lte, ne, sql } from 'drizzle-orm';
 import {
+  budgets,
   complementaryAccrualLines,
   complementaryAccruals,
   copaExecutiveCloses,
@@ -20,12 +21,14 @@ import {
   cierreCopaDtoSchema,
   cifrasCopaTexto,
   consolidarCopa,
+  controlCopaCierre,
   copaDtoSchema,
   copaObra,
   fechasCierreMes,
   mulDivRound,
   toCents,
   type CierreCopaDto,
+  type ControlPrevio,
   type CopaDto,
   type EntradaCopaObra,
   type PeriodoAnaliticaInput,
@@ -277,6 +280,73 @@ export class CopaObraService {
       filas,
       new Map(obras.map((o) => [o.id, o])),
     );
+  }
+
+  /**
+   * Fase 39 — control `cierre_copa` del checklist de cierre, sobre toda la
+   * empresa (sin filtro por obra del usuario): obras con presupuesto activo,
+   * CO-PA congelado del mes y aprobación de la complementaria del mes. Con
+   * `ex` se recalcula dentro de la transacción del cierre atómico.
+   */
+  async controlCierre(
+    ex: DbOrTx,
+    ejercicio: number,
+    mes: number,
+  ): Promise<ControlPrevio> {
+    const companyId = this.dbs.getCompanyId();
+    const [[obras], [cierre], [complementaria]] = await Promise.all([
+      ex
+        .select({ n: sql<number>`count(distinct ${projects.id})::int` })
+        .from(projects)
+        .innerJoin(budgets, eq(budgets.projectId, projects.id))
+        .where(
+          and(
+            eq(projects.companyId, companyId),
+            isNull(projects.deletedAt),
+            eq(budgets.companyId, companyId),
+            eq(budgets.status, 'activo'),
+            isNull(budgets.deletedAt),
+          ),
+        ),
+      ex
+        .select({
+          obras: sql<number>`count(*)::int`,
+          // El último congelado del mes (un CO-PA por obra y mes).
+          creadoEnMs: sql<
+            number | null
+          >`floor(extract(epoch from max(${copaExecutiveCloses.createdAt})) * 1000)::float8`,
+        })
+        .from(copaExecutiveCloses)
+        .where(
+          and(
+            eq(copaExecutiveCloses.companyId, companyId),
+            eq(copaExecutiveCloses.year, ejercicio),
+            eq(copaExecutiveCloses.month, mes),
+          ),
+        ),
+      ex
+        .select({ en: complementaryAccruals.approvedAt })
+        .from(complementaryAccruals)
+        .where(
+          and(
+            eq(complementaryAccruals.companyId, companyId),
+            eq(complementaryAccruals.year, ejercicio),
+            eq(complementaryAccruals.month, mes),
+            eq(complementaryAccruals.status, 'aprobada'),
+          ),
+        ),
+    ]);
+    return controlCopaCierre({
+      obrasConPresupuesto: obras?.n ?? 0,
+      cierre:
+        cierre && cierre.obras > 0 && cierre.creadoEnMs !== null
+          ? {
+              obras: cierre.obras,
+              creadoEn: new Date(Number(cierre.creadoEnMs)),
+            }
+          : null,
+      complementariaAprobadaEn: complementaria?.en ?? null,
+    });
   }
 
   /** Congela el CO-PA del mes de todas las obras de la empresa (una vez). */

@@ -162,7 +162,7 @@ test('cierre mensual asistido: periodificación con SoD, cierre y reapertura con
     return { ctx, p };
   };
 
-  // 1. Admin: checklist de 18 tareas con el bloqueo y la propuesta en vivo.
+  // 1. Admin: checklist de 20 tareas con el bloqueo y la propuesta en vivo.
   await sesion(page, admin);
   await abrir(page);
   await expect(

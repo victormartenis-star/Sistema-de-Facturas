@@ -147,11 +147,11 @@ test('Fase 38.2: cockpit con revaloración y devengo obligatorios e intereses de
   const li = (etiqueta: string) =>
     page.locator('li', { hasText: etiqueta }).first();
 
-  // 1. Checklist de 18 tareas: las dos nuevas, pendientes y obligatorias.
+  // 1. Checklist de 20 tareas: las dos nuevas, pendientes y obligatorias.
   await sesion(page, admin);
   await abrir();
   const cockpit = await leer<CockpitCierreDto>(`/cierre/${ejercicio}/${mes}`);
-  expect(cockpit.tareas).toHaveLength(18);
+  expect(cockpit.tareas).toHaveLength(20);
   const devengo = li('Intereses de pólizas devengados');
   const revaloracion = li('Saldos en divisa revalorados');
   await expect(devengo).toContainText('pendiente');

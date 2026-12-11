@@ -66,6 +66,8 @@ import {
 import { getRequestContext } from '../common/request-context';
 import { exigirIfMatchPositivo } from '../common/version';
 import { ContabilidadService } from '../contabilidad/contabilidad.service';
+import { CopaObraService } from '../cost-control/copa-obra.service';
+import { PeriodificacionComplementariaService } from './periodificacion-complementaria.service';
 import { DevengoInteresesPolizasService } from '../devengo-intereses-polizas/devengo-intereses-polizas.service';
 import { RevaloracionDivisasService } from '../revaloracion-divisas/revaloracion-divisas.service';
 import { DbService } from '../db/db.service';
@@ -123,6 +125,8 @@ export class CierreMensualService {
     private readonly contabilidad: ContabilidadService,
     private readonly revaloracion: RevaloracionDivisasService,
     private readonly devengoIntereses: DevengoInteresesPolizasService,
+    private readonly complementaria: PeriodificacionComplementariaService,
+    private readonly copa: CopaObraService,
   ) {}
 
   private usuario(): string {
@@ -243,6 +247,12 @@ export class CierreMensualService {
         return enEuros(
           await this.devengoIntereses.controlCierre(ex, p.ejercicio, p.mes),
         );
+      case 'periodificacion_complementaria':
+        return enEuros(
+          await this.complementaria.controlCierre(ex, p.ejercicio, p.mes),
+        );
+      case 'cierre_copa':
+        return enEuros(await this.copa.controlCierre(ex, p.ejercicio, p.mes));
       case 'facturas_borrador': {
         const [f] = await ex
           .select({

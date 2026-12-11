@@ -98,7 +98,7 @@ describe('Close Cockpit: checklist, controles de integridad y cierre (integraci√
       estado: 'bloqueado',
       periodo: { estado: 'abierto' },
     });
-    expect(c0.body.tareas).toHaveLength(18);
+    expect(c0.body.tareas).toHaveLength(20);
     expect(tarea(c0.body, 'interfaz_contable').automatico).toMatchObject({
       estado: 'pendiente',
       incidencias: 1,
