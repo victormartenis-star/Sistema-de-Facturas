@@ -273,6 +273,21 @@ describe('Cierre de ejercicio, EAC y líneas de avales (integración)', () => {
         .map((x: { estado: string }) => x.estado),
     ).toEqual(['revertido', 'cerrado']);
 
+    // Tramo 53.0: tras cierre, reversión y nuevo cierre (períodos 0 y 13 y
+    // sus contra-asientos), los saldos precalculados siguen cuadrando con el
+    // mayor y la numeración no tiene huecos.
+    for (const ejercicio of [2024, 2025]) {
+      const v = await api()
+        .post('/contabilidad/saldos/verificar')
+        .send({ ejercicio })
+        .expect(200);
+      expect(v.body).toMatchObject({ cuadra: true, diferencias: [] });
+      const c = await api()
+        .get(`/contabilidad/correlatividad?ejercicio=${ejercicio}`)
+        .expect(200);
+      expect(c.body).toMatchObject({ correlativa: true, totalHuecos: 0 });
+    }
+
     // Segregación: administración y lector no cierran ni revierten.
     const adm = await createUserWithRole(app, token, 'administracion');
     await authed(app, adm.accessToken)

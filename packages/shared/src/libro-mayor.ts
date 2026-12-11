@@ -72,7 +72,12 @@ export interface Correlatividad {
   totalHuecos: number;
   /** El 1 está reservado y todavía no hay apertura (no cuenta como hueco). */
   aperturaPendiente: boolean;
-  /** El 1 lo tiene un asiento que no es una apertura y estaba reservado. */
+  /**
+   * Aviso (no rompe la correlatividad): el 1 estaba reservado y lo tiene un
+   * asiento que no es la apertura. Pasa si el ejercicio anterior se carga
+   * después (importación histórica); los asientos son inmutables, así que no
+   * puede bloquear los libros.
+   */
   unoNoEsApertura: boolean;
 }
 
@@ -107,7 +112,7 @@ export function verificarCorrelatividad(entrada: {
     presentes.has(1) &&
     entrada.origenNumeroUno !== ORIGEN_APERTURA;
   return {
-    correlativa: totalHuecos === 0 && !unoNoEsApertura,
+    correlativa: totalHuecos === 0,
     asientos: numeros.length,
     primero: numeros.length ? numeros[0] : null,
     ultimo,
@@ -122,8 +127,9 @@ export function verificarCorrelatividad(entrada: {
 
 /**
  * Período de saldo de un asiento: 0 la apertura, 13 la regularización y el
- * cierre, y el mes de la fecha el resto. Un contra-asiento va al período del
- * asiento que anula, para que el par sume cero en el mismo período.
+ * cierre, y el mes de la fecha el resto. Un contra-asiento va al mes de SU
+ * fecha (como en el diario: no toca un mes que puede estar cerrado), salvo el
+ * de una apertura o un cierre, que sigue al original en los períodos 0 y 13.
  */
 export function periodoSaldo(a: {
   origen: string;
@@ -162,9 +168,7 @@ function exigirNoNegativo(c: bigint, que: string): void {
 }
 
 /** Suma por cuenta los apuntes de un asiento (lo que se acumula al contabilizar). */
-export function agregarApuntesPorCuenta(
-  apuntes: readonly ApunteSaldo[],
-): {
+export function agregarApuntesPorCuenta(apuntes: readonly ApunteSaldo[]): {
   cuentaId: string;
   debeCentimos: bigint;
   haberCentimos: bigint;
@@ -356,6 +360,7 @@ export const CODIGOS_ERROR_LIBRO_MAYOR = {
   referenciaObligatoria: 'OFFICIAL_BOOK_REGISTRY_REFERENCE_REQUIRED',
   noEncontrado: 'OFFICIAL_BOOK_NOT_FOUND',
   vacio: 'OFFICIAL_BOOK_EMPTY',
+  obsoleto: 'OFFICIAL_BOOK_STALE',
 } as const;
 
 export interface ApunteLibro {

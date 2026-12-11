@@ -260,6 +260,29 @@ describe('Opción 4 · Tramo 53.0: blindaje del libro mayor y libros oficiales',
       .expect(200);
     expect((soloMarzo.body as unknown[]).length).toBe(2);
 
+    // Anulación con fecha posterior: el contra-asiento va al mes de SU fecha
+    // (como en el diario; no toca un mes que puede estar cerrado).
+    const mayo = await asiento('2026-05-04', 0.77);
+    await api()
+      .post(`/contabilidad/asientos/${mayo.id}/anular`)
+      .set('If-Match', `"${mayo.version}"`)
+      .send({ motivo: 'Anulación en junio', fecha: '2026-06-02' })
+      .expect(201);
+    const tras = await api()
+      .get('/contabilidad/saldos?ejercicio=2026&mes=6')
+      .expect(200);
+    expect(tras.body).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          mes: 6,
+          cuenta: '6210',
+          debeCentimos: '0',
+          haberCentimos: '77',
+          lineas: 1,
+        }),
+      ]),
+    );
+
     const ok = await api()
       .post('/contabilidad/saldos/verificar')
       .send({ ejercicio: 2026 })
@@ -504,10 +527,68 @@ describe('Opción 4 · Tramo 53.0: blindaje del libro mayor y libros oficiales',
       422,
     );
 
-    // Fixture: tras el corte (ADR-F5) el libro sería oficial.
-    await getDb().execute(
-      sql`update official_books set official = true where id = ${l2.body.id}`,
+    const auditoria = await getDb()
+      .select({ accion: auditLog.action, antes: auditLog.oldData })
+      .from(auditLog)
+      .where(
+        and(
+          eq(auditLog.companyId, companyId),
+          eq(auditLog.entityType, 'official_book'),
+        ),
+      );
+    // 3 creaciones y 1 sustitución, con el estado anterior real.
+    expect(auditoria.filter((x) => x.accion === 'create')).toHaveLength(3);
+    const sustitucion = auditoria.filter((x) => x.accion === 'update');
+    expect(sustitucion).toHaveLength(1);
+    expect(sustitucion[0].antes).toMatchObject({ estado: 'generado' });
+  });
+
+  it('legaliza un libro oficial de un ejercicio cerrado y no presenta uno obsoleto', async () => {
+    await asiento('2024-03-01', 100);
+    const estado = (
+      id: string,
+      body: Record<string, unknown>,
+      version: string,
+    ) =>
+      api()
+        .post(`/contabilidad/libros/${id}/estado`)
+        .set('Idempotency-Key', clave())
+        .set('If-Match', version)
+        .send(body);
+    const generar = () =>
+      api()
+        .post('/contabilidad/libros')
+        .set('Idempotency-Key', clave())
+        .send({ ejercicio: 2024, libro: 'diario', oficial: true });
+
+    const c24 = await api()
+      .post('/contabilidad/ejercicios/2024/cerrar')
+      .expect(200);
+    const l1 = await generar().expect(201);
+    expect(l1.body).toMatchObject({ oficial: true, estado: 'generado' });
+
+    // Cierre revertido después de generar: no se presenta (409).
+    await api()
+      .post('/contabilidad/ejercicios/2024/revertir')
+      .set('If-Match', `"${c24.body.version}"`)
+      .send({ motivo: 'Ajuste de auditoría' })
+      .expect(200);
+    problema(
+      await estado(l1.body.id, { estado: 'presentado' }, '"1"'),
+      'FISCAL_YEAR_OPEN',
+      409,
     );
+
+    // Vuelto a cerrar, el mayor ya no es el de la edición: obsoleta (409).
+    await api().post('/contabilidad/ejercicios/2024/cerrar').expect(200);
+    problema(
+      await estado(l1.body.id, { estado: 'presentado' }, '"1"'),
+      'OFFICIAL_BOOK_STALE',
+      409,
+    );
+
+    const l2 = await generar().expect(201);
+    expect(l2.body.edicion).toBe(2);
     const pres = await estado(
       l2.body.id,
       { estado: 'presentado', referenciaRegistro: 'ENT-1' },
@@ -537,14 +618,7 @@ describe('Opción 4 · Tramo 53.0: blindaje del libro mayor y libros oficiales',
       'INVALID_TRANSITION',
       409,
     );
-    problema(
-      await api()
-        .post('/contabilidad/libros')
-        .set('Idempotency-Key', clave())
-        .send({ ejercicio: 2026, libro: 'diario' }),
-      'OFFICIAL_BOOK_ALREADY_PRESENTED',
-      409,
-    );
+    problema(await generar(), 'OFFICIAL_BOOK_ALREADY_PRESENTED', 409);
 
     const auditoria = await getDb()
       .select({ accion: auditLog.action })
@@ -555,8 +629,8 @@ describe('Opción 4 · Tramo 53.0: blindaje del libro mayor y libros oficiales',
           eq(auditLog.entityType, 'official_book'),
         ),
       );
-    // 3 creaciones, 1 sustitución, presentación y legalización.
-    expect(auditoria.filter((x) => x.accion === 'create')).toHaveLength(3);
+    // 2 ediciones; sustitución de la primera, presentación y legalización.
+    expect(auditoria.filter((x) => x.accion === 'create')).toHaveLength(2);
     expect(auditoria.filter((x) => x.accion === 'update')).toHaveLength(3);
   });
 

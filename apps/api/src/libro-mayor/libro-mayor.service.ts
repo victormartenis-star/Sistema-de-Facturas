@@ -50,6 +50,7 @@ import {
   reservarIdempotenciaTx,
 } from '../common/idempotencia/idempotencia-transaccional';
 import { exigirIfMatchPositivo } from '../common/version';
+import { claveBloqueoEjercicio } from '../contabilidad/contabilidad.service';
 import { DbService } from '../db/db.service';
 
 const E = CODIGOS_ERROR_LIBRO_MAYOR;
@@ -368,6 +369,55 @@ export class LibroMayorService {
   }
 
   /**
+   * Foto estable del mayor del ejercicio: bloqueo compartido del ejercicio
+   * (frente a cierre y reversión) y exclusivo de los asientos, en el mismo
+   * orden que `ContabilidadService.contabilizar`.
+   */
+  private async bloquearMayor(tx: Tx, companyId: string, ejercicio: number) {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock_shared(hashtext(${claveBloqueoEjercicio(companyId, ejercicio)}))`,
+    );
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext(${claveAsientos(companyId, ejercicio)}))`,
+    );
+  }
+
+  private async exigirEjercicioCerrado(
+    tx: Tx,
+    companyId: string,
+    ejercicio: number,
+  ): Promise<void> {
+    const [cierre] = await tx
+      .select({ id: fiscalYearClosings.id })
+      .from(fiscalYearClosings)
+      .where(
+        and(
+          eq(fiscalYearClosings.companyId, companyId),
+          eq(fiscalYearClosings.year, ejercicio),
+          eq(fiscalYearClosings.status, 'cerrado'),
+        ),
+      )
+      .limit(1);
+    if (!cierre) {
+      throw new ConflictException({
+        code: E.ejercicioAbierto,
+        message: `El ejercicio ${ejercicio} no está cerrado: un libro oficial exige el cierre`,
+      });
+    }
+  }
+
+  private async hashActual(
+    tx: Tx,
+    companyId: string,
+    r: OfficialBook,
+  ): Promise<string> {
+    const asientos = await this.asientosLibro(tx, companyId, r.fiscalYear);
+    return this.hash(
+      serializarLibro(r.book as LibroOficial, r.fiscalYear, asientos).contenido,
+    );
+  }
+
+  /**
    * Genera una edición del libro: exige numeración sin huecos y saldos
    * precalculados iguales a la reconstrucción; un libro oficial exige además
    * el ejercicio cerrado. La edición viva anterior (generada) pasa a
@@ -396,34 +446,14 @@ export class LibroMayorService {
           message: `El libro ${d.libro} se genera en la Fase 64 (cuentas anuales)`,
         });
       }
-      if (d.oficial) {
-        const [cierre] = await tx
-          .select({ id: fiscalYearClosings.id })
-          .from(fiscalYearClosings)
-          .where(
-            and(
-              eq(fiscalYearClosings.companyId, companyId),
-              eq(fiscalYearClosings.year, d.ejercicio),
-              eq(fiscalYearClosings.status, 'cerrado'),
-            ),
-          )
-          .limit(1);
-        if (!cierre) {
-          throw new ConflictException({
-            code: E.ejercicioAbierto,
-            message: `El ejercicio ${d.ejercicio} no está cerrado: solo se generan libros en sombra`,
-          });
-        }
-      }
-      await tx.execute(
-        sql`select pg_advisory_xact_lock(hashtext(${claveAsientos(companyId, d.ejercicio)}))`,
-      );
+      await this.bloquearMayor(tx, companyId, d.ejercicio);
+      if (d.oficial)
+        await this.exigirEjercicioCerrado(tx, companyId, d.ejercicio);
       const corr = await this.correlatividadEnTx(tx, companyId, d.ejercicio);
       if (!corr.correlativa) {
         throw new ConflictException({
           code: E.huecos,
-          message:
-            'La numeración de asientos del ejercicio tiene huecos o el número 1 no es la apertura',
+          message: 'La numeración de asientos del ejercicio tiene huecos',
           huecos: corr.huecos,
           totalHuecos: corr.totalHuecos,
         });
@@ -474,12 +504,14 @@ export class LibroMayorService {
           message: `La edición ${bloqueante.edition} del libro está ${bloqueante.status}: no se genera otra`,
         });
       }
-      const sustituidas: OfficialBook[] = [];
+      const sustituidas: { antes: EstadoLibroOficial; fila: OfficialBook }[] =
+        [];
       for (const p of previas.filter((x) =>
         (['generado', 'rechazado'] as string[]).includes(x.status),
       )) {
-        sustituidas.push(
-          (await cambiarEstado(
+        sustituidas.push({
+          antes: p.status as EstadoLibroOficial,
+          fila: (await cambiarEstado(
             tx,
             officialBooks,
             'official_book',
@@ -487,7 +519,7 @@ export class LibroMayorService {
             p.status as EstadoLibroOficial,
             'sustituido',
           )) as OfficialBook,
-        );
+        });
       }
       const [r] = await tx
         .insert(officialBooks)
@@ -509,12 +541,20 @@ export class LibroMayorService {
       const dto = libroDto(r);
       await completarIdempotenciaTx(tx, idem.id, 201, dto);
       await this.audit.registrar(tx, [
-        ...sustituidas.map((s) => ({
+        ...sustituidas.map(({ antes, fila }) => ({
           entityType: 'official_book',
-          entityId: s.id,
+          entityId: fila.id,
           action: 'update' as const,
-          oldData: { estado: 'generado|rechazado', edicion: s.edition },
-          newData: { estado: 'sustituido', sustituidaPor: r.id },
+          oldData: {
+            estado: antes,
+            edicion: fila.edition,
+            version: fila.version - 1,
+          },
+          newData: {
+            estado: fila.status,
+            sustituidaPor: r.id,
+            version: fila.version,
+          },
         })),
         {
           entityType: 'official_book',
@@ -588,11 +628,8 @@ export class LibroMayorService {
     const { companyId } = this.ctx();
     return this.dbs.db.transaction(async (tx) => {
       const r = await this.leer(tx, id);
-      const asientos = await this.asientosLibro(tx, companyId, r.fiscalYear);
-      const actual = this.hash(
-        serializarLibro(r.book as LibroOficial, r.fiscalYear, asientos)
-          .contenido,
-      );
+      await this.bloquearMayor(tx, companyId, r.fiscalYear);
+      const actual = await this.hashActual(tx, companyId, r);
       return {
         id: r.id,
         hashGuardado: r.contentHash,
@@ -634,6 +671,18 @@ export class LibroMayorService {
           code: E.noOficial,
           message: 'Un libro en sombra no se presenta al Registro Mercantil',
         });
+      }
+      if (d.estado === 'presentado') {
+        // El cierre pudo revertirse o el mayor cambiar desde la generación.
+        await this.bloquearMayor(tx, companyId, r.fiscalYear);
+        await this.exigirEjercicioCerrado(tx, companyId, r.fiscalYear);
+        if ((await this.hashActual(tx, companyId, r)) !== r.contentHash) {
+          throw new ConflictException({
+            code: E.obsoleto,
+            message:
+              'El mayor ha cambiado desde que se generó esta edición: genera una nueva antes de presentarla',
+          });
+        }
       }
       if (d.estado === 'legalizado' && !d.referenciaRegistro) {
         throw new UnprocessableEntityException({

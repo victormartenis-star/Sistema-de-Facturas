@@ -110,13 +110,13 @@ describe('verificarCorrelatividad', () => {
     });
   });
 
-  it('con reserva, un 1 que no es apertura rompe la correlatividad', () => {
+  it('con reserva, un 1 que no es apertura es solo un aviso', () => {
     const r = verificarCorrelatividad({
       numeros: [1, 2],
       aperturaReservada: true,
       origenNumeroUno: 'manual',
     });
-    expect(r).toMatchObject({ correlativa: false, unoNoEsApertura: true });
+    expect(r).toMatchObject({ correlativa: true, unoNoEsApertura: true });
   });
 
   it('ejercicio vacío', () => {

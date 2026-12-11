@@ -22,7 +22,7 @@ description: Libro mayor de partida doble de erp-dintel (journal_entries, journa
    - Líneas solo en la transacción que creó el asiento (`journal_entries.created_tx`).
    - Reversión única: índices únicos parciales en `reverses_id` y `reversed_by_id`.
    - Numeración: `siguienteNumeroAsiento` (`@erp/shared`, `libro-mayor.ts`) y el trigger `erp_asiento_numeracion` aplican la misma regla (sin huecos; el 1 reservado a la apertura si hubo asientos el ejercicio anterior). Un INSERT directo con otro número falla.
-   - Saldos: `ledger_balances_monthly` (céntimos, período 0 = apertura, 13 = regularización/cierre) se acumula en `contabilizar` con `acumularSaldosEnTx`; todo asiento nuevo debe pasar por ahí. Verificación: `POST /contabilidad/saldos/verificar`.
+   - Saldos: `ledger_balances_monthly` (céntimos, período 0 = apertura, 13 = regularización/cierre; el contra-asiento va al mes de su fecha, salvo el de apertura o cierre, que sigue al original) se acumula en `contabilizar` con `acumularSaldosEnTx`; todo asiento nuevo debe pasar por ahí. Verificación: `POST /contabilidad/saldos/verificar`.
 6. **Cadena de auditoría.** Cada cierre y anulación se registra; si `GET /audit/verify-integrity` falla, no cerrar (ver runbook de verificación).
 
 ## Pruebas obligatorias
