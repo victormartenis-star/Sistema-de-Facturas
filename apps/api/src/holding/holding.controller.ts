@@ -225,6 +225,15 @@ export class HoldingController {
   }
 
   /** Liquidez, cartera de cobros y pagos externos y obras del grupo a una fecha. */
+  /** Fase 40.1: cadena de titulares y porcentaje efectivo a `hasta`. */
+  @Get('grupos/:id/participaciones')
+  participaciones(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query(new ZodValidationPipe(fechaQuery)) q: { hasta: string },
+  ) {
+    return this.service.participaciones(id, q.hasta);
+  }
+
   @Get('grupos/:id/tesoreria')
   tesoreria(
     @Param('id', ParseUUIDPipe) id: string,

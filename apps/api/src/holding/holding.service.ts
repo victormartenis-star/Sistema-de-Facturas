@@ -48,6 +48,12 @@ import {
   convertirImporte,
   convertirSaldosMoneda,
   eliminacionInversionPatrimonio,
+  ErrorCadenaParticipacion,
+  fraccionAPorcentaje,
+  participacionesEfectivas,
+  sociosExternosIndirectos,
+  type ParticipacionEfectiva,
+  type ParticipacionesGrupoDto,
   eliminacionesIntragrupo,
   patrimonioNetoDeSaldos,
   planContableBase,
@@ -70,6 +76,7 @@ import {
   permisoConsolidacionSchema,
   posicionTesoreriaGrupo,
   toCents,
+  toScaled,
   fromCents,
   sumCents,
   type AjusteConsolidacion,
@@ -150,6 +157,14 @@ export interface MiembroCargado {
   nif: string;
   /** Moneda funcional de la sociedad. */
   moneda: string;
+}
+
+/** Titular directo normalizado: la dominante se guarda como null. */
+function titularNormalizado(
+  g: { companyId: string },
+  titular: string | null | undefined,
+): string | null {
+  return !titular || titular === g.companyId ? null : titular;
 }
 
 /** Campos de inversión–PN tal como llegan del alta o la edición. */
@@ -694,6 +709,7 @@ export class HoldingService {
         nombre,
         nif,
         participacionPct: Number(m.ownershipPct),
+        titularCompanyId: m.parentCompanyId,
         metodo: m.method as MetodoConsolidacion,
         fechaAlta: m.startDate,
         fechaBaja: m.endDate,
@@ -810,6 +826,7 @@ export class HoldingService {
     g: CorporateGroup,
     d: {
       companyId: string;
+      titularCompanyId?: string | null;
       participacionPct: number;
       metodo: MetodoConsolidacion;
       fechaAlta: string;
@@ -818,12 +835,20 @@ export class HoldingService {
     } & InversionInput,
   ): Promise<CorporateGroupMember> {
     validarInversion(d.metodo, d);
+    const titular = titularNormalizado(g, d.titularCompanyId);
+    await this.validarCadena(tx, g, {
+      companyId: d.companyId,
+      titularId: titular,
+      participacionPct: d.participacionPct.toFixed(2),
+      metodo: d.metodo,
+    });
     const coste = d.costeInversion ?? null;
     const [m] = await tx
       .insert(corporateGroupMembers)
       .values({
         groupId: g.id,
         memberCompanyId: d.companyId,
+        parentCompanyId: titular,
         ownershipPct: d.participacionPct.toFixed(2),
         method: d.metodo,
         startDate: d.fechaAlta,
@@ -927,6 +952,27 @@ export class HoldingService {
         d.metodo ?? (m.method as MetodoConsolidacion),
         inversion,
       );
+      const titular =
+        d.titularCompanyId !== undefined
+          ? titularNormalizado(g, d.titularCompanyId)
+          : m.parentCompanyId;
+      // Fase 40.1: la cadena debe seguir siendo válida tras el cambio (también
+      // si la sociedad se da de baja y otras la tenían como titular).
+      await this.validarCadena(
+        tx,
+        g,
+        d.fechaBaja
+          ? { quitar: m.memberCompanyId }
+          : {
+              companyId: m.memberCompanyId,
+              titularId: titular,
+              participacionPct:
+                d.participacionPct !== undefined
+                  ? d.participacionPct.toFixed(2)
+                  : m.ownershipPct,
+              metodo: d.metodo ?? (m.method as MetodoConsolidacion),
+            },
+      );
       const [nuevo] = await tx
         .update(corporateGroupMembers)
         .set({
@@ -934,6 +980,7 @@ export class HoldingService {
             ownershipPct: d.participacionPct.toFixed(2),
           }),
           ...(d.metodo !== undefined && { method: d.metodo }),
+          parentCompanyId: titular,
           ...(d.fechaBaja !== undefined && { endDate: d.fechaBaja ?? null }),
           ...(d.fechaAdquisicion !== undefined && {
             acquisitionDate: d.fechaAdquisicion ?? null,
@@ -976,6 +1023,118 @@ export class HoldingService {
     );
     await this.exigirAcceso(ms.map(({ m }) => m.memberCompanyId));
     return ms;
+  }
+
+  /**
+   * Fase 40.1: porcentaje efectivo de cada miembro por la cadena de
+   * titulares. Errores de cadena → 422 con su código.
+   */
+  cadena(
+    g: CorporateGroup,
+    ms: { m: CorporateGroupMember }[],
+  ): Map<string, ParticipacionEfectiva> {
+    try {
+      return participacionesEfectivas({
+        dominanteId: g.companyId,
+        miembros: ms.map(({ m }) => ({
+          companyId: m.memberCompanyId,
+          titularId: m.parentCompanyId,
+          participacionPct: m.ownershipPct,
+          metodo: m.method as MetodoConsolidacion,
+        })),
+      });
+    } catch (e) {
+      if (e instanceof ErrorCadenaParticipacion) {
+        throw new UnprocessableEntityException({
+          code: e.codigo,
+          message: e.message,
+          companyId: e.companyId,
+        });
+      }
+      throw e;
+    }
+  }
+
+  /** Valida la cadena de los miembros activos con un alta, cambio o baja. */
+  private async validarCadena(
+    tx: Tx,
+    g: CorporateGroup,
+    cambio:
+      | {
+          companyId: string;
+          titularId: string | null;
+          participacionPct: string;
+          metodo: MetodoConsolidacion;
+        }
+      | { quitar: string },
+  ): Promise<void> {
+    const activos = await tx
+      .select()
+      .from(corporateGroupMembers)
+      .where(
+        and(
+          eq(corporateGroupMembers.groupId, g.id),
+          isNull(corporateGroupMembers.endDate),
+        ),
+      );
+    const id = 'quitar' in cambio ? cambio.quitar : cambio.companyId;
+    const resto = activos.filter((m) => m.memberCompanyId !== id);
+    const filas = resto.map((m) => ({ m }));
+    if (!('quitar' in cambio)) {
+      filas.push({
+        m: {
+          ...(activos.find((m) => m.memberCompanyId === id) ??
+            ({} as CorporateGroupMember)),
+          memberCompanyId: cambio.companyId,
+          parentCompanyId: cambio.titularId,
+          ownershipPct: cambio.participacionPct,
+          method: cambio.metodo,
+        },
+      });
+    }
+    this.cadena(g, filas);
+  }
+
+  /** Fase 40.1: titular directo, % directo y % efectivo de cada miembro. */
+  async participaciones(
+    groupId: string,
+    hasta: string,
+  ): Promise<ParticipacionesGrupoDto> {
+    const g = await this.cargarGrupo(groupId);
+    const ms = await this.perimetro(g, { desde: hasta, hasta });
+    const ef = this.cadena(g, ms);
+    const nombres = new Map(
+      ms.map(({ m, nombre }) => [m.memberCompanyId, nombre]),
+    );
+    return {
+      grupoId: g.id,
+      dominanteId: g.companyId,
+      hasta,
+      miembros: ms
+        .filter(({ m }) => m.memberCompanyId !== g.companyId)
+        .map(({ m, nombre }) => {
+          const e = ef.get(m.memberCompanyId)!;
+          return {
+            companyId: m.memberCompanyId,
+            nombre,
+            // La dominante como titular se expone como null (igual que el miembro).
+            titularCompanyId: e.nivel >= 2 ? e.titularId : null,
+            titularNombre:
+              e.nivel >= 2 ? (nombres.get(e.titularId ?? '') ?? null) : null,
+            nivel: e.nivel,
+            cadena: e.cadena,
+            metodo: m.method as MetodoConsolidacion,
+            participacionDirectaPct: m.ownershipPct,
+            participacionEfectivaPct: fraccionAPorcentaje(e.efectiva),
+            sociosExternosPct: fraccionAPorcentaje({
+              num: e.efectiva.den - e.efectiva.num,
+              den: e.efectiva.den,
+            }),
+            version: m.version,
+          };
+        })
+        .sort((a, b) => a.nivel - b.nivel || a.nombre.localeCompare(b.nombre)),
+    };
   }
 
   /** Saldos deudores por sociedad y cuenta del mayor; PyG previa a `desde` a remanente. */
@@ -1241,6 +1400,7 @@ export class HoldingService {
     p: PeriodoConsolidacion,
     saldos: Map<string, SaldoCuenta[]>,
     tipos: Map<string, TiposCambioSociedad>,
+    efectivas: Map<string, ParticipacionEfectiva> = new Map(),
   ): Promise<{
     dto: InversionPatrimonioDto[];
     ajustes: AjusteConsolidacion[];
@@ -1325,6 +1485,21 @@ export class HoldingService {
         // Fase 23: la variación del PN se mide desde el PN contable.
         plusvaliasAdquisicion: pe ? fromCents(vrPresentacion) : undefined,
       });
+      // Fase 40.1: participada indirecta (titular ≠ dominante): socios
+      // externos indirectos en la variación del PN, con el % efectivo.
+      const ef = efectivas.get(id);
+      const indirectos =
+        ef && ef.nivel >= 2 && metodo === 'global'
+          ? sociosExternosIndirectos({
+              companyId: id,
+              nombre,
+              efectiva: ef.efectiva,
+              patrimonioAdquisicion: fromCents(pnAdqPres),
+              patrimonioCierre: cierre.patrimonio,
+              sociosExternosPosteriores: r.sociosExternosPosteriores,
+            })
+          : null;
+      if (indirectos?.ajuste) r.ajustes.push(indirectos.ajuste);
       ajustes.push(...r.ajustes);
       // Fase 23: amortización de plusvalías y fondo de comercio implícito y
       // deterioro de la participación puesta en equivalencia.
@@ -1400,6 +1575,16 @@ export class HoldingService {
         cuentaInversion,
         fechaAdquisicion,
         patrimonioDelMayor: m.equityAtAcquisition === null,
+        titularCompanyId: ef && ef.nivel >= 2 ? ef.titularId : null,
+        participacionEfectivaPct: ef
+          ? fraccionAPorcentaje(ef.efectiva)
+          : fraccionAPorcentaje({
+              num: toScaled(m.ownershipPct, 2),
+              den: 10_000n,
+            }),
+        sociosExternosIndirectosCentimos: indirectos
+          ? indirectos.indirectosCentimos.toString()
+          : null,
         ajustes: r.ajustes.map((a) => ({
           concepto: a.concepto,
           lineas: a.lineas.map((l) => ({
@@ -1508,7 +1693,15 @@ export class HoldingService {
     ];
 
     // 3. Inversión–patrimonio neto, socios externos y fondo de comercio.
-    const inversiones = await this.inversiones(g.id, ms, p, saldos, tipos);
+    const efectivas = this.cadena(g, ms);
+    const inversiones = await this.inversiones(
+      g.id,
+      ms,
+      p,
+      saldos,
+      tipos,
+      efectivas,
+    );
     const ajustesManuales: AjusteConsolidacion[] = manuales.map((a) => ({
       concepto: a.description,
       origen: 'manual',
@@ -1522,6 +1715,10 @@ export class HoldingService {
       nombre,
       metodo: m.method as MetodoConsolidacion,
       participacionPct: m.ownershipPct,
+      // Fase 40.1: socios externos con el % efectivo de la cadena.
+      ...((efectivas.get(m.memberCompanyId)?.nivel ?? 0) >= 2 && {
+        participacionEfectiva: efectivas.get(m.memberCompanyId)!.efectiva,
+      }),
       saldos: saldos.get(m.memberCompanyId) ?? [],
     }));
     const todos = [
