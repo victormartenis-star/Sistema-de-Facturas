@@ -26,6 +26,7 @@ Se activan solo en su dominio y siguen las reglas globales de herramientas. Est�
 | Dominio | Skill principal | Complementarias |
 |---|---|---|
 | Verificación y tests | `erp-verificacion-tandas` | `erp-batch-verify`, `erp-surgical-debug` |
+| Revisión previa a commit/PR | `erp-pre-pr-audit` | `erp-invariants-guard`, `/codex:review` |
 | Esquema y migraciones | `erp-db-migraciones` | `erp-db-schema-slice` |
 | Permisos | `erp-rbac-permisos` | — |
 | Multiempresa | `erp-aislamiento-multiempresa` | — |
