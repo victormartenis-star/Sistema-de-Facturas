@@ -582,6 +582,25 @@ import type {
   VerificacionWhatIfDto,
 } from '@erp/shared';
 
+import {
+  avisosDeCabecera,
+  bloqueoDeError,
+  publicarAvisosPlan,
+} from './plan-costes';
+import type {
+  ComparacionPlanesDto,
+  ControlPreventivoPlanDto,
+  ControlPreventivoPlanInput,
+  PlanCosteCreateInput,
+  PlanCosteDto,
+  PlanCosteLineasInput,
+  PlanCosteListQuery,
+  ReglaControlPlanCreateInput,
+  ReglaControlPlanDto,
+  ReglaControlPlanUpdateInput,
+  SeguimientoPlanCosteDto,
+} from '@erp/shared';
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 
 const ACCESS_KEY = 'erp.accessToken';
@@ -707,6 +726,9 @@ async function request<T>(
       undefined,
       res.headers.get('X-Request-Id') ?? headers['X-Request-Id'],
     );
+    // Opción 4 · Fase 41: bloqueo del plan de costes → aviso emergente.
+    const bloqueo = bloqueoDeError(err.code, err.message);
+    if (bloqueo) publicarAvisosPlan([bloqueo]);
     if (res.status === 413) {
       throw new ApiError(
         `El archivo supera el máximo de ${DOCUMENT_MAX_SIZE_MB} MB`,
@@ -719,6 +741,8 @@ async function request<T>(
     }
     throw err;
   }
+  // Opción 4 · Fase 41: avisos del control preventivo (X-Budget-Warning).
+  publicarAvisosPlan(avisosDeCabecera(res.headers.get('X-Budget-Warning')));
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
 }
@@ -5489,5 +5513,55 @@ export const devengoInteresesPolizasApi = {
     request<DevengoInteresesDto>(
       `/devengo-intereses-polizas/devengos/${id}/anular`,
       postCo({ motivo }, clave, version),
+    ),
+};
+
+/** Opción 4 · Fase 41 — Plan de costes por centro y clase. */
+export const planesCosteApi = {
+  listar: (q: PlanCosteListQuery = {}) =>
+    request<PlanCosteDto[]>(
+      `/planes-coste${qs({ ejercicio: q.ejercicio, estado: q.estado })}`,
+    ),
+  obtener: (id: string) => request<PlanCosteDto>(`/planes-coste/${id}`),
+  crear: (input: PlanCosteCreateInput, clave: string) =>
+    request<PlanCosteDto>('/planes-coste', postCo(input, clave)),
+  fijarLineas: (
+    id: string,
+    input: PlanCosteLineasInput,
+    version: number,
+    clave: string,
+  ) =>
+    request<PlanCosteDto>(`/planes-coste/${id}/lineas`, {
+      method: 'PUT',
+      body: JSON.stringify(input),
+      headers: { ...idempotencyKey(clave), ...siVersion(version) },
+    }),
+  aprobar: (id: string, version: number, clave: string) =>
+    request<PlanCosteDto>(
+      `/planes-coste/${id}/aprobar`,
+      postCo({}, clave, version),
+    ),
+  seguimiento: (id: string, mes: number, umbralAvisoPct?: number) =>
+    request<SeguimientoPlanCosteDto>(
+      `/planes-coste/${id}/seguimiento${qs({ mes, umbralAvisoPct })}`,
+    ),
+  comparar: (id: string, con: string) =>
+    request<ComparacionPlanesDto>(`/planes-coste/${id}/comparar${qs({ con })}`),
+  reglas: () => request<ReglaControlPlanDto[]>('/planes-coste/reglas'),
+  crearRegla: (input: ReglaControlPlanCreateInput, clave: string) =>
+    request<ReglaControlPlanDto>('/planes-coste/reglas', postCo(input, clave)),
+  actualizarRegla: (
+    id: string,
+    input: ReglaControlPlanUpdateInput,
+    version: number,
+  ) =>
+    request<ReglaControlPlanDto>(
+      `/planes-coste/reglas/${id}`,
+      patchCo(input, version),
+    ),
+  controlPreventivo: (input: ControlPreventivoPlanInput) =>
+    request<ControlPreventivoPlanDto>(
+      '/planes-coste/control-preventivo',
+      postCo(input),
     ),
 };

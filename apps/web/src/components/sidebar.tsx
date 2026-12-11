@@ -163,6 +163,7 @@ const GESTION: NavItem[] = [
     label: 'Control analítico',
     icon: IconPercent,
   },
+  { href: '/plan-costes', label: 'Plan de costes', icon: IconCalculator },
   { href: '/almacen', label: 'Almacén y stock', icon: IconCube },
   {
     href: '/tesoreria/conciliacion',
