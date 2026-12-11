@@ -7,6 +7,7 @@ import {
   char,
   check,
   date,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -4535,6 +4536,8 @@ export const ledgerAccounts = pgTable(
   },
   (t) => [
     uniqueIndex('ledger_accounts_company_code_unique').on(t.companyId, t.code),
+    // Tramo 53.0: destino de las FK compuestas (company_id, id) del mayor.
+    unique('ledger_accounts_company_id_unique').on(t.companyId, t.id),
     check('ledger_accounts_code_digits', sql`${t.code} ~ '^[0-9]{3,12}$'`),
   ],
 );
@@ -4572,6 +4575,7 @@ export const fiscalPeriods = pgTable(
       t.month,
     ),
     check('fiscal_periods_month_range', sql`${t.month} BETWEEN 1 AND 12`),
+    unique('fiscal_periods_company_id_unique').on(t.companyId, t.id),
     check('fiscal_periods_version_positiva', sql`${t.version} > 0`),
   ],
 );
@@ -4646,6 +4650,14 @@ export const journalEntries = pgTable(
     ),
     reversalReason: varchar('reversal_reason', { length: 240 }),
     totalAmount: numeric('total_amount', { precision: 14, scale: 2 }).notNull(),
+    /**
+     * Tramo 53.0: transacción que creó el asiento. El trigger
+     * `erp_linea_asiento_abierto` solo admite líneas nuevas en esa misma
+     * transacción: un asiento confirmado no recibe líneas.
+     */
+    createdTx: bigint('created_tx', { mode: 'number' })
+      .notNull()
+      .default(sql`(pg_current_xact_id()::text)::bigint`),
     createdBy: uuid('created_by').references(() => users.id),
     version: integer('version').notNull().default(1),
     createdAt: timestamp('created_at', { withTimezone: true })
@@ -4672,6 +4684,24 @@ export const journalEntries = pgTable(
       .where(
         sql`source_id IS NOT NULL AND status = 'contabilizado' AND reverses_id IS NULL`,
       ),
+    // Tramo 53.0: coherencia de empresa y unicidad de la reversión en BD.
+    unique('journal_entries_company_id_unique').on(t.companyId, t.id),
+    foreignKey({
+      name: 'journal_entries_reverses_empresa_fk',
+      columns: [t.companyId, t.reversesId],
+      foreignColumns: [t.companyId, t.id],
+    }),
+    foreignKey({
+      name: 'journal_entries_reversed_by_empresa_fk',
+      columns: [t.companyId, t.reversedById],
+      foreignColumns: [t.companyId, t.id],
+    }),
+    uniqueIndex('journal_entries_reverses_unique')
+      .on(t.reversesId)
+      .where(sql`reverses_id IS NOT NULL`),
+    uniqueIndex('journal_entries_reversed_by_unique')
+      .on(t.reversedById)
+      .where(sql`reversed_by_id IS NOT NULL`),
     check(
       'journal_entries_source_id_coherence',
       sql`(${t.source} = 'manual') = (${t.sourceId} IS NULL) OR ${t.source} = 'anulacion'`,
@@ -4717,6 +4747,17 @@ export const journalEntryLines = pgTable(
   },
   (t) => [
     index('journal_entry_lines_entry_idx').on(t.entryId),
+    // Tramo 53.0: la línea, su asiento y su cuenta son de la misma empresa.
+    foreignKey({
+      name: 'journal_entry_lines_entry_empresa_fk',
+      columns: [t.companyId, t.entryId],
+      foreignColumns: [journalEntries.companyId, journalEntries.id],
+    }),
+    foreignKey({
+      name: 'journal_entry_lines_account_empresa_fk',
+      columns: [t.companyId, t.accountId],
+      foreignColumns: [ledgerAccounts.companyId, ledgerAccounts.id],
+    }),
     index('journal_entry_lines_company_contact_idx')
       .on(t.companyId, t.contactId)
       .where(sql`contact_id IS NOT NULL`),

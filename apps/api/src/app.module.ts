@@ -55,6 +55,7 @@ import { CierreModule } from './cierre/cierre.module';
 import { RevaloracionDivisasModule } from './revaloracion-divisas/revaloracion-divisas.module';
 import { DevengoInteresesPolizasModule } from './devengo-intereses-polizas/devengo-intereses-polizas.module';
 import { PlanCostesModule } from './plan-costes/plan-costes.module';
+import { LibroMayorModule } from './libro-mayor/libro-mayor.module';
 import { WipModule } from './wip/wip.module';
 import { AvalesModule } from './avales/avales.module';
 import { EsgModule } from './modules/esg/esg.module';
@@ -120,6 +121,7 @@ import { InformesModule } from './modules/informes/informes.module';
     RevaloracionDivisasModule,
     DevengoInteresesPolizasModule,
     PlanCostesModule,
+    LibroMayorModule,
     WipModule,
     AvalesModule,
     OcrModule,

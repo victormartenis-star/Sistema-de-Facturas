@@ -180,6 +180,8 @@ export const AUDIT_ENTITY_TYPES = [
   'credit_interest_accrual',
   'cost_plan',
   'cost_control_rule',
+  'official_book',
+  'ledger_balance_check',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 

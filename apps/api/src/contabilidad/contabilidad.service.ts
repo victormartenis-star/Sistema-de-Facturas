@@ -95,6 +95,10 @@ import {
 import { cambiarEstado } from '../common/cambiar-estado';
 import { exigirVersionActivo, verificarVersion } from '../common/version';
 import { DbService } from '../db/db.service';
+import {
+  acumularSaldosEnTx,
+  siguienteNumeroEnTx,
+} from '../libro-mayor/saldos-mensuales';
 
 /** Máximo de documentos que procesa una pasada de la interfaz contable. */
 const LOTE_INTERFAZ = 500;
@@ -484,17 +488,28 @@ export class ContabilidadService {
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtext(${`asiento:${a.companyId}:${ejercicio}`}))`,
     );
-    const [{ siguiente }] = await tx
-      .select({
-        siguiente: sql<number>`coalesce(max(${journalEntries.number}), 0) + 1`,
-      })
-      .from(journalEntries)
-      .where(
-        and(
-          eq(journalEntries.companyId, a.companyId),
-          eq(journalEntries.fiscalYear, ejercicio),
-        ),
-      );
+    // Tramo 53.0: correlativa sin huecos, con el 1 reservado a la apertura
+    // cuando el ejercicio tiene continuidad (mismo criterio que el trigger).
+    const siguiente = await siguienteNumeroEnTx(
+      tx,
+      a.companyId,
+      ejercicio,
+      a.origen,
+    );
+    let origenAnulado: string | null = null;
+    if (a.reversesId) {
+      const [o] = await tx
+        .select({ source: journalEntries.source })
+        .from(journalEntries)
+        .where(
+          and(
+            eq(journalEntries.id, a.reversesId),
+            eq(journalEntries.companyId, a.companyId),
+          ),
+        )
+        .limit(1);
+      origenAnulado = o?.source ?? null;
+    }
 
     const total = sumCents(a.lineas.map((l) => toCents(l.debe)));
     const [asiento] = await tx
@@ -528,6 +543,19 @@ export class ContabilidadService {
           : null,
       })),
     );
+    // Saldos mensuales precalculados (ADR-F2) en la misma transacción.
+    await acumularSaldosEnTx(tx, {
+      companyId: a.companyId,
+      ejercicio,
+      mesNatural: mes,
+      origen: a.origen,
+      origenAnulado,
+      apuntes: a.lineas.map((l) => ({
+        accountId: porCodigo.get(l.cuenta)!.id,
+        debitCents: toCents(l.debe),
+        creditCents: toCents(l.haber),
+      })),
+    });
     await this.audit.registrar(tx, {
       entityType: 'journal_entry',
       entityId: asiento.id,

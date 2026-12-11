@@ -101,6 +101,10 @@ import {
   type EstadoBloqueoPago,
 } from './propuestas-pago';
 import { PLAN_COSTE_TRANSITIONS, type EstadoPlanCoste } from './plan-costes';
+import {
+  LIBRO_OFICIAL_TRANSITIONS,
+  type EstadoLibroOficial,
+} from './libro-mayor';
 import type { MilestoneStatus, SettlementStatus } from './treasury';
 import { MILESTONE_TRANSITIONS, SETTLEMENT_TRANSITIONS } from './treasury';
 
@@ -202,6 +206,8 @@ export interface EstadoPorEntidad {
   budget_deviation_alert: EstadoAlertaDesviacion;
   /** Plan de costes (Opción 4 · Fase 41): borrador → aprobado → sustituido. */
   cost_plan: EstadoPlanCoste;
+  /** Libro oficial (Tramo 53.0): generado → presentado → legalizado | rechazado; sustituido. */
+  official_book: EstadoLibroOficial;
 }
 
 export type EntidadConEstado = keyof EstadoPorEntidad;
@@ -325,6 +331,8 @@ function tablaDe(entidad: EntidadConEstado): Record<string, readonly string[]> {
       return ALERTA_DESVIACION_TRANSITIONS;
     case 'cost_plan':
       return PLAN_COSTE_TRANSITIONS;
+    case 'official_book':
+      return LIBRO_OFICIAL_TRANSITIONS;
   }
 }
 
