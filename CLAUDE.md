@@ -8,7 +8,7 @@
 ## Calidad
 - La aritmética del dinero vive en `packages/shared/src/calculo.ts`: funciones **puras**, sin base de datos y sin leer el reloj (la fecha entra como parámetro). Toda regla nueva de cálculo se añade ahí y se prueba ahí.
 - Un cambio en el cálculo económico no se da por bueno sin un test que falle antes y pase después.
-- `npm run verify` debe estar en verde antes de cada commit; el CI (`.github/workflows/ci.yml`) lo repite y además aplica las migraciones sobre una base vacía.
+- Antes de cada commit, verificación **por tandas** según la skill `erp-verificacion-tandas` (3–4 suites por tanda, `--runInBand` en integración, `--workers=1` en E2E, en primer plano). En local no se lanza `npm run verify` completo de golpe (16 GB de RAM); el CI (`.github/workflows/ci.yml`) sí lo ejecuta entero y además aplica las migraciones sobre una base vacía.
 
 ## Arquitectura y Reglas
 - `apps/mcp` expone el ERP como herramientas MCP para agentes. **Habla siempre por la API HTTP, nunca contra Postgres**: así se aplican las validaciones, la numeración y el cálculo económico. Sus esquemas de entrada se importan de `@erp/shared`; no se duplican DTOs ahí.
@@ -16,7 +16,32 @@
 - La base de datos es PostgreSQL en `pgdata-erp` (BD `erp_dev`, usuario `erp`).
 - Todo el código debe estar en español y usar componentes con Tailwind CSS.
 - La documentación de diseño (`01-arquitectura.md` … `06-hoja-de-ruta.md`) es el contrato de alcance; el esquema sigue `02-base-de-datos.md`.
-- Antes de un cambio estructural en módulos grandes (mover o renombrar archivos, cambiar dependencias entre `apps/*` y `packages/*`, refactors que crucen carpetas), lee `graphify-out/GRAPH_REPORT.md`; si no existe o está desfasado, regenéralo con `/graphify`. `graphify-out/` es local y está en `.gitignore`.
+- Los paquetes compartidos `@erp/shared` y `@erp/db` y las dependencias entre `apps/*` y `packages/*` cuentan como cambio transversal: consulta Graphify antes de tocarlos (regla 2 del `CLAUDE.md` global). `graphify-out/` está en `.gitignore`.
+- Roles: fuente única en `packages/shared/src/roles.ts`; la pertenencia a un grupo se pregunta con `tieneRol(rol, GRUPO)`, nunca con listas literales (detalle en la skill `erp-rbac-permisos`).
+
+## Skills del proyecto
+
+Se activan solo en su dominio y siguen las reglas globales de herramientas. Están en `.claude/skills/` (algunas copiadas en `.agents/skills/` para Codex; si cambias una, cambia las dos).
+
+| Dominio | Skill principal | Complementarias |
+|---|---|---|
+| Verificación y tests | `erp-verificacion-tandas` | `erp-batch-verify`, `erp-surgical-debug` |
+| Esquema y migraciones | `erp-db-migraciones` | `erp-db-schema-slice` |
+| Permisos | `erp-rbac-permisos` | — |
+| Multiempresa | `erp-aislamiento-multiempresa` | — |
+| Contabilidad | `erp-contabilidad-ledger` | — |
+| Facturas e importes | `erp-facturas-importes` | — |
+| Obra y proveedores | `erp-obra-proveedores` | — |
+| OCR y documentos | `erp-ocr-documentos` | — |
+| Servidor MCP | `erp-mcp-cerebro` | `erp-pattern-clone` |
+| Cierre de fase | `erp-obsidian-github-close` | `erp-two-tier-execution`, `erp-token-saver`, `erp-invariants-guard` |
+
+En `erp-two-tier-execution`, el Bloque A (migración, cálculo puro, contabilidad, concurrencia, multiempresa) se queda en Claude; el Bloque B (DTOs, vistas, tools MCP, tests complementarios) es el candidato a delegar en Codex.
+
+## Sincronización con Obsidian
+
+- Bóveda canónica: `C:\Obsidian\ERP contruccion`. Al cerrar una fase se actualizan solo las notas afectadas (skill `erp-obsidian-github-close`).
+- Existe una copia antigua en `C:\dev\ERP de cosntruccion`: no se escribe en ella.
 
 ## Entornos de desarrollo
 
