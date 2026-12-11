@@ -51,6 +51,10 @@ Se activan solo en su dominio y siguen las reglas globales de herramientas. Est�
 
 En `erp-two-tier-execution`, el Bloque A (migración, cálculo puro, contabilidad, concurrencia, multiempresa) se queda en Claude; el Bloque B (DTOs, vistas, tools MCP, tests complementarios) es el candidato a delegar en Codex.
 
+### Plugin `superpowers` (jerarquía)
+
+El plugin `superpowers@superpowers-marketplace` (declarado en `.claude/settings.json`) aporta el flujo de planificación y verificación: `brainstorming`, `writing-plans`, `subagent-driven-development`, `systematic-debugging` y `verification-before-completion`. **Las skills `erp-*` y las reglas de este `CLAUDE.md` tienen prioridad** sobre ellas en invariantes técnicos, importes con `BigInt`, migraciones, la bóveda canónica `C:\Obsidian\ERP contruccion` y la verificación por tandas. Si chocan, manda la skill `erp-*` o este archivo.
+
 ## Sincronización con Obsidian
 
 - Bóveda canónica: `C:\Obsidian\ERP contruccion`. Al cerrar una fase se actualizan solo las notas afectadas (skill `erp-obsidian-github-close`).
