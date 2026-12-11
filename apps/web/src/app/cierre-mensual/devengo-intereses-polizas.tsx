@@ -113,6 +113,10 @@ export function PanelDevengoInteresesPolizas({
   const esPreparador = !!viva && viva.preparadoPor === user?.id;
   const error = propuesta.error ?? lista.error;
   const lineas = viva ? viva.lineas : (p?.lineas ?? []);
+  // Fase 39: fin del periodo pactado de liquidación (solo viene en la propuesta).
+  const prevista = new Map(
+    (p?.lineas ?? []).map((l) => [l.creditLineId, l.liquidacionPrevista]),
+  );
 
   return (
     <section
@@ -141,6 +145,7 @@ export function PanelDevengoInteresesPolizas({
               <th className="text-right">Días</th>
               <th className="text-right">Tipo</th>
               <th className="text-right">Intereses</th>
+              <th>Liquidación prevista</th>
               <th>Cuenta</th>
             </tr>
           </thead>
@@ -157,6 +162,13 @@ export function PanelDevengoInteresesPolizas({
                 <td className="text-right font-mono">{l.tipo} %</td>
                 <td className="text-right font-mono">
                   {eurosCentimos(l.importeCentimos)}
+                </td>
+                <td data-testid={`liquidacion-prevista-${l.referencia}`}>
+                  {(() => {
+                    const d =
+                      l.liquidacionPrevista ?? prevista.get(l.creditLineId);
+                    return d ? formatDate(d) : '—';
+                  })()}
                 </td>
                 <td>
                   {l.cuenta} / {l.contrapartida}

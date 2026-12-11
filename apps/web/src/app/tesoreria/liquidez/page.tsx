@@ -6,13 +6,17 @@ import {
   CATEGORIAS_LIQUIDEZ,
   CATEGORIA_LIQUIDEZ_LABELS,
   ESCENARIO_LIQUIDEZ_LABELS,
+  PERIODICIDADES_INTERESES,
+  PERIODICIDAD_INTERESES_LABELS,
   TIPOS_MOVIMIENTO_POLIZA,
   TIPO_MOVIMIENTO_POLIZA_LABELS,
   type ConfiguracionLiquidezDto,
   type LineaCreditoDto,
   type LiquidezDto,
   type MovimientoPolizaDto,
+  type PeriodicidadIntereses,
   type TipoMovimientoPoliza,
+  periodoLiquidacionPactado,
 } from '@erp/shared';
 import {
   bancaApi,
@@ -393,6 +397,8 @@ function Polizas({ cuentas }: { cuentas: { id: string; name: string }[] }) {
   const [dispuesto, setDispuesto] = useState('');
   const [inicio, setInicio] = useState(hoy);
   const [vencimiento, setVencimiento] = useState('');
+  const [periodicidad, setPeriodicidad] =
+    useState<PeriodicidadIntereses>('mensual');
   const [nuevoDispuesto, setNuevoDispuesto] = useState<Record<string, string>>(
     {},
   );
@@ -418,6 +424,7 @@ function Polizas({ cuentas }: { cuentas: { id: string; name: string }[] }) {
           dispuesto: dispuesto.trim() ? num(dispuesto) : 0,
           inicio,
           vencimiento,
+          periodicidadIntereses: periodicidad,
         },
         clave.current,
       ),
@@ -444,7 +451,7 @@ function Polizas({ cuentas }: { cuentas: { id: string; name: string }[] }) {
       setMotivo('');
       toast(
         p.activa
-          ? `Póliza ${p.referencia}: dispuesto ${formatEur(p.dispuesto)}`
+          ? `Póliza ${p.referencia}: dispuesto ${formatEur(p.dispuesto)} · liquidación ${p.periodicidadIntereses}`
           : `Póliza ${p.referencia} cancelada`,
       );
       refrescar();
@@ -543,6 +550,20 @@ function Polizas({ cuentas }: { cuentas: { id: string; name: string }[] }) {
             onChange={(e) => setVencimiento(e.target.value)}
             aria-label="Vencimiento"
           />
+          <select
+            className={selectCls}
+            value={periodicidad}
+            onChange={(e) =>
+              setPeriodicidad(e.target.value as PeriodicidadIntereses)
+            }
+            aria-label="Periodicidad de liquidación de intereses"
+          >
+            {PERIODICIDADES_INTERESES.map((x) => (
+              <option key={x} value={x}>
+                {PERIODICIDAD_INTERESES_LABELS[x]}
+              </option>
+            ))}
+          </select>
           <button
             type="submit"
             className={btnPrimaryCls}
@@ -582,6 +603,12 @@ function Polizas({ cuentas }: { cuentas: { id: string; name: string }[] }) {
                 <tr key={p.id} className="border-t border-gray-100">
                   <td className="px-3 py-1.5">
                     {p.entidad} · {p.referencia}
+                    <span
+                      className="block text-xs text-gray-500"
+                      data-testid={`periodicidad-${p.referencia}`}
+                    >
+                      Liquidación {p.periodicidadIntereses}
+                    </span>
                     {!p.activa && (
                       <span className="block text-xs text-gray-500">
                         cancelada {p.canceladaEl && formatDate(p.canceladaEl)}
@@ -604,6 +631,32 @@ function Polizas({ cuentas }: { cuentas: { id: string; name: string }[] }) {
                     {p.activa && (
                       <span className="flex flex-wrap justify-end gap-1">
                         <Autorizado accion="editar" recurso="banca">
+                          <select
+                            className={selectCls}
+                            value={p.periodicidadIntereses}
+                            disabled={ocupado}
+                            onChange={(e) => {
+                              const v = e.target.value as PeriodicidadIntereses;
+                              if (
+                                !can('editar', 'banca') ||
+                                v === p.periodicidadIntereses ||
+                                ocupado ||
+                                !guarda.intentar()
+                              )
+                                return;
+                              actualizar.mutate({
+                                p,
+                                cambio: { periodicidadIntereses: v },
+                              });
+                            }}
+                            aria-label={`Periodicidad de ${p.referencia}`}
+                          >
+                            {PERIODICIDADES_INTERESES.map((x) => (
+                              <option key={x} value={x}>
+                                {x}
+                              </option>
+                            ))}
+                          </select>
                           <input
                             className={`${inputCls} w-24`}
                             placeholder="Dispuesto"
@@ -722,18 +775,39 @@ function MovimientosPoliza({ polizas }: { polizas: LineaCreditoDto[] }) {
       queryKey: ['tesoreria', 'polizas', polizaId, 'movimientos'],
     });
   };
+  // Fase 39: siguiente periodo pactado (desde la última liquidación vigente).
+  const liquidadoHasta =
+    (movimientos.data ?? [])
+      .filter(
+        (m) =>
+          m.tipo === 'intereses' && m.estado === 'vigente' && m.periodoHasta,
+      )
+      .map((m) => m.periodoHasta!)
+      .sort()
+      .at(-1) ?? null;
+  const pactado =
+    poliza && movimientos.isSuccess
+      ? periodoLiquidacionPactado({
+          inicio: poliza.inicio,
+          vencimiento: poliza.vencimiento,
+          liquidadoHasta,
+          periodicidad: poliza.periodicidadIntereses,
+        })
+      : null;
   const registrar = useMutation({
-    mutationFn: () =>
+    mutationFn: (periodoPactado: boolean) =>
       bancaApi.registrarMovimientoPoliza(
         polizaId,
-        {
-          tipo,
-          fecha,
-          ...(importe.trim() ? { importe: num(importe) } : {}),
-          ...(tipo === 'intereses'
-            ? { periodoDesde: desde, periodoHasta: hasta }
-            : {}),
-        },
+        periodoPactado
+          ? { tipo: 'intereses', fecha, periodoPactado: true }
+          : {
+              tipo,
+              fecha,
+              ...(importe.trim() ? { importe: num(importe) } : {}),
+              ...(tipo === 'intereses'
+                ? { periodoDesde: desde, periodoHasta: hasta }
+                : {}),
+            },
         poliza?.version,
         clave.current,
       ),
@@ -860,11 +934,42 @@ function MovimientosPoliza({ polizas }: { polizas: LineaCreditoDto[] }) {
                 !guarda.intentar()
               )
                 return;
-              registrar.mutate();
+              registrar.mutate(false);
             }}
           >
             Contabilizar
           </button>
+          {tipo === 'intereses' && poliza && (
+            <button
+              type="button"
+              className={btnGhostCls}
+              disabled={
+                ocupado || !pactado || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)
+              }
+              title={
+                pactado
+                  ? `${formatDate(pactado.desde)} – ${formatDate(pactado.fechaLiquidacion)}`
+                  : 'Liquidada hasta el vencimiento'
+              }
+              onClick={() => {
+                if (!can('crear', 'banca') || ocupado || !guarda.intentar())
+                  return;
+                registrar.mutate(true);
+              }}
+            >
+              Liquidar periodo pactado
+            </button>
+          )}
+          {tipo === 'intereses' && pactado && (
+            <span
+              className="text-xs text-gray-600"
+              data-testid="periodo-pactado"
+            >
+              Periodo pactado ({poliza!.periodicidadIntereses}):{' '}
+              {formatDate(pactado.desde)} –{' '}
+              {formatDate(pactado.fechaLiquidacion)}
+            </span>
+          )}
           {tipo === 'intereses' && propuesta.data && (
             <span className="text-xs text-gray-600">
               Propuesta: {formatEur(propuesta.data.intereses)} (
