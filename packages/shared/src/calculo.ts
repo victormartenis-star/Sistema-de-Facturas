@@ -1787,6 +1787,12 @@ export interface SociedadConsolidable {
   metodo: MetodoConsolidacion;
   /** Participación del grupo, 0,01–100 con 2 decimales. */
   participacionPct: Importe;
+  /**
+   * Fase 40.1: participación efectiva exacta de la dominante (cadena de
+   * titulares). Si se indica, los socios externos de la integración global
+   * se calculan con ella en lugar de `participacionPct`.
+   */
+  participacionEfectiva?: { num: bigint; den: bigint };
   saldos: SaldoCuenta[];
 }
 
@@ -1915,12 +1921,15 @@ export function consolidarEstados(p: {
       if (masa === 'patrimonio') patrimonio += -v;
       if (masa === 'ingreso' || masa === 'gasto') resultado += -v;
     }
-    if (!proporcional && pctCent < 10_000n) {
-      const externos = 10_000n - pctCent;
+    const ef = s.participacionEfectiva;
+    const [extNum, extDen] = ef
+      ? [ef.den - ef.num, ef.den]
+      : [10_000n - pctCent, 10_000n];
+    if (!proporcional && extNum > 0n) {
       minoritarios.push({
         companyId: s.companyId,
-        patrimonio: mulDivRound(patrimonio, externos, 10_000n),
-        resultado: mulDivRound(resultado, externos, 10_000n),
+        patrimonio: mulDivRound(patrimonio, extNum, extDen),
+        resultado: mulDivRound(resultado, extNum, extDen),
       });
     }
   }

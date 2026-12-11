@@ -14,6 +14,7 @@
  */
 
 import { z } from 'zod';
+import { titularMiembroSchema } from './participaciones-indirectas';
 import type { Transiciones } from './maquina-estados';
 import { userCreateSchema } from './auth';
 import type {
@@ -162,6 +163,8 @@ const inversionCampos = {
 
 export const miembroCreateSchema = z.object({
   companyId: z.string().uuid(),
+  /** Fase 40.1: titular directo (otra sociedad del grupo); null = dominante. */
+  titularCompanyId: titularMiembroSchema,
   participacionPct: porcentaje,
   metodo: z.enum(METODOS_CONSOLIDACION).default('global'),
   fechaAlta: fecha,
@@ -173,6 +176,7 @@ export const miembroUpdateSchema = z
   .object({
     participacionPct: porcentaje.optional(),
     metodo: z.enum(METODOS_CONSOLIDACION).optional(),
+    titularCompanyId: titularMiembroSchema,
     fechaBaja: fecha.nullish(),
     ...inversionCampos,
   })
@@ -373,6 +377,11 @@ export interface InversionPatrimonioDto extends Omit<
   fechaAdquisicion: string;
   /** El PN a la toma de control se tomó del mayor (no se informó a mano). */
   patrimonioDelMayor: boolean;
+  /** Fase 40.1: titular directo (null = dominante) y % efectivo (6 decimales). */
+  titularCompanyId: string | null;
+  participacionEfectivaPct: string;
+  /** Fase 40.1: socios externos indirectos en la variación del PN (céntimos). */
+  sociosExternosIndirectosCentimos: string | null;
   ajustes: {
     concepto: string;
     lineas: { cuenta: string; debe: number; haber: number }[];
@@ -395,7 +404,10 @@ export interface MiembroGrupoDto {
   companyId: string;
   nombre: string;
   nif: string;
+  /** Porcentaje directo del titular. */
   participacionPct: number;
+  /** Fase 40.1: titular directo; null = la dominante. */
+  titularCompanyId: string | null;
   metodo: MetodoConsolidacion;
   fechaAlta: string;
   fechaBaja: string | null;

@@ -813,6 +813,13 @@
       "when": 1796986423869,
       "tag": "0115_fase40_check_divisa_completa",
       "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "7",
+      "when": 1796991800046,
+      "tag": "0116_fase40_1_participaciones_indirectas",
+      "breakpoints": true
     }
   ]
 }

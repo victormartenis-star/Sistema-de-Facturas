@@ -6281,6 +6281,12 @@ export const corporateGroupMembers = pgTable(
     memberCompanyId: uuid('member_company_id')
       .notNull()
       .references(() => companies.id),
+    /**
+     * Opción 3 · Fase 40.1: titular directo de la participación (otra
+     * sociedad del grupo). Null = la dominante. `ownership_pct` es siempre
+     * el porcentaje directo del titular; el efectivo se calcula por cadena.
+     */
+    parentCompanyId: uuid('parent_company_id').references(() => companies.id),
     ownershipPct: numeric('ownership_pct', {
       precision: 5,
       scale: 2,
@@ -6337,6 +6343,14 @@ export const corporateGroupMembers = pgTable(
       .on(t.groupId, t.memberCompanyId)
       .where(sql`end_date IS NULL`),
     index('corporate_group_members_company_idx').on(t.memberCompanyId),
+    index('corporate_group_members_parent_idx').on(
+      t.groupId,
+      t.parentCompanyId,
+    ),
+    check(
+      'corporate_group_members_titular',
+      sql`${t.parentCompanyId} IS NULL OR ${t.parentCompanyId} <> ${t.memberCompanyId}`,
+    ),
     check(
       'corporate_group_members_pct',
       sql`${t.ownershipPct} >= 0.01 AND ${t.ownershipPct} <= 100`,
