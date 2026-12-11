@@ -27,6 +27,7 @@ function json(cuerpo: unknown, estado = 200): Response {
 }
 
 const GRUPO = '66666666-6666-4666-8666-666666666666';
+const TITULAR = '77777777-7777-4777-8777-777777777777';
 
 describe('herramientas MCP de consolidación', () => {
   const fetchMock = vi.fn();
@@ -210,6 +211,117 @@ describe('herramientas MCP de consolidación', () => {
     expect(nada.structuredContent).toMatchObject({
       errorCode: 'HOLDING_MEMBER_NOT_FOUND',
     });
+  });
+
+  it('participaciones: GET con hasta en la query y structuredContent completo', async () => {
+    const dto = {
+      grupoId: GRUPO,
+      dominanteId: 'A',
+      hasta: '2026-12-31',
+      miembros: [
+        {
+          companyId: 'C',
+          nombre: 'Nieta',
+          titularCompanyId: 'B',
+          titularNombre: 'Filial',
+          nivel: 2,
+          cadena: ['A', 'B', 'C'],
+          metodo: 'global',
+          participacionDirectaPct: '60.00',
+          participacionEfectivaPct: '48.000000',
+          sociosExternosPct: '52.000000',
+          version: 3,
+        },
+      ],
+    };
+    fetchMock.mockResolvedValueOnce(json(dto));
+    const r = await herramientas().get('participaciones_grupo')!({
+      grupoId: GRUPO,
+      hasta: '2026-12-31',
+    });
+    expect(r.isError).toBeFalsy();
+    expect(r.structuredContent).toEqual(dto);
+    const url = String(fetchMock.mock.calls[0][0]);
+    expect(url).toContain(
+      `/holding/grupos/${GRUPO}/participaciones?hasta=2026-12-31`,
+    );
+  });
+
+  it.each([
+    'OWNERSHIP_CHAIN_CYCLE',
+    'OWNERSHIP_PARENT_NOT_MEMBER',
+    'OWNERSHIP_PARENT_NOT_GLOBAL',
+    'OWNERSHIP_INDIRECT_METHOD_UNSUPPORTED',
+  ])('%s llega con isError y errorCode', async (codigo) => {
+    fetchMock
+      .mockResolvedValueOnce(
+        json({
+          id: GRUPO,
+          miembros: [{ id: 'M1', companyId: 'C', fechaBaja: null, version: 4 }],
+        }),
+      )
+      .mockResolvedValueOnce(
+        json({ status: 422, errorCode: codigo, detail: 'Cadena' }, 422),
+      );
+    const r = await herramientas().get('configurar_participacion')!({
+      grupoId: GRUPO,
+      companyId: 'C',
+      titularCompanyId: TITULAR,
+    });
+    expect(r.isError).toBe(true);
+    expect(r.structuredContent).toMatchObject({ errorCode: codigo });
+    const [, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toEqual({
+      titularCompanyId: TITULAR,
+    });
+    expect(cabeceras(1)['If-Match']).toBe('"4"');
+  });
+
+  it('configurar titular: sin If-Match si la versión no es entera positiva', async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        json({
+          id: GRUPO,
+          miembros: [{ id: 'M1', companyId: 'C', fechaBaja: null, version: 0 }],
+        }),
+      )
+      .mockResolvedValueOnce(json({ id: GRUPO, miembros: [] }));
+    await herramientas().get('configurar_participacion')!({
+      grupoId: GRUPO,
+      companyId: 'C',
+      titularCompanyId: null,
+    });
+    expect(cabeceras(1)['If-Match']).toBeUndefined();
+    const [, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toEqual({ titularCompanyId: null });
+  });
+
+  it('integrar con titular: POST con Idempotency-Key y titularCompanyId', async () => {
+    fetchMock.mockResolvedValueOnce(json({ id: GRUPO, miembros: [] }));
+    await herramientas().get('integrar_sociedad_grupo')!({
+      grupoId: GRUPO,
+      companyId: '88888888-8888-4888-8888-888888888888',
+      participacionPct: 60,
+      metodo: 'global',
+      fechaAlta: '2026-01-01',
+      titularCompanyId: TITULAR,
+    });
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toContain(`/holding/grupos/${GRUPO}/miembros`);
+    expect(init.method).toBe('POST');
+    expect(cabeceras(0)['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/);
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      titularCompanyId: TITULAR,
+    });
+  });
+
+  it('participaciones: fecha inválida falla sin llamar a la API', async () => {
+    const r = await herramientas().get('participaciones_grupo')!({
+      grupoId: GRUPO,
+      hasta: '31/12/2026',
+    });
+    expect(r.isError).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('detalle de Group Reporting: tolera snapshots sin campos nuevos', async () => {

@@ -10,6 +10,7 @@ import {
   tipoCambioUpdateSchema,
   type EstadosConsolidadosDto,
   type GrupoDto,
+  type ParticipacionesGrupoDto,
   type SociedadAccesibleDto,
   type SociedadDto,
   type TesoreriaGrupoDto,
@@ -37,6 +38,13 @@ const fecha = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
   .describe('AAAA-MM-DD');
+/** Fase 40.1: errores de la cadena de titulares (422, llegan con isError). */
+const ERRORES_CADENA =
+  'Errores de cadena (422): OWNERSHIP_CHAIN_CYCLE (la cadena vuelve sobre sí ' +
+  'misma), OWNERSHIP_PARENT_NOT_MEMBER (el titular no es la dominante ni un miembro ' +
+  'vigente), OWNERSHIP_PARENT_NOT_GLOBAL (el titular no se integra globalmente), ' +
+  'OWNERSHIP_INDIRECT_METHOD_UNSUPPORTED (una participación indirecta exige global).';
+
 const periodo = {
   grupoId: z.string().uuid(),
   desde: fecha,
@@ -56,7 +64,8 @@ export function registrarHolding(server: McpServer) {
       description:
         'Grupos (holding) de la sociedad del usuario con sus sociedades ' +
         'miembro (% de participación, método global o proporcional, alta y ' +
-        'baja, y si hay permiso de consolidación vigente), más las sociedades ' +
+        'baja, titularCompanyId —titular directo; null = la dominante— y si ' +
+        'hay permiso de consolidación vigente), más las sociedades ' +
         'accesibles para integrar.',
       inputSchema: {},
       annotations: { readOnlyHint: true },
@@ -163,7 +172,9 @@ export function registrarHolding(server: McpServer) {
         'Admin o gerente. Exige permiso de consolidación sobre la sociedad ' +
         '(HOLDING_COMPANY_ACCESS_DENIED). Con costeInversion se elimina la inversión ' +
         'contra el patrimonio neto (fondo de comercio y socios externos); la puesta en ' +
-        'equivalencia lo exige.',
+        'equivalencia lo exige. titularCompanyId (opcional; null = la dominante) fija el ' +
+        'titular directo para participaciones indirectas. ' +
+        ERRORES_CADENA,
       inputSchema: { grupoId: z.string().uuid(), ...miembroCreateSchema.shape },
       annotations: { readOnlyHint: false, idempotentHint: false },
     },
@@ -186,8 +197,10 @@ export function registrarHolding(server: McpServer) {
         'control, coste y cuenta de la inversión o PN de adquisición (moneda funcional; ' +
         'null = del mayor), ajusteValorRazonable (plusvalías netas asignadas) y ' +
         'vidaUtilFondoComercioMeses (NOFCAC: 120; null = no amortiza). ' +
-        'costeInversion=null desactiva la eliminación. Lee la versión ' +
-        'del miembro y envía If-Match. La matriz no se modifica (HOLDING_PARENT_IMMUTABLE).',
+        'costeInversion=null desactiva la eliminación. titularCompanyId cambia el ' +
+        'titular directo (null = la dominante). Lee la versión ' +
+        'del miembro y envía If-Match. La matriz no se modifica (HOLDING_PARENT_IMMUTABLE). ' +
+        ERRORES_CADENA,
       inputSchema: {
         grupoId: z.string().uuid(),
         companyId: z.string().uuid().describe('Sociedad miembro'),
@@ -213,6 +226,29 @@ export function registrarHolding(server: McpServer) {
           headers: siVersion(m.version),
         });
       }),
+  );
+
+  server.registerTool(
+    'participaciones_grupo',
+    {
+      title: 'Participaciones directas e indirectas del grupo',
+      description:
+        'Fase 40.1. Cadena de titulares de cada miembro vigente a una fecha: titular ' +
+        'directo (null = la dominante), nivel, cadena de sociedades desde la dominante, ' +
+        'método, % directo, % efectivo de la dominante y % de socios externos (texto con ' +
+        'hasta 6 decimales, sin flotantes) y versión del miembro. Los socios externos ' +
+        'indirectos en importe (sociosExternosIndirectosCentimos) están en ' +
+        'group_reporting_detalle → inversionPatrimonio. ' +
+        ERRORES_CADENA,
+      inputSchema: { grupoId: z.string().uuid(), hasta: fecha },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ grupoId, hasta }) =>
+      ejecutar(() =>
+        pedir<ParticipacionesGrupoDto>(
+          `/holding/grupos/${grupoId}/participaciones${query({ hasta: fecha.parse(hasta) })}`,
+        ),
+      ),
   );
 
   server.registerTool(
