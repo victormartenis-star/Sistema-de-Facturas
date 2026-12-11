@@ -799,6 +799,20 @@
       "when": 1796928232654,
       "tag": "0113_periodicidad_liquidacion_polizas",
       "breakpoints": true
+    },
+    {
+      "idx": 114,
+      "version": "7",
+      "when": 1796985995121,
+      "tag": "0114_fase40_transitos_divisa",
+      "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "7",
+      "when": 1796986423869,
+      "tag": "0115_fase40_check_divisa_completa",
+      "breakpoints": true
     }
   ]
 }

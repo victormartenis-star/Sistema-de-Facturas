@@ -86,6 +86,7 @@ export * from './revaloracion-divisas';
 export * from './devengo-intereses-polizas';
 export * from './periodicidad-polizas';
 export * from './cierre-analitico';
+export * from './fase40';
 export * from './banca-electronica';
 export * from './eam';
 export * from './grc';

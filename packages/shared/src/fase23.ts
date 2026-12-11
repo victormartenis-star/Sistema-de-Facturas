@@ -45,6 +45,11 @@ import {
 import { toCsv, type ExportColumn } from './exportacion';
 import type { Transiciones } from './maquina-estados';
 import type { EstadosConsolidadosDto } from './consolidacion';
+import type {
+  AjusteTransitoDivisaDto,
+  CasacionDivisaDto,
+  ClaseCasacionDivisa,
+} from './fase40';
 
 type Importe = string | number;
 
@@ -1459,7 +1464,8 @@ export interface AjusteTransitoDto {
   lineas: { cuenta: string; debe: number; haber: number }[];
   partidas: {
     numero: string;
-    clase: ClaseCasacionSaldos;
+    /** Fase 40: en divisa también `diferencia_cambio`. */
+    clase: ClaseCasacionSaldos | ClaseCasacionDivisa;
     instrumento: InstrumentoTransito | null;
     fechaMovimiento: string | null;
     importe: number;
@@ -1468,6 +1474,12 @@ export interface AjusteTransitoDto {
   motivoAnulacion: string | null;
   aplicadoEn: string;
   version: number;
+  /**
+   * Fase 40: par con monedas distintas. `cobroEnTransito` va en la moneda
+   * del vendedor, `pagoEnTransito` en la del comprador y `lineas` en la de
+   * presentación. Null en un par de la misma moneda.
+   */
+  divisa: AjusteTransitoDivisaDto | null;
 }
 
 export interface ParCasacionSaldosDto extends CasacionSaldosCalculo {
@@ -1477,8 +1489,16 @@ export interface ParCasacionSaldosDto extends CasacionSaldosCalculo {
   compradorNombre: string;
   monedaVendedor: string;
   monedaComprador: string;
-  /** Las dos sociedades no comparten moneda: no se propone ajuste. */
+  /**
+   * Las dos sociedades no comparten moneda. Desde la Fase 40 el par se casa
+   * en `divisa` (moneda de presentación, tipos de cierre); los importes de
+   * la Fase 23 de este par mezclan monedas y son solo orientativos.
+   */
   monedasDistintas: boolean;
+  /** Fase 40: casación en moneda de presentación (null si comparten moneda). */
+  divisa: CasacionDivisaDto | null;
+  /** Fase 40: monedas distintas sin tipo de cierre de consolidación. */
+  faltaTipoCierre: boolean;
   /** Ajuste de tránsito que se aplicaría ahora (null si no hay tránsito). */
   propuesta: {
     cobroEnTransito: number;

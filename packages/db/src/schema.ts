@@ -6609,6 +6609,28 @@ export const intercompanyTransitAdjustments = pgTable(
     lines: jsonb('lines').notNull(),
     /** Partidas que lo justifican (documento, clase, instrumento, importe). */
     items: jsonb('items').notNull(),
+    /**
+     * Fase 40 (tránsito en divisa): moneda del comprador cuando difiere de la
+     * del vendedor. Entonces `collection_in_transit` va en la moneda del
+     * vendedor, `payment_in_transit` en la del comprador y `lines` en la de
+     * presentación del grupo. Null = par de la misma moneda (Fase 23).
+     */
+    buyerCurrency: char('buyer_currency', { length: 3 }),
+    /** Moneda de presentación del grupo al aplicar (solo en divisa). */
+    presentationCurrency: char('presentation_currency', { length: 3 }),
+    /** Tipos de cierre usados (presentación por 1 de la moneda funcional). */
+    sellerClosingRate: numeric('seller_closing_rate', {
+      precision: 18,
+      scale: 8,
+    }),
+    buyerClosingRate: numeric('buyer_closing_rate', {
+      precision: 18,
+      scale: 8,
+    }),
+    /** Diferencia de cambio del par en presentación (6680 si > 0, 7680 si < 0). */
+    fxDifference: numeric('fx_difference', { precision: 14, scale: 2 })
+      .notNull()
+      .default('0'),
     fingerprint: text('fingerprint').notNull(),
     status: varchar('status', { length: 10 }).notNull().default('aplicado'),
     cancelReason: varchar('cancel_reason', { length: 240 }),
@@ -6642,10 +6664,29 @@ export const intercompanyTransitAdjustments = pgTable(
       sql`${t.status} IN ('aplicado', 'anulado')
         AND (${t.status} = 'anulado') = (${t.cancelReason} IS NOT NULL)
         AND ${t.collectionInTransit} >= 0 AND ${t.paymentInTransit} >= 0
-        AND (${t.collectionInTransit} > 0 OR ${t.paymentInTransit} > 0)
+        AND (${t.collectionInTransit} > 0 OR ${t.paymentInTransit} > 0
+          OR ${t.fxDifference} <> 0)
         AND ${t.periodTo} >= ${t.periodFrom}
         AND ${t.sellerCompanyId} <> ${t.buyerCompanyId}
         AND ${t.currency} ~ '^[A-Z]{3}$' AND ${t.version} >= 1`,
+    ),
+    check(
+      'intercompany_transit_adjustments_divisa',
+      sql`(${t.buyerCurrency} IS NULL AND ${t.presentationCurrency} IS NULL
+          AND ${t.sellerClosingRate} IS NULL AND ${t.buyerClosingRate} IS NULL
+          AND ${t.fxDifference} = 0)
+        OR (${t.buyerCurrency} ~ '^[A-Z]{3}$' AND ${t.buyerCurrency} <> ${t.currency}
+          AND ${t.presentationCurrency} ~ '^[A-Z]{3}$'
+          AND ${t.sellerClosingRate} > 0 AND ${t.buyerClosingRate} > 0)`,
+    ),
+    // Un CHECK con NULL se da por cumplido: este cierra la divisa a medias
+    // (todos los campos de divisa juntos o ninguno, sin depender de NULL).
+    check(
+      'intercompany_transit_adjustments_divisa_completa',
+      sql`(${t.buyerCurrency} IS NULL) = (${t.presentationCurrency} IS NULL)
+        AND (${t.buyerCurrency} IS NULL) = (${t.sellerClosingRate} IS NULL)
+        AND (${t.buyerCurrency} IS NULL) = (${t.buyerClosingRate} IS NULL)
+        AND (${t.buyerCurrency} IS NOT NULL OR ${t.fxDifference} = 0)`,
     ),
   ],
 );
