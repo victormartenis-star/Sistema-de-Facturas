@@ -41,7 +41,6 @@ En `erp-two-tier-execution`, el Bloque A (migración, cálculo puro, contabilida
 ## Sincronización con Obsidian
 
 - Bóveda canónica: `C:\Obsidian\ERP contruccion`. Al cerrar una fase se actualizan solo las notas afectadas (skill `erp-obsidian-github-close`).
-- Existe una copia antigua en `C:\dev\ERP de cosntruccion`: no se escribe en ella.
 
 ## Entornos de desarrollo
 

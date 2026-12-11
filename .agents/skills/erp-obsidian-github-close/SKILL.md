@@ -5,7 +5,7 @@ description: Actualiza la bóveda de Obsidian con la fase completada y sube los 
 
 # Cierre en Bóveda de Obsidian y GitHub
 
-1. **Bóveda de Obsidian (`C:\Obsidian\ERP contruccion`; no uses la copia de `C:\dev\ERP de cosntruccion`):**
+1. **Bóveda de Obsidian (`C:\Obsidian\ERP contruccion`):**
    - Actualiza solo las notas directamente afectadas (nota de la fase/certificación, Plan Maestro si cambia estado, Base de Datos/MCP si hay migración o tools nuevas, y `Pendiente`).
    - Sé conciso: tablas de resumen, migración aplicada, endpoints/tools y resultados de tests.
 
