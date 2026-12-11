@@ -1,0 +1,112 @@
+{
+  // Depuración de erp-dintel. Panel Ejecutar y depurar (Ctrl+Shift+D) → elegir configuración → F5.
+  "version": "0.2.0",
+  "configurations": [
+    // ---------- API NestJS ----------
+    {
+      "name": "API: depurar (compila y arranca)",
+      "type": "node",
+      "request": "launch",
+      "preLaunchTask": "API: compilar",
+      "cwd": "${workspaceFolder}/apps/api",
+      "runtimeArgs": ["--env-file-if-exists=../../.env"],
+      "program": "${workspaceFolder}/apps/api/dist/main.js",
+      "sourceMaps": true,
+      "outFiles": [
+        "${workspaceFolder}/apps/api/dist/**/*.js",
+        "${workspaceFolder}/packages/*/dist/**/*.js"
+      ],
+      "skipFiles": ["<node_internals>/**", "**/node_modules/**"],
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Adjuntar a proceso Node",
+      "type": "node",
+      "request": "attach",
+      "processId": "${command:PickProcess}",
+      "sourceMaps": true,
+      "outFiles": [
+        "${workspaceFolder}/apps/*/dist/**/*.js",
+        "${workspaceFolder}/packages/*/dist/**/*.js"
+      ],
+      "skipFiles": ["<node_internals>/**"]
+    },
+
+    // ---------- Tests ----------
+    {
+      "name": "Jest integración: archivo actual",
+      "type": "node",
+      "request": "launch",
+      "preLaunchTask": "Compilar paquetes (shared + db)",
+      "cwd": "${workspaceFolder}/apps/api",
+      "program": "${workspaceFolder}/node_modules/jest/bin/jest.js",
+      "args": [
+        "-c",
+        "jest-e2e.config.js",
+        "--runInBand",
+        "${fileBasenameNoExtension}"
+      ],
+      "skipFiles": ["<node_internals>/**", "**/node_modules/**"],
+      "console": "integratedTerminal",
+      "internalConsoleOptions": "neverOpen"
+    },
+    {
+      "name": "Vitest: archivo actual",
+      "type": "node",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/${input:paqueteVitest}",
+      "program": "${workspaceFolder}/node_modules/vitest/vitest.mjs",
+      "args": ["run", "${file}"],
+      "autoAttachChildProcesses": true,
+      "smartStep": true,
+      "skipFiles": ["<node_internals>/**", "**/node_modules/**"],
+      "console": "integratedTerminal",
+      "internalConsoleOptions": "neverOpen"
+    },
+    {
+      "name": "Playwright: archivo actual",
+      "type": "node",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/apps/e2e",
+      "program": "${workspaceFolder}/node_modules/@playwright/test/cli.js",
+      "args": ["test", "${file}", "--headed", "--workers=1"],
+      "skipFiles": ["<node_internals>/**", "**/node_modules/**"],
+      "console": "integratedTerminal"
+    },
+
+    // ---------- Web Next.js 15 (según docs oficiales de Next 15.5) ----------
+    {
+      "name": "Web: depurar servidor (next dev)",
+      "type": "node-terminal",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/apps/web",
+      "command": "npm run dev"
+    },
+    {
+      "name": "Web: depurar cliente (Chrome)",
+      "type": "chrome",
+      "request": "launch",
+      "url": "http://localhost:3000",
+      "webRoot": "${workspaceFolder}/apps/web"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "API + Web servidor",
+      "configurations": [
+        "API: depurar (compila y arranca)",
+        "Web: depurar servidor (next dev)"
+      ],
+      "stopAll": true
+    }
+  ],
+  "inputs": [
+    {
+      "id": "paqueteVitest",
+      "type": "pickString",
+      "description": "¿A qué paquete pertenece el test?",
+      "options": ["packages/shared", "apps/web", "apps/mcp"],
+      "default": "packages/shared"
+    }
+  ]
+}
