@@ -36,6 +36,8 @@ export const CONTROLES_VOLATILES_CIERRE = [
   'periodificacion_costes',
   'revaloracion_divisas',
   'devengo_intereses_polizas',
+  'periodificacion_complementaria',
+  'cierre_copa',
 ] as const;
 
 export const MODOS_CIERRE_TECNICO = [
@@ -187,6 +189,24 @@ export const TAREAS_CIERRE: readonly DefinicionTareaCierre[] = [
     etiqueta: 'Intereses de pólizas devengados',
     descripcion:
       'Opción 3: con intereses de pólizas de crédito sin liquidar al corte, devengo del mes aprobado (6623 ↔ 5270 con reversión el día 1).',
+    tipo: 'automatica',
+    obligatoria: true,
+    admiteExcepcion: true,
+  },
+  {
+    codigo: 'periodificacion_complementaria',
+    etiqueta: 'Periodificación complementaria aprobada',
+    descripcion:
+      'Opción 3 · Fase 39: con servicios de subcontrata devengados sin facturar (o una complementaria en borrador), complementaria del mes aprobada (producción 4309/7050 y servicios 6070/4009 con reversión el día 1).',
+    tipo: 'automatica',
+    obligatoria: true,
+    admiteExcepcion: true,
+  },
+  {
+    codigo: 'cierre_copa',
+    etiqueta: 'CO-PA del mes cerrado',
+    descripcion:
+      'Opción 3 · Fase 39: con obras con presupuesto activo, CO-PA ejecutivo del mes congelado después de aprobar la complementaria.',
     tipo: 'automatica',
     obligatoria: true,
     admiteExcepcion: true,

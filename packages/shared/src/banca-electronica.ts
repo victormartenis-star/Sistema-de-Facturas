@@ -28,6 +28,10 @@ import {
   type HorizonteLiquidez,
 } from './banca';
 import { addDays } from './calculo';
+import {
+  periodicidadInteresesSchema,
+  type PeriodicidadIntereses,
+} from './periodicidad-polizas';
 import { centsToNumeric, fromCents, mulDivRound, toCents } from './dinero';
 
 type Importe = string | number;
@@ -881,6 +885,8 @@ export const lineaCreditoCreateSchema = z
     inicio: fecha,
     vencimiento: fecha,
     tipoInteresPct: z.number().finite().min(0).max(100).nullish(),
+    /** Fase 39 (0113): periodicidad pactada de liquidación (mensual por defecto). */
+    periodicidadIntereses: periodicidadInteresesSchema.optional(),
   })
   .refine((l) => l.vencimiento > l.inicio, {
     path: ['vencimiento'],
@@ -898,6 +904,8 @@ export const lineaCreditoUpdateSchema = z
     dispuesto: importeLinea.optional(),
     vencimiento: fecha.optional(),
     tipoInteresPct: z.number().finite().min(0).max(100).nullish(),
+    /** Fase 39 (0113): periodicidad pactada de liquidación. */
+    periodicidadIntereses: periodicidadInteresesSchema.optional(),
     /** Cancelar la póliza (exige dispuesto cero). */
     cancelar: z
       .object({ fecha, motivo: z.string().trim().min(3).max(240) })
@@ -1009,6 +1017,8 @@ export interface LineaCreditoDto {
   inicio: string;
   vencimiento: string;
   tipoInteresPct: number | null;
+  /** Fase 39 (0113): periodicidad pactada de liquidación de intereses. */
+  periodicidadIntereses: PeriodicidadIntereses;
   activa: boolean;
   canceladaEl: string | null;
   motivoCancelacion: string | null;

@@ -19,6 +19,10 @@ import { addDays, daysBetween } from './calculo';
 import type { ControlPrevio } from './cierre-mensual';
 import type { LineaPropuesta } from './contabilidad';
 import { centsToNumeric, mulDivRound } from './dinero';
+import {
+  finPeriodoLiquidacion,
+  type PeriodicidadIntereses,
+} from './periodicidad-polizas';
 
 /* ─────────────────────────── constantes ─────────────────────────── */
 
@@ -174,6 +178,8 @@ export interface PolizaAlCorte {
   movimientos: readonly EfectoDispuesto[];
   /** Fin (excluido) del último periodo de intereses liquidado vigente. */
   liquidadoHasta: string | null;
+  /** Fase 39 (0113): periodicidad pactada; sin ella, mensual. */
+  periodicidad?: PeriodicidadIntereses;
 }
 
 export interface LineaDevengoIntereses {
@@ -188,6 +194,8 @@ export interface LineaDevengoIntereses {
   numeros: bigint;
   tipo: string;
   importe: bigint;
+  /** Fase 39: fin del periodo pactado en que el banco liquida lo devengado. */
+  liquidacionPrevista?: string;
 }
 
 export interface CalculoDevengoIntereses {
@@ -254,6 +262,11 @@ export function calcularDevengoIntereses(p: {
       numeros: n.numeros,
       tipo: tipoInteresTexto(tipo),
       importe,
+      liquidacionPrevista: finPeriodoLiquidacion(
+        desde,
+        pol.periodicidad ?? 'mensual',
+        pol.vencimiento,
+      ),
     });
   }
   return {
@@ -476,6 +489,8 @@ export const lineaDevengoInteresesDtoSchema = z.object({
   importeCentimos: centimos,
   cuenta: z.literal('6623'),
   contrapartida: z.literal('5270'),
+  /** Fase 39: solo en la propuesta (fin del periodo pactado de liquidación). */
+  liquidacionPrevista: fecha.optional(),
 });
 export type LineaDevengoInteresesDto = z.infer<
   typeof lineaDevengoInteresesDtoSchema
@@ -553,6 +568,9 @@ export function lineaDevengoInteresesTexto(
     importeCentimos: l.importe.toString(),
     cuenta: CUENTAS_DEVENGO_INTERESES.gasto,
     contrapartida: CUENTAS_DEVENGO_INTERESES.acreedora,
+    ...(l.liquidacionPrevista
+      ? { liquidacionPrevista: l.liquidacionPrevista }
+      : {}),
   };
 }
 
@@ -569,13 +587,17 @@ export interface FlujoInteresesPoliza {
   pendiente: bigint;
 }
 
-/** Último día del mes de `iso`, o el vencimiento si es anterior. */
-function fechaLiquidacion(iso: string, vencimiento: string): string {
-  const [y, m] = iso.split('-').map(Number);
-  const primeroSiguiente =
-    m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
-  const finMes = addDays(primeroSiguiente, -1);
-  return vencimiento < finMes ? vencimiento : finMes;
+/**
+ * Último día del periodo pactado de liquidación que contiene `iso` (mes
+ * natural en 38.2; Fase 39: trimestre, semestre o año), o el vencimiento si
+ * es anterior.
+ */
+function fechaLiquidacion(
+  iso: string,
+  vencimiento: string,
+  periodicidad: PeriodicidadIntereses = 'mensual',
+): string {
+  return finPeriodoLiquidacion(iso, periodicidad, vencimiento);
 }
 
 /**
@@ -583,7 +605,7 @@ function fechaLiquidacion(iso: string, vencimiento: string): string {
  * incluidos) para la previsión de liquidez: lo devengado y no liquidado
  * hasta la víspera de `desde` (reconstruido con los movimientos) más los
  * intereses futuros por mes natural con el dispuesto actual. El banco
- * liquida a fin de mes (o al vencimiento): un tramo cuya liquidación cae
+ * liquida al fin del periodo pactado (Fase 39; mes por defecto) o al vencimiento: un tramo cuya liquidación cae
  * después de `hasta` queda fuera. Agrupado por póliza y fecha, en céntimos.
  */
 export function flujosInteresesPolizas(p: {
@@ -599,6 +621,9 @@ export function flujosInteresesPolizas(p: {
     );
   const vencimientos = new Map(
     p.polizas.map((x) => [x.creditLineId, x.vencimiento]),
+  );
+  const periodicidades = new Map(
+    p.polizas.map((x) => [x.creditLineId, x.periodicidad ?? 'mensual']),
   );
   const acumulado = new Map<string, FlujoInteresesPoliza>();
   const sumar = (
@@ -629,7 +654,10 @@ export function flujosInteresesPolizas(p: {
   for (const l of devengado.lineas) {
     const venc = vencimientos.get(l.creditLineId)!;
     // Vencida y sin liquidar: el banco la cobra ya (el primer día).
-    const fecha = venc < p.desde ? p.desde : fechaLiquidacion(p.desde, venc);
+    const fecha =
+      venc < p.desde
+        ? p.desde
+        : fechaLiquidacion(p.desde, venc, periodicidades.get(l.creditLineId));
     sumar(l.creditLineId, l.referencia, fecha, l.importe, l.importe);
   }
   const futura = previsionInteresesPolizas({
@@ -642,7 +670,11 @@ export function flujosInteresesPolizas(p: {
     sumar(
       t.creditLineId,
       t.referencia,
-      fechaLiquidacion(t.desde, vencimientos.get(t.creditLineId)!),
+      fechaLiquidacion(
+        t.desde,
+        vencimientos.get(t.creditLineId)!,
+        periodicidades.get(t.creditLineId),
+      ),
       t.importe,
       0n,
     );

@@ -84,6 +84,8 @@ export * from './control-presupuestario-obra';
 export * from './analitica-obra';
 export * from './revaloracion-divisas';
 export * from './devengo-intereses-polizas';
+export * from './periodicidad-polizas';
+export * from './cierre-analitico';
 export * from './banca-electronica';
 export * from './eam';
 export * from './grc';

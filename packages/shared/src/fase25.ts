@@ -1229,6 +1229,12 @@ export const movimientoPolizaSchema = z
     /** Base de cálculo de los intereses (actual/360 por defecto). */
     base: z.union([z.literal(360), z.literal(365)]).optional(),
     concepto: z.string().trim().max(200).optional(),
+    /**
+     * Fase 39: liquidar el siguiente periodo pactado de la póliza (desde la
+     * última liquidación hasta el fin del mes/trimestre/semestre/año o el
+     * vencimiento); excluye `periodoDesde`/`periodoHasta`.
+     */
+    periodoPactado: z.literal(true).optional(),
   })
   .refine((m) => m.tipo === 'intereses' || m.importe !== undefined, {
     path: ['importe'],
@@ -1237,9 +1243,11 @@ export const movimientoPolizaSchema = z
   .refine(
     (m) =>
       m.tipo !== 'intereses' ||
-      (m.periodoDesde !== undefined &&
-        m.periodoHasta !== undefined &&
-        m.periodoHasta > m.periodoDesde),
+      (m.periodoPactado === true
+        ? m.periodoDesde === undefined && m.periodoHasta === undefined
+        : m.periodoDesde !== undefined &&
+          m.periodoHasta !== undefined &&
+          m.periodoHasta > m.periodoDesde),
     {
       path: ['periodoHasta'],
       message: 'Los intereses llevan su período (desde < hasta)',
@@ -1248,7 +1256,9 @@ export const movimientoPolizaSchema = z
   .refine(
     (m) =>
       m.tipo === 'intereses' ||
-      (m.periodoDesde === undefined && m.periodoHasta === undefined),
+      (m.periodoDesde === undefined &&
+        m.periodoHasta === undefined &&
+        m.periodoPactado === undefined),
     { path: ['periodoDesde'], message: 'Solo los intereses llevan período' },
   );
 export type MovimientoPolizaInput = z.input<typeof movimientoPolizaSchema>;

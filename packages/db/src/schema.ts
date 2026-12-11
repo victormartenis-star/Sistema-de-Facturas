@@ -8799,6 +8799,16 @@ export const creditLines = pgTable(
     startDate: date('start_date').notNull(),
     maturityDate: date('maturity_date').notNull(),
     interestRatePct: numeric('interest_rate_pct', { precision: 6, scale: 3 }),
+    /**
+     * Opción 3 · Fase 39 (0113): periodicidad pactada de liquidación de
+     * intereses (periodos naturales: mes, trimestre, semestre o año; el
+     * vencimiento siempre liquida).
+     */
+    interestSettlementFrequency: varchar('interest_settlement_frequency', {
+      length: 10,
+    })
+      .notNull()
+      .default('mensual'),
     isActive: boolean('is_active').notNull().default(true),
     cancelledOn: date('cancelled_on'),
     cancelReason: varchar('cancel_reason', { length: 240 }),
@@ -8827,6 +8837,10 @@ export const creditLines = pgTable(
         AND ${t.maturityDate} > ${t.startDate}
         AND (${t.interestRatePct} IS NULL OR ${t.interestRatePct} BETWEEN 0 AND 100)
         AND (${t.isActive} OR (${t.cancelledOn} IS NOT NULL AND ${t.cancelReason} IS NOT NULL AND ${t.drawnAmount} = 0))`,
+    ),
+    check(
+      'credit_lines_periodicidad',
+      sql`${t.interestSettlementFrequency} IN ('mensual', 'trimestral', 'semestral', 'anual')`,
     ),
   ],
 );

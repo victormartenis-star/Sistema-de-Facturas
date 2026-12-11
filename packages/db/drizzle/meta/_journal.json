@@ -792,6 +792,13 @@
       "when": 1796924836491,
       "tag": "0112_intereses_polizas_liquidez",
       "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "7",
+      "when": 1796928232654,
+      "tag": "0113_periodicidad_liquidacion_polizas",
+      "breakpoints": true
     }
   ]
 }
