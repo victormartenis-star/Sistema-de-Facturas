@@ -3,11 +3,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import {
+  CLASE_CASACION_DIVISA_LABELS,
   CLASE_CASACION_SALDOS_LABELS,
   CLASES_CASACION_SALDOS,
   INSTRUMENTO_TRANSITO_LABELS,
   type AjusteTransitoDto,
+  type CasacionDivisaDto,
   type LineaNofcacComparada,
+  type ParCasacionSaldosDto,
 } from '@erp/shared';
 import {
   descargarEstadosNofcac,
@@ -16,6 +19,7 @@ import {
   holdingApi,
 } from '@/lib/api';
 import { nuevoUuid } from '@/lib/api-error';
+import { eurosCentimos } from '@/lib/importes';
 import { usePermisos } from '@/lib/permisos';
 import { useAvisarError, useToast } from '@/components/toast';
 import {
@@ -31,6 +35,112 @@ const PESTANAS: { id: Pestana; texto: string }[] = [
   { id: 'peq', texto: 'Puesta en equivalencia' },
   { id: 'completo', texto: 'Cuentas anuales NOFCAC' },
 ];
+
+/** Céntimos en texto con su moneda, sin pasar por flotantes. */
+const importeMoneda = (centimos: string, moneda: string) =>
+  eurosCentimos(centimos).replace(/ €$/, ` ${moneda}`);
+
+/**
+ * Fase 40: par con monedas distintas, casado en la moneda de presentación
+ * con los tipos de cierre del grupo (o aviso si falta alguno).
+ */
+function CasacionDivisa({ p }: { p: ParCasacionSaldosDto }) {
+  if (p.faltaTipoCierre || !p.divisa) {
+    return (
+      <p
+        className="border-b bg-amber-50 px-3 py-2 text-xs text-amber-800"
+        data-testid="falta-tipo-cierre"
+      >
+        Falta el tipo de cierre de consolidación de {p.monedaVendedor} o{' '}
+        {p.monedaComprador}: añádelo en los tipos de cambio del grupo para casar
+        el par en divisa y ajustarlo.
+      </p>
+    );
+  }
+  const d: CasacionDivisaDto = p.divisa;
+  const pres = d.monedaPresentacion;
+  return (
+    <div className="border-b" data-testid="casacion-divisa">
+      <div className="flex flex-wrap gap-3 px-3 py-2 text-xs text-gray-600">
+        <span>
+          Tipos de cierre: {p.monedaVendedor} {d.tasaVendedor} ·{' '}
+          {p.monedaComprador} {d.tasaComprador}
+        </span>
+        <span>
+          Cobrar {importeMoneda(d.cobrarNativoCentimos, p.monedaVendedor)} →{' '}
+          {importeMoneda(d.cobrarCentimos, pres)} · pagar{' '}
+          {importeMoneda(d.pagarNativoCentimos, p.monedaComprador)} →{' '}
+          {importeMoneda(d.pagarCentimos, pres)}
+        </span>
+        <span>Diferencia {importeMoneda(d.diferenciaCentimos, pres)}</span>
+        {d.cobroEnTransitoCentimos !== '0' && (
+          <span>
+            Cobro en tránsito{' '}
+            {importeMoneda(d.cobroEnTransitoCentimos, p.monedaVendedor)}
+          </span>
+        )}
+        {d.pagoEnTransitoCentimos !== '0' && (
+          <span>
+            Pago en tránsito{' '}
+            {importeMoneda(d.pagoEnTransitoCentimos, p.monedaComprador)}
+          </span>
+        )}
+        <span className="font-semibold" data-testid="diferencia-cambio">
+          Diferencia de cambio {importeMoneda(d.diferenciaCambioCentimos, pres)}
+        </span>
+      </div>
+      <table className="w-full text-sm">
+        <thead className="bg-gray-50 text-xs uppercase text-gray-500">
+          <tr>
+            <th className="px-3 py-2 text-left">Factura</th>
+            <th className="px-3 py-2 text-left">Clase</th>
+            <th className="px-3 py-2 text-right">
+              Pendiente vendedor ({p.monedaVendedor})
+            </th>
+            <th className="px-3 py-2 text-right">
+              Pendiente comprador ({p.monedaComprador})
+            </th>
+            <th className="px-3 py-2 text-right">Impacto ({pres})</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y">
+          {d.partidas.map((x, i) => (
+            <tr key={`${x.numero}-${x.clase}-${i}`}>
+              <td className="px-3 py-2">{x.numero}</td>
+              <td className="px-3 py-2">
+                {CLASE_CASACION_DIVISA_LABELS[x.clase]}
+                {x.instrumento && (
+                  <span className="block text-xs text-gray-500">
+                    {INSTRUMENTO_TRANSITO_LABELS[x.instrumento]}
+                    {x.fechaMovimiento && ` · ${formatDate(x.fechaMovimiento)}`}
+                  </span>
+                )}
+              </td>
+              <td className="px-3 py-2 text-right tabular-nums">
+                {x.vendedorPendienteCentimos
+                  ? importeMoneda(x.vendedorPendienteCentimos, p.monedaVendedor)
+                  : '—'}
+              </td>
+              <td className="px-3 py-2 text-right tabular-nums">
+                {x.compradorPendienteCentimos
+                  ? importeMoneda(
+                      x.compradorPendienteCentimos,
+                      p.monedaComprador,
+                    )
+                  : '—'}
+              </td>
+              <td
+                className={`px-3 py-2 text-right tabular-nums ${x.impactoCentimos !== '0' ? 'text-red-700' : ''}`}
+              >
+                {importeMoneda(x.impactoCentimos, pres)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 /** Mutación con guarda de envío único e Idempotency-Key estable entre reintentos. */
 function useEnvio<A, T>(
@@ -207,7 +317,7 @@ function SaldosTransito({
             <span className="font-medium">
               {p.vendedorNombre} → {p.compradorNombre}
               {p.monedasDistintas &&
-                ` · ${p.monedaVendedor}/${p.monedaComprador}: sin ajuste automático`}
+                ` · ${p.monedaVendedor}/${p.monedaComprador}: casado en divisa`}
             </span>
             <span className="tabular-nums">
               Cobrar {formatEur(p.cobrar)} · pagar {formatEur(p.pagar)} ·{' '}
@@ -221,73 +331,105 @@ function SaldosTransito({
               {!p.explicada && ' · sin explicar'}
             </span>
           </div>
-          <div className="flex flex-wrap gap-3 border-b px-3 py-2 text-xs text-gray-600">
-            {CLASES_CASACION_SALDOS.filter(
-              (k) => p.porClase[k].partidas > 0,
-            ).map((k) => (
-              <span key={k}>
-                {CLASE_CASACION_SALDOS_LABELS[k]}: {p.porClase[k].partidas} ·{' '}
-                {formatEur(p.porClase[k].importe)}
-              </span>
-            ))}
-            {p.diferenciaAnticipos !== 0 && (
-              <span>
-                Anticipos sin reciprocidad: {formatEur(p.diferenciaAnticipos)}
-              </span>
-            )}
-          </div>
-          <table className="w-full text-sm">
-            <thead className="bg-gray-50 text-xs uppercase text-gray-500">
-              <tr>
-                <th className="px-3 py-2 text-left">Factura</th>
-                <th className="px-3 py-2 text-left">Clase</th>
-                <th className="px-3 py-2 text-right">Pendiente vendedor</th>
-                <th className="px-3 py-2 text-right">Pendiente comprador</th>
-                <th className="px-3 py-2 text-right">Impacto</th>
-                <th className="px-3 py-2 text-left">Explicación</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {p.partidas.map((x, i) => (
-                <tr key={`${x.numero}-${x.clase}-${i}`}>
-                  <td className="px-3 py-2">{x.numero}</td>
-                  <td className="px-3 py-2">
-                    {CLASE_CASACION_SALDOS_LABELS[x.clase]}
-                    {x.instrumento && (
-                      <span className="block text-xs text-gray-500">
-                        {INSTRUMENTO_TRANSITO_LABELS[x.instrumento]}
-                        {x.fechaMovimiento &&
-                          ` · ${formatDate(x.fechaMovimiento)}`}
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-3 py-2 text-right tabular-nums">
-                    {x.vendedor ? formatEur(x.vendedor.pendiente) : '—'}
-                  </td>
-                  <td className="px-3 py-2 text-right tabular-nums">
-                    {x.comprador ? formatEur(x.comprador.pendiente) : '—'}
-                  </td>
-                  <td
-                    className={`px-3 py-2 text-right tabular-nums ${x.impacto !== 0 ? 'text-red-700' : ''}`}
-                  >
-                    {formatEur(x.impacto)}
-                  </td>
-                  <td className="px-3 py-2 text-xs text-gray-600">
-                    {x.explicacion}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          {p.monedasDistintas && <CasacionDivisa p={p} />}
+          {!p.monedasDistintas && (
+            <>
+              <div className="flex flex-wrap gap-3 border-b px-3 py-2 text-xs text-gray-600">
+                {CLASES_CASACION_SALDOS.filter(
+                  (k) => p.porClase[k].partidas > 0,
+                ).map((k) => (
+                  <span key={k}>
+                    {CLASE_CASACION_SALDOS_LABELS[k]}: {p.porClase[k].partidas}{' '}
+                    · {formatEur(p.porClase[k].importe)}
+                  </span>
+                ))}
+                {p.diferenciaAnticipos !== 0 && (
+                  <span>
+                    Anticipos sin reciprocidad:{' '}
+                    {formatEur(p.diferenciaAnticipos)}
+                  </span>
+                )}
+              </div>
+              <table className="w-full text-sm">
+                <thead className="bg-gray-50 text-xs uppercase text-gray-500">
+                  <tr>
+                    <th className="px-3 py-2 text-left">Factura</th>
+                    <th className="px-3 py-2 text-left">Clase</th>
+                    <th className="px-3 py-2 text-right">Pendiente vendedor</th>
+                    <th className="px-3 py-2 text-right">
+                      Pendiente comprador
+                    </th>
+                    <th className="px-3 py-2 text-right">Impacto</th>
+                    <th className="px-3 py-2 text-left">Explicación</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {p.partidas.map((x, i) => (
+                    <tr key={`${x.numero}-${x.clase}-${i}`}>
+                      <td className="px-3 py-2">{x.numero}</td>
+                      <td className="px-3 py-2">
+                        {CLASE_CASACION_SALDOS_LABELS[x.clase]}
+                        {x.instrumento && (
+                          <span className="block text-xs text-gray-500">
+                            {INSTRUMENTO_TRANSITO_LABELS[x.instrumento]}
+                            {x.fechaMovimiento &&
+                              ` · ${formatDate(x.fechaMovimiento)}`}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2 text-right tabular-nums">
+                        {x.vendedor ? formatEur(x.vendedor.pendiente) : '—'}
+                      </td>
+                      <td className="px-3 py-2 text-right tabular-nums">
+                        {x.comprador ? formatEur(x.comprador.pendiente) : '—'}
+                      </td>
+                      <td
+                        className={`px-3 py-2 text-right tabular-nums ${x.impacto !== 0 ? 'text-red-700' : ''}`}
+                      >
+                        {formatEur(x.impacto)}
+                      </td>
+                      <td className="px-3 py-2 text-xs text-gray-600">
+                        {x.explicacion}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
           {p.aplicado && (
             <div className="flex flex-wrap items-center justify-between gap-2 border-t px-3 py-2 text-xs">
               <span>
-                Ajuste aplicado: cobros {formatEur(p.aplicado.cobroEnTransito)}{' '}
-                · pagos {formatEur(p.aplicado.pagoEnTransito)}
+                {p.aplicado.divisa ? (
+                  <span data-testid="ajuste-divisa">
+                    Ajuste en divisa aplicado: cobros{' '}
+                    {importeMoneda(
+                      p.aplicado.divisa.cobroEnTransitoCentimos,
+                      p.aplicado.divisa.monedaVendedor,
+                    )}{' '}
+                    · pagos{' '}
+                    {importeMoneda(
+                      p.aplicado.divisa.pagoEnTransitoCentimos,
+                      p.aplicado.divisa.monedaComprador,
+                    )}{' '}
+                    · diferencia de cambio{' '}
+                    {importeMoneda(
+                      p.aplicado.divisa.diferenciaCambioCentimos,
+                      p.aplicado.divisa.monedaPresentacion,
+                    )}{' '}
+                    al tipo {p.aplicado.divisa.tasaComprador}
+                  </span>
+                ) : (
+                  <>
+                    Ajuste aplicado: cobros{' '}
+                    {formatEur(p.aplicado.cobroEnTransito)} · pagos{' '}
+                    {formatEur(p.aplicado.pagoEnTransito)}
+                  </>
+                )}
                 {p.aplicadoDesfasado && (
                   <span className="font-semibold text-amber-700">
                     {' '}
-                    · desfasado: vuelve a ajustar
+                    · desfasado: vuelve a ajustar para sustituirlo
                   </span>
                 )}
               </span>
