@@ -42,7 +42,8 @@ Se activan solo en su dominio y siguen las reglas globales de herramientas. Est�
 | Esquema y migraciones | `erp-db-migraciones` | `erp-db-schema-slice` |
 | Permisos | `erp-rbac-permisos` | — |
 | Multiempresa | `erp-aislamiento-multiempresa` | — |
-| Contabilidad | `erp-contabilidad-ledger` | — |
+| Contabilidad | `erp-contabilidad-ledger` | `erp-fiscal-pgc-es` |
+| Análisis financiero y fiscal (Fases 53–64: PGC, cierre mensual, IVA/SII, IS, modelos, umbrales) | `erp-fiscal-pgc-es` | `erp-contabilidad-ledger`, `erp-facturas-importes` |
 | Facturas e importes | `erp-facturas-importes` | — |
 | Obra y proveedores | `erp-obra-proveedores` | — |
 | OCR y documentos | `erp-ocr-documentos` | — |
