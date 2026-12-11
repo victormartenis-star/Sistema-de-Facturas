@@ -278,6 +278,7 @@ import type {
   GrupoDto,
   MiembroCreateInput,
   MiembroUpdateInput,
+  ParticipacionesGrupoDto,
   PermisoConsolidacionDto,
   SociedadAccesibleDto,
   SociedadCreateInput,
@@ -3889,6 +3890,11 @@ export const holdingApi = {
       body: JSON.stringify(input),
       headers: siVersion(version),
     }),
+  /* Fase 40.1: cadena de titulares y % directo/efectivo a una fecha. */
+  participaciones: (grupoId: string, hasta: string) =>
+    request<ParticipacionesGrupoDto>(
+      `/holding/grupos/${grupoId}/participaciones${qs({ hasta })}`,
+    ),
   /* Group Reporting: alta de sociedades y tipos de cambio. */
   sociedadesGestionadas: () =>
     request<SociedadDto[]>('/holding/sociedades/gestionadas'),

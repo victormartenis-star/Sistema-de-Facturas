@@ -24,6 +24,13 @@ import { IconAlertTriangle, IconBuilding } from '@/components/icons';
 import { useAvisarError, useToast } from '@/components/toast';
 import { GroupReportingAvanzado } from './group-reporting-avanzado';
 import { GroupReportingCompleto } from './group-reporting-completo';
+import { ParticipacionesIndirectas } from './participaciones';
+import {
+  TITULAR_DOMINANTE,
+  TITULAR_SIN_CAMBIOS,
+  opcionesTitular,
+  titularDeSeleccion,
+} from '@/lib/participaciones-indirectas';
 import {
   EmptyState,
   ErrorBanner,
@@ -354,6 +361,12 @@ export default function ConsolidacionPage() {
                           ? ' · matriz'
                           : ` · alta ${formatDate(m.fechaAlta)}`}
                         {m.fechaBaja && ` · baja ${formatDate(m.fechaBaja)}`}
+                        {m.titularCompanyId &&
+                          ` · titular ${
+                            grupo.miembros.find(
+                              (x) => x.companyId === m.titularCompanyId,
+                            )?.nombre ?? '—'
+                          }`}
                         {m.monedaFuncional &&
                           m.monedaFuncional !== grupo.monedaBase &&
                           ` · ${m.monedaFuncional}`}
@@ -422,6 +435,11 @@ export default function ConsolidacionPage() {
             onNuevo={() => setModal('tipo')}
             onEditar={setEditandoTipo}
           />
+          <ParticipacionesIndirectas
+            grupoId={gid}
+            hasta={periodo.hasta}
+            inversiones={e?.inversionPatrimonio ?? []}
+          />
         </>
       )}
 
@@ -449,7 +467,7 @@ export default function ConsolidacionPage() {
             onClose={() => setModal(null)}
           />
           <EditarMiembroModal
-            grupoId={gid}
+            grupo={grupo}
             miembro={editando}
             onClose={() => setEditando(null)}
           />
@@ -806,7 +824,9 @@ function IntegrarModal({
     fechaAlta: anioActual().desde,
     coste: '',
     cuenta: '2403',
+    titular: TITULAR_DOMINANTE,
   });
+  const titulares = opcionesTitular(grupo, f.companyId || null);
   const toast = useToast();
   const { can } = usePermisos();
   const coste = aNumero(f.coste);
@@ -827,6 +847,9 @@ function IntegrarModal({
           participacionPct: Number(f.pct.replace(',', '.')),
           metodo: f.metodo,
           fechaAlta: f.fechaAlta,
+          ...(f.titular !== TITULAR_DOMINANTE && {
+            titularCompanyId: f.titular,
+          }),
           ...(coste !== null && {
             costeInversion: coste,
             cuentaInversion: f.cuenta.trim() || '2403',
@@ -897,6 +920,24 @@ function IntegrarModal({
             {METODOS_CONSOLIDACION.map((m) => (
               <option key={m} value={m}>
                 {METODO_CONSOLIDACION_LABELS[m]}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="sm:col-span-2">
+          <label className={labelCls} htmlFor="in-titular">
+            Titular directo de la participación
+          </label>
+          <select
+            id="in-titular"
+            className={fieldCls}
+            value={f.titular}
+            onChange={(ev) => setF({ ...f, titular: ev.target.value })}
+          >
+            <option value={TITULAR_DOMINANTE}>La dominante (directa)</option>
+            {titulares.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.nombre} (indirecta)
               </option>
             ))}
           </select>
@@ -993,11 +1034,11 @@ function CamposInversion({
 }
 
 function EditarMiembroModal({
-  grupoId,
+  grupo,
   miembro,
   onClose,
 }: {
-  grupoId: string;
+  grupo: GrupoDto;
   miembro: MiembroGrupoDto | null;
   onClose: () => void;
 }) {
@@ -1011,10 +1052,18 @@ function EditarMiembroModal({
   const [vr, setVr] = useState('');
   const [vida, setVida] = useState('');
   const [vidaPv, setVidaPv] = useState('');
+  const [titular, setTitular] = useState(TITULAR_SIN_CAMBIOS);
   const toast = useToast();
   const { can } = usePermisos();
   const m = miembro;
+  const grupoId = grupo.id;
+  const titulares = opcionesTitular(grupo, m?.companyId ?? null);
+  const titularActual = m?.titularCompanyId
+    ? (grupo.miembros.find((x) => x.companyId === m.titularCompanyId)?.nombre ??
+      '—')
+    : 'la dominante';
   const limpiar = () => {
+    setTitular(TITULAR_SIN_CAMBIOS);
     setVidaPv('');
     setPct('');
     setBaja('');
@@ -1033,6 +1082,7 @@ function EditarMiembroModal({
       const nVr = aNumero(vr);
       const nVida = aNumero(vida);
       const nVidaPv = aNumero(vidaPv);
+      const nTitular = titularDeSeleccion(titular);
       return holdingApi.actualizarMiembro(
         grupoId,
         m!.id,
@@ -1042,6 +1092,7 @@ function EditarMiembroModal({
           }),
           ...(baja && { fechaBaja: baja }),
           ...(metodo && { metodo }),
+          ...(nTitular !== undefined && { titularCompanyId: nTitular }),
           ...(control && { fechaAdquisicion: control }),
           ...(nCoste !== null && { costeInversion: nCoste }),
           ...(cuenta.trim() && { cuentaInversion: cuenta.trim() }),
@@ -1117,6 +1168,25 @@ function EditarMiembroModal({
               {METODOS_CONSOLIDACION.map((x) => (
                 <option key={x} value={x}>
                   {METODO_CONSOLIDACION_LABELS[x]}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="sm:col-span-2">
+            <label className={labelCls} htmlFor="ed-titular">
+              Titular directo (ahora {titularActual})
+            </label>
+            <select
+              id="ed-titular"
+              className={fieldCls}
+              value={titular}
+              onChange={(ev) => setTitular(ev.target.value)}
+            >
+              <option value={TITULAR_SIN_CAMBIOS}>Sin cambios</option>
+              <option value={TITULAR_DOMINANTE}>La dominante (directa)</option>
+              {titulares.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.nombre} (indirecta)
                 </option>
               ))}
             </select>
