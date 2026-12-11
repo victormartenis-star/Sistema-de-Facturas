@@ -1,5 +1,17 @@
 # Reglas del ERP de Construcción
 
+## Hoja de ruta obligatoria: lo primero en cada sesión
+
+El desarrollo sigue el **programa «Finanzas, Control y Producto» (Opción 4)**, aprobado por el usuario el 11-dic-2026. Plan canónico: `C:\Obsidian\ERP contruccion\Plan — Análisis Financiero DINTEL en el ERP (Opción 4).md`.
+
+Antes de responder al primer mensaje de cada sesión que trabaje en el ERP:
+1. Leer el bloque **«▶ Estado de ejecución»** del plan (al principio de la nota) y la sección «Opción 4» de `C:\Obsidian\ERP contruccion\Pendiente.md`.
+2. Comprobar con `git log --oneline -5` que la última fase cerrada coincide con el marcador. Si no coincide, avisar al usuario antes de seguir.
+3. Decir en una línea en qué fase estamos y si lo que se pide encaja en ella.
+4. Trabajar solo en la **fase actual**, en el orden de olas del plan (ciberseguridad 43–52 la última). Si se pide otra fase del programa o algo fuera de orden: avisar y pedir confirmación expresa antes de desviarse. Los arreglos urgentes y las tareas ajenas al programa se permiten, diciéndolo.
+5. No empezar una fase sin los datos de su fila en el Anexo C del plan.
+6. Al cerrar una fase (`erp-obsidian-github-close`), actualizar el marcador: fase cerrada con su commit, nueva fase actual y fecha. Solo el usuario cambia el orden, y el cambio queda registrado en el marcador.
+
 ## Comandos Útiles
 - Migrar BD: `npm run db:migrate` (Drizzle Kit; generar migraciones: `npm run db:generate`, seed: `npm run db:seed`)
 - Compilar paquetes compartidos: `npm run build:packages` (necesario antes de arrancar la API tras cambiar `packages/*`)

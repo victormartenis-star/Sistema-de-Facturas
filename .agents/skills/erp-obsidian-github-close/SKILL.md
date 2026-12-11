@@ -14,3 +14,8 @@ description: Actualiza la bóveda de Obsidian con la fase completada y sube los 
    - Verifica `git status` y `git diff --stat` (asegura que no entran secretos, `.env` ni archivos temporales). Añade solo los archivos de la fase, nunca `git add -A` con cambios ajenos.
    - Crea commit(s) atómico(s) semántico(s) en esa rama.
    - Ejecuta `git push origin <rama>` y confirma el hash final del commit subido.
+
+3. **Marcador del programa (obligatorio, después del push):**
+   - En `C:\Obsidian\ERP contruccion\Plan — Análisis Financiero DINTEL en el ERP (Opción 4).md`, actualiza el bloque «▶ Estado de ejecución»: última fase cerrada con su commit y fecha, nueva **fase actual** según el orden de olas de la sección 3 del plan, ola en curso, siguientes fases y fecha de actualización.
+   - Refleja el mismo avance en la sección «Opción 4» de `Pendiente` y en la tabla de «Roadmap y Fases».
+   - Si la fase cerrada no era la del marcador (desvío autorizado por el usuario), anótalo en el marcador con la fecha.
