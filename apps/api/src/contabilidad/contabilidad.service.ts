@@ -87,7 +87,7 @@ import {
   type PoliticaCierreDto,
   type PoliticaCierreInput,
 } from '@erp/shared';
-import { AuditService } from '../audit/audit.service';
+import { AuditService, type EntradaAuditoria } from '../audit/audit.service';
 import {
   getRequestContext,
   usuarioPersistible,
@@ -149,7 +149,12 @@ function cuentaToDto(c: LedgerAccount): CuentaContableDto {
   };
 }
 
-function periodoCerrado(ejercicio: number, mes: number): HttpException {
+export const cuentaAuditable = (cuenta: LedgerAccount) => ({
+  ...cuenta,
+  umbralDesgloseCentimos: cuenta.umbralDesgloseCentimos?.toString() ?? null,
+});
+
+export function periodoCerrado(ejercicio: number, mes: number): HttpException {
   return new ConflictException({
     code: 'FISCAL_PERIOD_CLOSED',
     message: `El período ${String(mes).padStart(2, '0')}/${ejercicio} está cerrado: reábrelo o usa una fecha de un período abierto`,
@@ -310,7 +315,7 @@ export class ContabilidadService {
             eq(ledgerAccounts.companyId, companyId),
           ),
         )
-        .for('update')
+        .for('no key update')
         .limit(1);
       if (!actual) throw this.cuentaNoEncontrada(id);
       verificarVersion(actual.version, versionEsperada);
@@ -322,14 +327,19 @@ export class ContabilidadService {
           version: actual.version + 1,
           updatedAt: new Date(),
         })
-        .where(eq(ledgerAccounts.id, id))
+        .where(
+          and(
+            eq(ledgerAccounts.companyId, companyId),
+            eq(ledgerAccounts.id, id),
+          ),
+        )
         .returning();
       await this.audit.registrar(tx, {
         entityType: 'ledger_account',
         entityId: id,
         action: 'update',
-        oldData: actual,
-        newData: nueva,
+        oldData: cuentaAuditable(actual),
+        newData: cuentaAuditable(nueva),
       });
       return cuentaToDto(nueva);
     });
@@ -350,7 +360,11 @@ export class ContabilidadService {
    * transacción; el cuadre se comprueba aquí y, de respaldo, en el trigger
    * diferido de la base.
    */
-  private async contabilizar(tx: Tx, a: NuevoAsiento): Promise<JournalEntry> {
+  private async contabilizar(
+    tx: Tx,
+    a: NuevoAsiento,
+    auditoria?: EntradaAuditoria[],
+  ): Promise<JournalEntry> {
     const descuadre = errorCuadre(a.lineas);
     if (descuadre) {
       throw new UnprocessableEntityException({
@@ -419,10 +433,10 @@ export class ContabilidadService {
           message: `La cuenta ${codigo} no existe en el plan contable`,
         });
       }
-      if (!c.postable || !c.isActive) {
+      if (!c.postable || !c.isActive || c.bloqueada) {
         throw new UnprocessableEntityException({
           code: 'LEDGER_ACCOUNT_NOT_POSTABLE',
-          message: `La cuenta ${codigo} ${c.isActive ? 'es de agrupación y no admite apuntes' : 'está dada de baja'}`,
+          message: `La cuenta ${codigo} ${c.bloqueada ? 'está bloqueada' : c.isActive ? 'es de agrupación y no admite apuntes' : 'está dada de baja'}`,
         });
       }
     }
@@ -556,12 +570,14 @@ export class ContabilidadService {
         creditCents: toCents(l.haber),
       })),
     });
-    await this.audit.registrar(tx, {
+    const evento: EntradaAuditoria = {
       entityType: 'journal_entry',
       entityId: asiento.id,
       action: 'create',
       newData: { ...asiento, lineas: a.lineas },
-    });
+    };
+    if (auditoria) auditoria.push(evento);
+    else await this.audit.registrar(tx, evento);
     return asiento;
   }
 
@@ -570,9 +586,13 @@ export class ContabilidadService {
    * dentro de SU transacción: mismas reglas de cuadre, cuentas, período
    * cerrado y numeración que cualquier asiento. Asegura antes el plan base.
    */
-  async contabilizarEnTx(tx: Tx, a: NuevoAsiento): Promise<JournalEntry> {
+  async contabilizarEnTx(
+    tx: Tx,
+    a: NuevoAsiento,
+    auditoria?: EntradaAuditoria[],
+  ): Promise<JournalEntry> {
     await this.asegurarPlan(tx, a.companyId);
-    return this.contabilizar(tx, a);
+    return this.contabilizar(tx, a, auditoria);
   }
 
   /**

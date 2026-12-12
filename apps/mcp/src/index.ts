@@ -41,6 +41,7 @@ import { registrarPlanificacion } from './tools/planificacion';
 import { registrarCoPa } from './tools/co-pa';
 import { registrarContabilidad } from './tools/contabilidad';
 import { registrarLibrosOficiales } from './tools/libros-oficiales';
+import { registrarPgc } from './tools/pgc';
 import { registrarActivos } from './tools/activos';
 import { registrarAlmacen } from './tools/almacen';
 import { registrarMargenes } from './tools/margenes';
@@ -112,6 +113,7 @@ async function main() {
   registrarCoPa(server);
   registrarContabilidad(server);
   registrarLibrosOficiales(server);
+  registrarPgc(server);
   registrarActivos(server);
   registrarAlmacen(server);
   registrarMargenes(server);

@@ -49,6 +49,7 @@ import { RevaloracionDivisasModule } from '../../src/revaloracion-divisas/revalo
 import { DevengoInteresesPolizasModule } from '../../src/devengo-intereses-polizas/devengo-intereses-polizas.module';
 import { PlanCostesModule } from '../../src/plan-costes/plan-costes.module';
 import { LibroMayorModule } from '../../src/libro-mayor/libro-mayor.module';
+import { Fase53Module } from '../../src/fase53/fase53.module';
 import { WipModule } from '../../src/wip/wip.module';
 import { AvalesModule } from '../../src/avales/avales.module';
 import { CarteraModule } from '../../src/cartera/cartera.module';
@@ -137,6 +138,7 @@ import { SubcontratasModule } from '../../src/modules/subcontratas/subcontratas.
     DevengoInteresesPolizasModule,
     PlanCostesModule,
     LibroMayorModule,
+    Fase53Module,
     WipModule,
     AvalesModule,
     CarteraModule,

@@ -14,7 +14,7 @@ export async function reservarIdempotenciaTx(
     userId: string;
     clave?: string;
     ruta: string;
-    metodo: 'POST' | 'PUT';
+    metodo: 'POST' | 'PUT' | 'PATCH';
     cuerpo: unknown;
     contexto: unknown;
   },

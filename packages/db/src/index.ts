@@ -16,6 +16,7 @@ import * as revaloracionDivisas from './schema-revaloracion-divisas';
 import * as devengoInteresesPolizas from './schema-devengo-intereses-polizas';
 import * as planCostes from './schema-plan-costes';
 import * as libroMayor from './schema-libro-mayor';
+import * as fase53 from './schema-fase53';
 
 export * from './schema';
 export * from './schema-co-pa';
@@ -33,6 +34,7 @@ export * from './schema-revaloracion-divisas';
 export * from './schema-devengo-intereses-polizas';
 export * from './schema-plan-costes';
 export * from './schema-libro-mayor';
+export * from './schema-fase53';
 export const schema: typeof base &
   typeof coPa &
   typeof planificacion &
@@ -48,7 +50,8 @@ export const schema: typeof base &
   typeof revaloracionDivisas &
   typeof devengoInteresesPolizas &
   typeof planCostes &
-  typeof libroMayor = {
+  typeof libroMayor &
+  typeof fase53 = {
   ...base,
   ...coPa,
   ...planificacion,
@@ -65,6 +68,7 @@ export const schema: typeof base &
   ...devengoInteresesPolizas,
   ...planCostes,
   ...libroMayor,
+  ...fase53,
 };
 
 export type Db = NodePgDatabase<typeof schema>;

@@ -69,6 +69,7 @@ export const ORIGENES_ASIENTO = [
   'periodificacion',
   'revaloracion_divisa',
   'devengo_intereses_poliza',
+  'importacion_historica',
 ] as const;
 export type OrigenAsiento = (typeof ORIGENES_ASIENTO)[number];
 
@@ -103,6 +104,7 @@ export const ORIGEN_ASIENTO_LABELS: Record<OrigenAsiento, string> = {
   revaloracion_divisa: 'Revaloración de saldos en divisa al cierre',
   devengo_intereses_poliza:
     'Devengo de intereses de pólizas de crédito al cierre',
+  importacion_historica: 'Importación histórica de sumas y saldos',
 };
 
 export const ESTADOS_ASIENTO = ['contabilizado', 'anulado'] as const;
@@ -447,16 +449,19 @@ export function totalesAsiento(
  */
 export function errorCuadre(lineas: readonly LineaImporte[]): string | null {
   if (lineas.length < 2) return 'Un asiento necesita al menos dos líneas';
+  let debe = 0n;
+  let haber = 0n;
   for (const [i, l] of lineas.entries()) {
     const d = toCents(l.debe);
     const h = toCents(l.haber);
     if (d < 0n || h < 0n) return `Línea ${i + 1}: importe negativo`;
     if (d > 0n === h > 0n)
       return `Línea ${i + 1}: debe llevar importe en el debe o en el haber, no en ambos ni en ninguno`;
+    debe += d;
+    haber += h;
   }
-  const t = totalesAsiento(lineas);
-  if (t.descuadre !== 0) {
-    return `El asiento no cuadra: debe ${t.debe.toFixed(2)} ≠ haber ${t.haber.toFixed(2)} (diferencia ${t.descuadre.toFixed(2)})`;
+  if (debe !== haber) {
+    return `El asiento no cuadra: debe ${centsToNumeric(debe)} ≠ haber ${centsToNumeric(haber)} (diferencia ${centsToNumeric(debe - haber)})`;
   }
   return null;
 }

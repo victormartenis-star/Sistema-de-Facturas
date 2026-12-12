@@ -1,4 +1,24 @@
 import { DOCUMENT_MAX_SIZE_MB } from '@erp/shared';
+import {
+  confirmarImportacionSchema,
+  cuentaAtributos53Schema,
+  importacionHistoricaSchema,
+  mapeoCuentaSchema,
+  periodo629Schema,
+  plantillaPgc53Schema,
+  type ConciliacionImportacionDto,
+  type CuentaAtributos53Input,
+  type CuentaPgcDto,
+  type Desglose629Dto,
+  type DetalleImportacionDto,
+  type ImportacionHistoricaInput,
+  type MapeoCuentaDto,
+  type MapeoCuentaInput,
+  type PlantillaPgc53,
+  type PrevisualizacionImportacionDto,
+  type ResumenImportacionDto,
+  type VersionCuentaPgcDto,
+} from '@erp/shared';
 import type {
   CorrelatividadDto,
   IntegridadLibroDto,
@@ -2803,6 +2823,94 @@ export const contabilidadApi = {
         method: 'POST',
         ...(bypass && { body: JSON.stringify(bypass) }),
       },
+    ),
+};
+
+export const pgcApi = {
+  catalogo: () => request<CuentaPgcDto[]>('/contabilidad/pgc'),
+  inicializar: (plantilla: PlantillaPgc53, clave: string) =>
+    request<{ creadas: number; plantilla: PlantillaPgc53 }>(
+      '/contabilidad/pgc/inicializar',
+      {
+        method: 'POST',
+        headers: idempotencyKey(clave),
+        body: JSON.stringify(plantillaPgc53Schema.parse({ plantilla })),
+      },
+    ),
+  historial: (id: string) =>
+    request<VersionCuentaPgcDto[]>(`/contabilidad/pgc/cuentas/${id}/historial`),
+  atributos: (
+    id: string,
+    version: number,
+    datos: CuentaAtributos53Input,
+    clave: string,
+  ) =>
+    request<{ id: string; version: number }>(
+      `/contabilidad/pgc/cuentas/${id}`,
+      {
+        method: 'PATCH',
+        headers: { ...siVersion(version), ...idempotencyKey(clave) },
+        body: JSON.stringify(cuentaAtributos53Schema.parse(datos)),
+      },
+    ),
+  desglose: (ejercicio: number, mes: number) =>
+    request<Desglose629Dto>(
+      `/contabilidad/pgc/629${qs(periodo629Schema.parse({ ejercicio, mes }))}`,
+    ),
+  mapeos: () => request<MapeoCuentaDto[]>('/contabilidad/mapeos'),
+  guardarMapeo: (
+    datos: MapeoCuentaInput,
+    clave: string,
+    actual?: MapeoCuentaDto,
+  ) =>
+    request<MapeoCuentaInput & { id: string; version: number }>(
+      actual ? `/contabilidad/mapeos/${actual.id}` : '/contabilidad/mapeos',
+      {
+        method: actual ? 'PUT' : 'POST',
+        headers: { ...siVersion(actual?.version), ...idempotencyKey(clave) },
+        body: JSON.stringify(mapeoCuentaSchema.parse(datos)),
+      },
+    ),
+  importaciones: () =>
+    request<ResumenImportacionDto[]>('/contabilidad/importaciones'),
+  detalle: (id: string) =>
+    request<DetalleImportacionDto>(`/contabilidad/importaciones/${id}`),
+  simular: (entrada: ImportacionHistoricaInput) =>
+    request<PrevisualizacionImportacionDto>('/contabilidad/importaciones', {
+      method: 'POST',
+      body: JSON.stringify(
+        importacionHistoricaSchema.parse({ ...entrada, dryRun: true }),
+      ),
+    }),
+  preparar: (entrada: ImportacionHistoricaInput, clave: string) =>
+    request<PrevisualizacionImportacionDto>('/contabilidad/importaciones', {
+      method: 'POST',
+      headers: idempotencyKey(clave),
+      body: JSON.stringify(
+        importacionHistoricaSchema.parse({ ...entrada, dryRun: false }),
+      ),
+    }),
+  confirmar: (
+    id: string,
+    version: number,
+    huellaRevision: string,
+    clave: string,
+  ) =>
+    request<
+      Pick<
+        ResumenImportacionDto,
+        'id' | 'estado' | 'version' | 'asientoId' | 'hash'
+      >
+    >(`/contabilidad/importaciones/${id}/confirmar`, {
+      method: 'POST',
+      headers: { ...siVersion(version), ...idempotencyKey(clave) },
+      body: JSON.stringify(
+        confirmarImportacionSchema.parse({ huellaRevision }),
+      ),
+    }),
+  conciliacion: (id: string) =>
+    request<ConciliacionImportacionDto>(
+      `/contabilidad/importaciones/${id}/conciliacion`,
     ),
 };
 

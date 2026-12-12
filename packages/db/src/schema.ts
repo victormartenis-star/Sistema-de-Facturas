@@ -4526,6 +4526,22 @@ export const ledgerAccounts = pgTable(
     /** Solo las cuentas imputables reciben apuntes; las de 3 dígitos agrupan. */
     postable: boolean('postable').notNull().default(true),
     isActive: boolean('is_active').notNull().default(true),
+    masaBalance: varchar('masa_balance', { length: 40 }),
+    partidaPygDetalle: varchar('partida_pyg_detalle', { length: 80 }),
+    naturalezaCoste: varchar('naturaleza_coste', { length: 16 }),
+    porcentajeVariable: smallint('porcentaje_variable'),
+    recurrente: boolean('recurrente').notNull().default(true),
+    tratamientoFiscal: varchar('tratamiento_fiscal', { length: 32 }),
+    tratamientoIva: varchar('tratamiento_iva', { length: 16 }),
+    ciclo: varchar('ciclo', { length: 24 }),
+    deudaFinanciera: boolean('deuda_financiera').notNull().default(false),
+    requiereDesglose: boolean('requiere_desglose').notNull().default(false),
+    umbralDesgloseCentimos: bigint('umbral_desglose_centimos', {
+      mode: 'bigint',
+    }),
+    vinculada: boolean('vinculada').notNull().default(false),
+    bloqueada: boolean('bloqueada').notNull().default(false),
+    motivoBloqueo: varchar('motivo_bloqueo', { length: 240 }),
     version: integer('version').notNull().default(1),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
@@ -4539,6 +4555,14 @@ export const ledgerAccounts = pgTable(
     // Tramo 53.0: destino de las FK compuestas (company_id, id) del mayor.
     unique('ledger_accounts_company_id_unique').on(t.companyId, t.id),
     check('ledger_accounts_code_digits', sql`${t.code} ~ '^[0-9]{3,12}$'`),
+    check(
+      'ledger_accounts_porcentaje_variable',
+      sql`${t.porcentajeVariable} IS NULL OR ${t.porcentajeVariable} BETWEEN 0 AND 100`,
+    ),
+    check(
+      'ledger_accounts_umbral_desglose',
+      sql`${t.umbralDesgloseCentimos} IS NULL OR ${t.umbralDesgloseCentimos} >= 0`,
+    ),
   ],
 );
 
@@ -4617,6 +4641,7 @@ export const journalEntrySourceEnum = pgEnum('journal_entry_source', [
   'revaloracion_divisa',
   /** Devengo de intereses de pólizas de crédito al cierre (0111). */
   'devengo_intereses_poliza',
+  'importacion_historica',
 ]);
 
 export const journalEntryStatusEnum = pgEnum('journal_entry_status', [

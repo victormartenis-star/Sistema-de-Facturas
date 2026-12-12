@@ -73,16 +73,21 @@ export async function ejecutar<T>(fn: () => Promise<T>) {
   } catch (e) {
     if (e instanceof ErrorApi) {
       const datos = errorDeDominio(e);
-      const codigo = datos.errorCode
-        ? `
-código: ${datos.errorCode}`
-        : '';
+      datos.errorCode ??= e.estado ? `HTTP_${e.estado}` : 'API_UNAVAILABLE';
+      const codigo = `\ncódigo: ${datos.errorCode}`;
       return fallo(
         (e.estado ? `[${e.estado}] ${e.message}` : e.message) + codigo,
         datos,
       );
     }
-    if (e instanceof ZodError) {
+    // @erp/shared carga Zod desde CommonJS y el SDK puede usar otra instancia ESM.
+    if (
+      e instanceof ZodError ||
+      (e instanceof Error &&
+        e.name === 'ZodError' &&
+        'issues' in e &&
+        Array.isArray(e.issues))
+    ) {
       const detail = 'Datos no válidos';
       return fallo(detail, {
         status: 400,

@@ -18,6 +18,16 @@ const P1 = '11111111-1111-4111-8111-111111111111';
 const P2 = '22222222-2222-4222-8222-222222222222';
 
 describe('errorCuadre', () => {
+  it('mantiene los importes exactos en el diagnóstico por encima de 2^53 céntimos', () => {
+    expect(
+      errorCuadre([
+        { debe: '90071992547409.93', haber: '0.00' },
+        { debe: '0.00', haber: '90071992547409.92' },
+      ]),
+    ).toContain(
+      '90071992547409.93 ≠ haber 90071992547409.92 (diferencia 0.01)',
+    );
+  });
   it('acepta un asiento cuadrado al céntimo', () => {
     expect(
       errorCuadre([

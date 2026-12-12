@@ -90,6 +90,7 @@ export * from './fase40';
 export * from './participaciones-indirectas';
 export * from './plan-costes';
 export * from './libro-mayor';
+export * from './fase53';
 export * from './banca-electronica';
 export * from './eam';
 export * from './grc';

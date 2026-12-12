@@ -1,4 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
+import { json, type RequestHandler } from 'express';
 import helmet from 'helmet';
 
 export function configurarHttp(app: INestApplication): void {
@@ -16,6 +17,12 @@ export function configurarHttp(app: INestApplication): void {
     }),
   );
 
+  // Hasta 5.000 filas normalizadas. El resto de rutas conserva el límite de Nest.
+  // Nest detecta su lector global por nombre. Evitamos registrar jsonParser directamente.
+  const leerFilas = json({ limit: '512kb' });
+  const importar: RequestHandler = (req, res, next) =>
+    leerFilas(req, res, next);
+  app.use('/contabilidad/importaciones', importar);
   app.enableCors({
     origin: process.env.WEB_ORIGIN ?? 'http://localhost:3000',
     exposedHeaders: [

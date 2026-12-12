@@ -5,7 +5,9 @@ import { useRef, useState } from 'react';
 import {
   ORIGEN_ASIENTO_LABELS,
   ORIGENES_ASIENTO,
+  ROLES_LECTURA_ADMINISTRACION,
   errorCuadre,
+  tieneRol,
   totalesAsiento,
   type AsientoDto,
 } from '@erp/shared';
@@ -18,6 +20,8 @@ import { useAvisarError, useToast } from '@/components/toast';
 import { Autorizado } from '@/components/autorizado';
 import { IconCalculator } from '@/components/icons';
 import LibrosOficiales from './libros-oficiales';
+import { Desglose629, PlanContable } from './pgc';
+import Importaciones from './importaciones';
 import {
   EmptyState,
   ErrorBanner,
@@ -47,7 +51,15 @@ const MESES_ES = [
   'diciembre',
 ];
 
-type Pestana = 'diario' | 'sumas' | 'mayor' | 'periodos' | 'oficiales';
+type Pestana =
+  | 'diario'
+  | 'sumas'
+  | 'mayor'
+  | 'periodos'
+  | 'oficiales'
+  | 'pgc'
+  | '629'
+  | 'importaciones';
 
 const PESTANAS: { id: Pestana; label: string }[] = [
   { id: 'diario', label: 'Libro diario' },
@@ -55,6 +67,9 @@ const PESTANAS: { id: Pestana; label: string }[] = [
   { id: 'mayor', label: 'Libro mayor' },
   { id: 'periodos', label: 'Períodos' },
   { id: 'oficiales', label: 'Libros oficiales' },
+  { id: 'pgc', label: 'Plan contable' },
+  { id: '629', label: 'Desglose 629' },
+  { id: 'importaciones', label: 'Importaciones' },
 ];
 
 const POR_PAGINA = 25;
@@ -64,6 +79,11 @@ export default function ContabilidadPage() {
   const [desde, setDesde] = useState('');
   const [hasta, setHasta] = useState('');
   const [nuevo, setNuevo] = useState(false);
+  const { user } = useAuth();
+  const { can } = usePermisos();
+  const leePgc = tieneRol(user?.role, ROLES_LECTURA_ADMINISTRACION);
+  const administra = can('crear', 'contabilidad');
+  const ambito = `${user?.companyId}/${user?.id}`;
   const qc = useQueryClient();
   const toast = useToast();
   const avisarError = useAvisarError();
@@ -110,12 +130,19 @@ export default function ContabilidadPage() {
 
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <nav
-          className="flex gap-1 rounded-lg bg-gray-100 p-1"
+          className="flex flex-wrap gap-1 rounded-lg bg-gray-100 p-1"
           aria-label="Vistas"
         >
-          {PESTANAS.map((p) => (
+          {PESTANAS.filter((p) =>
+            p.id === 'importaciones'
+              ? administra
+              : p.id === 'pgc' || p.id === '629'
+                ? leePgc
+                : true,
+          ).map((p) => (
             <button
               key={p.id}
+              aria-pressed={pestana === p.id}
               type="button"
               onClick={() => setPestana(p.id)}
               className={`rounded-md px-3 py-1.5 text-sm font-medium ${
@@ -128,7 +155,7 @@ export default function ContabilidadPage() {
             </button>
           ))}
         </nav>
-        {pestana !== 'periodos' && pestana !== 'oficiales' && (
+        {['diario', 'sumas', 'mayor'].includes(pestana) && (
           <>
             <label className="text-xs text-gray-600">
               Desde
@@ -157,6 +184,15 @@ export default function ContabilidadPage() {
       {pestana === 'mayor' && <LibroMayor desde={desde} hasta={hasta} />}
       {pestana === 'periodos' && <Periodos />}
       {pestana === 'oficiales' && <LibrosOficiales />}
+      {pestana === 'pgc' && leePgc && (
+        <PlanContable key={ambito} ambito={ambito} />
+      )}
+      {pestana === '629' && leePgc && (
+        <Desglose629 key={ambito} ambito={ambito} />
+      )}
+      {pestana === 'importaciones' && administra && (
+        <Importaciones key={ambito} ambito={ambito} />
+      )}
 
       <NuevoAsientoModal open={nuevo} onClose={() => setNuevo(false)} />
     </div>
