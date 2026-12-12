@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { centsToNumeric } from './dinero';
 
 /*
  * Opción 4 · Tramo 53.0 — Blindaje del libro mayor y libros oficiales.
@@ -390,8 +391,27 @@ export interface ContenidoLibro {
 }
 
 /** Texto de un campo libre sin separadores ni saltos (canonicalización). */
-function campo(s: string | null | undefined): string {
+export function campoLibro(s: string | null | undefined): string {
   return (s ?? '').replace(/[|\s]+/g, ' ').trim();
+}
+
+/** Presentación en euros del registro canónico para PDF/RTF, sin flotantes. */
+export function mostrarLineaLibro(linea: string): string {
+  const campos = linea.split('|');
+  const importes =
+    campos[0] === 'L'
+      ? [4, 5]
+      : campos[0] === 'M'
+        ? [4, 5, 6]
+        : campos[0] === 'S'
+          ? [2, 3, 4]
+          : campos[0] === 'T'
+            ? [1, 2]
+            : [];
+  for (const i of importes) {
+    campos[i] = centsToNumeric(BigInt(campos[i])).replace('.', ',');
+  }
+  return campos.join(' | ');
 }
 
 /**
@@ -421,10 +441,12 @@ export function serializarLibro(
   const lineas: string[] = [`LIBRO|${libro}|${ejercicio}`];
   if (libro === 'diario') {
     for (const a of ordenados) {
-      lineas.push(`A|${a.numero}|${a.fecha}|${a.origen}|${campo(a.concepto)}`);
+      lineas.push(
+        `A|${a.numero}|${a.fecha}|${a.origen}|${campoLibro(a.concepto)}`,
+      );
       a.apuntes.forEach((p, i) =>
         lineas.push(
-          `L|${a.numero}|${i + 1}|${p.cuenta}|${p.debeCentimos}|${p.haberCentimos}|${campo(p.concepto)}`,
+          `L|${a.numero}|${i + 1}|${p.cuenta}|${p.debeCentimos}|${p.haberCentimos}|${campoLibro(p.concepto)}`,
         ),
       );
     }
@@ -447,7 +469,7 @@ export function serializarLibro(
         h += p.haberCentimos;
         if (libro === 'mayor') {
           lineas.push(
-            `M|${cuenta}|${a.numero}|${a.fecha}|${p.debeCentimos}|${p.haberCentimos}|${d - h}|${campo(p.concepto ?? a.concepto)}`,
+            `M|${cuenta}|${a.numero}|${a.fecha}|${p.debeCentimos}|${p.haberCentimos}|${d - h}|${campoLibro(p.concepto ?? a.concepto)}`,
           );
         }
       }
@@ -554,6 +576,15 @@ export const libroOficialListQuerySchema = z
   })
   .strict();
 export type LibroOficialListQuery = z.infer<typeof libroOficialListQuerySchema>;
+
+export const libroOficialExportQuerySchema = z
+  .object({
+    formato: z.enum(['txt', 'pdf', 'rtf']),
+  })
+  .strict();
+export type LibroOficialExportQuery = z.infer<
+  typeof libroOficialExportQuerySchema
+>;
 
 export const libroOficialEstadoSchema = z
   .object({

@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   agregarApuntesPorCuenta,
   compararSaldos,
+  campoLibro,
+  mostrarLineaLibro,
   libroOficialEstadoSchema,
   libroOficialGenerarSchema,
+  libroOficialExportQuerySchema,
   LIBRO_OFICIAL_TRANSITIONS,
   MES_APERTURA,
   MES_CIERRE,
@@ -306,6 +309,27 @@ const asientos: AsientoLibro[] = [
 ];
 
 describe('serializarLibro', () => {
+  it('mantiene la misma normalización de campos para la exportación por lotes', () => {
+    expect(campoLibro('  Factura |   A\nB  ')).toBe('Factura A B');
+    expect(campoLibro(null)).toBe('');
+    expect(
+      libroOficialExportQuerySchema.safeParse({ formato: 'pdf' }).success,
+    ).toBe(true);
+    expect(
+      libroOficialExportQuerySchema.safeParse({ formato: 'rtf' }).success,
+    ).toBe(true);
+    expect(
+      libroOficialExportQuerySchema.safeParse({ formato: 'csv' }).success,
+    ).toBe(false);
+  });
+  it('presenta en euros importes grandes y saldo negativo sin convertir a Number', () => {
+    expect(mostrarLineaLibro('L|1|1|6210|9007199254740993|0|Servicio')).toBe(
+      'L | 1 | 1 | 6210 | 90071992547409,93 | 0,00 | Servicio',
+    );
+    expect(mostrarLineaLibro('S|6210|0|1|-1')).toBe(
+      'S | 6210 | 0,00 | 0,01 | -0,01',
+    );
+  });
   it('diario: ordena por número, canonicaliza y totaliza', () => {
     const r = serializarLibro('diario', 2026, asientos);
     const lineas = r.contenido.trimEnd().split('\n');

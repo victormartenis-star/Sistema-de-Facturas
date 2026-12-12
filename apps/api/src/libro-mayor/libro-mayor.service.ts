@@ -1,4 +1,8 @@
 import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { mkdtemp, open, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   ConflictException,
   HttpException,
@@ -10,7 +14,6 @@ import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import {
   fiscalYearClosings,
   journalEntries,
-  journalEntryLines,
   ledgerAccounts,
   ledgerBalancesMonthly,
   officialBooks,
@@ -26,10 +29,7 @@ import {
   libroOficialEstadoSchema,
   libroOficialGenerarSchema,
   reconstruirSaldos,
-  serializarLibro,
-  toCents,
   verificarCorrelatividad,
-  type AsientoLibro,
   type CorrelatividadDto,
   type EstadoLibroOficial,
   type IntegridadLibroDto,
@@ -52,6 +52,12 @@ import {
 import { exigirIfMatchPositivo } from '../common/version';
 import { claveBloqueoEjercicio } from '../contabilidad/contabilidad.service';
 import { DbService } from '../db/db.service';
+import {
+  contenidoPorLotes,
+  type MetadatosContenido,
+} from './contenido-por-lotes';
+import { crearPdfLibro } from './pdf-libro';
+import { crearRtfLibro } from './rtf-libro';
 
 const E = CODIGOS_ERROR_LIBRO_MAYOR;
 
@@ -292,82 +298,6 @@ export class LibroMayorService {
 
   /* ─────────────────────────── libros oficiales ─────────────────────────── */
 
-  private async asientosLibro(
-    tx: Tx,
-    companyId: string,
-    ejercicio: number,
-  ): Promise<AsientoLibro[]> {
-    const cabeceras = await tx
-      .select({
-        id: journalEntries.id,
-        numero: journalEntries.number,
-        fecha: journalEntries.entryDate,
-        concepto: journalEntries.description,
-        origen: journalEntries.source,
-      })
-      .from(journalEntries)
-      .where(
-        and(
-          eq(journalEntries.companyId, companyId),
-          eq(journalEntries.fiscalYear, ejercicio),
-        ),
-      )
-      .orderBy(asc(journalEntries.number));
-    if (cabeceras.length === 0) return [];
-    const lineas = await tx
-      .select({
-        entryId: journalEntryLines.entryId,
-        cuenta: ledgerAccounts.code,
-        debe: journalEntryLines.debit,
-        haber: journalEntryLines.credit,
-        concepto: journalEntryLines.description,
-      })
-      .from(journalEntryLines)
-      .innerJoin(
-        ledgerAccounts,
-        and(
-          eq(ledgerAccounts.id, journalEntryLines.accountId),
-          eq(ledgerAccounts.companyId, journalEntryLines.companyId),
-        ),
-      )
-      .innerJoin(
-        journalEntries,
-        and(
-          eq(journalEntries.id, journalEntryLines.entryId),
-          eq(journalEntries.companyId, journalEntryLines.companyId),
-        ),
-      )
-      .where(
-        and(
-          eq(journalEntryLines.companyId, companyId),
-          eq(journalEntries.fiscalYear, ejercicio),
-        ),
-      )
-      .orderBy(asc(journalEntries.number), asc(journalEntryLines.lineNo));
-    const porAsiento = new Map<string, AsientoLibro['apuntes'][number][]>();
-    for (const l of lineas) {
-      const lista = porAsiento.get(l.entryId) ?? [];
-      lista.push({
-        cuenta: l.cuenta,
-        debeCentimos: toCents(l.debe),
-        haberCentimos: toCents(l.haber),
-        concepto: l.concepto,
-      });
-      porAsiento.set(l.entryId, lista);
-    }
-    return cabeceras.map((c) => ({
-      numero: c.numero,
-      fecha: c.fecha,
-      concepto: c.concepto,
-      origen: c.origen,
-      apuntes: porAsiento.get(c.id) ?? [],
-    }));
-  }
-
-  private hash(contenido: string): string {
-    return createHash('sha256').update(contenido, 'utf8').digest('hex');
-  }
-
   /**
    * Foto estable del mayor del ejercicio: bloqueo compartido del ejercicio
    * (frente a cierre y reversión) y exclusivo de los asientos, en el mismo
@@ -411,10 +341,48 @@ export class LibroMayorService {
     companyId: string,
     r: OfficialBook,
   ): Promise<string> {
-    const asientos = await this.asientosLibro(tx, companyId, r.fiscalYear);
-    return this.hash(
-      serializarLibro(r.book as LibroOficial, r.fiscalYear, asientos).contenido,
-    );
+    return (
+      await this.contenidoEnTx(
+        tx,
+        companyId,
+        r.fiscalYear,
+        r.book as LibroOficial,
+      )
+    ).hash;
+  }
+
+  private async contenidoEnTx(
+    tx: Tx,
+    companyId: string,
+    ejercicio: number,
+    libro: LibroOficial,
+    archivo?: string,
+  ): Promise<{ hash: string; meta: MetadatosContenido }> {
+    const meta: MetadatosContenido = {
+      asientos: 0,
+      primerNumero: null,
+      ultimoNumero: null,
+      totalDebeCentimos: 0n,
+      totalHaberCentimos: 0n,
+    };
+    const hash = createHash('sha256');
+    const destino = archivo ? await open(archivo, 'w') : undefined;
+    try {
+      for await (const linea of contenidoPorLotes(
+        tx,
+        companyId,
+        ejercicio,
+        libro,
+        meta,
+      )) {
+        const bytes = Buffer.from(linea, 'utf8');
+        hash.update(bytes);
+        if (destino) await destino.write(bytes);
+      }
+    } finally {
+      await destino?.close();
+    }
+    return { hash: hash.digest('hex'), meta };
   }
 
   /**
@@ -471,15 +439,18 @@ export class LibroMayorService {
           diferencias: diferencias.length,
         });
       }
-      const asientos = await this.asientosLibro(tx, companyId, d.ejercicio);
-      if (asientos.length === 0) {
+      const { hash, meta } = await this.contenidoEnTx(
+        tx,
+        companyId,
+        d.ejercicio,
+        d.libro,
+      );
+      if (meta.asientos === 0) {
         throw new UnprocessableEntityException({
           code: E.vacio,
           message: `El ejercicio ${d.ejercicio} no tiene asientos`,
         });
       }
-      const c = serializarLibro(d.libro, d.ejercicio, asientos);
-
       await tx.execute(
         sql`select pg_advisory_xact_lock(hashtext(${`libro:${companyId}:${d.ejercicio}:${d.libro}`}))`,
       );
@@ -529,12 +500,12 @@ export class LibroMayorService {
           book: d.libro,
           edition: (previas[0]?.edition ?? 0) + 1,
           official: d.oficial,
-          contentHash: this.hash(c.contenido),
-          entriesCount: c.asientos,
-          firstNumber: c.primerNumero,
-          lastNumber: c.ultimoNumero,
-          totalDebitCents: c.totalDebeCentimos,
-          totalCreditCents: c.totalHaberCentimos,
+          contentHash: hash,
+          entriesCount: meta.asientos,
+          firstNumber: meta.primerNumero,
+          lastNumber: meta.ultimoNumero,
+          totalDebitCents: meta.totalDebeCentimos,
+          totalCreditCents: meta.totalHaberCentimos,
           generatedBy: userId,
         })
         .returning();
@@ -637,6 +608,80 @@ export class LibroMayorService {
         integro: actual === r.contentHash,
       };
     });
+  }
+
+  /** Materializa por lotes una foto inmutable para la descarga y comprueba su huella. */
+  async exportar(id: string, formato: 'txt' | 'pdf' | 'rtf') {
+    const { companyId } = this.ctx();
+    const carpeta = await mkdtemp(join(tmpdir(), 'erp-libro-'));
+    const texto = join(carpeta, 'libro.txt');
+    try {
+      const { libro, hash } = await this.dbs.db.transaction(async (tx) => {
+        const r = await this.leer(tx, id);
+        await this.bloquearMayor(tx, companyId, r.fiscalYear);
+        const generado = await this.contenidoEnTx(
+          tx,
+          companyId,
+          r.fiscalYear,
+          r.book as LibroOficial,
+          texto,
+        );
+        if (generado.hash !== r.contentHash) {
+          throw new ConflictException({
+            code: E.obsoleto,
+            message: 'El mayor ha cambiado desde que se generó esta edición',
+          });
+        }
+        await this.audit.registrar(tx, {
+          entityType: 'official_book',
+          entityId: id,
+          action: 'export',
+          newData: {
+            formato,
+            hash: generado.hash,
+            ejercicio: r.fiscalYear,
+            libro: r.book,
+          },
+        });
+        return { libro: r, hash: generado.hash };
+      });
+      const ruta =
+        formato === 'txt' ? texto : join(carpeta, `libro.${formato}`);
+      const sha256 =
+        formato === 'pdf'
+          ? await crearPdfLibro(texto, ruta)
+          : formato === 'rtf'
+            ? await crearRtfLibro(texto, ruta)
+            : hash;
+      const nombreRegistro = {
+        diario: 'DIARIO',
+        mayor: 'MAYOR',
+        sumas_saldos: 'BAL_SUMS',
+        inventarios_cuentas_anuales: 'INV_CUEN',
+      }[libro.book];
+      const stream = createReadStream(ruta);
+      stream.once('close', () => {
+        void rm(carpeta, { recursive: true, force: true });
+      });
+      return {
+        stream,
+        contentType:
+          formato === 'pdf'
+            ? 'application/pdf'
+            : formato === 'rtf'
+              ? 'application/rtf'
+              : 'text/plain; charset=utf-8',
+        fileName:
+          formato === 'txt'
+            ? `${libro.book}-${libro.fiscalYear}-ed${libro.edition}.txt`
+            : `${nombreRegistro}_001.${formato.toUpperCase()}`,
+        sha256,
+        bookHash: hash,
+      };
+    } catch (e) {
+      await rm(carpeta, { recursive: true, force: true });
+      throw e;
+    }
   }
 
   /**

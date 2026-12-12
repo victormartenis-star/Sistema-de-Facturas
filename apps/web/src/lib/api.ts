@@ -1,5 +1,14 @@
 import { DOCUMENT_MAX_SIZE_MB } from '@erp/shared';
 import type {
+  CorrelatividadDto,
+  IntegridadLibroDto,
+  LibroOficialDto,
+  LibroOficialEstadoInput,
+  LibroOficialGenerarInput,
+  SaldoMensualDto,
+  VerificacionSaldosDto,
+} from '@erp/shared';
+import type {
   AbcRunDto,
   AbcSimularInput,
   ConciliacionCoPaDto,
@@ -2796,6 +2805,78 @@ export const contabilidadApi = {
       },
     ),
 };
+
+export const librosOficialesApi = {
+  saldos: (ejercicio: number, mes?: number) =>
+    request<SaldoMensualDto[]>(`/contabilidad/saldos${qs({ ejercicio, mes })}`),
+  verificarSaldos: (ejercicio: number) =>
+    request<VerificacionSaldosDto>('/contabilidad/saldos/verificar', {
+      method: 'POST',
+      body: JSON.stringify({ ejercicio }),
+      headers: idempotencyKey(nuevoUuid()),
+    }),
+  correlatividad: (ejercicio: number) =>
+    request<CorrelatividadDto>(
+      `/contabilidad/correlatividad${qs({ ejercicio })}`,
+    ),
+  listar: (ejercicio: number) =>
+    request<LibroOficialDto[]>(`/contabilidad/libros${qs({ ejercicio })}`),
+  obtener: (id: string) =>
+    request<LibroOficialDto>(`/contabilidad/libros/${id}`),
+  generar: (input: LibroOficialGenerarInput) =>
+    request<LibroOficialDto>('/contabilidad/libros', {
+      method: 'POST',
+      body: JSON.stringify(input),
+      headers: idempotencyKey(nuevoUuid()),
+    }),
+  integridad: (id: string) =>
+    request<IntegridadLibroDto>(`/contabilidad/libros/${id}/integridad`),
+  cambiarEstado: (
+    id: string,
+    version: number,
+    input: LibroOficialEstadoInput,
+  ) =>
+    request<LibroOficialDto>(`/contabilidad/libros/${id}/estado`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+      headers: { ...siVersion(version), ...idempotencyKey(nuevoUuid()) },
+    }),
+};
+
+export async function descargarLibroOficial(
+  id: string,
+  formato: 'txt' | 'pdf' | 'rtf',
+) {
+  const session = readStoredSession();
+  const res = await fetch(
+    `${API_URL}/contabilidad/libros/${id}/exportar?formato=${formato}`,
+    {
+      headers: session?.accessToken
+        ? { Authorization: `Bearer ${session.accessToken}` }
+        : {},
+    },
+  );
+  if (!res.ok) {
+    let body: unknown = null;
+    try {
+      body = await res.json();
+    } catch {
+      /* sin cuerpo JSON */
+    }
+    throw errorDeRespuesta(res.status, body);
+  }
+  const nombre =
+    /filename="([^"]+)"/.exec(
+      res.headers.get('Content-Disposition') ?? '',
+    )?.[1] ?? `libro.${formato}`;
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nombre;
+  a.click();
+  URL.revokeObjectURL(url);
+  return res.headers.get('X-Content-SHA256');
+}
 
 /* ───────────────────────── Activos fijos ───────────────────────── */
 

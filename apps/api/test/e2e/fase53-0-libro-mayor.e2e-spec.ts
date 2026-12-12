@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { and, eq, sql } from 'drizzle-orm';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { Response } from 'supertest';
 import {
   auditLog,
@@ -11,7 +11,7 @@ import {
   projects,
   users,
 } from '@erp/db';
-import type { UserRole } from '@erp/shared';
+import { serializarLibro, type UserRole } from '@erp/shared';
 import { signJwt } from '../../src/auth/jwt';
 import {
   authed,
@@ -430,6 +430,85 @@ describe('Opción 4 · Tramo 53.0: blindaje del libro mayor y libros oficiales',
       version: 1,
     });
     expect(l1.body.hash).toMatch(/^[0-9a-f]{64}$/);
+    const canon = serializarLibro('diario', 2026, [
+      {
+        numero: 1,
+        fecha: '2026-05-02',
+        concepto: 'T53 2026-05-02',
+        origen: 'manual',
+        apuntes: [
+          {
+            cuenta: '6210',
+            debeCentimos: 20000n,
+            haberCentimos: 0n,
+            concepto: 'T53 2026-05-02',
+          },
+          {
+            cuenta: '5720',
+            debeCentimos: 0n,
+            haberCentimos: 20000n,
+            concepto: 'T53 2026-05-02',
+          },
+        ],
+      },
+      {
+        numero: 2,
+        fecha: '2026-05-03',
+        concepto: 'T53 2026-05-03',
+        origen: 'manual',
+        apuntes: [
+          {
+            cuenta: '6210',
+            debeCentimos: 30000n,
+            haberCentimos: 0n,
+            concepto: 'T53 2026-05-03',
+          },
+          {
+            cuenta: '5720',
+            debeCentimos: 0n,
+            haberCentimos: 30000n,
+            concepto: 'T53 2026-05-03',
+          },
+        ],
+      },
+    ]).contenido;
+    expect(createHash('sha256').update(canon).digest('hex')).toBe(l1.body.hash);
+    const txt = await api()
+      .get(`/contabilidad/libros/${l1.body.id}/exportar?formato=txt`)
+      .expect(200);
+    expect(txt.headers['content-type']).toMatch(/^text\/plain/);
+    expect(txt.text).toContain('LIBRO|diario|2026\n');
+    expect(createHash('sha256').update(txt.text, 'utf8').digest('hex')).toBe(
+      l1.body.hash,
+    );
+    expect(txt.headers['x-content-sha256']).toBe(l1.body.hash);
+    const pdf = await api()
+      .get(`/contabilidad/libros/${l1.body.id}/exportar?formato=pdf`)
+      .expect(200);
+    expect(pdf.headers['content-type']).toMatch(/^application\/pdf/);
+    expect(pdf.headers['content-disposition']).toContain('DIARIO_001.PDF');
+    expect((pdf.body as Buffer).subarray(0, 8).toString()).toBe('%PDF-1.4');
+    const pdfTexto = (pdf.body as Buffer).toString('ascii');
+    const inicioXref = Number(/startxref\n(\d+)/.exec(pdfTexto)?.[1]);
+    expect(pdfTexto.slice(inicioXref, inicioXref + 4)).toBe('xref');
+    expect(pdfTexto).toContain('/Type /Pages /Count 1');
+    expect(
+      createHash('sha256')
+        .update(pdf.body as Buffer)
+        .digest('hex'),
+    ).toBe(pdf.headers['x-content-sha256']);
+    expect(pdf.headers['x-book-sha256']).toBe(l1.body.hash);
+    const rtf = await api()
+      .get(`/contabilidad/libros/${l1.body.id}/exportar?formato=rtf`)
+      .expect(200);
+    expect(rtf.headers['content-type']).toMatch(/^application\/rtf/);
+    expect(rtf.headers['content-disposition']).toContain('DIARIO_001.RTF');
+    const rtfBody = rtf.text ?? (rtf.body as Buffer).toString('ascii');
+    expect(rtfBody.startsWith('{\\rtf1')).toBe(true);
+    expect(createHash('sha256').update(rtfBody, 'ascii').digest('hex')).toBe(
+      rtf.headers['x-content-sha256'],
+    );
+    expect(rtf.headers['x-book-sha256']).toBe(l1.body.hash);
     const repetida = await gen();
     expect(repetida.body.id).toBe(l1.body.id);
 
@@ -447,6 +526,13 @@ describe('Opción 4 · Tramo 53.0: blindaje del libro mayor y libros oficiales',
       .get(`/contabilidad/libros/${l1.body.id}/integridad`)
       .expect(200);
     expect(cambiado.body.integro).toBe(false);
+    problema(
+      await api().get(
+        `/contabilidad/libros/${l1.body.id}/exportar?formato=txt`,
+      ),
+      'OFFICIAL_BOOK_STALE',
+      409,
+    );
     const l2 = await api()
       .post('/contabilidad/libros')
       .set('Idempotency-Key', clave())
@@ -634,6 +720,37 @@ describe('Opción 4 · Tramo 53.0: blindaje del libro mayor y libros oficiales',
     expect(auditoria.filter((x) => x.accion === 'update')).toHaveLength(3);
   });
 
+  it('exporta más de un lote de apuntes sin alterar las huellas', async () => {
+    const lineas = Array.from({ length: 500 }, (_, i) =>
+      i < 250 ? { cuenta: '6210', debe: 1 } : { cuenta: '5720', haber: 1 },
+    );
+    await api()
+      .post('/contabilidad/asientos')
+      .send({
+        fecha: '2026-07-01',
+        concepto: 'Lote grande anonimizado',
+        lineas,
+      })
+      .expect(201);
+    await asiento('2026-07-02', 1);
+    for (const tipo of ['diario', 'mayor', 'sumas_saldos'] as const) {
+      const libro = await api()
+        .post('/contabilidad/libros')
+        .set('Idempotency-Key', clave())
+        .send({ ejercicio: 2026, libro: tipo })
+        .expect(201);
+      const fichero = await api()
+        .get(`/contabilidad/libros/${libro.body.id}/exportar?formato=txt`)
+        .expect(200);
+      expect(createHash('sha256').update(fichero.text).digest('hex')).toBe(
+        libro.body.hash,
+      );
+      expect(fichero.text).toContain('T|25100|25100');
+      if (tipo === 'diario')
+        expect(fichero.text).toContain('L|2|2|5720|0|100|');
+    }
+  });
+
   it('aplica RBAC y aislamiento por empresa', async () => {
     await asiento('2026-06-01');
     const libro = await api()
@@ -645,6 +762,9 @@ describe('Opción 4 · Tramo 53.0: blindaje del libro mayor y libros oficiales',
     const lector = (await createUserWithRole(app, admin, 'lector')).accessToken;
     await api(lector).get('/contabilidad/saldos?ejercicio=2026').expect(200);
     await api(lector).get(`/contabilidad/libros/${libro.body.id}`).expect(200);
+    await api(lector)
+      .get(`/contabilidad/libros/${libro.body.id}/exportar?formato=txt`)
+      .expect(200);
     expect(
       (
         await api(lector)
@@ -664,6 +784,13 @@ describe('Opción 4 · Tramo 53.0: blindaje del libro mayor y libros oficiales',
     const obra = (await createObraUser(app, admin, [])).tokens.accessToken;
     expect((await api(obra).get('/contabilidad/libros')).status).toBe(403);
     expect(
+      (
+        await api(obra).get(
+          `/contabilidad/libros/${libro.body.id}/exportar?formato=txt`,
+        )
+      ).status,
+    ).toBe(403);
+    expect(
       (await api(obra).get('/contabilidad/correlatividad?ejercicio=2026'))
         .status,
     ).toBe(403);
@@ -677,6 +804,13 @@ describe('Opción 4 · Tramo 53.0: blindaje del libro mayor y libros oficiales',
     const otra = await otraEmpresa();
     problema(
       await api(otra.token).get(`/contabilidad/libros/${libro.body.id}`),
+      'OFFICIAL_BOOK_NOT_FOUND',
+      404,
+    );
+    problema(
+      await api(otra.token).get(
+        `/contabilidad/libros/${libro.body.id}/exportar?formato=txt`,
+      ),
       'OFFICIAL_BOOK_NOT_FOUND',
       404,
     );

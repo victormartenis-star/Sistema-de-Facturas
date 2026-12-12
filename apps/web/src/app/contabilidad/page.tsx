@@ -17,6 +17,7 @@ import { usePermisos } from '@/lib/permisos';
 import { useAvisarError, useToast } from '@/components/toast';
 import { Autorizado } from '@/components/autorizado';
 import { IconCalculator } from '@/components/icons';
+import LibrosOficiales from './libros-oficiales';
 import {
   EmptyState,
   ErrorBanner,
@@ -46,13 +47,14 @@ const MESES_ES = [
   'diciembre',
 ];
 
-type Pestana = 'diario' | 'sumas' | 'mayor' | 'periodos';
+type Pestana = 'diario' | 'sumas' | 'mayor' | 'periodos' | 'oficiales';
 
 const PESTANAS: { id: Pestana; label: string }[] = [
   { id: 'diario', label: 'Libro diario' },
   { id: 'sumas', label: 'Sumas y saldos' },
   { id: 'mayor', label: 'Libro mayor' },
   { id: 'periodos', label: 'Períodos' },
+  { id: 'oficiales', label: 'Libros oficiales' },
 ];
 
 const POR_PAGINA = 25;
@@ -126,7 +128,7 @@ export default function ContabilidadPage() {
             </button>
           ))}
         </nav>
-        {pestana !== 'periodos' && (
+        {pestana !== 'periodos' && pestana !== 'oficiales' && (
           <>
             <label className="text-xs text-gray-600">
               Desde
@@ -154,6 +156,7 @@ export default function ContabilidadPage() {
       {pestana === 'sumas' && <SumasSaldos desde={desde} hasta={hasta} />}
       {pestana === 'mayor' && <LibroMayor desde={desde} hasta={hasta} />}
       {pestana === 'periodos' && <Periodos />}
+      {pestana === 'oficiales' && <LibrosOficiales />}
 
       <NuevoAsientoModal open={nuevo} onClose={() => setNuevo(false)} />
     </div>
