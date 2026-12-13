@@ -91,6 +91,7 @@ export * from './participaciones-indirectas';
 export * from './plan-costes';
 export * from './libro-mayor';
 export * from './fase53';
+export * from './comparativas-yoy';
 export * from './banca-electronica';
 export * from './eam';
 export * from './grc';

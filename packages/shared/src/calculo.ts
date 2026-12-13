@@ -3679,6 +3679,21 @@ export function partidaPyg(codigo: string): PartidaPyg {
   }
 }
 
+/**
+ * Variación interanual sobre periodos ya comparables. La magnitud de la
+ * base mantiene el signo de la mejora cuando el saldo anterior era negativo.
+ * Una base real de cero permite medir la diferencia, pero no la tasa.
+ */
+export function variacionYoY(actual: bigint, anterior: bigint) {
+  const variacionCentimos = actual - anterior;
+  const base = anterior < 0n ? -anterior : anterior;
+  return {
+    variacionCentimos,
+    variacionBps:
+      base === 0n ? null : mulDivRound(variacionCentimos, 10_000n, base),
+  };
+}
+
 export interface CuentasAnualesCalculo {
   balance: {
     activoNoCorriente: MasaCuentaAnual;
