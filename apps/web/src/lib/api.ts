@@ -1,5 +1,8 @@
 import { DOCUMENT_MAX_SIZE_MB } from '@erp/shared';
 import {
+  comparativaYoYDtoSchema,
+  comparativaYoYQuerySchema,
+  type ComparativaYoYQuery,
   confirmarImportacionSchema,
   cuentaAtributos53Schema,
   importacionHistoricaSchema,
@@ -2761,6 +2764,31 @@ function qs(params: Record<string, string | number | undefined>): string {
   const s = p.toString();
   return s ? `?${s}` : '';
 }
+
+async function comparativa(
+  informe: 'yoy' | 'pyg',
+  filtros: ComparativaYoYQuery,
+) {
+  const q = comparativaYoYQuerySchema.parse(filtros);
+  const datos = await request<unknown>(
+    `/analisis-financiero/${informe}${qs(q)}`,
+  );
+  const r = comparativaYoYDtoSchema.safeParse(datos);
+  if (!r.success) {
+    throw new ApiError(
+      'Respuesta de comparativa no válida',
+      502,
+      [],
+      'INVALID_API_RESPONSE',
+    );
+  }
+  return r.data;
+}
+
+export const analisisFinancieroApi = {
+  yoy: (q: ComparativaYoYQuery) => comparativa('yoy', q),
+  pyg: (q: ComparativaYoYQuery) => comparativa('pyg', q),
+};
 
 export const contabilidadApi = {
   cuentas: (q?: string, imputables?: boolean) =>

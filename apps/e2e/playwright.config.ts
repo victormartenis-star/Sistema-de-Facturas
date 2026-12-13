@@ -23,7 +23,9 @@ import { defineConfig, devices } from '@playwright/test';
  * específico de un motor, así que un solo login sirve para los dos.
  */
 export default defineConfig({
-  testDir: './tests',
+  // Mantiene una sola configuración para las specs del ERP y las de la web.
+  testDir: '..',
+  testMatch: ['**/apps/e2e/tests/**/*.spec.ts', '**/apps/web/e2e/**/*.spec.ts'],
   globalSetup:
     process.env.E2E_SESSION_API === '1'
       ? undefined
@@ -52,12 +54,15 @@ export default defineConfig({
     /* Setup: login y guarda storageState para los demás */
     {
       name: 'setup',
-      testMatch: /.*\.setup\.ts/,
+      testMatch: '**/apps/e2e/tests/**/*.setup.ts',
     },
     {
       name: 'chromium',
       use: {
         ...devices['Desktop Chrome'],
+        ...(process.env.E2E_CHROMIUM_CHANNEL === 'chrome' && {
+          channel: 'chrome',
+        }),
         storageState: '.auth/user.json',
       },
       dependencies: ['setup'],

@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ComponentType } from 'react';
+import { ROLES_INTERNOS, tieneRol, type UserRole } from '@erp/shared';
+import { useAuth } from '@/lib/auth';
 import {
   IconAlertTriangle,
   IconBell,
@@ -40,6 +42,7 @@ interface NavItem {
   label: string;
   icon: ComponentType<IconProps>;
   exact?: boolean;
+  roles?: readonly UserRole[];
 }
 
 const MAIN: NavItem[] = [
@@ -141,6 +144,12 @@ const GESTION: NavItem[] = [
     icon: IconTrendingUp,
   },
   { href: '/contabilidad', label: 'Contabilidad', icon: IconCalculator },
+  {
+    href: '/analisis-financiero',
+    label: 'Análisis financiero',
+    icon: IconChart,
+    roles: ROLES_INTERNOS,
+  },
   { href: '/cierre-mensual', label: 'Cierre mensual', icon: IconCalculator },
   {
     href: '/cierre-ejercicio',
@@ -218,11 +227,13 @@ function SectionTitle({ children }: { children: string }) {
 
 export function Sidebar() {
   const pathname = usePathname();
+  const { user } = useAuth();
 
   const isActive = (item: NavItem) =>
     item.exact ? pathname === item.href : pathname.startsWith(item.href);
 
   const renderItem = (item: NavItem) => {
+    if (item.roles && !tieneRol(user?.role, item.roles)) return null;
     const active = isActive(item);
     const Icon = item.icon;
     return (
