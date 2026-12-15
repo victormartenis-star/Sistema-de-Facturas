@@ -5,18 +5,21 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, asc, between, eq, sql } from 'drizzle-orm';
+import { and, asc, between, eq, isNotNull, sql } from 'drizzle-orm';
 import {
+  closeChecklistItems,
   ebitdaAdjustments as ajustes,
   fiscalPeriodReopenings,
   fiscalPeriods,
   journalEntries,
   journalEntryLines,
   ledgerAccounts,
+  monthlyAccruals,
   type DbOrTx,
   type Tx,
 } from '@erp/db';
 import {
+  alertasCierre,
   calidadResultado,
   cuentaAjustable,
   diasLaborablesCierre,
@@ -28,6 +31,7 @@ import {
   transicionAjusteValida,
   type AjusteEbitdaInput,
   type AjustesEbitdaQuery,
+  type AlertasCierreQuery,
   type DecisionAjusteEbitdaInput,
   type EstadoAjusteEbitda,
   type Periodo56Query,
@@ -71,80 +75,163 @@ export class ResultadoService {
     );
   }
 
-  ebitda({ ejercicio, mes }: Periodo56Query) {
-    return this.leer(async (tx, companyId) => {
-      const aprobados = await ajustesAprobados(tx, companyId, ejercicio, mes);
-      const ventana = async (desde: number) => {
-        const saldos = await saldosVentana(
-          tx,
-          companyId,
-          ejercicio,
-          desde,
-          mes,
-        );
-        const r = ebitdaRecurrente(
-          saldos,
-          aprobados.filter((a) => a.mes >= desde),
-        );
-        return {
-          ...r,
-          calidad: calidadResultado({
-            resultadoCentimos: r.resultadoCentimos,
-            ebitdaRecurrenteCentimos: r.ebitdaRecurrenteCentimos,
-            cajaGeneradaCentimos: saldos
-              .filter((s) => s.codigo.startsWith('57'))
-              .reduce((t, s) => t + s.netoDeudorCentimos, 0n),
-          }),
-        };
-      };
-      const acumulado = await ventana(1);
-      const delMes = await ventana(mes);
-      const amort = await cuotasPendientes(tx, companyId, ejercicio, mes);
-      const { calculo } = await leerDevengos(
-        tx,
-        companyId,
-        ejercicio,
-        mes,
-        amort.importe,
+  ebitda(q: Periodo56Query) {
+    return this.leer((tx, companyId) => this.informe(tx, companyId, q));
+  }
+
+  private async informe(
+    tx: Tx,
+    companyId: string,
+    { ejercicio, mes }: Periodo56Query,
+  ) {
+    const aprobados = await ajustesAprobados(tx, companyId, ejercicio, mes);
+    const ventana = async (desde: number) => {
+      const saldos = await saldosVentana(tx, companyId, ejercicio, desde, mes);
+      const r = ebitdaRecurrente(
+        saldos,
+        aprobados.filter((a) => a.mes >= desde),
       );
-      const [periodo] = await tx
-        .select({ status: fiscalPeriods.status })
-        .from(fiscalPeriods)
+      return {
+        ...r,
+        calidad: calidadResultado({
+          resultadoCentimos: r.resultadoCentimos,
+          ebitdaRecurrenteCentimos: r.ebitdaRecurrenteCentimos,
+          cajaGeneradaCentimos: saldos
+            .filter((s) => s.codigo.startsWith('57'))
+            .reduce((t, s) => t + s.netoDeudorCentimos, 0n),
+        }),
+      };
+    };
+    const acumulado = await ventana(1);
+    const delMes = await ventana(mes);
+    const amort = await cuotasPendientes(tx, companyId, ejercicio, mes);
+    const { calculo } = await leerDevengos(
+      tx,
+      companyId,
+      ejercicio,
+      mes,
+      amort.importe,
+    );
+    const [periodo] = await tx
+      .select({ status: fiscalPeriods.status })
+      .from(fiscalPeriods)
+      .where(
+        and(
+          eq(fiscalPeriods.companyId, companyId),
+          eq(fiscalPeriods.year, ejercicio),
+          eq(fiscalPeriods.month, mes),
+        ),
+      );
+    const pendientes = [
+      ...(amort.cuotas > 0
+        ? [
+            {
+              concepto: 'amortizacion' as const,
+              importeCentimos: amort.importe,
+            },
+          ]
+        : []),
+      ...calculo.lineas.map((l) => ({
+        concepto: l.concepto,
+        importeCentimos: l.importeCentimos,
+      })),
+    ];
+    const devengado =
+      pendientes.length === 0 && calculo.faltanParametros.length === 0;
+    return {
+      ejercicio,
+      mes,
+      delMes,
+      acumulado,
+      devengo: {
+        estado: devengado ? 'devengado' : 'resultado_no_devengado',
+        periodoCerrado: periodo?.status === 'cerrado',
+        pendientes,
+        faltanParametros: calculo.faltanParametros,
+        // Sin parámetros no hay tipo que aplicar: la estimación sería falsa.
+        resultadoAjustadoEstimadoCentimos: calculo.faltanParametros.length
+          ? null
+          : acumulado.resultadoCentimos -
+            amort.importe +
+            efectoEnResultado(calculo.lineas),
+      },
+    };
+  }
+
+  /** Alertas de un mes. Se calculan al consultar: no guardan ni notifican. */
+  alertas(q: AlertasCierreQuery) {
+    const { ejercicio, mes } = q;
+    return this.leer(async (tx, companyId) => {
+      const { devengo, delMes } = await this.informe(tx, companyId, q);
+      const tareas = {
+        amortizacion: 'amortizacion',
+        seguros: 'devengo_seguros',
+        pagas_extra: 'devengo_pagas_extra',
+        impuesto: 'impuesto_devengado',
+      };
+      const pendientes = [
+        ...new Set(
+          [
+            ...devengo.pendientes.map((x) => x.concepto),
+            ...devengo.faltanParametros,
+          ].map((c) => tareas[c]),
+        ),
+      ];
+      const firmadas = await tx
+        .select({ codigo: closeChecklistItems.taskCode })
+        .from(closeChecklistItems)
         .where(
           and(
-            eq(fiscalPeriods.companyId, companyId),
-            eq(fiscalPeriods.year, ejercicio),
-            eq(fiscalPeriods.month, mes),
+            eq(closeChecklistItems.companyId, companyId),
+            eq(closeChecklistItems.year, ejercicio),
+            eq(closeChecklistItems.month, mes),
+            isNotNull(closeChecklistItems.status),
           ),
         );
-      const pendientes = [
-        ...(amort.cuotas > 0
-          ? [{ concepto: 'amortizacion', importeCentimos: amort.importe }]
-          : []),
-        ...calculo.lineas.map((l) => ({
-          concepto: l.concepto,
-          importeCentimos: l.importeCentimos,
-        })),
-      ];
-      const devengado =
-        pendientes.length === 0 && calculo.faltanParametros.length === 0;
+      const [borrador] = await tx
+        .select({ id: monthlyAccruals.id })
+        .from(monthlyAccruals)
+        .where(
+          and(
+            eq(monthlyAccruals.companyId, companyId),
+            eq(monthlyAccruals.year, ejercicio),
+            eq(monthlyAccruals.month, mes),
+            eq(monthlyAccruals.status, 'borrador'),
+          ),
+        );
+      const [reaperturas] = await tx
+        .select({ n: sql<number>`count(*)::int` })
+        .from(fiscalPeriodReopenings)
+        .where(
+          and(
+            eq(fiscalPeriodReopenings.companyId, companyId),
+            eq(fiscalPeriodReopenings.year, ejercicio),
+            eq(fiscalPeriodReopenings.month, mes),
+          ),
+        );
+      const propuestos = await this.filas(tx, companyId, {
+        ejercicio,
+        mes,
+        estado: 'propuesta',
+      });
       return {
         ejercicio,
         mes,
-        delMes,
-        acumulado,
-        devengo: {
-          estado: devengado ? 'devengado' : 'resultado_no_devengado',
-          periodoCerrado: periodo?.status === 'cerrado',
+        alertas: alertasCierre({
+          cerrado: devengo.periodoCerrado,
+          finMes: limitesPeriodo(ejercicio, mes).hasta,
+          hoy: new Date().toISOString().slice(0, 10),
           pendientes,
-          faltanParametros: calculo.faltanParametros,
-          // Sin parámetros no hay tipo que aplicar: la estimación sería falsa.
-          resultadoAjustadoEstimadoCentimos: calculo.faltanParametros.length
-            ? null
-            : acumulado.resultadoCentimos -
-              amort.importe +
-              efectoEnResultado(calculo.lineas),
-        },
+          firmadas: firmadas.map((f) => f.codigo),
+          faltanParametros: devengo.faltanParametros.length > 0,
+          borradorSinAprobar: !!borrador,
+          ajustesPropuestos: propuestos.length,
+          noRecurrenteCentimos:
+            delMes.cuentasNoRecurrentesCentimos + delMes.ajustesCentimos,
+          resultadoCentimos: delMes.resultadoCentimos,
+          umbralNoRecurrentesBps: BigInt(q.umbralNoRecurrentesBps),
+          reaperturas: reaperturas.n,
+        }),
       };
     });
   }

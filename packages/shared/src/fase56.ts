@@ -447,6 +447,114 @@ export function diasLaborablesCierre(finMes: string, cierre: string): number {
   return dias;
 }
 
+/* ───────────────────────── alertas del mes ───────────────────────── */
+
+/** Objetivo del plan: cerrar en cinco días laborables como máximo. */
+export const OBJETIVO_DIAS_CIERRE = 5;
+export const SEVERIDADES_ALERTA_CIERRE = ['critica', 'aviso', 'info'] as const;
+export const CODIGOS_ALERTA_CIERRE = [
+  'sin_devengar',
+  'faltan_parametros',
+  'excepcion_firmada',
+  'devengo_sin_aprobar',
+  'ajustes_sin_decidir',
+  'no_recurrentes_elevados',
+  'cierre_fuera_de_plazo',
+  'mes_reabierto',
+] as const;
+export interface AlertaCierre {
+  codigo: (typeof CODIGOS_ALERTA_CIERRE)[number];
+  severidad: (typeof SEVERIDADES_ALERTA_CIERRE)[number];
+  detalle: string;
+  /** Tareas del checklist afectadas. */
+  tareas: string[];
+}
+
+export function alertasCierre(p: {
+  cerrado: boolean;
+  finMes: string;
+  hoy: string;
+  /** Tareas de devengo sin cumplir, con o sin excepción. */
+  pendientes: readonly string[];
+  /** Tareas con excepción firmada. */
+  firmadas: readonly string[];
+  faltanParametros: boolean;
+  borradorSinAprobar: boolean;
+  ajustesPropuestos: number;
+  noRecurrenteCentimos: bigint;
+  resultadoCentimos: bigint;
+  umbralNoRecurrentesBps: bigint;
+  reaperturas: number;
+}): AlertaCierre[] {
+  const salida: AlertaCierre[] = [];
+  const anotar = (
+    codigo: AlertaCierre['codigo'],
+    severidad: AlertaCierre['severidad'],
+    detalle: string,
+    tareas: string[] = [],
+  ) => salida.push({ codigo, severidad, detalle, tareas });
+  const firmadas = p.pendientes.filter((t) => p.firmadas.includes(t));
+  const sinJustificar = p.pendientes.filter((t) => !p.firmadas.includes(t));
+  const terminado = p.hoy > p.finMes;
+  // En un mes en curso el devengo aún no toca.
+  if (sinJustificar.length > 0 && (p.cerrado || terminado))
+    anotar(
+      'sin_devengar',
+      p.cerrado ? 'critica' : 'aviso',
+      p.cerrado
+        ? 'El mes está cerrado con devengos sin contabilizar ni justificar'
+        : 'El mes ha terminado y tiene devengos sin contabilizar',
+      sinJustificar,
+    );
+  if (p.faltanParametros)
+    anotar(
+      'faltan_parametros',
+      'aviso',
+      'Faltan el tipo del impuesto y el coste de las pagas del ejercicio',
+    );
+  if (firmadas.length > 0)
+    anotar(
+      'excepcion_firmada',
+      'info',
+      'Hay devengos sin contabilizar con una excepción firmada',
+      firmadas,
+    );
+  if (p.borradorSinAprobar)
+    anotar(
+      'devengo_sin_aprobar',
+      'aviso',
+      'Hay devengos en borrador: debe aprobarlos otra persona',
+    );
+  if (p.ajustesPropuestos > 0)
+    anotar(
+      'ajustes_sin_decidir',
+      'aviso',
+      `${p.ajustesPropuestos} ajuste(s) de EBITDA sin decidir`,
+      ['no_recurrentes'],
+    );
+  const abs = (n: bigint) => (n < 0n ? -n : n);
+  if (
+    abs(p.noRecurrenteCentimos) * 10_000n >
+    abs(p.resultadoCentimos) * p.umbralNoRecurrentesBps
+  )
+    anotar(
+      'no_recurrentes_elevados',
+      'aviso',
+      'Los importes no recurrentes superan el umbral sobre el resultado del mes',
+      ['no_recurrentes'],
+    );
+  const dias = diasLaborablesCierre(p.finMes, p.hoy);
+  if (!p.cerrado && dias > OBJETIVO_DIAS_CIERRE)
+    anotar(
+      'cierre_fuera_de_plazo',
+      'aviso',
+      `${dias} días laborables desde el fin de mes; el objetivo es ${OBJETIVO_DIAS_CIERRE}`,
+    );
+  if (!p.cerrado && p.reaperturas > 0)
+    anotar('mes_reabierto', 'info', 'El mes se reabrió y sigue sin cerrar');
+  return salida;
+}
+
 /* ─────────────────────────── contratos ─────────────────────────── */
 
 const uuid = z
@@ -468,6 +576,17 @@ export const periodo56QuerySchema = z
   })
   .strict();
 export type Periodo56Query = z.infer<typeof periodo56QuerySchema>;
+
+export const alertasCierreQuerySchema = periodo56QuerySchema.extend({
+  /** Peso de lo no recurrente sobre el resultado que dispara la alerta. */
+  umbralNoRecurrentesBps: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .max(100_000)
+    .default(1_000),
+});
+export type AlertasCierreQuery = z.infer<typeof alertasCierreQuerySchema>;
 
 export const ESTADOS_AJUSTE_EBITDA = [
   'propuesta',

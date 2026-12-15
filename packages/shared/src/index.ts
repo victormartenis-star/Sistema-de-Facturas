@@ -98,6 +98,7 @@ export * from './pronto-pago';
 export * from './fase55';
 export * from './fase55-dto';
 export * from './fase56';
+export * from './fase56-dto';
 export * from './banca-electronica';
 export * from './eam';
 export * from './grc';

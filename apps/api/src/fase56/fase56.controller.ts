@@ -15,6 +15,7 @@ import { z } from 'zod';
 import {
   ajusteEbitdaSchema,
   ajustesEbitdaQuerySchema,
+  alertasCierreQuerySchema,
   anularPolizaSeguroSchema,
   decisionAjusteEbitdaSchema,
   decisionDevengoSchema,
@@ -27,6 +28,7 @@ import {
   ROLES_LECTURA_ADMINISTRACION,
   type AjusteEbitdaInput,
   type AjustesEbitdaQuery,
+  type AlertasCierreQuery,
   type AnularPolizaSeguroInput,
   type DecisionAjusteEbitdaInput,
   type DecisionDevengoInput,
@@ -101,6 +103,14 @@ export class DevengosController {
     private readonly devengos: DevengosService,
     private readonly resultado: ResultadoService,
   ) {}
+
+  @Get('alertas')
+  alertas(
+    @Query(new ZodValidationPipe(alertasCierreQuerySchema))
+    q: AlertasCierreQuery,
+  ) {
+    return this.resultado.alertas(q);
+  }
 
   @Get('metricas/:ejercicio')
   metricas(@Param('ejercicio', anual) ejercicio: number) {

@@ -214,7 +214,7 @@ test('Fase 39: póliza trimestral, liquidación del periodo pactado y checklist 
     ).toHaveLength(1);
   }
 
-  // 4. Checklist de 20 tareas con complementaria y CO-PA pendientes.
+  // 4. Checklist de 24 tareas con complementaria y CO-PA pendientes.
   const obra = await enviar<{ id: string }>('post', '/projects', {
     code: `PP-${id}`,
     name: `Obra periodicidad ${id}`,
@@ -265,7 +265,7 @@ test('Fase 39: póliza trimestral, liquidación del periodo pactado y checklist 
   await abrir();
   expect(
     (await leer<CockpitCierreDto>(`/cierre/${ejercicio}/${mes}`)).tareas,
-  ).toHaveLength(20);
+  ).toHaveLength(24);
   await expect(copa).toContainText('pendiente');
   await expect(copa).toContainText('CO-PA del mes sin cerrar');
   expect(await tareaApi('cierre_copa')).toMatchObject({

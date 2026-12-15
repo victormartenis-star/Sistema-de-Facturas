@@ -5,6 +5,8 @@ import { useRef, useState } from 'react';
 import {
   CONTROLES_VOLATILES_CIERRE,
   MODO_CIERRE_TECNICO_LABELS,
+  ROLES_LECTURA_ADMINISTRACION,
+  tieneRol,
   type EstadoFirmaCierre,
   type ModoCierreTecnico,
   type TareaCierreDto,
@@ -18,6 +20,8 @@ import { PanelPeriodificacion, PanelReapertura } from './periodificaciones';
 import { PanelComplementaria } from './complementaria';
 import { PanelRevaloracionDivisas } from './revaloracion-divisas';
 import { PanelDevengoInteresesPolizas } from './devengo-intereses-polizas';
+import { PanelDevengosMes } from './devengos-mes';
+import { AlertasCierre } from '@/components/alertas-cierre';
 import { useAvisarError, useToast } from '@/components/toast';
 import {
   ErrorBanner,
@@ -74,6 +78,7 @@ export default function CierreMensualPage() {
   const puedeFirmar = can('crear', 'contabilidad');
   const esDireccion = can('editar', 'cierre_ejercicio');
   const esAdmin = esDireccion && user?.role === 'admin';
+  const leeDevengos = tieneRol(user?.role, ROLES_LECTURA_ADMINISTRACION);
   const refrescar = () => void qc.invalidateQueries({ queryKey: ['cierre'] });
 
   const resumen = useQuery({
@@ -301,6 +306,7 @@ export default function CierreMensualPage() {
             )}
           </div>
 
+          {leeDevengos && <AlertasCierre ejercicio={ejercicio} mes={mes} />}
           <ul className="divide-y rounded-xl border bg-white text-sm shadow-sm">
             {c.tareas.map((t) => (
               <li key={t.codigo} className="flex flex-wrap gap-3 px-3 py-3">
@@ -403,6 +409,15 @@ export default function CierreMensualPage() {
             mes={mes}
             abierto={abierto}
           />
+          {leeDevengos && user && (
+            <PanelDevengosMes
+              key={`${user.id}:${ejercicio}:${mes}`}
+              ejercicio={ejercicio}
+              mes={mes}
+              abierto={abierto}
+              usuarioId={user.id}
+            />
+          )}
           <PanelReapertura
             ejercicio={ejercicio}
             mes={mes}

@@ -3,7 +3,12 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ComponentType } from 'react';
-import { ROLES_INTERNOS, tieneRol, type UserRole } from '@erp/shared';
+import {
+  ROLES_INTERNOS,
+  ROLES_LECTURA_ADMINISTRACION,
+  tieneRol,
+  type UserRole,
+} from '@erp/shared';
 import { useAuth } from '@/lib/auth';
 import {
   IconAlertTriangle,
@@ -155,6 +160,12 @@ const GESTION: NavItem[] = [
     label: 'Liquidez y morosidad',
     icon: IconWallet,
     roles: ROLES_INTERNOS,
+  },
+  {
+    href: '/resultado',
+    label: 'Resultado recurrente',
+    icon: IconChart,
+    roles: ROLES_LECTURA_ADMINISTRACION,
   },
   { href: '/cierre-mensual', label: 'Cierre mensual', icon: IconCalculator },
   {

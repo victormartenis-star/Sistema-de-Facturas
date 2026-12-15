@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ajusteEbitdaSchema,
+  alertasCierre,
   calcularDevengosMes,
   calidadResultado,
   controlDevengo,
@@ -275,6 +276,76 @@ describe('devengos del mes', () => {
     // 31-07-2026 es viernes; el 5 de agosto, miércoles.
     expect(diasLaborablesCierre('2026-07-31', '2026-08-05')).toBe(3);
     expect(diasLaborablesCierre('2026-07-31', '2026-07-30')).toBe(0);
+  });
+});
+
+describe('alertas del cierre', () => {
+  const base = {
+    cerrado: false,
+    finMes: '2026-07-31',
+    hoy: '2026-08-03',
+    pendientes: [] as string[],
+    firmadas: [] as string[],
+    faltanParametros: false,
+    borradorSinAprobar: false,
+    ajustesPropuestos: 0,
+    noRecurrenteCentimos: 0n,
+    resultadoCentimos: 1_000n,
+    umbralNoRecurrentesBps: 1_000n,
+    reaperturas: 0,
+  };
+  const resumen = (d: Partial<typeof base>) =>
+    alertasCierre({ ...base, ...d }).map((a) => [
+      a.codigo,
+      a.severidad,
+      a.tareas,
+    ]);
+
+  it('un mes en orden no avisa y uno en curso no exige el devengo', () => {
+    expect(resumen({})).toEqual([]);
+    expect(
+      resumen({ hoy: '2026-07-15', pendientes: ['amortizacion'] }),
+    ).toEqual([]);
+  });
+
+  it('es crítica en un mes cerrado salvo excepción firmada', () => {
+    const d = { pendientes: ['amortizacion', 'impuesto_devengado'] };
+    expect(resumen(d)[0][1]).toBe('aviso');
+    expect(
+      resumen({ ...d, cerrado: true, firmadas: ['impuesto_devengado'] }),
+    ).toEqual([
+      ['sin_devengar', 'critica', ['amortizacion']],
+      ['excepcion_firmada', 'info', ['impuesto_devengado']],
+    ]);
+  });
+
+  it('mide el peso de lo no recurrente en valor absoluto', () => {
+    expect(resumen({ noRecurrenteCentimos: 100n })).toEqual([]);
+    expect(resumen({ noRecurrenteCentimos: -101n })[0][0]).toBe(
+      'no_recurrentes_elevados',
+    );
+    expect(
+      resumen({ noRecurrenteCentimos: 1n, resultadoCentimos: 0n })[0][0],
+    ).toBe('no_recurrentes_elevados');
+  });
+
+  it('avisa de plazo, borrador, ajustes, parámetros y reapertura', () => {
+    expect(resumen({ hoy: '2026-08-07' })).toEqual([]);
+    expect(
+      resumen({
+        hoy: '2026-08-10',
+        faltanParametros: true,
+        borradorSinAprobar: true,
+        ajustesPropuestos: 2,
+        reaperturas: 1,
+      }).map((a) => a[0]),
+    ).toEqual([
+      'faltan_parametros',
+      'devengo_sin_aprobar',
+      'ajustes_sin_decidir',
+      'cierre_fuera_de_plazo',
+      'mes_reabierto',
+    ]);
   });
 });
 

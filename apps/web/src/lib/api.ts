@@ -164,6 +164,24 @@ import {
   ofertaProntoPagoDtoSchema,
   periodosMediosDtoSchema,
   ratiosLiquidezDtoSchema,
+  ajusteEbitdaDtoSchema,
+  ajustesEbitdaDtoSchema,
+  alertasCierreDtoSchema,
+  devengosMesDtoSchema,
+  documentoDevengoDtoSchema,
+  ebitdaDtoSchema,
+  metricasCierreDtoSchema,
+  parametrosDevengoDtoSchema,
+  polizaSeguroDtoSchema,
+  preparacionDevengosDtoSchema,
+  umbralDtoSchema,
+  type AjusteEbitdaInput,
+  type AjustesEbitdaQuery,
+  type DecisionAjusteEbitdaInput,
+  type DecisionDevengoInput,
+  type ParametrosDevengoInput,
+  type Periodo56Query,
+  type PolizaSeguroInput,
   simulacionProntoPagoDtoSchema,
   type CicloCajaQuery,
   type DecisionOfertaInput,
@@ -2812,7 +2830,7 @@ async function leer55<T>(dto: Lector<T>, ruta: string, init?: RequestInit) {
   const r = dto.safeParse(await request<unknown>(ruta, init));
   if (!r.success) {
     throw new ApiError(
-      'Respuesta de liquidez no válida',
+      'La API devolvió una respuesta no válida',
       502,
       [],
       'INVALID_API_RESPONSE',
@@ -2857,6 +2875,106 @@ export const liquidezApi = {
       method: 'PATCH',
       body: JSON.stringify(d),
       headers: { ...ifMatch(version), ...idempotencyKey(clave) },
+    }),
+};
+
+const escritura56 = (
+  clave: string,
+  d: object = {},
+  version?: number,
+): RequestInit => ({
+  body: JSON.stringify(d),
+  headers: {
+    ...(version === undefined ? {} : ifMatch(version)),
+    ...idempotencyKey(clave),
+  },
+});
+/** Fase 56: resultado recurrente, ajustes, devengos del mes y alertas. */
+export const resultadoApi = {
+  ebitda: (q: Periodo56Query) =>
+    leer55(ebitdaDtoSchema, `/analisis-financiero/ebitda${qs(q)}`),
+  umbral: (q: Periodo56Query) =>
+    leer55(umbralDtoSchema, `/analisis-financiero/umbral${qs(q)}`),
+  ajustes: (q: AjustesEbitdaQuery) =>
+    leer55(
+      ajustesEbitdaDtoSchema,
+      `/analisis-financiero/ajustes-ebitda${qs(q)}`,
+    ),
+  proponerAjuste: (d: AjusteEbitdaInput, clave: string) =>
+    leer55(ajusteEbitdaDtoSchema, '/analisis-financiero/ajustes-ebitda', {
+      ...escritura56(clave, d),
+      method: 'POST',
+    }),
+  decidirAjuste: (
+    id: string,
+    d: DecisionAjusteEbitdaInput,
+    version: number,
+    clave: string,
+  ) =>
+    leer55(ajusteEbitdaDtoSchema, `/analisis-financiero/ajustes-ebitda/${id}`, {
+      ...escritura56(clave, d, version),
+      method: 'PATCH',
+    }),
+  alertas: (ejercicio: number, mes: number) =>
+    leer55(
+      alertasCierreDtoSchema,
+      `/cierre-mensual/alertas${qs({ ejercicio, mes })}`,
+    ),
+  metricas: (ejercicio: number) =>
+    leer55(metricasCierreDtoSchema, `/cierre-mensual/metricas/${ejercicio}`),
+  /** Nulo si nadie ha fijado los parámetros del ejercicio. */
+  parametros: (ejercicio: number) =>
+    leer55(
+      parametrosDevengoDtoSchema,
+      `/cierre-mensual/parametros-devengo/${ejercicio}`,
+    ).catch((e: unknown) => {
+      if (e instanceof ApiError && e.code === 'ACCRUAL_PARAMETERS_NOT_FOUND')
+        return null;
+      throw e;
+    }),
+  fijarParametros: (
+    ejercicio: number,
+    d: ParametrosDevengoInput,
+    version: number | undefined,
+    clave: string,
+  ) =>
+    leer55(
+      parametrosDevengoDtoSchema,
+      `/cierre-mensual/parametros-devengo/${ejercicio}`,
+      { ...escritura56(clave, d, version), method: 'PUT' },
+    ),
+  polizas: () =>
+    leer55(polizaSeguroDtoSchema.array(), '/cierre-mensual/polizas-seguro'),
+  crearPoliza: (d: PolizaSeguroInput, clave: string) =>
+    leer55(polizaSeguroDtoSchema, '/cierre-mensual/polizas-seguro', {
+      ...escritura56(clave, d),
+      method: 'POST',
+    }),
+  anularPoliza: (id: string, motivo: string, version: number, clave: string) =>
+    leer55(polizaSeguroDtoSchema, `/cierre-mensual/polizas-seguro/${id}`, {
+      ...escritura56(clave, { estado: 'anulada', motivo }, version),
+      method: 'PATCH',
+    }),
+  devengos: (ejercicio: number, mes: number) =>
+    leer55(
+      devengosMesDtoSchema,
+      `/cierre-mensual/${ejercicio}/${mes}/devengos`,
+    ),
+  prepararDevengos: (ejercicio: number, mes: number, clave: string) =>
+    leer55(
+      preparacionDevengosDtoSchema,
+      `/cierre-mensual/${ejercicio}/${mes}/devengos`,
+      { ...escritura56(clave), method: 'POST' },
+    ),
+  decidirDevengos: (
+    id: string,
+    d: DecisionDevengoInput,
+    version: number,
+    clave: string,
+  ) =>
+    leer55(documentoDevengoDtoSchema, `/cierre-mensual/devengos/${id}`, {
+      ...escritura56(clave, d, version),
+      method: 'PATCH',
     }),
 };
 
