@@ -76,10 +76,15 @@ function normalizar<
   }
   return { ...datos, ejercicio, fecha: fin, desde };
 }
+// Un saldo a fecha no tiene intervalo. Sin `desde`, la salida normalizada
+// vuelve a ser una consulta válida para los clientes MCP y Web.
 export const ratiosLiquidezQuerySchema = z
   .object(corte)
   .strict()
-  .transform(normalizar);
+  .transform((p, ctx) => {
+    const { desde: _desde, ...q } = normalizar(p, ctx);
+    return q;
+  });
 export const cicloCajaQuerySchema = z
   .object({
     ...intervalo,

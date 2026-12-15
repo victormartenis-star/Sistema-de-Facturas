@@ -19,7 +19,7 @@ import {
   type OfertasProntoPagoQuery,
 } from '@erp/shared';
 import { conflictoVersion } from '../common/version';
-import { fraccionesFactura, type Ambito55 } from './ambito';
+import { fraccionesFactura, identificar, type Ambito55 } from './ambito';
 
 type Oferta = typeof ofertas.$inferSelect;
 function calcular(
@@ -89,7 +89,11 @@ export async function listarOfertas(
       ),
     )
     .orderBy(desc(ofertas.createdAt), ofertas.id);
-  return filas.map((fila) => ({ moneda: a.moneda, ...dtoOferta(fila) }));
+  return identificar(
+    tx,
+    a.companyId,
+    filas.map((fila) => ({ moneda: a.moneda, ...dtoOferta(fila) })),
+  );
 }
 
 const noDisponible = () =>

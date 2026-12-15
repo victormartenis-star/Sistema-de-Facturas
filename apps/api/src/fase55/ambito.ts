@@ -1,6 +1,6 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
-import { companies, contacts, costCenters, type Tx } from '@erp/db';
+import { companies, contacts, costCenters, invoices, type Tx } from '@erp/db';
 import { exigirObraAccesible } from '../common/acceso-obra';
 import { centroNoEncontrado } from '../control-analitico/centros-coste.service';
 import type { DbService } from '../db/db.service';
@@ -100,6 +100,46 @@ export function fraccionesFactura(a: Ambito55) {
     left join invoice_line_cost_center_splits s on s.company_id=i.company_id and s.invoice_line_id=il.id
     left join cost_centers cc on cc.company_id=i.company_id and cc.id=coalesce(s.cost_center_id,il.cost_center_id)
     where il.invoice_id=i.id`;
+}
+
+// Nombres de las filas ya autorizadas por la consulta de cartera.
+export async function nombrarTerceros<T extends { terceroId: string }>(
+  tx: Tx,
+  companyId: string,
+  filas: readonly T[],
+) {
+  const ids = [...new Set(filas.map((f) => f.terceroId))];
+  const rows = ids.length
+    ? await tx
+        .select({ id: contacts.id, nombre: contacts.legalName })
+        .from(contacts)
+        .where(
+          and(eq(contacts.companyId, companyId), inArray(contacts.id, ids)),
+        )
+    : [];
+  const nombres = new Map(rows.map((r) => [r.id, r.nombre]));
+  return filas.map((f) => ({
+    ...f,
+    terceroNombre: nombres.get(f.terceroId) ?? '',
+  }));
+}
+export async function identificar<
+  T extends { facturaId: string; terceroId: string },
+>(tx: Tx, companyId: string, filas: readonly T[]) {
+  const ids = [...new Set(filas.map((f) => f.facturaId))];
+  const rows = ids.length
+    ? await tx
+        .select({ id: invoices.id, numero: invoices.invoiceNumber })
+        .from(invoices)
+        .where(
+          and(eq(invoices.companyId, companyId), inArray(invoices.id, ids)),
+        )
+    : [];
+  const numeros = new Map(rows.map((r) => [r.id, r.numero]));
+  return (await nombrarTerceros(tx, companyId, filas)).map((f) => ({
+    ...f,
+    facturaNumero: numeros.get(f.facturaId) ?? '',
+  }));
 }
 
 type Json55<T> = T extends bigint | Date

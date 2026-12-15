@@ -12,7 +12,13 @@ import {
   type SimulacionProntoPagoInput,
 } from '@erp/shared';
 import { DbService } from '../db/db.service';
-import { ambito55, dto55, type Ambito55 } from './ambito';
+import {
+  ambito55,
+  dto55,
+  identificar,
+  nombrarTerceros,
+  type Ambito55,
+} from './ambito';
 import { leerCartera } from './cartera';
 import { leerRatios } from './saldos';
 
@@ -61,6 +67,7 @@ export class InformesLiquidezService {
         operaciones.filter((o) => o.enPeriodo),
         q,
       );
+      const datos = await identificar(tx, a.companyId, detalle.datos);
       const resultado = {
         ejercicio,
         fecha,
@@ -71,7 +78,7 @@ export class InformesLiquidezService {
         transaccional,
         saldos,
         pmpIcac: pmpIcac(cartera),
-        detalle,
+        detalle: { ...detalle, datos },
       };
       if (!conCiclo) return resultado;
       const mayor = await leerRatios(tx, a, ejercicio, fecha);
@@ -114,16 +121,20 @@ export class InformesLiquidezService {
   morosidad(q: MorosidadQuery) {
     return this.leer(q, async (tx, a) => {
       const cartera = await leerCartera(tx, a, q.desde, q.fecha);
-      const { facturas, ...resumen } = morosidad(cartera);
+      const { facturas, proveedores, tramos } = morosidad(cartera);
       const detalle = pagina(facturas, q);
+      const datos = await identificar(tx, a.companyId, detalle.datos);
+      const deudas = await nombrarTerceros(tx, a.companyId, proveedores);
       return {
         ejercicio: q.ejercicio,
         fecha: q.fecha,
         desde: q.desde,
         cobertura: cartera.cobertura,
         excluidas: cartera.excluidas,
-        ...resumen,
-        detalle,
+        tramos,
+        proveedores: deudas,
+        subcontratas: deudas.filter((t) => t.subcontrata),
+        detalle: { ...detalle, datos },
         pmpIcac: pmpIcac(cartera),
       };
     });

@@ -43,6 +43,7 @@ import { registrarContabilidad } from './tools/contabilidad';
 import { registrarLibrosOficiales } from './tools/libros-oficiales';
 import { registrarPgc } from './tools/pgc';
 import { registrarAnalisisFinanciero } from './tools/analisis-financiero';
+import { registrarLiquidez } from './tools/liquidez';
 import { registrarActivos } from './tools/activos';
 import { registrarAlmacen } from './tools/almacen';
 import { registrarMargenes } from './tools/margenes';
@@ -116,6 +117,7 @@ async function main() {
   registrarLibrosOficiales(server);
   registrarPgc(server);
   registrarAnalisisFinanciero(server);
+  registrarLiquidez(server);
   registrarActivos(server);
   registrarAlmacen(server);
   registrarMargenes(server);

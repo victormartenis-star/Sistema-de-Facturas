@@ -159,6 +159,21 @@ import type {
   SugerenciasMovimientoDto,
 } from '@erp/shared';
 import {
+  cicloCajaDtoSchema,
+  morosidadDtoSchema,
+  ofertaProntoPagoDtoSchema,
+  periodosMediosDtoSchema,
+  ratiosLiquidezDtoSchema,
+  simulacionProntoPagoDtoSchema,
+  type CicloCajaQuery,
+  type DecisionOfertaInput,
+  type MorosidadQuery,
+  type OfertaProntoPagoInput,
+  type OfertasProntoPagoQuery,
+  type RatiosLiquidezQuery,
+  type SimulacionProntoPagoInput,
+} from '@erp/shared';
+import {
   ApiError,
   errorDeRespuesta,
   idempotencyKey,
@@ -2788,6 +2803,61 @@ async function comparativa(
 export const analisisFinancieroApi = {
   yoy: (q: ComparativaYoYQuery) => comparativa('yoy', q),
   pyg: (q: ComparativaYoYQuery) => comparativa('pyg', q),
+};
+
+interface Lector<T> {
+  safeParse(d: unknown): { success: true; data: T } | { success: false };
+}
+async function leer55<T>(dto: Lector<T>, ruta: string, init?: RequestInit) {
+  const r = dto.safeParse(await request<unknown>(ruta, init));
+  if (!r.success) {
+    throw new ApiError(
+      'Respuesta de liquidez no válida',
+      502,
+      [],
+      'INVALID_API_RESPONSE',
+    );
+  }
+  return r.data;
+}
+
+/** Fase 55: liquidez, periodos medios, morosidad y pronto pago. */
+export const liquidezApi = {
+  ratios: (q: RatiosLiquidezQuery) =>
+    leer55(ratiosLiquidezDtoSchema, `/analisis-financiero/ratios${qs(q)}`),
+  periodos: (q: CicloCajaQuery) =>
+    leer55(
+      periodosMediosDtoSchema,
+      `/analisis-financiero/periodos-medios${qs(q)}`,
+    ),
+  ciclo: (q: CicloCajaQuery) =>
+    leer55(cicloCajaDtoSchema, `/analisis-financiero/ciclo-caja${qs(q)}`),
+  morosidad: (q: MorosidadQuery) =>
+    leer55(morosidadDtoSchema, `/analisis-financiero/morosidad${qs(q)}`),
+  simular: (d: SimulacionProntoPagoInput) =>
+    leer55(simulacionProntoPagoDtoSchema, '/pronto-pago/simular', {
+      method: 'POST',
+      body: JSON.stringify(d),
+    }),
+  ofertas: (q: OfertasProntoPagoQuery) =>
+    leer55(ofertaProntoPagoDtoSchema.array(), `/pronto-pago/ofertas${qs(q)}`),
+  crearOferta: (d: OfertaProntoPagoInput, clave: string) =>
+    leer55(ofertaProntoPagoDtoSchema, '/pronto-pago/ofertas', {
+      method: 'POST',
+      body: JSON.stringify(d),
+      headers: idempotencyKey(clave),
+    }),
+  decidirOferta: (
+    id: string,
+    d: DecisionOfertaInput,
+    version: number,
+    clave: string,
+  ) =>
+    leer55(ofertaProntoPagoDtoSchema, `/pronto-pago/ofertas/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(d),
+      headers: { ...ifMatch(version), ...idempotencyKey(clave) },
+    }),
 };
 
 export const contabilidadApi = {

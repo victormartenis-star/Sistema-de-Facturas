@@ -96,6 +96,7 @@ export * from './liquidez-pgc';
 export * from './periodos-medios';
 export * from './pronto-pago';
 export * from './fase55';
+export * from './fase55-dto';
 export * from './banca-electronica';
 export * from './eam';
 export * from './grc';

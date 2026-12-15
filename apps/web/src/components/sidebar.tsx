@@ -150,6 +150,12 @@ const GESTION: NavItem[] = [
     icon: IconChart,
     roles: ROLES_INTERNOS,
   },
+  {
+    href: '/liquidez',
+    label: 'Liquidez y morosidad',
+    icon: IconWallet,
+    roles: ROLES_INTERNOS,
+  },
   { href: '/cierre-mensual', label: 'Cierre mensual', icon: IconCalculator },
   {
     href: '/cierre-ejercicio',

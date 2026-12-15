@@ -783,7 +783,13 @@ describe('Fase 55 · liquidez, plazos y pronto pago', () => {
           .query({ estado: 'aceptada', terceroId })
           .expect(200)
       ).body,
-    ).toEqual([aprobada.body]);
+    ).toEqual([
+      {
+        ...aprobada.body,
+        terceroNombre: 'Tercero sintético',
+        facturaNumero: expect.any(String),
+      },
+    ]);
     const audit = await getDb()
       .select()
       .from(auditLog)

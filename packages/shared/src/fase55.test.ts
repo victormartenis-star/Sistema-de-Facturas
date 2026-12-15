@@ -282,6 +282,16 @@ describe('55 · contratos Zod estrictos', () => {
       }).success,
     ).toBe(false);
   });
+  it('la consulta normalizada sigue siendo una consulta válida', () => {
+    for (const esquema of [
+      ratiosLiquidezQuerySchema,
+      cicloCajaQuerySchema,
+      morosidadQuerySchema,
+    ]) {
+      const q = esquema.parse({ fechaCorte: fecha, terceroId });
+      expect(esquema.parse(q)).toEqual(q);
+    }
+  });
   it('guarda parámetros de escenario, impide inyectar magnitudes del mayor', () => {
     const p = {
       fecha,
