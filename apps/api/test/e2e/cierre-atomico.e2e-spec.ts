@@ -10,6 +10,7 @@ import {
   loginUser,
   registerUser,
   reabrirPeriodo,
+  devengoSinImpuesto,
 } from './helpers';
 import { resetTestDb, seedCompany } from './reset-db';
 
@@ -139,6 +140,7 @@ describe('Cierre atómico y política del cierre técnico (integración)', () =>
     expect((cierres.body.items ?? cierres.body).length).toBe(0);
 
     // Corregido (interfaz), cierra y la auditoría registra la re-verificación.
+    await devengoSinImpuesto(app, token, 2026);
     await A().post('/contabilidad/interfaz/contabilizar').expect(200);
     await A()
       .post('/cierre/2026/3/cerrar')

@@ -11,8 +11,6 @@ import {
   bankTransactions,
   closeChecklistItems,
   fiscalPeriods,
-  fixedAssetDepreciations,
-  fixedAssets,
   sepaRemittances,
   stockItems,
   users,
@@ -26,8 +24,6 @@ import {
   reverificarCierre,
   type PoliticaCierreDto,
   type PoliticaCierreInput,
-  clavePeriodo,
-  cuadroAmortizacion,
   evaluarCierre,
   firmaTareaCierreSchema,
   fromCents,
@@ -53,6 +49,7 @@ import { ConciliacionCierreService } from '../contabilidad/conciliacion-cierre.s
 import { ContabilidadService } from '../contabilidad/contabilidad.service';
 import { saldosCentros } from '../control-analitico/analitica';
 import { DbService } from '../db/db.service';
+import { controlCierre56, cuotasPendientes } from '../fase56/lectura';
 import { CierreMensualService } from './cierre-mensual.service';
 
 interface Periodo {
@@ -209,63 +206,39 @@ export class CierreService {
     p: Periodo,
     ex: DbOrTx = this.dbs.db,
   ): Promise<ControlAutomaticoDto> {
-    const companyId = this.ctx().companyId;
-    const activos = await ex
-      .select()
-      .from(fixedAssets)
-      .where(
-        and(
-          eq(fixedAssets.companyId, companyId),
-          eq(fixedAssets.status, 'activo'),
-          lte(fixedAssets.startDate, p.hasta),
-        ),
-      );
-    if (activos.length === 0) return ok('Sin activos en uso');
-    const hechas = await ex
-      .select({
-        assetId: fixedAssetDepreciations.assetId,
-        year: fixedAssetDepreciations.year,
-        month: fixedAssetDepreciations.month,
-      })
-      .from(fixedAssetDepreciations)
-      .where(
-        and(
-          eq(fixedAssetDepreciations.companyId, companyId),
-          inArray(
-            fixedAssetDepreciations.assetId,
-            activos.map((a) => a.id),
-          ),
-        ),
-      );
-    const ya = new Set(
-      hechas.map((h) => `${h.assetId}|${clavePeriodo(h.year, h.month)}`),
+    const { activos, cuotas, importe } = await cuotasPendientes(
+      ex,
+      this.ctx().companyId,
+      p.ejercicio,
+      p.mes,
     );
-    const limite = clavePeriodo(p.ejercicio, p.mes);
-    let pendientes = 0;
-    const importes: bigint[] = [];
-    for (const a of activos) {
-      for (const c of cuadroAmortizacion({
-        coste: a.cost,
-        residual: a.residualValue,
-        vidaMeses: a.usefulLifeMonths,
-        inicio: a.startDate,
-      })) {
-        const clave = clavePeriodo(c.ejercicio, c.mes);
-        if (clave > limite) break;
-        if (c.cuota > 0 && !ya.has(`${a.id}|${clave}`)) {
-          pendientes += 1;
-          importes.push(toCents(c.cuota));
-        }
-      }
-    }
-    return pendientes === 0
+    if (activos === 0) return ok('Sin activos en uso');
+    return cuotas === 0
       ? ok('Cuotas de amortización contabilizadas hasta el mes')
       : {
           estado: 'pendiente',
-          detalle: `${pendientes} cuota(s) de amortización sin contabilizar hasta el mes`,
-          incidencias: pendientes,
-          importe: fromCents(sumCents(importes)),
+          detalle: `${cuotas} cuota(s) de amortización sin contabilizar hasta el mes`,
+          incidencias: cuotas,
+          importe: fromCents(importe),
         };
+  }
+
+  /** Seguros, pagas, impuesto y apuntes no recurrentes (Fase 56). */
+  private async devengos56(
+    codigo: string,
+    p: Periodo,
+    ex: DbOrTx = this.dbs.db,
+  ): Promise<ControlAutomaticoDto | null> {
+    const c = await controlCierre56(
+      ex,
+      this.ctx().companyId,
+      codigo,
+      p.ejercicio,
+      p.mes,
+    );
+    return (
+      c && { ...c, importe: c.importe === null ? null : fromCents(c.importe) }
+    );
   }
 
   private async auxiliares(p: Periodo): Promise<ControlAutomaticoDto> {
@@ -432,6 +405,11 @@ export class CierreService {
         return this.repartos(p);
       case 'cadena_auditoria':
         return this.cadena(filas.get(codigo));
+      case 'devengo_seguros':
+      case 'devengo_pagas_extra':
+      case 'impuesto_devengado':
+      case 'no_recurrentes':
+        return this.devengos56(codigo, p);
       default:
         return this.cierreMensual.controlPrevio(codigo, p);
     }
@@ -851,6 +829,12 @@ export class CierreService {
             p,
             tx,
           ))!;
+          break;
+        case 'devengo_seguros':
+        case 'devengo_pagas_extra':
+        case 'impuesto_devengado':
+        case 'no_recurrentes':
+          out[codigo] = (await this.devengos56(codigo, p, tx))!;
           break;
       }
     }

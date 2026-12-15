@@ -12,6 +12,7 @@ import {
   fixedAssets,
   projects,
   type FixedAsset,
+  type DbOrTx,
   type Tx,
 } from '@erp/db';
 import {
@@ -333,10 +334,14 @@ export class ActivosService {
    * activo va en su transacción; uno rechazado (p. ej. período cerrado) se
    * informa y no bloquea al resto.
    */
-  async amortizar(input: AmortizarInput): Promise<ResultadoAmortizacionDto> {
+  async amortizar(
+    input: AmortizarInput,
+    /** Con transacción externa, cada activo va en un punto de guardado. */
+    ex: DbOrTx = this.dbs.db,
+  ): Promise<ResultadoAmortizacionDto> {
     const { hasta } = amortizarSchema.parse(input);
     const companyId = this.dbs.getCompanyId();
-    const activos = await this.dbs.db
+    const activos = await ex
       .select()
       .from(fixedAssets)
       .where(
@@ -355,7 +360,7 @@ export class ActivosService {
     const importes: bigint[] = [];
     for (const a of activos) {
       try {
-        const hechas = await this.dbs.db.transaction((tx) =>
+        const hechas = await ex.transaction((tx) =>
           this.amortizarActivo(tx, companyId, a, hasta),
         );
         res.cuotas += hechas.length;

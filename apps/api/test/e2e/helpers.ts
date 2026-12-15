@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { configurarHttp } from '../../src/common/configurar-http';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -355,4 +356,24 @@ export async function reabrirPeriodo(
     .post(`/contabilidad/periodos/${ejercicio}/${mes}/reabrir`)
     .set('If-Match', `"${version}"`)
     .send({ motivo });
+}
+
+/**
+ * Parámetros de devengo a cero (Fase 56): para pruebas que cierran un mes o
+ * aplican un resultado positivo y no tratan del impuesto ni de las pagas.
+ */
+export async function devengoSinImpuesto(
+  app: INestApplication,
+  token: string,
+  ejercicio: number,
+): Promise<void> {
+  await authed(app, token)
+    .put(`/cierre-mensual/parametros-devengo/${ejercicio}`)
+    .set('Idempotency-Key', randomUUID())
+    .send({
+      tipoImpuestoBps: 0,
+      pagasAnualCentimos: '0',
+      norma: 'Escenario sintético sin impuesto',
+    })
+    .expect(200);
 }

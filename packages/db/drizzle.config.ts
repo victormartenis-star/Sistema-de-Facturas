@@ -34,6 +34,7 @@ export default defineConfig({
     './src/schema-libro-mayor.ts',
     './src/schema-fase53.ts',
     './src/schema-fase55.ts',
+    './src/schema-fase56.ts',
   ],
   out: './drizzle',
   dbCredentials: {

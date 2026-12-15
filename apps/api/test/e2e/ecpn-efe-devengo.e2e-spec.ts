@@ -6,6 +6,7 @@ import {
   createTestApp,
   registerUser,
   reabrirPeriodo,
+  devengoSinImpuesto,
 } from './helpers';
 import { resetTestDb, seedCompany } from './reset-db';
 import { DevengoSchedulerService } from '../../src/avales/devengo-scheduler.service';
@@ -33,6 +34,8 @@ describe('ECPN, EFE, EVM BigInt, devengo por tramos y conciliación (integració
   beforeEach(async () => {
     await resetTestDb();
     token = (await registerUser(app)).accessToken;
+    for (const ejercicio of [2023, 2024])
+      await devengoSinImpuesto(app, token, ejercicio);
   });
 
   const api = () => authed(app, token);
@@ -191,6 +194,8 @@ describe('ECPN, EFE, EVM BigInt, devengo por tramos y conciliación (integració
     // Reservas negativas: el PN queda por debajo del capital y no hay dividendo.
     await resetTestDb();
     token = (await registerUser(app)).accessToken;
+    for (const ejercicio of [2023, 2024])
+      await devengoSinImpuesto(app, token, ejercicio);
     await asiento('2024-01-10', [
       { cuenta: '5720', debe: 10_000 },
       { cuenta: '1000', haber: 10_000 },

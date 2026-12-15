@@ -39,7 +39,7 @@ export function registrarCloseCockpit(server: McpServer) {
     {
       title: 'Close Cockpit del mes',
       description:
-        'Checklist de cierre de un mes (20 tareas): estado global (listo, bloqueado, cerrado), ' +
+        'Checklist de cierre de un mes (24 tareas): estado global (listo, bloqueado, cerrado), ' +
         'progreso, bloqueos y avisos, y por tarea el control automático (interfaz ' +
         'contable, asientos cuadrados, amortización, auxiliares ↔ mayor, extractos, ' +
         'remesas, stock negativo, repartos CO, periodificación, revaloración de divisas ' +

@@ -25,6 +25,7 @@ import {
   type Tx,
 } from '@erp/db';
 import {
+  cuentaRecurrentePorDefecto,
   centimosHistoricos,
   conciliarImportacion,
   cuentaAtributos53Schema,
@@ -322,6 +323,7 @@ export class Fase53Service {
               name: c.nombre,
               type: c.tipo,
               postable: c.imputable,
+              recurrente: cuentaRecurrentePorDefecto(c.codigo),
               requiereDesglose: c.codigo === '6299',
             }),
           ),

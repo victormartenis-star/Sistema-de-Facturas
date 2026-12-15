@@ -855,6 +855,13 @@
       "when": 1797185721616,
       "tag": "0121_fase55_liquidez_pronto_pago",
       "breakpoints": true
+    },
+    {
+      "idx": 122,
+      "version": "7",
+      "when": 1797350385371,
+      "tag": "0122_fase56_resultado_devengo",
+      "breakpoints": true
     }
   ]
 }

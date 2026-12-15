@@ -7,5 +7,6 @@ import { ActivosService } from './activos.service';
   imports: [ContabilidadModule],
   controllers: [ActivosController],
   providers: [ActivosService],
+  exports: [ActivosService],
 })
 export class ActivosModule {}

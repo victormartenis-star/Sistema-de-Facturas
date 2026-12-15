@@ -38,6 +38,10 @@ export const CONTROLES_VOLATILES_CIERRE = [
   'devengo_intereses_polizas',
   'periodificacion_complementaria',
   'cierre_copa',
+  'devengo_seguros',
+  'devengo_pagas_extra',
+  'impuesto_devengado',
+  'no_recurrentes',
 ] as const;
 
 export const MODOS_CIERRE_TECNICO = [
@@ -207,6 +211,42 @@ export const TAREAS_CIERRE: readonly DefinicionTareaCierre[] = [
     etiqueta: 'CO-PA del mes cerrado',
     descripcion:
       'Opción 3 · Fase 39: con obras con presupuesto activo, CO-PA ejecutivo del mes congelado después de aprobar la complementaria.',
+    tipo: 'automatica',
+    obligatoria: true,
+    admiteExcepcion: true,
+  },
+  {
+    codigo: 'devengo_seguros',
+    etiqueta: 'Seguros periodificados',
+    descripcion:
+      'Opción 4 · Fase 56: prima no consumida de las pólizas a fin de mes (4800 a la cuenta de la prima, con reversión el día 1).',
+    tipo: 'automatica',
+    obligatoria: true,
+    admiteExcepcion: true,
+  },
+  {
+    codigo: 'devengo_pagas_extra',
+    etiqueta: 'Pagas extraordinarias devengadas',
+    descripcion:
+      'Opción 4 · Fase 56: parte mensual de las pagas extraordinarias (6400 a 4650).',
+    tipo: 'automatica',
+    obligatoria: true,
+    admiteExcepcion: true,
+  },
+  {
+    codigo: 'impuesto_devengado',
+    etiqueta: 'Impuesto del resultado devengado',
+    descripcion:
+      'Opción 4 · Fase 56: impuesto estimado sobre el resultado acumulado del ejercicio (6300 a 4752).',
+    tipo: 'automatica',
+    obligatoria: true,
+    admiteExcepcion: true,
+  },
+  {
+    codigo: 'no_recurrentes',
+    etiqueta: 'Apuntes no recurrentes confirmados',
+    descripcion:
+      'Opción 4 · Fase 56: ajustes de EBITDA decididos y movimientos en cuentas no recurrentes confirmados con firma.',
     tipo: 'automatica',
     obligatoria: true,
     admiteExcepcion: true,

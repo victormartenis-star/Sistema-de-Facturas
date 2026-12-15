@@ -27,6 +27,7 @@ import {
   type Tx,
 } from '@erp/db';
 import {
+  cuentaRecurrentePorDefecto,
   CUENTA_AJUSTE_VALOR_RAZONABLE,
   CUENTA_INVERSION_GRUPO,
   CUENTA_PATRIMONIO_ELIMINADO,
@@ -481,6 +482,7 @@ export class HoldingService {
                 name: cu.nombre,
                 type: cu.tipo,
                 postable: cu.imputable,
+                recurrente: cuentaRecurrentePorDefecto(cu.codigo),
               })),
             )
             .onConflictDoNothing()

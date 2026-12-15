@@ -7,6 +7,7 @@ import {
   createUserWithRole,
   loginUser,
   registerUser,
+  devengoSinImpuesto,
 } from './helpers';
 import { resetTestDb, seedCompany } from './reset-db';
 
@@ -98,7 +99,7 @@ describe('Close Cockpit: checklist, controles de integridad y cierre (integraci√
       estado: 'bloqueado',
       periodo: { estado: 'abierto' },
     });
-    expect(c0.body.tareas).toHaveLength(20);
+    expect(c0.body.tareas).toHaveLength(24);
     expect(tarea(c0.body, 'interfaz_contable').automatico).toMatchObject({
       estado: 'pendiente',
       incidencias: 1,
@@ -141,9 +142,14 @@ describe('Close Cockpit: checklist, controles de integridad y cierre (integraci√
     expect(bloqueado.status).toBe(409);
     expect(bloqueado.body).toMatchObject({
       errorCode: 'CLOSE_BLOCKED',
-      bloqueos: ['cadena_auditoria', 'revision_gerencia'],
+      bloqueos: expect.arrayContaining([
+        'cadena_auditoria',
+        'impuesto_devengado',
+        'revision_gerencia',
+      ]),
     });
 
+    await devengoSinImpuesto(app, token, 2026);
     // Verificaci√≥n de la cadena: solo admin; idempotente por clave.
     const gerente = await createUserWithRole(app, token, 'gerente');
     const G = authed(app, gerente.accessToken);

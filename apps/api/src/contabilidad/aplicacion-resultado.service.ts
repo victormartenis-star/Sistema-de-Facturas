@@ -56,6 +56,7 @@ import { cambiarEstado } from '../common/cambiar-estado';
 import { getRequestContext } from '../common/request-context';
 import { verificarVersion } from '../common/version';
 import { DbService } from '../db/db.service';
+import { devengosSinJustificar } from '../fase56/lectura';
 import { ConciliacionCierreService } from './conciliacion-cierre.service';
 import {
   ContabilidadService,
@@ -253,6 +254,20 @@ export class AplicacionResultadoService {
         throw new ConflictException({
           code: 'FISCAL_YEAR_NOT_CLOSED',
           message: `Cierra antes el ejercicio ${ejercicio}: el resultado se aplica tras el cierre`,
+        });
+      }
+      // Fase 56: no se reparte una cifra con devengos sin hacer ni justificar.
+      const pendientes = await devengosSinJustificar(
+        tx,
+        companyId,
+        ejercicio,
+        12,
+      );
+      if (pendientes.length > 0) {
+        throw new ConflictException({
+          code: 'RESULT_NOT_ACCRUED',
+          message: `Resultado de ${ejercicio} no devengado: ${pendientes.join(', ')}. Revierte el cierre, contabiliza los devengos o firma la excepción en diciembre y vuelve a cerrar`,
+          pendientes,
         });
       }
       if (await this.vigente(tx, companyId, ejercicio)) {

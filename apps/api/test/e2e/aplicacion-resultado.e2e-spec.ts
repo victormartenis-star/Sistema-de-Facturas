@@ -8,6 +8,7 @@ import {
   createTestApp,
   createUserWithRole,
   registerUser,
+  devengoSinImpuesto,
 } from './helpers';
 import { resetTestDb, seedCompany } from './reset-db';
 
@@ -32,6 +33,8 @@ describe('Aplicación del resultado, cuentas anuales, EVM y devengos (integraci�
   beforeEach(async () => {
     await resetTestDb();
     token = (await registerUser(app)).accessToken;
+    for (const ejercicio of [2023, 2024])
+      await devengoSinImpuesto(app, token, ejercicio);
   });
 
   const api = () => authed(app, token);
@@ -81,6 +84,52 @@ describe('Aplicación del resultado, cuentas anuales, EVM y devengos (integraci�
       { cuenta: '5720', haber: 0.01 },
     ]).expect(201);
   }
+
+  it('un resultado sin devengar no se aplica hasta devengarlo o firmar la excepción', async () => {
+    await libroConBeneficio();
+    await api()
+      .put('/cierre-mensual/parametros-devengo/2024')
+      .set('Idempotency-Key', u())
+      .set('If-Match', '"1"')
+      .send({
+        tipoImpuestoBps: 2500,
+        pagasAnualCentimos: '0',
+        norma: 'Norma sintética',
+      })
+      .expect(200);
+    const cierre = await api()
+      .post('/contabilidad/ejercicios/2024/cerrar')
+      .expect(200);
+    const aplicar = () =>
+      api()
+        .post('/contabilidad/ejercicios/2024/aplicar-resultado')
+        .send({
+          fecha: '2025-06-30',
+          acuerdo: 'Junta 2025',
+          reparto: [
+            { cuenta: '1120', importe: 500 },
+            { cuenta: '1130', importe: 4499.99 },
+          ],
+        });
+    const r = await aplicar();
+    expect(r.status).toBe(409);
+    expect(r.body).toMatchObject({
+      errorCode: 'RESULT_NOT_ACCRUED',
+      pendientes: ['impuesto_devengado'],
+    });
+    // Con el ejercicio cerrado diciembre no admite firmas: se revierte antes.
+    await api()
+      .post('/contabilidad/ejercicios/2024/revertir')
+      .set('If-Match', `"${cierre.body.version}"`)
+      .send({ motivo: 'Falta el impuesto devengado' })
+      .expect(200);
+    await api()
+      .put('/cierre/2024/12/tareas/impuesto_devengado')
+      .send({ estado: 'no_aplica', evidencia: 'Cuota compensada con bases' })
+      .expect(200);
+    await api().post('/contabilidad/ejercicios/2024/cerrar').expect(200);
+    await aplicar().expect(200);
+  });
 
   it('aplicación del beneficio: reserva legal, reglas, asiento, bloqueo del cierre y anulación', async () => {
     await libroConBeneficio();

@@ -4653,6 +4653,8 @@ export const journalEntrySourceEnum = pgEnum('journal_entry_source', [
   /** Devengo de intereses de pólizas de crédito al cierre (0111). */
   'devengo_intereses_poliza',
   'importacion_historica',
+  /** Impuesto sobre el resultado acumulado al cierre mensual (0122). */
+  'impuesto_devengado',
 ]);
 
 export const journalEntryStatusEnum = pgEnum('journal_entry_status', [

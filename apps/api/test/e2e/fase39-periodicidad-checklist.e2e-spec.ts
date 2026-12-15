@@ -411,7 +411,7 @@ describe('Opción 3 · Fase 39 · Periodicidad de liquidación por póliza y che
       403,
     );
     const c0 = await cockpit(pm, lector);
-    expect(c0.tareas).toHaveLength(20);
+    expect(c0.tareas).toHaveLength(24);
     expect(tarea(c0, 'periodificacion_complementaria')).toMatchObject({
       tipo: 'automatica',
       obligatoria: true,

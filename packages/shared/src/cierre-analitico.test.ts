@@ -114,9 +114,16 @@ describe('Fase 39 · controlCopaCierre', () => {
 });
 
 describe('Fase 39 · checklist del cierre', () => {
-  it('20 tareas; las dos nuevas son automáticas, obligatorias, con excepción y volátiles', () => {
-    expect(TAREAS_CIERRE).toHaveLength(20);
-    for (const codigo of ['periodificacion_complementaria', 'cierre_copa']) {
+  it('24 tareas; las de las Fases 39 y 56 son automáticas, obligatorias, con excepción y volátiles', () => {
+    expect(TAREAS_CIERRE).toHaveLength(24);
+    for (const codigo of [
+      'periodificacion_complementaria',
+      'cierre_copa',
+      'devengo_seguros',
+      'devengo_pagas_extra',
+      'impuesto_devengado',
+      'no_recurrentes',
+    ]) {
       expect(TAREAS_CIERRE.find((t) => t.codigo === codigo)).toMatchObject({
         tipo: 'automatica',
         obligatoria: true,

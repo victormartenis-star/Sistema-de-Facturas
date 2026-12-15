@@ -43,6 +43,7 @@ import {
   type Tx,
 } from '@erp/db';
 import {
+  cuentaRecurrentePorDefecto,
   AsientoAnularInput,
   AsientoCreateInput,
   AsientoDto,
@@ -238,6 +239,7 @@ export class ContabilidadService {
           name: c.nombre,
           type: c.tipo,
           postable: c.imputable,
+          recurrente: cuentaRecurrentePorDefecto(c.codigo),
         })),
       )
       .onConflictDoNothing()
@@ -279,6 +281,7 @@ export class ContabilidadService {
           name: data.nombre,
           type: data.tipo ?? tipoCuentaPorCodigo(data.codigo),
           postable: data.imputable,
+          recurrente: cuentaRecurrentePorDefecto(data.codigo),
         })
         .onConflictDoNothing()
         .returning();
