@@ -60,6 +60,7 @@ import { Fase53Module } from './fase53/fase53.module';
 import { AnalisisFinancieroModule } from './analisis-financiero/analisis-financiero.module';
 import { Fase55Module } from './fase55/fase55.module';
 import { Fase56Module } from './fase56/fase56.module';
+import { Fase62Module } from './fase62/fase62.module';
 import { WipModule } from './wip/wip.module';
 import { AvalesModule } from './avales/avales.module';
 import { EsgModule } from './modules/esg/esg.module';
@@ -130,6 +131,7 @@ import { InformesModule } from './modules/informes/informes.module';
     AnalisisFinancieroModule,
     Fase55Module,
     Fase56Module,
+    Fase62Module,
     WipModule,
     AvalesModule,
     OcrModule,

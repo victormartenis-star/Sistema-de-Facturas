@@ -4655,6 +4655,9 @@ export const journalEntrySourceEnum = pgEnum('journal_entry_source', [
   'importacion_historica',
   /** Impuesto sobre el resultado acumulado al cierre mensual (0122). */
   'impuesto_devengado',
+  /** Liquidación periódica del IVA y pago o cobro de un modelo (0123). */
+  'liquidacion_iva',
+  'pago_impuesto',
 ]);
 
 export const journalEntryStatusEnum = pgEnum('journal_entry_status', [

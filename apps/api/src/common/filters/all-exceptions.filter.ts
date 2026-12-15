@@ -61,6 +61,21 @@ function codigoPostgres(exception: unknown): string | undefined {
   return undefined;
 }
 
+/** Trigger de la Fase 62: la factura cae en un periodo de IVA ya cerrado. */
+function periodoIvaCerrado(exception: unknown): string | undefined {
+  for (
+    let causa = exception, nivel = 0;
+    causa instanceof Error && nivel < 5;
+    causa = causa.cause, nivel++
+  )
+    if (
+      (causa as Error & { constraint?: string }).constraint ===
+      'invoices_periodo_iva_cerrado'
+    )
+      return causa.message;
+  return undefined;
+}
+
 function normalizar(exception: unknown): Normalizado {
   if (exception instanceof TransicionInvalidaError) {
     return {
@@ -131,6 +146,17 @@ function normalizar(exception: unknown): Normalizado {
       detail,
       errors,
       extras: cuerpo,
+      interno: false,
+    };
+  }
+  const ivaCerrado = periodoIvaCerrado(exception);
+  if (ivaCerrado) {
+    return {
+      status: 409,
+      errorCode: 'TAX_PERIOD_CLOSED',
+      detail: ivaCerrado,
+      errors: [],
+      extras: {},
       interno: false,
     };
   }

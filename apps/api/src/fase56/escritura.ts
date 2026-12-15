@@ -28,6 +28,7 @@ export function escribir56<T>(
     cuerpo: unknown;
     clave: string | undefined;
     version?: number;
+    fase?: number;
   },
   ejecutar: (tx: Tx, companyId: string, userId: string) => Promise<Cambio<T>>,
 ) {
@@ -65,7 +66,7 @@ export function escribir56<T>(
         action: c.anterior ? 'update' : 'create',
         oldData: c.anterior ? dto55(c.anterior) : undefined,
         newData: dto,
-        meta: { fase: 56 },
+        meta: { fase: o.fase ?? 56 },
       });
     return dto;
   });

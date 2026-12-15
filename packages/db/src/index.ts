@@ -19,6 +19,7 @@ import * as libroMayor from './schema-libro-mayor';
 import * as fase53 from './schema-fase53';
 import * as fase55 from './schema-fase55';
 import * as fase56 from './schema-fase56';
+import * as fase62 from './schema-fase62';
 
 export * from './schema';
 export * from './schema-co-pa';
@@ -39,6 +40,7 @@ export * from './schema-libro-mayor';
 export * from './schema-fase53';
 export * from './schema-fase55';
 export * from './schema-fase56';
+export * from './schema-fase62';
 export const schema: typeof base &
   typeof coPa &
   typeof planificacion &
@@ -57,7 +59,8 @@ export const schema: typeof base &
   typeof libroMayor &
   typeof fase53 &
   typeof fase55 &
-  typeof fase56 = {
+  typeof fase56 &
+  typeof fase62 = {
   ...base,
   ...coPa,
   ...planificacion,
@@ -77,6 +80,7 @@ export const schema: typeof base &
   ...fase53,
   ...fase55,
   ...fase56,
+  ...fase62,
 };
 
 export type Db = NodePgDatabase<typeof schema>;

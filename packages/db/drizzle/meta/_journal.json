@@ -862,6 +862,13 @@
       "when": 1797350385371,
       "tag": "0122_fase56_resultado_devengo",
       "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "7",
+      "when": 1797374986865,
+      "tag": "0123_fase62_iva_sii_retenciones",
+      "breakpoints": true
     }
   ]
 }

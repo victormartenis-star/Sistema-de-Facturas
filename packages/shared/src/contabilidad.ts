@@ -71,6 +71,8 @@ export const ORIGENES_ASIENTO = [
   'devengo_intereses_poliza',
   'importacion_historica',
   'impuesto_devengado',
+  'liquidacion_iva',
+  'pago_impuesto',
 ] as const;
 export type OrigenAsiento = (typeof ORIGENES_ASIENTO)[number];
 
@@ -107,6 +109,8 @@ export const ORIGEN_ASIENTO_LABELS: Record<OrigenAsiento, string> = {
     'Devengo de intereses de pólizas de crédito al cierre',
   importacion_historica: 'Importación histórica de sumas y saldos',
   impuesto_devengado: 'Impuesto sobre sociedades devengado',
+  liquidacion_iva: 'Liquidación del IVA',
+  pago_impuesto: 'Pago o devolución de un modelo fiscal',
 };
 
 export const ESTADOS_ASIENTO = ['contabilizado', 'anulado'] as const;
