@@ -188,6 +188,7 @@ export const contacts = pgTable(
   },
   // Único parcial: un NIF/CIF activo por empresa (los borrados no bloquean)
   (t) => [
+    unique('contacts_company_id_unique').on(t.companyId, t.id),
     uniqueIndex('contacts_company_taxid_unique')
       .on(t.companyId, t.taxId)
       .where(sql`deleted_at IS NULL`),
@@ -456,6 +457,11 @@ export const invoices = pgTable(
       t.companyId,
       t.status,
       t.issueDate,
+    ),
+    unique('invoices_company_contact_id_unique').on(
+      t.companyId,
+      t.contactId,
+      t.id,
     ),
     index('invoices_contact_id_idx').on(t.contactId),
     // Listado sin filtro de estado: orden real (fecha de emisión, alta, id).
@@ -872,6 +878,11 @@ export const paymentMilestones = pgTable(
       .defaultNow(),
   },
   (t) => [
+    unique('payment_milestones_company_invoice_id_unique').on(
+      t.companyId,
+      t.invoiceId,
+      t.id,
+    ),
     index('payment_milestones_invoice_id_idx').on(t.invoiceId),
     index('payment_milestones_company_direction_due_idx').on(
       t.companyId,

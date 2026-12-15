@@ -58,6 +58,7 @@ import { PlanCostesModule } from './plan-costes/plan-costes.module';
 import { LibroMayorModule } from './libro-mayor/libro-mayor.module';
 import { Fase53Module } from './fase53/fase53.module';
 import { AnalisisFinancieroModule } from './analisis-financiero/analisis-financiero.module';
+import { Fase55Module } from './fase55/fase55.module';
 import { WipModule } from './wip/wip.module';
 import { AvalesModule } from './avales/avales.module';
 import { EsgModule } from './modules/esg/esg.module';
@@ -126,6 +127,7 @@ import { InformesModule } from './modules/informes/informes.module';
     LibroMayorModule,
     Fase53Module,
     AnalisisFinancieroModule,
+    Fase55Module,
     WipModule,
     AvalesModule,
     OcrModule,
