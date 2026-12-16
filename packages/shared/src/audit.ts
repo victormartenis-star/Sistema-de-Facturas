@@ -186,6 +186,9 @@ export const AUDIT_ENTITY_TYPES = [
   'tax_adjustment',
   'tax_reserve',
   'corporate_tax_return',
+  'legal_threshold',
+  'threshold_evaluation',
+  'corporate_obligation',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 

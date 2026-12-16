@@ -65,6 +65,12 @@ import {
   type EstadoSaldoFiscal,
 } from './fase57';
 import {
+  EVALUACION_UMBRAL_TRANSITIONS,
+  OBLIGACION_TRANSITIONS,
+  type EstadoEvaluacion,
+  type EstadoObligacion,
+} from './fase63';
+import {
   EJECUCION_REPARTO_TRANSITIONS,
   type EstadoEjecucionReparto,
 } from './control-analitico';
@@ -222,6 +228,10 @@ export interface EstadoPorEntidad {
   tax_adjustment: EstadoAjusteFiscal;
   /** Saldo fiscal inicial: activa → anulada. */
   tax_reserve: EstadoSaldoFiscal;
+  /** Cifras de umbrales: propuesta → aprobada | rechazada; aprobada → anulada. */
+  threshold_evaluation: EstadoEvaluacion;
+  /** Obligación societaria: pendiente ⇄ cumplida | no_aplica. */
+  corporate_obligation: EstadoObligacion;
 }
 
 export type EntidadConEstado = keyof EstadoPorEntidad;
@@ -353,6 +363,10 @@ function tablaDe(entidad: EntidadConEstado): Record<string, readonly string[]> {
       return AJUSTE_FISCAL_TRANSITIONS;
     case 'tax_reserve':
       return SALDO_FISCAL_TRANSITIONS;
+    case 'threshold_evaluation':
+      return EVALUACION_UMBRAL_TRANSITIONS;
+    case 'corporate_obligation':
+      return OBLIGACION_TRANSITIONS;
   }
 }
 

@@ -876,6 +876,13 @@
       "when": 1797384004476,
       "tag": "0124_fase57_impuesto_sociedades",
       "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "7",
+      "when": 1797426968876,
+      "tag": "0125_fase63_umbrales_calendario_societario",
+      "breakpoints": true
     }
   ]
 }
