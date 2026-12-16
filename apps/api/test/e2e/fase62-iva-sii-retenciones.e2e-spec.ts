@@ -890,6 +890,71 @@ describe('Fase 62 · IVA, SII y retenciones', () => {
       ).toBe(403);
   });
 
+  it('un 349 cerrado antes que el 303 no se presenta con facturas cambiadas', async () => {
+    await regimen().expect(200);
+    const intra = async (fecha: string) => {
+      const f = await factura('compra', fecha, [['1000.00', '21']], {
+        isp: true,
+      });
+      await escribir('put', `facturas/${f.id}`, {
+        tratamiento: 'intracomunitaria_bienes',
+      }).expect(200);
+      return f;
+    };
+    const f = await intra('2025-02-10');
+    expect((await cerrar('349', '2025-T1')).status).toBe(201);
+    // Sin plazo cargado también avisa de que falta presentarlo.
+    const { alertas } = (await leer('alertas?ejercicio=2025').expect(200)).body;
+    expect(
+      alertas.find(
+        (a: { codigo: string }) => a.codigo === 'pendiente_presentar',
+      ).referencias,
+    ).toEqual(['349 · 2025-T1']);
+    problema(
+      await escribir(
+        'put',
+        `facturas/${f.id}`,
+        { tratamiento: 'isp' },
+        { version: 1 },
+      ),
+      409,
+      'TAX_PERIOD_CLOSED',
+    );
+    // Un alta nueva sí entra: el 303 sigue abierto.
+    const nueva = await factura('compra', '2025-03-10', [['500.00', '21']], {
+      isp: true,
+    });
+    await getDb().execute(sql`insert into invoice_tax_data
+      (company_id, contact_id, invoice_id, treatment, created_by, updated_by)
+      select company_id, contact_id, ${nueva.id}, treatment, created_by, updated_by
+      from invoice_tax_data where invoice_id = ${f.id}`);
+    problema(await presentar('349', '2025-T1', 1), 409, 'TAX_DRAFT_STALE');
+    const r = await escribir(
+      'post',
+      'modelos/349/2025-T1/reabrir',
+      { motivo },
+      { version: 1 },
+    );
+    expect(r.body.estado).toBe('borrador');
+    const c = await cerrar('349', '2025-T1');
+    expect(c.status).toBe(201);
+    // Cambiar solo los festivos no obliga a cerrarlo otra vez.
+    await regimen({ festivos: ['2025-05-01'] }, { version: 1 }).expect(200);
+    expect(
+      (await presentar('349', '2025-T1', c.body.version)).body.estado,
+    ).toBe('presentado');
+  });
+
+  it('avisa de una factura fechada antes del primer 303 del ERP', async () => {
+    await regimen().expect(200);
+    expect((await cerrar('303', '2025-T2')).status).toBe(201);
+    expect((await modelo('303', '2025-T3')).borrador.avisos).toEqual([]);
+    await factura('venta', '2025-02-10', [['100.00', '21']]);
+    expect((await modelo('303', '2025-T3')).borrador.avisos).toEqual([
+      'facturas_sin_declarar',
+    ]);
+  });
+
   it('un cierre simultáneo a un registro de factura no deja una factura fuera', async () => {
     await regimen().expect(200);
     await factura('venta', '2025-01-15', [['1000.00', '21']]);

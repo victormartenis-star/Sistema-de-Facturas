@@ -164,6 +164,24 @@ import {
   ofertaProntoPagoDtoSchema,
   periodosMediosDtoSchema,
   ratiosLiquidezDtoSchema,
+  alertasFiscalesDtoSchema,
+  calendarioFiscalDtoSchema,
+  conciliacionFiscalDtoSchema,
+  declaracionCongeladaDtoSchema,
+  declaracionFiscalDtoSchema,
+  estadoSiiDtoSchema,
+  facturaFiscalDtoSchema,
+  leerCongelada,
+  librosIvaDtoSchema,
+  modeloFiscalDtoSchema,
+  regimenFiscalDtoSchema,
+  retencionesIrpfDtoSchema,
+  retencionIrpfDtoSchema,
+  type DatosFiscalesFacturaInput,
+  type LibroIvaQuery,
+  type ModeloFiscal,
+  type RegimenFiscalInput,
+  type RetencionIrpfInput,
   ajusteEbitdaDtoSchema,
   ajustesEbitdaDtoSchema,
   alertasCierreDtoSchema,
@@ -2976,6 +2994,97 @@ export const resultadoApi = {
       ...escritura56(clave, d, version),
       method: 'PATCH',
     }),
+};
+
+/** Fase 62: régimen, libros de IVA, modelos, retenciones, SII y conciliación. */
+export const fiscalApi = {
+  /** Nulo si nadie ha confirmado el régimen del ejercicio. */
+  regimen: (ejercicio: number) =>
+    leer55(regimenFiscalDtoSchema, `/fiscal/regimen/${ejercicio}`).catch(
+      (e: unknown) => {
+        if (e instanceof ApiError && e.code === 'TAX_REGIME_NOT_FOUND')
+          return null;
+        throw e;
+      },
+    ),
+  fijarRegimen: (
+    ejercicio: number,
+    d: RegimenFiscalInput,
+    version: number | undefined,
+    clave: string,
+  ) =>
+    leer55(regimenFiscalDtoSchema, `/fiscal/regimen/${ejercicio}`, {
+      ...escritura56(clave, d, version),
+      method: 'PUT',
+    }),
+  calendario: (ejercicio: number) =>
+    leer55(calendarioFiscalDtoSchema, `/fiscal/calendario/${ejercicio}`),
+  alertas: (ejercicio: number) =>
+    leer55(alertasFiscalesDtoSchema, `/fiscal/alertas${qs({ ejercicio })}`),
+  libros: (q: LibroIvaQuery) =>
+    leer55(librosIvaDtoSchema, `/fiscal/iva/libros${qs(q)}`),
+  factura: (id: string) =>
+    leer55(facturaFiscalDtoSchema, `/fiscal/facturas/${id}`),
+  guardarFactura: (
+    id: string,
+    d: DatosFiscalesFacturaInput,
+    version: number | undefined,
+    clave: string,
+  ) =>
+    leer55(facturaFiscalDtoSchema, `/fiscal/facturas/${id}`, {
+      ...escritura56(clave, d, version),
+      method: 'PUT',
+    }),
+  retenciones: (ejercicio: number) =>
+    leer55(retencionesIrpfDtoSchema, `/fiscal/retenciones${qs({ ejercicio })}`),
+  crearRetencion: (d: RetencionIrpfInput, clave: string) =>
+    leer55(retencionIrpfDtoSchema, '/fiscal/retenciones', {
+      ...escritura56(clave, d),
+      method: 'POST',
+    }),
+  anularRetencion: (
+    id: string,
+    motivo: string,
+    version: number,
+    clave: string,
+  ) =>
+    leer55(retencionIrpfDtoSchema, `/fiscal/retenciones/${id}`, {
+      ...escritura56(clave, { motivo }, version),
+      method: 'PATCH',
+    }),
+  sii: (periodo: string) =>
+    leer55(estadoSiiDtoSchema, `/fiscal/sii/estado${qs({ periodo })}`),
+  conciliacion: (periodo: string) =>
+    leer55(
+      conciliacionFiscalDtoSchema,
+      `/fiscal/conciliacion${qs({ periodo })}`,
+    ),
+  modelo: (modelo: ModeloFiscal, periodo: string, devolucion: boolean) =>
+    leer55(
+      modeloFiscalDtoSchema,
+      `/fiscal/modelos/${modelo}/${periodo}${qs({ devolucion: String(devolucion) })}`,
+    ),
+  /** Contenido congelado al cerrar, no un cálculo nuevo. */
+  declaracion: async (id: string) =>
+    leerCongelada(
+      await leer55(
+        declaracionCongeladaDtoSchema,
+        `/fiscal/declaraciones/${id}`,
+      ),
+    ),
+  paso: (
+    modelo: ModeloFiscal,
+    periodo: string,
+    paso: 'cerrar' | 'presentado' | 'reabrir' | 'pago',
+    d: object,
+    version: number | undefined,
+    clave: string,
+  ) =>
+    leer55(
+      declaracionFiscalDtoSchema,
+      `/fiscal/modelos/${modelo}/${periodo}/${paso}`,
+      { ...escritura56(clave, d, version), method: 'POST' },
+    ),
 };
 
 export const contabilidadApi = {

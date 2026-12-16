@@ -42,6 +42,7 @@ export type AvisoModelo =
   | AvisoLibroIva
   | 'periodo_anterior_sin_cerrar'
   | 'periodos_sin_cerrar'
+  | 'facturas_sin_declarar'
   | 'falta_prorrata_definitiva'
   | 'ejercicio_incompleto'
   | 'no_cuadra_con_periodicos'
@@ -306,6 +307,19 @@ export async function calcularModelo(
     else
       pendienteCentimos =
         datosDe<Borrador303>(ultima).compensacion.siguienteCentimos;
+    // Entró una factura fechada antes del primer 303 del ERP: ya no cabe en él.
+    const primera = previas[0]?.startDate;
+    const enero = `${p.ejercicio}-01-01`;
+    if (
+      primera > enero &&
+      (
+        await facturasIva(tx, companyId, {
+          desde: enero,
+          hasta: addDays(primera, -1),
+        })
+      ).length
+    )
+      avisos.add('facturas_sin_declarar');
     const delAnio = previas.filter(
       (d) => d.startDate >= `${p.ejercicio}-01-01` && d.status !== 'borrador',
     );

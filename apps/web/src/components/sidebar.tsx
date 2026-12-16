@@ -167,6 +167,12 @@ const GESTION: NavItem[] = [
     icon: IconChart,
     roles: ROLES_LECTURA_ADMINISTRACION,
   },
+  {
+    href: '/fiscal',
+    label: 'Fiscalidad (IVA y retenciones)',
+    icon: IconFileText,
+    roles: ROLES_LECTURA_ADMINISTRACION,
+  },
   { href: '/cierre-mensual', label: 'Cierre mensual', icon: IconCalculator },
   {
     href: '/cierre-ejercicio',

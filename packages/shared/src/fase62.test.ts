@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  alertasFiscales,
   asientoLiquidacionIva,
   asientoPagoIva,
   asientoPagoRetenciones,
   borrador303,
   borradorRetenciones,
+  casillaConDetalle,
   casillas303,
   conciliarIvaContable,
+  facturasDeCasilla303,
   fechaIva,
   incoherenciaTratamiento,
   libroRegistroIva,
@@ -421,6 +424,161 @@ describe('modelo 303', () => {
     );
     expect(r.ingresadoCentimos).toBe(21_000n);
     expect(r.pendienteFinalCentimos).toBe(13_900n);
+  });
+});
+
+describe('detalle de casillas', () => {
+  it('las facturas de cada casilla suman exactamente su base', () => {
+    const inversion = { bienInversion: true };
+    const intra = {
+      isp: true,
+      tratamiento: 'intracomunitaria_bienes' as const,
+    };
+    const rect = { rectificativa: true };
+    const libro = libroRegistroIva(
+      [
+        factura('venta', [
+          [10_000n, 400n],
+          [20_000n, 2100n],
+        ]),
+        factura('venta', [[30_000n, 1000n]]),
+        factura('venta', [[-5_000n, 2100n]], rect),
+        factura('venta', [[7_000n, 2100n]], { isp: true }),
+        factura('venta', [[8_000n, 0n]], {
+          tratamiento: 'intracomunitaria_servicios',
+        }),
+        factura('venta', [[9_000n, 0n]], { tratamiento: 'no_sujeto' }),
+        factura('compra', [[11_000n, 2100n]]),
+        factura('compra', [[12_000n, 2100n]], inversion),
+        factura('compra', [[13_000n, 2100n]], { isp: true }),
+        factura('compra', [[14_000n, 2100n]], intra),
+        factura('compra', [[15_000n, 2100n]], { ...intra, ...inversion }),
+        factura('compra', [[-1_000n, 2100n]], rect),
+        factura('compra', [[16_000n, 0n]], { tratamiento: 'exento' }),
+      ],
+      T1,
+    );
+    const b = borrador303({
+      libro,
+      prorrataBps: 10_000n,
+      pendienteCentimos: 0n,
+      solicitaDevolucion: false,
+    });
+    const tipos: Record<string, bigint> = {
+      '01': 400n,
+      '04': 1000n,
+      '07': 2100n,
+    };
+    const bases = casillas303(b).filter(
+      (c) =>
+        casillaConDetalle(c.casilla) &&
+        (c.concepto.endsWith(': base') ||
+          ['59', '120', '122'].includes(c.casilla!)),
+    );
+    expect(bases.map((c) => c.casilla)).toEqual([
+      '01',
+      '04',
+      '07',
+      '10',
+      '12',
+      '14',
+      '28',
+      '30',
+      '36',
+      '38',
+      '40',
+      '59',
+      '120',
+      '122',
+    ]);
+    for (const c of bases) {
+      const total = facturasDeCasilla303(libro, c.casilla!)
+        .flatMap((f) => f.desglose)
+        .filter((d) => !tipos[c.casilla!] || d.tipoBps === tipos[c.casilla!])
+        .reduce((s, d) => s + d.baseCentimos, 0n);
+      expect([c.casilla, total]).toEqual([c.casilla, c.importeCentimos]);
+    }
+    const cuota = (casilla: string) =>
+      facturasDeCasilla303(libro, casilla)
+        .flatMap((f) => f.desglose)
+        .reduce((s, d) => s + d.cuotaCentimos + d.autoliquidadaCentimos, 0n);
+    expect(cuota('27')).toBe(b.devengado.totalCentimos);
+    expect(cuota('45')).toBe(b.deducible.totalCentimos);
+    // Saldos y casillas sin número no tienen facturas detrás.
+    expect(casillaConDetalle('71')).toBe(false);
+    expect(casillaConDetalle(null)).toBe(false);
+    expect(facturasDeCasilla303(libro, '110')).toEqual([]);
+  });
+});
+
+describe('alertas fiscales', () => {
+  const base = {
+    conRegimen: true,
+    diasAviso: 5,
+    vencimientos: [],
+    descuadres: [],
+    siiFueraDePlazo: [],
+    siiRechazadas: [],
+  };
+  const v = {
+    modelo: '303',
+    periodo: '2026-T1',
+    limite: '2026-04-20',
+    estado: 'sin_preparar',
+    rectificativa: false,
+    diasRestantes: 5,
+    vencido: false,
+  };
+  const codigos = (d: object) =>
+    alertasFiscales({ ...base, ...d }).map((a) => a.codigo);
+
+  it('sin régimen solo pide confirmarlo', () => {
+    expect(codigos({ conRegimen: false, descuadres: ['2026-T1'] })).toEqual([
+      'sin_regimen',
+    ]);
+    expect(codigos({})).toEqual([]);
+  });
+  it('vencimientos: antelación exacta, vencido, sin fecha y ya presentado', () => {
+    expect(codigos({ vencimientos: [v] })).toEqual(['vencimiento_proximo']);
+    expect(codigos({ vencimientos: [{ ...v, diasRestantes: 6 }] })).toEqual([]);
+    expect(
+      codigos({ vencimientos: [{ ...v, diasRestantes: -1, vencido: true }] }),
+    ).toEqual(['plazo_vencido']);
+    expect(
+      codigos({ vencimientos: [{ ...v, limite: null, diasRestantes: null }] }),
+    ).toEqual(['sin_fecha_limite']);
+    expect(codigos({ vencimientos: [{ ...v, estado: 'presentado' }] })).toEqual(
+      [],
+    );
+    expect(codigos({ vencimientos: [{ ...v, estado: 'revisado' }] })).toEqual([
+      'vencimiento_proximo',
+      'pendiente_presentar',
+    ]);
+  });
+  it('una rectificativa abierta no repite el vencimiento de la original', () => {
+    expect(
+      codigos({
+        vencimientos: [{ ...v, estado: 'borrador', rectificativa: true }],
+      }),
+    ).toEqual(['rectificativa_abierta']);
+  });
+  it('SII y descuadres llevan sus referencias', () => {
+    expect(
+      alertasFiscales({
+        ...base,
+        descuadres: ['2026-T1'],
+        siiFueraDePlazo: ['A-1', 'A-2'],
+        siiRechazadas: ['A-3'],
+      }),
+    ).toMatchObject([
+      {
+        codigo: 'sii_fuera_de_plazo',
+        severidad: 'critica',
+        referencias: ['A-1', 'A-2'],
+      },
+      { codigo: 'sii_rechazada', referencias: ['A-3'] },
+      { codigo: 'iva_no_cuadra', referencias: ['2026-T1'] },
+    ]);
   });
 });
 

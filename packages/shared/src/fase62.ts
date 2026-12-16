@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { addDays, addMonths } from './calculo';
 import { mulDivRound, sumCents } from './dinero';
+import type { SEVERIDADES_ALERTA_CIERRE } from './fase56';
 import { rangoPeriodoIva } from './periodo-iva';
 
 // Fase 62. IVA, SII y retenciones. Céntimos y puntos básicos en BigInt; los
@@ -612,6 +613,78 @@ export function casillas303(
     }));
 }
 
+type ClasificacionIva = Pick<
+  AsientoLibroIva,
+  'clase' | 'tratamiento' | 'rectificativa' | 'bienInversion'
+>;
+/** Qué factura y tipo alimenta cada casilla: mismo reparto que `borrador303`. */
+const DETALLE_CASILLA: Record<
+  string,
+  (f: ClasificacionIva, tipoBps: string) => boolean
+> = (() => {
+  type Regla = (f: ClasificacionIva, tipoBps: string) => boolean;
+  const ventas: Regla = (f) =>
+    f.clase === 'venta' && f.tratamiento === 'sujeto';
+  const alTipo =
+    (tipo: string): Regla =>
+    (f, t) =>
+      ventas(f, t) && !f.rectificativa && t === tipo;
+  const intra: Regla = (f) =>
+    f.clase === 'compra' && esIntracomunitaria(f.tratamiento);
+  const isp: Regla = (f) => f.clase === 'compra' && f.tratamiento === 'isp';
+  const deducible: Regla = (f) =>
+    f.clase === 'compra' &&
+    f.tratamiento !== 'exento' &&
+    f.tratamiento !== 'no_sujeto';
+  const compra =
+    (inversion: boolean, comunitaria: boolean): Regla =>
+    (f, t) =>
+      deducible(f, t) &&
+      !f.rectificativa &&
+      f.bienInversion === inversion &&
+      esIntracomunitaria(f.tratamiento) === comunitaria;
+  const venta =
+    (cumple: (t: TratamientoIva) => boolean): Regla =>
+    (f) =>
+      f.clase === 'venta' && cumple(f.tratamiento);
+  const pares: [string[], Regla][] = [
+    [['01', '03'], alTipo('400')],
+    [['04', '06'], alTipo('1000')],
+    [['07', '09'], alTipo('2100')],
+    [['10', '11'], intra],
+    [['12', '13'], isp],
+    [['14', '15'], (f, t) => ventas(f, t) && f.rectificativa],
+    [['27'], (f, t) => ventas(f, t) || intra(f, t) || isp(f, t)],
+    [['28', '29'], compra(false, false)],
+    [['30', '31'], compra(true, false)],
+    [['36', '37'], compra(false, true)],
+    [['38', '39'], compra(true, true)],
+    [['40', '41'], (f, t) => deducible(f, t) && f.rectificativa],
+    [['45'], deducible],
+    [['59'], venta(esIntracomunitaria)],
+    [['120'], venta((t) => t === 'no_sujeto')],
+    [['122'], venta((t) => t === 'isp')],
+  ];
+  return Object.fromEntries(
+    pares.flatMap(([cs, regla]) => cs.map((c) => [c, regla])),
+  );
+})();
+/** Las demás casillas son cálculos o saldos: no salen de facturas. */
+export const casillaConDetalle = (casilla: string | null): boolean =>
+  casilla !== null && casilla in DETALLE_CASILLA;
+
+/** Anotaciones del libro que componen una casilla del 303. */
+export function facturasDeCasilla303<
+  T extends ClasificacionIva & {
+    desglose: readonly { tipoBps: bigint | string }[];
+  },
+>(libro: readonly T[], casilla: string): T[] {
+  const regla = DETALLE_CASILLA[casilla];
+  return regla
+    ? libro.filter((f) => f.desglose.some((d) => regla(f, String(d.tipoBps))))
+    : [];
+}
+
 export interface Resumen390 extends OperacionesIva {
   periodos: string[];
   ingresadoCentimos: bigint;
@@ -1003,6 +1076,132 @@ export function conciliarIvaContable(
   return { filas, cuadra: filas.every((f) => f.diferenciaCentimos === 0n) };
 }
 
+/* ─────────────────────────── alertas fiscales ─────────────────────────── */
+
+export const CODIGOS_ALERTA_FISCAL = [
+  'sin_regimen',
+  'plazo_vencido',
+  'vencimiento_proximo',
+  'sin_fecha_limite',
+  'pendiente_presentar',
+  'rectificativa_abierta',
+  'iva_no_cuadra',
+  'sii_fuera_de_plazo',
+  'sii_rechazada',
+] as const;
+export interface AlertaFiscal {
+  codigo: (typeof CODIGOS_ALERTA_FISCAL)[number];
+  severidad: (typeof SEVERIDADES_ALERTA_CIERRE)[number];
+  detalle: string;
+  /** Modelo y periodo, o número de factura, a los que se refiere. */
+  referencias: string[];
+}
+
+/** Alertas de un ejercicio. No guarda estado: se calculan al consultar. */
+export function alertasFiscales(p: {
+  conRegimen: boolean;
+  diasAviso: number;
+  vencimientos: readonly {
+    modelo: string;
+    periodo: string;
+    limite: string | null;
+    estado: string;
+    rectificativa: boolean;
+    diasRestantes: number | null;
+    vencido: boolean;
+  }[];
+  /** Periodos terminados con 472 o 477 sin cuadrar ni explicar. */
+  descuadres: readonly string[];
+  /** Facturas sin remitir con el plazo del SII vencido. */
+  siiFueraDePlazo: readonly string[];
+  siiRechazadas: readonly string[];
+}): AlertaFiscal[] {
+  if (!p.conRegimen)
+    return [
+      {
+        codigo: 'sin_regimen',
+        severidad: 'aviso',
+        detalle: 'Falta confirmar el régimen fiscal del ejercicio',
+        referencias: [],
+      },
+    ];
+  const salida: AlertaFiscal[] = [];
+  const anotar = (
+    codigo: AlertaFiscal['codigo'],
+    severidad: AlertaFiscal['severidad'],
+    detalle: string,
+    referencias: readonly string[],
+  ) => {
+    if (referencias.length)
+      salida.push({
+        codigo,
+        severidad,
+        detalle,
+        referencias: [...referencias],
+      });
+  };
+  type Vencimiento = (typeof p.vencimientos)[number];
+  const cuales = (cumple: (v: Vencimiento) => boolean) =>
+    p.vencimientos.filter(cumple).map((v) => `${v.modelo} · ${v.periodo}`);
+  const pendiente = (v: Vencimiento) =>
+    v.estado !== 'presentado' && !v.rectificativa;
+  anotar(
+    'plazo_vencido',
+    'critica',
+    'Modelos sin presentar con el plazo vencido',
+    cuales((v) => v.vencido),
+  );
+  anotar(
+    'vencimiento_proximo',
+    'aviso',
+    `Modelos sin presentar que vencen en ${p.diasAviso} días o menos`,
+    cuales(
+      (v) =>
+        pendiente(v) &&
+        v.diasRestantes !== null &&
+        v.diasRestantes >= 0 &&
+        v.diasRestantes <= p.diasAviso,
+    ),
+  );
+  anotar(
+    'sii_fuera_de_plazo',
+    'critica',
+    'Facturas sin remitir al SII con el plazo vencido',
+    p.siiFueraDePlazo,
+  );
+  anotar(
+    'sii_rechazada',
+    'critica',
+    'Facturas rechazadas por el SII o con error de envío',
+    p.siiRechazadas,
+  );
+  anotar(
+    'iva_no_cuadra',
+    'aviso',
+    'Los libros de IVA no cuadran con las cuentas 472 y 477',
+    p.descuadres,
+  );
+  anotar(
+    'pendiente_presentar',
+    'info',
+    'Modelos cerrados: debe presentarlos otra persona',
+    cuales((v) => v.estado === 'revisado'),
+  );
+  anotar(
+    'rectificativa_abierta',
+    'aviso',
+    'Rectificativas abiertas sin presentar',
+    cuales((v) => v.rectificativa && v.estado !== 'presentado'),
+  );
+  anotar(
+    'sin_fecha_limite',
+    'info',
+    'Modelos sin fecha límite en el calendario del ejercicio',
+    cuales((v) => pendiente(v) && v.limite === null),
+  );
+  return salida;
+}
+
 /* ───────────────────────────── entradas Zod ───────────────────────────── */
 
 export const ESTADOS_DECLARACION = [
@@ -1187,6 +1386,14 @@ export const periodo62QuerySchema = z
   .object({ periodo: periodoFiscalSchema })
   .strict();
 export type Periodo62Query = z.infer<typeof periodo62QuerySchema>;
+export const alertasFiscalesQuerySchema = z
+  .object({
+    ejercicio: ejercicio62Schema,
+    /** Antelación con la que avisa un vencimiento. */
+    diasAviso: z.coerce.number().int().min(0).max(60).default(5),
+  })
+  .strict();
+export type AlertasFiscalesQuery = z.infer<typeof alertasFiscalesQuerySchema>;
 export const libroIvaQuerySchema = z
   .object({
     periodo: periodoFiscalSchema,

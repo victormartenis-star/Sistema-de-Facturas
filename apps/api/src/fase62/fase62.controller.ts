@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import {
+  alertasFiscalesQuerySchema,
   cerrarModeloSchema,
   consultaModeloSchema,
   datosFiscalesFacturaSchema,
@@ -28,6 +29,7 @@ import {
   retencionesQuerySchema,
   ROLES_ADMINISTRACION,
   ROLES_LECTURA_ADMINISTRACION,
+  type AlertasFiscalesQuery,
   type CerrarModeloInput,
   type ConsultaModelo,
   type DatosFiscalesFacturaInput,
@@ -76,6 +78,14 @@ export class FiscalController {
   @Get('calendario/:ejercicio')
   calendario(@Param('ejercicio', anual) ejercicio: number) {
     return this.fiscal.calendario(ejercicio);
+  }
+
+  @Get('alertas')
+  alertas(
+    @Query(new ZodValidationPipe(alertasFiscalesQuerySchema))
+    q: AlertasFiscalesQuery,
+  ) {
+    return this.fiscal.alertas(q);
   }
 
   @Get('iva/libros')

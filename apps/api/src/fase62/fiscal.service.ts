@@ -19,9 +19,11 @@ import {
 } from '@erp/db';
 import {
   PERIODICO_DE_ANUAL,
+  alertasFiscales,
   asientoLiquidacionIva,
   asientoPagoIva,
   asientoPagoRetenciones,
+  borrador303,
   centsToNumeric,
   daysBetween,
   fechaIva,
@@ -34,7 +36,9 @@ import {
   regimenPorVolumen,
   toCents,
   todayIso,
+  type AlertasFiscalesQuery,
   type ApunteFiscal,
+  type AsientoLibroIva,
   type Borrador303,
   type BorradorRetenciones,
   type CerrarModeloInput,
@@ -522,10 +526,11 @@ export class FiscalService {
             'Solo una factura recibida es de bienes de inversión',
           );
         if (EFECTIVAS.includes(f.status)) {
+          // El 347 y el 349 salen del mismo libro que el 303.
           const cerrado = await modeloCerradoEn(
             tx,
             companyId,
-            ['303'],
+            ['303', '347', '349'],
             [
               this.dtoFactura(antes).fechaIva,
               fechaIva({
@@ -1065,6 +1070,7 @@ export class FiscalService {
         version,
       },
       async (tx, companyId, userId) => {
+        await this.bloquearIva(tx, companyId);
         const actual = await this.exigirDeclaracion(
           tx,
           companyId,
@@ -1083,6 +1089,19 @@ export class FiscalService {
             code: 'SOD_CONFLICT',
             message: 'Quien cierra el modelo no puede presentarlo',
           });
+        // Cerrar un 347 o un 349 no bloquea facturas: solo lo hace el 303.
+        if (modelo === '347' || modelo === '349') {
+          const c = await calcularModelo(tx, companyId, modelo, p, false);
+          // Solo lo declarado: cambiar un plazo del régimen no obliga a reabrir.
+          const declarado = (x: string) =>
+            JSON.stringify((JSON.parse(x) as { datos: unknown }).datos);
+          if (declarado(c.contenido) !== declarado(actual.content!))
+            throw conflicto(
+              'TAX_DRAFT_STALE',
+              'Las facturas o los terceros han cambiado desde el cierre: reabre el modelo y ciérralo de nuevo',
+              { huellaActual: c.huella },
+            );
+        }
         const [nueva] = await tx
           .update(taxReturns)
           .set({
@@ -1323,63 +1342,12 @@ export class FiscalService {
     return this.leer(async (tx, companyId) => {
       const r = await exigirRegimen(tx, companyId, p.ejercicio);
       const libro = r.sii ? await leerLibro(tx, companyId, p) : [];
-      const registros = await registrosSii(
+      const { cuadre, facturas } = await this.estadoSii(
         tx,
         companyId,
-        libro.map((f) => f.facturaId),
+        r,
+        libro,
       );
-      const hoy = todayIso();
-      const par = () => ({
-        libro: { baseCentimos: 0n, cuotaCentimos: 0n },
-        sii: { baseCentimos: 0n, cuotaCentimos: 0n },
-      });
-      const cuadre = { emitidas: par(), recibidas: par(), cuadra: true };
-      const facturas = libro.map((f) => {
-        const s = registros.get(f.facturaId);
-        const limite = plazoSii({
-          fecha:
-            f.clase === 'compra'
-              ? (f.fechaRegistro ?? f.fechaExpedicion)
-              : f.fechaExpedicion,
-          fechaIva: f.fechaIva,
-          diasHabiles: r.siiBusinessDays,
-          diaTope: r.siiCapDay,
-          festivos: r.holidays,
-        });
-        const c = f.clase === 'venta' ? cuadre.emitidas : cuadre.recibidas;
-        c.libro.baseCentimos += f.baseCentimos;
-        c.libro.cuotaCentimos += f.cuotaCentimos;
-        // Solo lo aceptado está realmente informado.
-        const aceptado =
-          s && ['aceptado', 'aceptado_con_errores'].includes(s.estado)
-            ? s
-            : null;
-        if (aceptado) {
-          c.sii.baseCentimos += BigInt(aceptado.base);
-          c.sii.cuotaCentimos += BigInt(aceptado.cuota);
-        }
-        // Factura a factura: dos faltas no se compensan entre sí.
-        if (
-          aceptado?.base !== f.baseCentimos.toString() ||
-          aceptado.cuota !== f.cuotaCentimos.toString()
-        )
-          cuadre.cuadra = false;
-        return {
-          facturaId: f.facturaId,
-          numero: f.numero,
-          libro: f.clase === 'venta' ? 'emitidas' : 'recibidas',
-          fechaIva: f.fechaIva,
-          limite,
-          estado: s?.estado ?? 'sin_registrar',
-          intentos: s?.intentos ?? 0,
-          remitidoEl: s?.remitido ?? null,
-          csv: s?.csv ?? null,
-          respuesta: s?.respuesta ?? null,
-          /** Remitida tarde, o pendiente con el plazo ya vencido. */
-          incidencia:
-            (s?.remitido ?? hoy) > limite ? 'SII_DEADLINE_EXCEEDED' : null,
-        };
-      });
       const resumen: Record<string, number> = {};
       for (const f of facturas)
         resumen[f.estado] = (resumen[f.estado] ?? 0) + 1;
@@ -1394,6 +1362,70 @@ export class FiscalService {
     });
   }
 
+  private async estadoSii(
+    tx: Tx,
+    companyId: string,
+    r: Regimen,
+    libro: readonly AsientoLibroIva[],
+  ) {
+    const registros = await registrosSii(
+      tx,
+      companyId,
+      libro.map((f) => f.facturaId),
+    );
+    const hoy = todayIso();
+    const par = () => ({
+      libro: { baseCentimos: 0n, cuotaCentimos: 0n },
+      sii: { baseCentimos: 0n, cuotaCentimos: 0n },
+    });
+    const cuadre = { emitidas: par(), recibidas: par(), cuadra: true };
+    const facturas = libro.map((f) => {
+      const s = registros.get(f.facturaId);
+      const limite = plazoSii({
+        fecha:
+          f.clase === 'compra'
+            ? (f.fechaRegistro ?? f.fechaExpedicion)
+            : f.fechaExpedicion,
+        fechaIva: f.fechaIva,
+        diasHabiles: r.siiBusinessDays,
+        diaTope: r.siiCapDay,
+        festivos: r.holidays,
+      });
+      const c = f.clase === 'venta' ? cuadre.emitidas : cuadre.recibidas;
+      c.libro.baseCentimos += f.baseCentimos;
+      c.libro.cuotaCentimos += f.cuotaCentimos;
+      // Solo lo aceptado está realmente informado.
+      const aceptado =
+        s && ['aceptado', 'aceptado_con_errores'].includes(s.estado) ? s : null;
+      if (aceptado) {
+        c.sii.baseCentimos += BigInt(aceptado.base);
+        c.sii.cuotaCentimos += BigInt(aceptado.cuota);
+      }
+      // Factura a factura: dos faltas no se compensan entre sí.
+      if (
+        aceptado?.base !== f.baseCentimos.toString() ||
+        aceptado.cuota !== f.cuotaCentimos.toString()
+      )
+        cuadre.cuadra = false;
+      return {
+        facturaId: f.facturaId,
+        numero: f.numero,
+        libro: f.clase === 'venta' ? 'emitidas' : 'recibidas',
+        fechaIva: f.fechaIva,
+        limite,
+        estado: s?.estado ?? 'sin_registrar',
+        intentos: s?.intentos ?? 0,
+        remitidoEl: s?.remitido ?? null,
+        csv: s?.csv ?? null,
+        respuesta: s?.respuesta ?? null,
+        /** Remitida tarde, o pendiente con el plazo ya vencido. */
+        incidencia:
+          (s?.remitido ?? hoy) > limite ? 'SII_DEADLINE_EXCEEDED' : null,
+      };
+    });
+    return { cuadre, facturas };
+  }
+
   conciliacion(periodo: string) {
     const p = periodoFiscal(periodo);
     return this.leer(async (tx, companyId) => ({
@@ -1405,59 +1437,140 @@ export class FiscalService {
   }
 
   calendario(ejercicio: number) {
+    return this.leer(async (tx, companyId) => ({
+      ejercicio,
+      vencimientos: await this.vencimientos(
+        tx,
+        companyId,
+        await exigirRegimen(tx, companyId, ejercicio),
+      ),
+    }));
+  }
+
+  /** Vencimientos, descuadres e incidencias del SII de un ejercicio. */
+  alertas(q: AlertasFiscalesQuery) {
     return this.leer(async (tx, companyId) => {
-      const r = await exigirRegimen(tx, companyId, ejercicio);
-      const plazos = new Map(
-        r.calendar.map((c) => [`${c.modelo}|${c.periodo}`, c.limite]),
+      const { ejercicio, diasAviso } = q;
+      const r = await buscarRegimen(tx, companyId, ejercicio);
+      if (!r)
+        return {
+          ejercicio,
+          alertas: alertasFiscales({
+            conRegimen: false,
+            diasAviso,
+            vencimientos: [],
+            descuadres: [],
+            siiFueraDePlazo: [],
+            siiRechazadas: [],
+          }),
+        };
+      const libro = await leerLibro(
+        tx,
+        companyId,
+        periodoFiscal(String(ejercicio)),
       );
-      // El 303 es obligatorio aunque nadie haya cargado su plazo.
-      for (const c of periodosDelEjercicio(
+      const { facturas } = await this.estadoSii(
+        tx,
+        companyId,
+        r,
+        r.sii ? libro : [],
+      );
+      const explicados = new Set(
+        vigentes(await declaraciones(tx, companyId, '303'))
+          .filter((d) => d.mismatchReason)
+          .map((d) => d.period),
+      );
+      const descuadres: string[] = [];
+      for (const codigo of periodosDelEjercicio(
         ejercicio,
         periodicidadIva(periodicidades(r)),
-      ))
-        if (!plazos.has(`303|${c}`)) plazos.set(`303|${c}`, '');
-      const estados = new Map<string, string>(
-        vigentesPorModelo(
-          await tx
-            .select()
-            .from(taxReturns)
-            .where(
-              and(
-                eq(taxReturns.companyId, companyId),
-                sql`${taxReturns.startDate} between ${`${ejercicio}-01-01`} and ${`${ejercicio}-12-31`}`,
-              ),
-            )
-            .orderBy(asc(taxReturns.sequence)),
-        ),
-      );
-      const hoy = todayIso();
+      )) {
+        const p = periodoFiscal(codigo);
+        if (p.hasta >= todayIso() || explicados.has(codigo)) continue;
+        const { contable } = borrador303({
+          libro: libro.filter(
+            (f) => f.fechaIva >= p.desde && f.fechaIva <= p.hasta,
+          ),
+          prorrataBps: 10_000n,
+          pendienteCentimos: 0n,
+          solicitaDevolucion: false,
+        });
+        if (!(await conciliarCuotas(tx, companyId, p, contable)).cuadra)
+          descuadres.push(codigo);
+      }
       return {
         ejercicio,
-        vencimientos: [...plazos]
-          .map(([k, v]) => {
-            const [modelo, periodo] = k.split('|');
-            const estado = estados.get(k) ?? 'sin_preparar';
-            const limite = v || null;
-            return {
-              modelo,
-              periodo,
-              limite,
-              estado,
-              diasRestantes: limite && daysBetween(hoy, limite),
-              vencido:
-                limite !== null && estado !== 'presentado' && hoy > limite,
-            };
-          })
-          .sort((a, b) =>
-            `${a.limite ?? '9'}|${a.modelo}|${a.periodo}` <
-            `${b.limite ?? '9'}|${b.modelo}|${b.periodo}`
-              ? -1
-              : 1,
-          ),
+        alertas: alertasFiscales({
+          conRegimen: true,
+          diasAviso,
+          vencimientos: await this.vencimientos(tx, companyId, r),
+          descuadres,
+          siiFueraDePlazo: facturas
+            .filter((f) => f.incidencia && !f.remitidoEl)
+            .map((f) => f.numero),
+          siiRechazadas: facturas
+            .filter((f) => ['rechazado', 'error_envio'].includes(f.estado))
+            .map((f) => f.numero),
+        }),
       };
     });
   }
-}
 
-const vigentesPorModelo = (filas: Declaracion[]): [string, string][] =>
-  filas.map((d) => [`${d.model}|${d.period}`, d.status]);
+  private async vencimientos(tx: Tx, companyId: string, r: Regimen) {
+    const ejercicio = r.year;
+    const plazos = new Map(
+      r.calendar.map((c) => [`${c.modelo}|${c.periodo}`, c.limite]),
+    );
+    // El 303 es obligatorio aunque nadie haya cargado su plazo.
+    for (const c of periodosDelEjercicio(
+      ejercicio,
+      periodicidadIva(periodicidades(r)),
+    ))
+      if (!plazos.has(`303|${c}`)) plazos.set(`303|${c}`, '');
+    const ultimas = new Map(
+      (
+        await tx
+          .select()
+          .from(taxReturns)
+          .where(
+            and(
+              eq(taxReturns.companyId, companyId),
+              sql`${taxReturns.startDate} between ${`${ejercicio}-01-01`} and ${`${ejercicio}-12-31`}`,
+            ),
+          )
+          .orderBy(asc(taxReturns.sequence))
+      ).map((d) => [`${d.model}|${d.period}`, d]),
+    );
+    // Lo ya preparado avisa aunque no tenga plazo cargado.
+    for (const k of ultimas.keys()) if (!plazos.has(k)) plazos.set(k, '');
+    const hoy = todayIso();
+    return [...plazos]
+      .map(([k, v]) => {
+        const [modelo, periodo] = k.split('|');
+        const ultima = ultimas.get(k);
+        const estado = ultima?.status ?? 'sin_preparar';
+        // La original ya se presentó: abrir una rectificativa no la vence.
+        const rectificativa = Boolean(ultima?.rectifiesId);
+        const limite = v || null;
+        return {
+          modelo,
+          periodo,
+          limite,
+          estado,
+          rectificativa,
+          diasRestantes: limite ? daysBetween(hoy, limite) : null,
+          vencido:
+            limite !== null &&
+            estado !== 'presentado' &&
+            !rectificativa &&
+            hoy > limite,
+        };
+      })
+      .sort((a, b) =>
+        `${a.limite ?? '9'}|${a.modelo}|${a.periodo}` <
+        `${b.limite ?? '9'}|${b.modelo}|${b.periodo}`
+          ? -1
+          : 1,
+      );
+  }
+}
