@@ -189,6 +189,12 @@ export const AUDIT_ENTITY_TYPES = [
   'legal_threshold',
   'threshold_evaluation',
   'corporate_obligation',
+  'annual_account',
+  'annual_note',
+  'audit_request',
+  'balance_confirmation',
+  'audit_adjustment',
+  'auditor_year_access',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 

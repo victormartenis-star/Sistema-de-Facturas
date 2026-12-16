@@ -4,8 +4,9 @@ import {
   Injectable,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import {
+  annualAccounts,
   fiscalYearClosings,
   journalEntries,
   resultApplications,
@@ -412,6 +413,22 @@ export class CierreEjercicioService {
         throw new ConflictException({
           code: 'FISCAL_YEAR_RESULT_APPLIED',
           message: `El resultado de ${ejercicio} está aplicado: anula antes la aplicación del resultado`,
+        });
+      }
+      const [aprobadas] = await tx
+        .select({ id: annualAccounts.id })
+        .from(annualAccounts)
+        .where(
+          and(
+            eq(annualAccounts.companyId, companyId),
+            eq(annualAccounts.year, ejercicio),
+            inArray(annualAccounts.status, ['aprobada', 'depositada']),
+          ),
+        );
+      if (aprobadas) {
+        throw new ConflictException({
+          code: 'ANNUAL_ACCOUNTS_APPROVED',
+          message: `Las cuentas anuales de ${ejercicio} están aprobadas: el ejercicio ya no se reabre`,
         });
       }
       verificarVersion(c.version, version);

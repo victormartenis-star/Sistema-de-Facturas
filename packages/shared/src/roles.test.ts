@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   NIVEL_ROL_APROBADOR,
-  PORTAL_ROLES,
   ROLES_ADMINISTRACION,
   ROLES_APROBADOR,
   ROLES_DIRECCION,
   ROLES_DIRECCION_Y_OBRA,
+  ROLES_EXTERNOS,
   ROLES_INTERNOS,
   ROLES_LECTURA_ADMINISTRACION,
+  ROLES_LECTURA_AUDITORIA,
   ROLES_OBRA,
   ROLES_RESTRINGIDOS_POR_OBRA,
   ROLES_SOLO_ADMIN,
@@ -23,6 +24,7 @@ const GRUPOS: Record<string, readonly UserRole[]> = {
   ROLES_OBRA,
   ROLES_DIRECCION_Y_OBRA,
   ROLES_LECTURA_ADMINISTRACION,
+  ROLES_LECTURA_AUDITORIA,
   ROLES_INTERNOS,
   ROLES_RESTRINGIDOS_POR_OBRA,
   ROLES_APROBADOR,
@@ -36,9 +38,9 @@ describe('roles: fuente única', () => {
     }
   });
 
-  it('ROLES_INTERNOS son todos los roles salvo los de portal', () => {
+  it('ROLES_INTERNOS son todos los roles salvo los externos', () => {
     const esperados = USER_ROLES.filter(
-      (r) => !(PORTAL_ROLES as readonly UserRole[]).includes(r),
+      (r) => !(ROLES_EXTERNOS as readonly UserRole[]).includes(r),
     );
     expect([...ROLES_INTERNOS].sort()).toEqual([...esperados].sort());
   });

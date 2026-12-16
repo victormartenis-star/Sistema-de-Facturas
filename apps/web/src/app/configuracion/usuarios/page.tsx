@@ -43,6 +43,7 @@ const ROLE_COLORS: Record<UserRole, string> = {
   subcontrata: 'bg-teal-100 text-teal-700',
   cliente: 'bg-emerald-100 text-emerald-700',
   lector: 'bg-slate-100 text-slate-700',
+  auditor: 'bg-indigo-100 text-indigo-700',
 };
 
 function RoleBadge({ role }: { role: UserRole }) {
@@ -523,6 +524,8 @@ export default function UsuariosPage() {
                 {r === 'administracion' && 'Facturas, contactos y tesorería'}
                 {r === 'obra' && 'Solo obras asignadas'}
                 {r === 'lector' && 'Todas las obras, solo lectura'}
+                {r === 'auditor' &&
+                  'Cuentas anuales y auditoría de sus ejercicios'}
               </span>
             </div>
           ))}

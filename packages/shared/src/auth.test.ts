@@ -8,7 +8,7 @@ import {
 } from './roles';
 
 describe('rol lector', () => {
-  it('está en USER_ROLES y conserva los 6 roles anteriores', () => {
+  it('está en USER_ROLES y conserva los roles anteriores', () => {
     expect([...USER_ROLES]).toEqual([
       'admin',
       'gerente',
@@ -17,13 +17,16 @@ describe('rol lector', () => {
       'subcontrata',
       'cliente',
       'lector',
+      'auditor',
     ]);
     expect(USER_ROLE_LABELS.lector).toBe('Lector (solo lectura)');
   });
 
-  it('isReadOnlyRole solo es true para lector', () => {
+  it('isReadOnlyRole solo es true para lector y auditor', () => {
     for (const role of USER_ROLES) {
-      expect(isReadOnlyRole(role)).toBe(role === 'lector');
+      expect(isReadOnlyRole(role)).toBe(
+        role === 'lector' || role === 'auditor',
+      );
     }
   });
 

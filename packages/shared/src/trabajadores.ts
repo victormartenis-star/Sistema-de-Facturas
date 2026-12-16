@@ -51,6 +51,8 @@ export const trabajadorCreateSchema = z.object({
   activo: z.boolean().default(true),
   fechaAlta: isoDate.nullish(),
   fechaBaja: isoDate.nullish(),
+  /** Para la plantilla por sexo de la memoria anual (Fase 64). */
+  sexo: z.enum(['H', 'M']).nullish(),
   notas: z.string().trim().max(1000).nullish(),
 });
 
@@ -72,6 +74,7 @@ export interface TrabajadorDto {
   activo: boolean;
   fechaAlta: string | null;
   fechaBaja: string | null;
+  sexo: string | null;
   notas: string | null;
   createdAt: string;
 }

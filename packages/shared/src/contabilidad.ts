@@ -74,6 +74,7 @@ export const ORIGENES_ASIENTO = [
   'liquidacion_iva',
   'pago_impuesto',
   'liquidacion_sociedades',
+  'ajuste_auditoria',
 ] as const;
 export type OrigenAsiento = (typeof ORIGENES_ASIENTO)[number];
 
@@ -113,6 +114,7 @@ export const ORIGEN_ASIENTO_LABELS: Record<OrigenAsiento, string> = {
   liquidacion_iva: 'Liquidación del IVA',
   pago_impuesto: 'Pago o devolución de un modelo fiscal',
   liquidacion_sociedades: 'Liquidación del Impuesto sobre Sociedades',
+  ajuste_auditoria: 'Ajuste propuesto por la auditoría externa',
 };
 
 export const ESTADOS_ASIENTO = ['contabilizado', 'anulado'] as const;

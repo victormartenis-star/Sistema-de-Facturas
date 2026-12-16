@@ -7,7 +7,12 @@ import {
   SetMetadata,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { AccessTokenPayload, isPortalRole, UserRole } from '@erp/shared';
+import {
+  AccessTokenPayload,
+  ROLES_EXTERNOS,
+  tieneRol,
+  UserRole,
+} from '@erp/shared';
 import type { AuthenticatedRequest } from './jwt-auth.guard';
 
 export const ROLES_KEY = 'roles';
@@ -36,13 +41,13 @@ export class RolesGuard implements CanActivate {
     );
     const { user } = context.switchToHttp().getRequest<AuthenticatedRequest>();
 
-    // Los roles de portal (Fase 14: `subcontrata`, `cliente`) son opt-in:
+    // Los roles externos (portal de la Fase 14 y auditor) son opt-in:
     // a diferencia del resto de roles, sin un `@Roles(...)` que los
     // mencione explícitamente quedan fuera. Así un endpoint interno nuevo
     // que se olvide de anotar `@Roles` no queda abierto sin querer a un
-    // usuario de portal — lo contrario del resto de roles, donde no poner
+    // usuario externo — lo contrario del resto de roles, donde no poner
     // `@Roles` significa "cualquier usuario autenticado".
-    if (user && isPortalRole(user.role)) {
+    if (user && tieneRol(user.role, ROLES_EXTERNOS)) {
       if (!required || !required.includes(user.role)) {
         throw new ForbiddenException({
           code: 'PERMISSION_DENIED',

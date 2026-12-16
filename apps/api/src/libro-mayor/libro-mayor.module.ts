@@ -10,5 +10,6 @@ import { LibroMayorService } from './libro-mayor.service';
 @Module({
   controllers: [LibroMayorController],
   providers: [LibroMayorService],
+  exports: [LibroMayorService],
 })
 export class LibroMayorModule {}

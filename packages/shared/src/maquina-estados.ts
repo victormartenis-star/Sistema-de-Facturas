@@ -71,6 +71,16 @@ import {
   type EstadoObligacion,
 } from './fase63';
 import {
+  AJUSTE_AUDITORIA_TRANSITIONS,
+  CONFIRMACION_TRANSITIONS,
+  CUENTA_ANUAL_TRANSITIONS,
+  SOLICITUD_AUDITORIA_TRANSITIONS,
+  type EstadoAjusteAuditoria,
+  type EstadoConfirmacion,
+  type EstadoCuentaAnual,
+  type EstadoSolicitudAuditoria,
+} from './fase64';
+import {
   EJECUCION_REPARTO_TRANSITIONS,
   type EstadoEjecucionReparto,
 } from './control-analitico';
@@ -232,6 +242,14 @@ export interface EstadoPorEntidad {
   threshold_evaluation: EstadoEvaluacion;
   /** Obligación societaria: pendiente ⇄ cumplida | no_aplica. */
   corporate_obligation: EstadoObligacion;
+  /** Edición de las cuentas anuales (Fase 64): borrador → formulada → aprobada → depositada. */
+  annual_account: EstadoCuentaAnual;
+  /** Solicitud del auditor: pendiente → entregada → aceptada | devuelta. */
+  audit_request: EstadoSolicitudAuditoria;
+  /** Circularización: preparada → enviada → conforme | con_diferencia → conciliada. */
+  balance_confirmation: EstadoConfirmacion;
+  /** Ajuste del auditor: propuesto → aceptado → contabilizado → anulado. */
+  audit_adjustment: EstadoAjusteAuditoria;
 }
 
 export type EntidadConEstado = keyof EstadoPorEntidad;
@@ -367,6 +385,14 @@ function tablaDe(entidad: EntidadConEstado): Record<string, readonly string[]> {
       return EVALUACION_UMBRAL_TRANSITIONS;
     case 'corporate_obligation':
       return OBLIGACION_TRANSITIONS;
+    case 'annual_account':
+      return CUENTA_ANUAL_TRANSITIONS;
+    case 'audit_request':
+      return SOLICITUD_AUDITORIA_TRANSITIONS;
+    case 'balance_confirmation':
+      return CONFIRMACION_TRANSITIONS;
+    case 'audit_adjustment':
+      return AJUSTE_AUDITORIA_TRANSITIONS;
   }
 }
 

@@ -1898,6 +1898,8 @@ export const trabajadores = pgTable('trabajadores', {
   activo: boolean('activo').notNull().default(true),
   fechaAlta: date('fecha_alta'),
   fechaBaja: date('fecha_baja'),
+  /** H o M, para la memoria de las cuentas anuales (Fase 64); null = sin informar. */
+  sexo: varchar('sexo', { length: 1 }),
   notas: text('notas'),
   deletedAt: timestamp('deleted_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true })
@@ -3503,6 +3505,7 @@ export const signatureEntityTipoEnum = pgEnum('signature_entity_tipo', [
   'contrato_obra',
   'entrega_epi',
   'otro',
+  'cuentas_anuales',
 ]);
 
 export const signatureEstadoEnum = pgEnum('signature_estado', [
@@ -4660,6 +4663,7 @@ export const journalEntrySourceEnum = pgEnum('journal_entry_source', [
   'pago_impuesto',
   /** Liquidación anual del Impuesto sobre Sociedades (0124). */
   'liquidacion_sociedades',
+  'ajuste_auditoria',
 ]);
 
 export const journalEntryStatusEnum = pgEnum('journal_entry_status', [

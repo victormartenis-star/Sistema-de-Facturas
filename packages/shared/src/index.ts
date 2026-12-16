@@ -105,6 +105,7 @@ export * from './fase57';
 export * from './fase57-dto';
 export * from './fase63';
 export * from './fase63-dto';
+export * from './fase64';
 export * from './banca-electronica';
 export * from './eam';
 export * from './grc';

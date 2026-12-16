@@ -28,6 +28,8 @@ export const USER_ROLES = [
   // Fase 2: solo lectura sobre toda la empresa (como `gerente`); la API
   // (`ReadOnlyGuard`) le bloquea cualquier escritura.
   'lector',
+  // Fase 64: auditor externo. Solo lectura y solo donde se le nombra.
+  'auditor',
 ] as const;
 
 export type UserRole = (typeof USER_ROLES)[number];
@@ -40,6 +42,7 @@ export const USER_ROLE_LABELS: Record<UserRole, string> = {
   subcontrata: 'Subcontrata (portal)',
   cliente: 'Cliente (portal)',
   lector: 'Lector (solo lectura)',
+  auditor: 'Auditor externo',
 };
 
 /** Roles de solo-portal (Fase 14): no ven la app principal, solo `apps/web/src/app/portals`. */
@@ -54,11 +57,21 @@ export function isPortalRole(role: UserRole): role is PortalRole {
 }
 
 /**
+ * Roles externos: la API solo los deja pasar donde un `@Roles(...)` los
+ * nombra; el resto de rutas, también las que no llevan `@Roles`, se les niega.
+ */
+export const ROLES_EXTERNOS = [
+  ...PORTAL_ROLES,
+  'auditor',
+] as const satisfies readonly UserRole[];
+
+/**
  * Roles de solo lectura: ven lo mismo que `gerente` pero el `ReadOnlyGuard`
  * de la API les bloquea toda escritura (POST/PUT/PATCH/DELETE).
  */
 export const READ_ONLY_ROLES = [
   'lector',
+  'auditor',
 ] as const satisfies readonly UserRole[];
 
 export function isReadOnlyRole(role: UserRole): boolean {
@@ -113,7 +126,13 @@ export const ROLES_LECTURA_ADMINISTRACION = [
   'lector',
 ] as const satisfies readonly UserRole[];
 
-/** Todos los roles de la app principal (todos menos los de portal). */
+/** Cuentas anuales y auditoría externa: lo anterior más el auditor. */
+export const ROLES_LECTURA_AUDITORIA = [
+  ...ROLES_LECTURA_ADMINISTRACION,
+  'auditor',
+] as const satisfies readonly UserRole[];
+
+/** Todos los roles de la app principal (todos menos los externos). */
 export const ROLES_INTERNOS = [
   'admin',
   'gerente',

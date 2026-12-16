@@ -20,6 +20,7 @@ export const SIGNATURE_ENTITY_TIPOS = [
   'contrato_obra',
   'entrega_epi',
   'otro',
+  'cuentas_anuales',
 ] as const;
 export type SignatureEntityTipo = (typeof SIGNATURE_ENTITY_TIPOS)[number];
 
@@ -30,6 +31,7 @@ export const SIGNATURE_ENTITY_TIPO_LABELS: Record<SignatureEntityTipo, string> =
     contrato_obra: 'Contrato de obra',
     entrega_epi: 'Entrega de EPI',
     otro: 'Otro documento',
+    cuentas_anuales: 'Cuentas anuales',
   };
 
 export const SIGNATURE_ESTADOS = [
