@@ -179,6 +179,12 @@ const GESTION: NavItem[] = [
     icon: IconFileText,
     roles: ROLES_LECTURA_ADMINISTRACION,
   },
+  {
+    href: '/umbrales',
+    label: 'Umbrales y calendario legal',
+    icon: IconGavel,
+    roles: ROLES_LECTURA_ADMINISTRACION,
+  },
   { href: '/cierre-mensual', label: 'Cierre mensual', icon: IconCalculator },
   {
     href: '/cierre-ejercicio',

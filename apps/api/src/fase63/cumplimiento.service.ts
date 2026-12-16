@@ -5,7 +5,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import {
   corporateObligations as obligaciones,
   documents,
@@ -18,6 +18,8 @@ import {
   CODIGOS_UMBRAL,
   MAGNITUDES,
   OBLIGACION_PREVIA,
+  ROLES_LECTURA_ADMINISTRACION,
+  alertasCumplimiento,
   calendarioSocietario,
   daysBetween,
   dosDeTresLimites,
@@ -25,6 +27,7 @@ import {
   mesesDespues,
   semaforoObligacion,
   todayIso,
+  type AlertasCumplimientoQuery,
   type CalendarioSocietarioQuery,
   type CodigoUmbral,
   type DecidirEvaluacionInput,
@@ -190,6 +193,84 @@ export class CumplimientoService {
     });
   }
 
+  /** Umbrales del ejercicio y obligaciones pendientes de cualquiera. */
+  alertas(q: AlertasCumplimientoQuery) {
+    const hoy = todayIso();
+    return this.leer(async (tx, companyId) => {
+      const s = await situacionUmbrales(tx, companyId, q.ejercicio, hoy);
+      const filas = await tx
+        .select()
+        .from(obligaciones)
+        .where(
+          and(
+            eq(obligaciones.companyId, companyId),
+            or(
+              eq(obligaciones.status, 'pendiente'),
+              eq(obligaciones.year, q.ejercicio),
+            ),
+          ),
+        )
+        .orderBy(asc(obligaciones.dueDate), asc(obligaciones.id));
+      return {
+        ejercicio: q.ejercicio,
+        fecha: hoy,
+        alertas: alertasCumplimiento({
+          ...q,
+          hoy,
+          umbrales: s.umbrales,
+          sinCatalogo: s.sinCatalogo,
+          evaluaciones: s.magnitudes.flatMap((m) =>
+            m.evaluacion
+              ? [
+                  {
+                    ejercicio: m.ejercicio,
+                    estado: m.evaluacion.status,
+                    desfasada: m.evaluacion.contentHash !== m.huella,
+                  },
+                ]
+              : [],
+          ),
+          obligaciones: filas
+            .filter((o) => o.status === 'pendiente')
+            .map((o) => ({
+              tipo: o.kind as TipoObligacion,
+              ejercicio: o.year,
+              vencimiento: o.dueDate,
+              conResponsable: o.responsibleId !== null,
+              // El plazo no corre hasta que se aprueban las cuentas.
+              estimada:
+                o.termFrom === 'aprobacion' &&
+                filas.some(
+                  (a) =>
+                    a.kind === 'aprobacion' &&
+                    a.year === o.year &&
+                    a.status === 'pendiente',
+                ),
+            })),
+          conCalendario: filas.some((o) => o.year === q.ejercicio),
+        }),
+      };
+    });
+  }
+
+  /** Quién puede responder de una obligación: solo nombre, sin más datos. */
+  responsables() {
+    return this.leer(async (tx, companyId) => ({
+      responsables: await tx
+        .select({ id: users.id, nombre: users.fullName })
+        .from(users)
+        .where(
+          and(
+            eq(users.companyId, companyId),
+            eq(users.isActive, true),
+            isNull(users.deletedAt),
+            inArray(users.role, [...ROLES_LECTURA_ADMINISTRACION]),
+          ),
+        )
+        .orderBy(asc(users.fullName), asc(users.id)),
+    }));
+  }
+
   catalogo(ejercicio: number) {
     return this.leer(async (tx, companyId) => ({
       ejercicio,
@@ -344,43 +425,12 @@ export class CumplimientoService {
             'THRESHOLD_FIGURES_EMPTY',
             'No hay ninguna cifra que evaluar: decláralas con su documento',
           );
-        const usadas = Object.fromEntries(
-          cifras.map((c) => {
-            const v = c.declarado ?? c.calculado;
-            const valor = v === null ? null : BigInt(v);
-            return [c.magnitud, { valor, proyectado: valor }];
-          }),
-        ) as Parameters<typeof evaluarLimites>[0]['cifras'];
-        // Los umbrales que se miden con este ejercicio: los suyos y los del
-        // siguiente que miran al año anterior.
-        const catalogo = await tx
-          .select()
-          .from(umbrales)
-          .where(
-            and(
-              eq(umbrales.companyId, companyId),
-              sql`${umbrales.year} - ${umbrales.yearLag} = ${d.ejercicio}`,
-            ),
-          );
-        const resultados = CODIGOS_UMBRAL.flatMap((codigo) => {
-          const u = catalogo.find((x) => x.code === codigo);
-          if (!u || u.limits.length === 0) return [];
-          const regla = reglaDe(u);
-          return [
-            {
-              codigo,
-              supera: dosDeTresLimites(
-                evaluarLimites({
-                  ejercicio: d.ejercicio,
-                  terminado: true,
-                  regla,
-                  cifras: usadas,
-                }).map((l) => l.superado),
-                regla.minimoLimites,
-              ),
-            },
-          ];
-        });
+        const resultados = await this.resultados(
+          tx,
+          companyId,
+          d.ejercicio,
+          cifras,
+        );
         const [e] = await tx
           .insert(evaluaciones)
           .values({
@@ -396,6 +446,53 @@ export class CumplimientoService {
         return { respuesta: dtoEvaluacion(e), entidadId: e.id };
       },
     );
+  }
+
+  /** Qué supera cada umbral que se mide con este ejercicio. */
+  private async resultados(
+    tx: Tx,
+    companyId: string,
+    ejercicio: number,
+    cifras: Evaluacion63['figures'],
+  ) {
+    const usadas = Object.fromEntries(
+      cifras.map((c) => {
+        const v = c.declarado ?? c.calculado;
+        const valor = v === null ? null : BigInt(v);
+        return [c.magnitud, { valor, proyectado: valor }];
+      }),
+    ) as Parameters<typeof evaluarLimites>[0]['cifras'];
+    // Los umbrales que se miden con este ejercicio: los suyos y los del
+    // siguiente que miran al año anterior.
+    const catalogo = await tx
+      .select()
+      .from(umbrales)
+      .where(
+        and(
+          eq(umbrales.companyId, companyId),
+          sql`${umbrales.year} - ${umbrales.yearLag} = ${ejercicio}`,
+        ),
+      )
+      .orderBy(asc(umbrales.year));
+    return CODIGOS_UMBRAL.flatMap((codigo) => {
+      const u = catalogo.find((x) => x.code === codigo);
+      if (!u || u.limits.length === 0) return [];
+      const regla = reglaDe(u);
+      return [
+        {
+          codigo,
+          supera: dosDeTresLimites(
+            evaluarLimites({
+              ejercicio: ejercicio,
+              terminado: true,
+              regla,
+              cifras: usadas,
+            }).map((l) => l.superado),
+            regla.minimoLimites,
+          ),
+        },
+      ];
+    });
   }
 
   private exigirHuella(esperada: string, actual: string) {
@@ -450,6 +547,20 @@ export class CumplimientoService {
               todayIso(),
             );
             this.exigirHuella(e.contentHash, m.huella);
+            // Los límites también pueden haber cambiado desde la propuesta.
+            const texto = (r: Evaluacion63['results']) =>
+              r.map((x) => `${x.codigo}:${x.supera}`).join();
+            const ahora = await this.resultados(
+              tx,
+              companyId,
+              e.year,
+              e.figures,
+            );
+            if (texto(ahora) !== texto(e.results))
+              throw conflicto(
+                'THRESHOLD_RESULTS_STALE',
+                'Los límites han cambiado desde la propuesta: recházala y vuelve a proponerla',
+              );
           }
         }
         const nueva = await cambiarEstado(
@@ -497,11 +608,13 @@ export class CumplimientoService {
           asc(obligaciones.kind),
           asc(obligaciones.id),
         );
-      const aprobadas = new Set(
+      const sinAprobar = new Set(
         (await this.deTipo(tx, companyId, 'aprobacion'))
-          .filter((a) => a.status === 'cumplida')
+          .filter((a) => a.status === 'pendiente')
           .map((a) => a.year),
       );
+      const estimada = (o: Obligacion63) =>
+        o.termFrom === 'aprobacion' && sinAprobar.has(o.year);
       return {
         fecha: hoy,
         diasAviso: q.diasAviso,
@@ -512,13 +625,14 @@ export class CumplimientoService {
             estado: o.status as EstadoObligacion,
             vencimiento: o.dueDate,
             fechaCumplida: o.fulfilledDate,
+            estimada: estimada(o),
             hoy,
             diasAviso: q.diasAviso,
           }),
           diasRestantes:
             o.status === 'pendiente' ? daysBetween(hoy, o.dueDate) : null,
           /** Cuenta desde una aprobación que aún no ha ocurrido. */
-          estimado: o.termFrom === 'aprobacion' && !aprobadas.has(o.year),
+          estimado: estimada(o),
         })),
       };
     });

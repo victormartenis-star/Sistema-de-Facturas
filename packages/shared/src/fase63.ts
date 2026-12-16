@@ -7,6 +7,7 @@
 import { z } from 'zod';
 import { daysBetween, limitesPeriodo } from './calculo';
 import { mulDivRound } from './dinero';
+import type { SEVERIDADES_ALERTA_CIERRE } from './fase56';
 import type { Transiciones } from './maquina-estados';
 
 /* ───────────────────────────── catálogos ───────────────────────────── */
@@ -284,6 +285,12 @@ export const OBLIGACION_PREVIA: Partial<
   Record<TipoObligacion, TipoObligacion>
 > = { aprobacion: 'formulacion', deposito: 'aprobacion' };
 
+/** Formular y aprobar no pueden contar su plazo desde la aprobación. */
+export const ANTES_DE_APROBAR: readonly TipoObligacion[] = [
+  'formulacion',
+  'aprobacion',
+];
+
 /** Suma meses; si el día no existe en el mes de destino, vale el último. */
 export function mesesDespues(iso: string, meses: number): string {
   const total =
@@ -342,6 +349,8 @@ export function semaforoObligacion(p: {
   estado: EstadoObligacion;
   vencimiento: string;
   fechaCumplida: string | null;
+  /** El plazo cuenta desde una aprobación que aún no ha ocurrido. */
+  estimada?: boolean;
   hoy: string;
   diasAviso: number;
 }): Semaforo {
@@ -350,10 +359,197 @@ export function semaforoObligacion(p: {
     return p.fechaCumplida !== null && p.fechaCumplida > p.vencimiento
       ? 'fuera_de_plazo'
       : 'cumplida';
-  if (p.vencimiento < p.hoy) return 'vencida';
+  if (p.vencimiento < p.hoy) return p.estimada ? 'proxima' : 'vencida';
   return daysBetween(p.hoy, p.vencimiento) <= p.diasAviso
     ? 'proxima'
     : 'en_plazo';
+}
+
+/* ───────────────────────────── alertas ───────────────────────────── */
+
+export const NOMBRE_UMBRAL: Record<CodigoUmbral, string> = {
+  gran_empresa_iva: 'Gran empresa a efectos del IVA',
+  fraccionado_base: 'Pago fraccionado por base',
+  reducida_dimension: 'Empresa de reducida dimensión',
+  auditoria: 'Auditoría obligatoria',
+  cuentas_abreviadas: 'Balance y memoria abreviados',
+  pyg_abreviada: 'PyG abreviada',
+  plantilla: 'Obligaciones por plantilla',
+  factura_electronica: 'Factura electrónica entre empresas',
+  operaciones_vinculadas: 'Operaciones vinculadas',
+};
+export const NOMBRE_OBLIGACION: Record<TipoObligacion, string> = {
+  formulacion: 'Formulación de cuentas',
+  nombramiento_auditor: 'Nombramiento de auditor',
+  legalizacion_libros: 'Legalización de libros',
+  aprobacion: 'Aprobación de cuentas',
+  deposito: 'Depósito de cuentas',
+  decision_socio_unico: 'Decisión del socio único',
+};
+
+export const CODIGOS_ALERTA_CUMPLIMIENTO = [
+  'umbral_cruzado',
+  'umbral_previsto',
+  'obligacion_vencida',
+  'obligacion_proxima',
+  'obligacion_sin_responsable',
+  'sin_calendario',
+  'sin_catalogo',
+  'limite_distinto',
+  'evaluacion_desfasada',
+  'evaluacion_pendiente',
+  'sin_datos',
+] as const;
+export interface AlertaCumplimiento {
+  codigo: (typeof CODIGOS_ALERTA_CUMPLIMIENTO)[number];
+  severidad: (typeof SEVERIDADES_ALERTA_CIERRE)[number];
+  detalle: string;
+  /** Umbrales, obligaciones o ejercicios a los que se refiere. */
+  referencias: string[];
+}
+
+/** Alertas de un ejercicio. Se calculan al consultar. */
+export function alertasCumplimiento(p: {
+  ejercicio: number;
+  hoy: string;
+  diasAviso: number;
+  mesesAviso: number;
+  umbrales: readonly {
+    codigo: CodigoUmbral;
+    superado: boolean | null;
+    previsto: boolean | null;
+    anterior: boolean | null;
+    fechaCruce: string | null;
+    avisos: readonly string[];
+  }[];
+  sinCatalogo: readonly CodigoUmbral[];
+  evaluaciones: readonly {
+    ejercicio: number;
+    estado: string;
+    desfasada: boolean;
+  }[];
+  /** Las pendientes, de cualquier ejercicio: una vencida no se esconde. */
+  obligaciones: readonly {
+    tipo: TipoObligacion;
+    ejercicio: number;
+    vencimiento: string;
+    conResponsable: boolean;
+    estimada: boolean;
+  }[];
+  conCalendario: boolean;
+}): AlertaCumplimiento[] {
+  const salida: AlertaCumplimiento[] = [];
+  const anotar = (
+    codigo: AlertaCumplimiento['codigo'],
+    severidad: AlertaCumplimiento['severidad'],
+    detalle: string,
+    referencias: string[],
+  ) => {
+    if (referencias.length)
+      salida.push({ codigo, severidad, detalle, referencias });
+  };
+  // Sin saber cómo estaba antes, superarlo se avisa igual.
+  const cambia = (u: (typeof p.umbrales)[number], situacion: boolean | null) =>
+    u.anterior === null
+      ? situacion === true
+      : situacion !== null && situacion !== u.anterior;
+  const texto = (u: (typeof p.umbrales)[number], situacion: boolean | null) =>
+    `${NOMBRE_UMBRAL[u.codigo]} (${situacion ? 'se supera' : 'deja de superarse'}${
+      situacion && u.fechaCruce ? `, ${u.fechaCruce}` : ''
+    })`;
+  const horizonte = mesesDespues(p.hoy, p.mesesAviso);
+  const obligacion = (o: (typeof p.obligaciones)[number]) =>
+    `${NOMBRE_OBLIGACION[o.tipo]} de ${o.ejercicio} (${o.vencimiento}${o.estimada ? ', estimado' : ''})`;
+  const codigos = (lista: readonly CodigoUmbral[]) =>
+    lista.map((c) => NOMBRE_UMBRAL[c]);
+  const proximas = p.obligaciones.filter(
+    (o) => daysBetween(p.hoy, o.vencimiento) <= p.diasAviso,
+  );
+  const vencida = (o: (typeof p.obligaciones)[number]) =>
+    o.vencimiento < p.hoy && !o.estimada;
+
+  anotar(
+    'umbral_cruzado',
+    'critica',
+    'Umbrales que cambian de situación en el ejercicio',
+    p.umbrales
+      .filter((u) => cambia(u, u.superado))
+      .map((u) => texto(u, u.superado)),
+  );
+  anotar(
+    'umbral_previsto',
+    'aviso',
+    `Umbrales con un cambio previsto en ${p.mesesAviso} meses o sin fecha estimada`,
+    p.umbrales
+      .filter(
+        (u) =>
+          !cambia(u, u.superado) &&
+          cambia(u, u.previsto) &&
+          (u.fechaCruce === null || u.fechaCruce <= horizonte),
+      )
+      .map((u) => texto(u, u.previsto)),
+  );
+  anotar(
+    'obligacion_vencida',
+    'critica',
+    'Obligaciones vencidas sin evidencia',
+    proximas.filter(vencida).map(obligacion),
+  );
+  anotar(
+    'obligacion_proxima',
+    'aviso',
+    `Obligaciones sin evidencia que vencen en ${p.diasAviso} días o menos`,
+    proximas.filter((o) => !vencida(o)).map(obligacion),
+  );
+  anotar(
+    'obligacion_sin_responsable',
+    'aviso',
+    'Obligaciones vencidas o próximas sin responsable',
+    proximas.filter((o) => !o.conResponsable).map(obligacion),
+  );
+  anotar(
+    'sin_calendario',
+    'aviso',
+    'Falta generar el calendario societario del ejercicio',
+    p.conCalendario ? [] : [String(p.ejercicio)],
+  );
+  anotar(
+    'sin_catalogo',
+    'aviso',
+    'Umbrales sin límites cargados en el ejercicio',
+    codigos(p.sinCatalogo),
+  );
+  anotar(
+    'limite_distinto',
+    'aviso',
+    'El límite no coincide con el de los parámetros fiscales',
+    codigos(p.umbrales.filter((u) => u.avisos.length).map((u) => u.codigo)),
+  );
+  anotar(
+    'evaluacion_desfasada',
+    'aviso',
+    'Cifras evaluadas que han cambiado después en el ERP',
+    p.evaluaciones.filter((e) => e.desfasada).map((e) => String(e.ejercicio)),
+  );
+  anotar(
+    'evaluacion_pendiente',
+    'info',
+    'Evaluaciones pendientes de que otra persona las decida',
+    p.evaluaciones
+      .filter((e) => e.estado === 'propuesta')
+      .map((e) => String(e.ejercicio)),
+  );
+  anotar(
+    'sin_datos',
+    'info',
+    'Faltan cifras para saber la situación',
+    codigos(
+      p.umbrales
+        .filter((u) => u.superado === null && u.previsto === null)
+        .map((u) => u.codigo),
+    ),
+  );
+  return salida;
 }
 
 /* ───────────────────────────── entradas ───────────────────────────── */
@@ -466,10 +662,14 @@ export const generarCalendarioSchema = z
             responsableId: z.string().uuid().nullable().default(null),
           })
           .strict()
-          .refine((o) => o.tipo !== 'aprobacion' || o.desde === 'cierre', {
-            path: ['desde'],
-            message: 'La aprobación no puede contar desde sí misma',
-          }),
+          .refine(
+            (o) => o.desde === 'cierre' || !ANTES_DE_APROBAR.includes(o.tipo),
+            {
+              path: ['desde'],
+              message:
+                'Es anterior a la aprobación: no puede contar desde ella',
+            },
+          ),
       )
       .min(1)
       .max(20),
@@ -484,6 +684,17 @@ export const generarCalendarioSchema = z
     { path: ['obligaciones'], message: 'Obligación repetida' },
   );
 export type GenerarCalendarioInput = z.infer<typeof generarCalendarioSchema>;
+
+export const alertasCumplimientoQuerySchema = z
+  .object({
+    ejercicio: ejercicio63Schema,
+    diasAviso: z.coerce.number().int().min(0).max(365).default(30),
+    mesesAviso: z.coerce.number().int().min(0).max(24).default(6),
+  })
+  .strict();
+export type AlertasCumplimientoQuery = z.infer<
+  typeof alertasCumplimientoQuerySchema
+>;
 
 /** Cambiar la fecha exige motivo: deja de seguir el plazo del catálogo. */
 export const editarObligacionSchema = z

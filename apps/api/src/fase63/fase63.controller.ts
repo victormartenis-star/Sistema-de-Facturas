@@ -15,6 +15,7 @@ import {
   ROLES_ADMINISTRACION,
   ROLES_DIRECCION,
   ROLES_LECTURA_ADMINISTRACION,
+  alertasCumplimientoQuerySchema,
   calendarioSocietarioQuerySchema,
   codigoUmbralSchema,
   decidirEvaluacionSchema,
@@ -26,6 +27,7 @@ import {
   motivo63Schema,
   umbralLegalSchema,
   umbralesQuerySchema,
+  type AlertasCumplimientoQuery,
   type CalendarioSocietarioQuery,
   type CodigoUmbral,
   type DecidirEvaluacionInput,
@@ -51,6 +53,19 @@ const motivo = new ZodValidationPipe(motivo63Schema);
 @Roles(...ROLES_LECTURA_ADMINISTRACION)
 export class CumplimientoController {
   constructor(private readonly cumplimiento: CumplimientoService) {}
+
+  @Get('umbrales/alertas')
+  alertas(
+    @Query(new ZodValidationPipe(alertasCumplimientoQuerySchema))
+    q: AlertasCumplimientoQuery,
+  ) {
+    return this.cumplimiento.alertas(q);
+  }
+
+  @Get('responsables')
+  responsables(@Query(vacio) _query: unknown) {
+    return this.cumplimiento.responsables();
+  }
 
   @Get('umbrales')
   umbrales(@Query(deEjercicio) q: UmbralesQuery) {

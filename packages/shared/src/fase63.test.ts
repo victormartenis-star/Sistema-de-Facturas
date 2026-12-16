@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  alertasCumplimiento,
   MAGNITUDES,
   calendarioSocietario,
   calendarioSocietarioQuerySchema,
@@ -283,6 +284,7 @@ describe('calendario societario', () => {
         ...d,
       });
     expect(s('2027-02-28')).toBe('vencida');
+    expect(s('2027-02-28', { estimada: true })).toBe('proxima');
     expect(s('2027-03-01')).toBe('proxima');
     expect(s('2027-03-31')).toBe('proxima');
     expect(s('2027-04-01')).toBe('en_plazo');
@@ -336,9 +338,12 @@ describe('entradas', () => {
     expect(genera(o, socio, socio)).toBe(true);
     expect(genera(o, o)).toBe(false);
     expect(genera()).toBe(false);
-    expect(genera({ ...o, tipo: 'aprobacion', desde: 'aprobacion' })).toBe(
-      false,
-    );
+    for (const [tipo, vale] of [
+      ['formulacion', false],
+      ['aprobacion', false],
+      ['deposito', true],
+    ] as const)
+      expect(genera({ ...o, tipo, desde: 'aprobacion' })).toBe(vale);
     const edita = (d: object) => editarObligacionSchema.safeParse(d).success;
     expect(edita({ responsableId: null })).toBe(true);
     expect(edita({})).toBe(false);
@@ -351,5 +356,117 @@ describe('entradas', () => {
     expect(
       decidirEvaluacionSchema.safeParse({ estado: 'anulada' }).success,
     ).toBe(false);
+  });
+});
+
+describe('alertas de cumplimiento', () => {
+  const umbral = {
+    codigo: 'auditoria' as const,
+    superado: false as boolean | null,
+    previsto: false as boolean | null,
+    anterior: false as boolean | null,
+    fechaCruce: null as string | null,
+    avisos: [] as string[],
+  };
+  const base = {
+    ejercicio: 2026,
+    hoy: '2026-08-31',
+    diasAviso: 30,
+    mesesAviso: 6,
+    umbrales: [],
+    sinCatalogo: [],
+    evaluaciones: [],
+    obligaciones: [],
+    conCalendario: true,
+  };
+  const codigos = (d: object) =>
+    alertasCumplimiento({ ...base, ...d }).map((a) => a.codigo);
+  const conUmbral = (d: object) => codigos({ umbrales: [{ ...umbral, ...d }] });
+
+  it('sin novedades no hay alertas', () => {
+    expect(codigos({})).toEqual([]);
+    expect(conUmbral({})).toEqual([]);
+  });
+
+  it('umbral cruzado en los dos sentidos, o superado sin situación previa', () => {
+    const cruzado = ['umbral_cruzado'];
+    expect(conUmbral({ superado: true, previsto: true })).toEqual(cruzado);
+    expect(conUmbral({ anterior: true })).toEqual(cruzado);
+    expect(
+      conUmbral({ superado: true, previsto: true, anterior: null }),
+    ).toEqual(cruzado);
+    expect(conUmbral({ anterior: null })).toEqual([]);
+  });
+
+  it('previsto solo dentro del plazo de aviso, o si no tiene fecha', () => {
+    const p = { superado: null, previsto: true };
+    expect(conUmbral({ ...p, fechaCruce: '2027-02-28' })).toEqual([
+      'umbral_previsto',
+    ]);
+    expect(conUmbral({ ...p, fechaCruce: '2027-03-01' })).toEqual([]);
+    expect(conUmbral(p)).toEqual(['umbral_previsto']);
+    expect(conUmbral({ superado: null, previsto: null })).toEqual([
+      'sin_datos',
+    ]);
+  });
+
+  it('obligaciones: vencida ayer, hoy y en 30 días avisan; en 31, no', () => {
+    const o = (
+      vencimiento: string,
+      conResponsable = true,
+      estimada = false,
+    ) => ({
+      estimada,
+      tipo: 'formulacion',
+      ejercicio: 2025,
+      vencimiento,
+      conResponsable,
+    });
+    const avisos = alertasCumplimiento({
+      ...base,
+      obligaciones: [
+        o('2026-08-30', false),
+        o('2026-08-31'),
+        o('2026-09-30'),
+        o('2026-10-01', false),
+        // El plazo de esta no ha empezado a correr: no está vencida.
+        o('2026-08-01', true, true),
+      ],
+    } as Parameters<typeof alertasCumplimiento>[0]);
+    expect(avisos.map((a) => [a.codigo, a.referencias])).toEqual([
+      ['obligacion_vencida', ['Formulación de cuentas de 2025 (2026-08-30)']],
+      [
+        'obligacion_proxima',
+        [
+          'Formulación de cuentas de 2025 (2026-08-31)',
+          'Formulación de cuentas de 2025 (2026-09-30)',
+          'Formulación de cuentas de 2025 (2026-08-01, estimado)',
+        ],
+      ],
+      [
+        'obligacion_sin_responsable',
+        ['Formulación de cuentas de 2025 (2026-08-30)'],
+      ],
+    ]);
+  });
+
+  it('catálogo, calendario, límites y evaluaciones', () => {
+    expect(
+      codigos({
+        conCalendario: false,
+        sinCatalogo: ['plantilla'],
+        umbrales: [{ ...umbral, avisos: ['X'] }],
+        evaluaciones: [
+          { ejercicio: 2025, estado: 'aprobada', desfasada: true },
+          { ejercicio: 2024, estado: 'propuesta', desfasada: false },
+        ],
+      }),
+    ).toEqual([
+      'sin_calendario',
+      'sin_catalogo',
+      'limite_distinto',
+      'evaluacion_desfasada',
+      'evaluacion_pendiente',
+    ]);
   });
 });

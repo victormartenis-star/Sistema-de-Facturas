@@ -304,7 +304,9 @@ function situacionConFecha(u: Umbral63, hoy: string) {
   const cierre = `${u.year}-12-31`;
   const previsto = u.effectiveDate! <= cierre;
   // Hasta que llega la fecha no es exigible, aunque caiga en el ejercicio.
-  const superado = previsto && u.effectiveDate! <= hoy;
+  // De un ejercicio sin empezar solo hay previsión, como en las cifras.
+  const superado =
+    `${u.year}-01-01` > hoy ? null : previsto && u.effectiveDate! <= hoy;
   const anterior = u.effectiveDate! <= `${u.year - 1}-12-31`;
   return {
     limites: [],

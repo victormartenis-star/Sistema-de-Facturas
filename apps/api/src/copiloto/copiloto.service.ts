@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import Anthropic from '@anthropic-ai/sdk';
+import type { AlertasCumplimientoDto, SituacionUmbralesDto } from '@erp/shared';
 import { DbService } from '../db/db.service';
 
 const DEFAULT_MODEL =
@@ -98,6 +99,33 @@ const TOOLS: Anthropic.Tool[] = [
           description: 'Horizonte en días (default 90)',
         },
       },
+    },
+  },
+  {
+    name: 'umbrales_legales',
+    description:
+      'Umbrales legales y alertas de cumplimiento de un ejercicio: si toca auditoría, gran empresa del IVA, pago fraccionado por base o cuentas abreviadas, si se prevé y cuándo. Sirve para «¿estamos obligados a auditar?» o «¿cuándo pasamos a gran empresa?». vigente indica si la consecuencia rige. Importes en céntimos y plantilla en centésimas de persona. Nulo es falta de dato, no un «no», y sinCatalogo son umbrales sin límites cargados: dilo y no supongas valores legales.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        ejercicio: {
+          type: 'number',
+          description: 'Ejercicio en el que se aplica el umbral',
+        },
+      },
+      required: ['ejercicio'],
+    },
+  },
+  {
+    name: 'calendario_societario',
+    description:
+      'Obligaciones societarias que vencen en un año (formulación, aprobación, depósito, legalización de libros…), con vencimiento, responsable, semáforo y evidencia.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        anio: { type: 'number', description: 'Año en que vencen' },
+      },
+      required: ['anio'],
     },
   },
   {
@@ -361,6 +389,28 @@ export class CopilotoService {
           accessToken,
         );
         return { ok: true };
+      }
+
+      case 'umbrales_legales': {
+        const qs = new URLSearchParams({ ejercicio: String(input.ejercicio) });
+        const [situacion, avisos] = (await Promise.all([
+          this.callApi(`/cumplimiento/umbrales?${qs}`, accessToken),
+          this.callApi(`/cumplimiento/umbrales/alertas?${qs}`, accessToken),
+        ])) as [SituacionUmbralesDto, AlertasCumplimientoDto];
+        // Las cifras que deciden ya van en cada umbral.
+        const { ejercicio, fecha, umbrales, sinCatalogo } = situacion;
+        return {
+          ejercicio,
+          fecha,
+          umbrales,
+          sinCatalogo,
+          alertas: avisos.alertas,
+        };
+      }
+
+      case 'calendario_societario': {
+        const qs = new URLSearchParams({ anio: String(input.anio) });
+        return this.callApi(`/cumplimiento/calendario?${qs}`, accessToken);
       }
 
       default:

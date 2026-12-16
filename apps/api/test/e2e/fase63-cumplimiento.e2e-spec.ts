@@ -461,10 +461,34 @@ describe('Fase 63 · Umbrales legales y calendario societario', () => {
       vigente: null,
       limites: [{ valor: '100000', proyectado: null, fechaCruce: null }],
     });
+    const porFecha = (ejercicio: number) =>
+      umbral(
+        'plantilla',
+        {
+          ...comun,
+          limites: [],
+          minimoLimites: 0,
+          mide: 'propio',
+          rige: 'superado',
+          fechaExigible: `${ANIO + 1}-07-01`,
+        },
+        ejercicio,
+      ).expect(200);
+    await porFecha(ANIO + 2);
+    expect(await de('plantilla', ANIO + 2)).toMatchObject({
+      superado: null,
+      previsto: true,
+      anterior: true,
+      cambia: false,
+    });
+    const avisos = await leer(`umbrales/alertas?ejercicio=${ANIO + 2}`);
+    expect(
+      avisos.body.alertas.map((a: { codigo: string }) => a.codigo),
+    ).not.toContain('umbral_cruzado');
     expect(await de('factura_electronica', ANIO + 1)).toMatchObject({
-      // Todavía no es exigible, pero lo será dentro del ejercicio.
-      superado: false,
-      vigente: false,
+      // Ejercicio sin empezar: solo hay previsión.
+      superado: null,
+      vigente: null,
       previsto: true,
       vigentePrevisto: true,
       anterior: false,
@@ -548,6 +572,22 @@ describe('Fase 63 · Umbrales legales y calendario societario', () => {
       404,
       'THRESHOLD_EVALUATION_NOT_FOUND',
     );
+
+    // Cambia un límite entre la propuesta y la aprobación: tampoco vale.
+    const { version } = (await de('fraccionado_base', ANIO)) as {
+      version: number;
+    };
+    const limite = (valor: string, v: number) =>
+      umbral('fraccionado_base', cifra(valor), ANIO, { version: v }).expect(
+        200,
+      );
+    await limite('999999999', version);
+    problema(
+      await aprobar(e.body.id, { token: gerente, version: 1 }),
+      409,
+      'THRESHOLD_RESULTS_STALE',
+    );
+    await limite('1', version + 1);
 
     // Las cifras cambian antes de aprobar: hay que volver a proponer.
     await venta(`${ANIO - 1}-04-01`, 1);

@@ -1,6 +1,23 @@
 import {
   DOCUMENT_MAX_SIZE_MB,
   ajusteFiscalDtoSchema,
+  alertasCumplimientoDtoSchema,
+  calendarioGeneradoDtoSchema,
+  calendarioSocietarioDtoSchema,
+  catalogoUmbralesDtoSchema,
+  evaluacionUmbralesDtoSchema,
+  evaluacionesUmbralesDtoSchema,
+  obligacionDtoSchema,
+  responsablesCumplimientoDtoSchema,
+  situacionUmbralesDtoSchema,
+  umbralLegalDtoSchema,
+  type CodigoUmbral,
+  type DecidirEvaluacionInput,
+  type EditarObligacionInput,
+  type EvaluacionUmbralesInput,
+  type EvidenciaObligacionInput,
+  type GenerarCalendarioInput,
+  type UmbralLegalInput,
   ajustesFiscalesDtoSchema,
   conciliacionSociedadesDtoSchema,
   estadoSociedadesDtoSchema,
@@ -3108,6 +3125,106 @@ export const fiscalApi = {
 };
 
 export type PasoSociedades = 'cerrar' | 'presentado' | 'reabrir' | 'pago';
+/** Fase 63: umbrales legales, cifras que los deciden y calendario societario. */
+export const cumplimientoLegalApi = {
+  alertas: (ejercicio: number) =>
+    leer55(
+      alertasCumplimientoDtoSchema,
+      `/cumplimiento/umbrales/alertas${qs({ ejercicio })}`,
+    ),
+  situacion: (ejercicio: number) =>
+    leer55(
+      situacionUmbralesDtoSchema,
+      `/cumplimiento/umbrales${qs({ ejercicio })}`,
+    ),
+  catalogo: (ejercicio: number) =>
+    leer55(
+      catalogoUmbralesDtoSchema,
+      `/cumplimiento/umbrales/catalogo${qs({ ejercicio })}`,
+    ),
+  fijarUmbral: (
+    ejercicio: number,
+    codigo: CodigoUmbral,
+    d: UmbralLegalInput,
+    version: number | undefined,
+    clave: string,
+  ) =>
+    leer55(
+      umbralLegalDtoSchema,
+      `/cumplimiento/umbrales/${ejercicio}/${codigo}`,
+      { ...escritura56(clave, d, version), method: 'PUT' },
+    ),
+  evaluaciones: (ejercicio: number) =>
+    leer55(
+      evaluacionesUmbralesDtoSchema,
+      `/cumplimiento/evaluaciones${qs({ ejercicio })}`,
+    ),
+  proponerEvaluacion: (d: EvaluacionUmbralesInput, clave: string) =>
+    leer55(evaluacionUmbralesDtoSchema, '/cumplimiento/evaluaciones', {
+      ...escritura56(clave, d),
+      method: 'POST',
+    }),
+  decidirEvaluacion: (
+    id: string,
+    d: DecidirEvaluacionInput,
+    version: number,
+    clave: string,
+  ) =>
+    leer55(evaluacionUmbralesDtoSchema, `/cumplimiento/evaluaciones/${id}`, {
+      ...escritura56(clave, d, version),
+      method: 'PATCH',
+    }),
+  /** Por el año en que vencen. */
+  calendario: (anio: number) =>
+    leer55(
+      calendarioSocietarioDtoSchema,
+      `/cumplimiento/calendario${qs({ anio })}`,
+    ),
+  responsables: () =>
+    leer55(responsablesCumplimientoDtoSchema, '/cumplimiento/responsables'),
+  generarCalendario: (
+    ejercicio: number,
+    d: GenerarCalendarioInput,
+    clave: string,
+  ) =>
+    leer55(
+      calendarioGeneradoDtoSchema,
+      `/cumplimiento/calendario/${ejercicio}`,
+      { ...escritura56(clave, d), method: 'POST' },
+    ),
+  editarObligacion: (
+    id: string,
+    d: EditarObligacionInput,
+    version: number,
+    clave: string,
+  ) =>
+    leer55(obligacionDtoSchema, `/cumplimiento/obligaciones/${id}`, {
+      ...escritura56(clave, d, version),
+      method: 'PATCH',
+    }),
+  aportarEvidencia: (
+    id: string,
+    d: EvidenciaObligacionInput,
+    version: number,
+    clave: string,
+  ) =>
+    leer55(obligacionDtoSchema, `/cumplimiento/obligaciones/${id}/evidencia`, {
+      ...escritura56(clave, d, version),
+      method: 'POST',
+    }),
+  decidirObligacion: (
+    id: string,
+    accion: 'reabrir' | 'no-aplica',
+    motivo: string,
+    version: number,
+    clave: string,
+  ) =>
+    leer55(obligacionDtoSchema, `/cumplimiento/obligaciones/${id}/${accion}`, {
+      ...escritura56(clave, { motivo }, version),
+      method: 'POST',
+    }),
+};
+
 /** Fase 57: Impuesto sobre Sociedades, modelos 200 y 202 y simulador. */
 export const sociedadesApi = {
   estado: (ejercicio: number) =>
