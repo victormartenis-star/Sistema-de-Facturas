@@ -173,6 +173,12 @@ const GESTION: NavItem[] = [
     icon: IconFileText,
     roles: ROLES_LECTURA_ADMINISTRACION,
   },
+  {
+    href: '/sociedades',
+    label: 'Impuesto sobre Sociedades',
+    icon: IconFileText,
+    roles: ROLES_LECTURA_ADMINISTRACION,
+  },
   { href: '/cierre-mensual', label: 'Cierre mensual', icon: IconCalculator },
   {
     href: '/cierre-ejercicio',

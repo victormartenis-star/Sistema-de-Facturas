@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import { mulDivRound } from './dinero';
+import type { SEVERIDADES_ALERTA_CIERRE } from './fase56';
 import type { Transiciones } from './maquina-estados';
 
 const BPS = 10_000n;
@@ -757,6 +758,127 @@ export function casillas200(
   }));
 }
 
+/* ───────────────────────────── alertas ───────────────────────────── */
+
+export const CODIGOS_ALERTA_SOCIEDADES = [
+  'sin_parametros',
+  'plazo_vencido',
+  'vencimiento_proximo',
+  'sin_fecha_limite',
+  'desfasado',
+  'fraccionado_insuficiente',
+  'ajustes_sin_decidir',
+  'pendiente_presentar',
+  'pendiente_pago',
+] as const;
+export interface AlertaSociedades {
+  codigo: (typeof CODIGOS_ALERTA_SOCIEDADES)[number];
+  severidad: (typeof SEVERIDADES_ALERTA_CIERRE)[number];
+  detalle: string;
+  /** Modelo y periodo a los que se refiere. */
+  referencias: string[];
+}
+export interface EstadoModeloIs {
+  modelo: '200' | '202';
+  periodo: string;
+  terminado: boolean;
+  limite: string | null;
+  diasRestantes: number | null;
+  estado: 'sin_preparar' | 'revisado' | 'presentado';
+  importeCentimos: bigint | null;
+  pagado: boolean;
+  desfasado: boolean;
+  insuficienteCentimos: bigint;
+}
+
+/** Alertas del impuesto en un ejercicio. Se calculan al consultar. */
+export function alertasSociedades(p: {
+  conParametros: boolean;
+  diasAviso: number;
+  modelos: readonly EstadoModeloIs[];
+  ajustesSinDecidir: number;
+}): AlertaSociedades[] {
+  if (!p.conParametros)
+    return [
+      {
+        codigo: 'sin_parametros',
+        severidad: 'aviso',
+        detalle:
+          'Faltan los parámetros del Impuesto sobre Sociedades del ejercicio',
+        referencias: [],
+      },
+    ];
+  const salida: AlertaSociedades[] = [];
+  const anotar = (
+    codigo: AlertaSociedades['codigo'],
+    severidad: AlertaSociedades['severidad'],
+    detalle: string,
+    cumple: (m: EstadoModeloIs) => boolean,
+  ) => {
+    const referencias = p.modelos
+      .filter(cumple)
+      .map((m) => `${m.modelo} · ${m.periodo}`);
+    if (referencias.length)
+      salida.push({ codigo, severidad, detalle, referencias });
+  };
+  const pendiente = (m: EstadoModeloIs) => m.estado !== 'presentado';
+  anotar(
+    'plazo_vencido',
+    'critica',
+    'Modelos sin presentar con el plazo vencido',
+    (m) => pendiente(m) && m.diasRestantes !== null && m.diasRestantes < 0,
+  );
+  anotar(
+    'vencimiento_proximo',
+    'aviso',
+    `Modelos sin presentar que vencen en ${p.diasAviso} días o menos`,
+    (m) =>
+      pendiente(m) &&
+      m.diasRestantes !== null &&
+      m.diasRestantes >= 0 &&
+      m.diasRestantes <= p.diasAviso,
+  );
+  // Un 202 presentado que se queda corto ya tiene su propia alerta.
+  anotar(
+    'desfasado',
+    'critica',
+    'El mayor o los ajustes han cambiado desde que se cerró el modelo',
+    (m) => m.desfasado && (m.modelo === '200' || pendiente(m)),
+  );
+  anotar(
+    'fraccionado_insuficiente',
+    'aviso',
+    'Pagos fraccionados por debajo de lo que resultaría hoy',
+    (m) => m.insuficienteCentimos > 0n,
+  );
+  if (p.ajustesSinDecidir > 0)
+    salida.push({
+      codigo: 'ajustes_sin_decidir',
+      severidad: 'aviso',
+      detalle: `Ajustes fiscales propuestos y sin decidir: ${p.ajustesSinDecidir}`,
+      referencias: [],
+    });
+  anotar(
+    'pendiente_pago',
+    'aviso',
+    'Modelos presentados sin su pago o cobro contabilizado',
+    (m) => !pendiente(m) && !m.pagado && (m.importeCentimos ?? 0n) !== 0n,
+  );
+  anotar(
+    'pendiente_presentar',
+    'info',
+    'Modelos cerrados: debe presentarlos otra persona',
+    (m) => m.estado === 'revisado',
+  );
+  anotar(
+    'sin_fecha_limite',
+    'info',
+    'Modelos sin fecha límite en los parámetros',
+    (m) => pendiente(m) && m.limite === null,
+  );
+  return salida;
+}
+
 /* ──────────────────────────── entradas Zod ──────────────────────────── */
 
 const CENTIMOS = /^-?(0|[1-9]\d{0,13})$/;
@@ -970,6 +1092,10 @@ export const conciliacionSociedadesQuerySchema = z
 export type ConciliacionSociedadesQuery = z.infer<
   typeof conciliacionSociedadesQuerySchema
 >;
+export const estadoSociedadesQuerySchema = z
+  .object({ diasAviso: z.coerce.number().int().min(0).max(60).default(15) })
+  .strict();
+export type EstadoSociedadesQuery = z.infer<typeof estadoSociedadesQuerySchema>;
 export const ajustesFiscalesQuerySchema = z
   .object({ ejercicio: ejercicio57Schema })
   .strict();

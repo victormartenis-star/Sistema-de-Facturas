@@ -19,9 +19,11 @@ import {
   AVISOS_BLOQUEANTES_IS,
   MES_FRACCIONADO,
   PERIODOS_FRACCIONADO,
+  alertasSociedades,
   asientoPagoSociedades,
   calendarioReversionNivelacion,
   centsToNumeric,
+  daysBetween,
   limitesPeriodo,
   provisionImpuesto,
   todayIso,
@@ -31,6 +33,7 @@ import {
   type Cerrar202Input,
   type DecidirAjusteFiscalInput,
   type DecisionesSociedades,
+  type EstadoModeloIs,
   type LineaPropuesta,
   type Motivo62Input,
   type PagoModeloInput,
@@ -723,8 +726,9 @@ export class SociedadesService {
         aDecisiones(m ? contenido200(m).decisiones : d),
       );
       return {
-        huella: c.huella,
-        borrador: c.borrador,
+        // Ya cerrado se enseña lo congelado; el asiento, con los datos de hoy.
+        huella: m?.sha256 ?? c.huella,
+        borrador: m ? (JSON.parse(m.content) as unknown) : c.borrador,
         asiento: c.apuntes,
         declaracion: m
           ? { ...dtoModelo(m), desfasada: c.huella !== m.sha256 }
@@ -743,15 +747,101 @@ export class SociedadesService {
         periodos.push({
           periodo,
           terminado: finDe({ modelo: '202', ejercicio, periodo }) < todayIso(),
-          huella: c.huella,
-          borrador: c.borrador,
-          declaracion: m ? dtoModelo(m) : null,
+          huella: m?.sha256 ?? c.huella,
+          borrador: m ? (JSON.parse(m.content) as unknown) : c.borrador,
+          declaracion: m
+            ? { ...dtoModelo(m), desfasada: c.huella !== m.sha256 }
+            : null,
           /** Lo que faltaría si el pago se calculase hoy. */
           insuficienteCentimos:
             m && c.importe > m.dueCents ? c.importe - m.dueCents : 0n,
         });
       }
       return { ejercicio, periodos };
+    });
+  }
+
+  /** Los tres 202 y el 200 de un ejercicio, con sus plazos y alertas. */
+  estado(ejercicio: number, diasAviso: number) {
+    return this.leer(async (tx, companyId) => {
+      const p = await buscarParametros(tx, companyId, ejercicio);
+      const lista: EstadoModeloIs[] = [];
+      if (p) {
+        const hoy = todayIso();
+        const vivos = [
+          ...(await modelosVivos(tx, companyId, '202', ejercicio)),
+          ...(await modelosVivos(tx, companyId, '200', ejercicio)),
+        ];
+        const claves: Clave[] = [
+          ...PERIODOS_FRACCIONADO.map((periodo) => ({
+            modelo: '202' as const,
+            ejercicio,
+            periodo,
+          })),
+          { modelo: '200', ejercicio, periodo: String(ejercicio) },
+        ];
+        for (const c of claves) {
+          const m = vivos.find(
+            (x) => x.model === c.modelo && x.period === c.periodo,
+          );
+          const ahora =
+            m && c.modelo === '202'
+              ? await calcular202(
+                  tx,
+                  companyId,
+                  ejercicio,
+                  c.periodo as PeriodoFraccionado,
+                )
+              : undefined;
+          const limite =
+            p.calendar.find(
+              (x) => x.modelo === c.modelo && x.periodo === c.periodo,
+            )?.limite ?? null;
+          lista.push({
+            modelo: c.modelo,
+            periodo: c.periodo,
+            terminado: finDe(c) < hoy,
+            limite,
+            diasRestantes: limite ? daysBetween(hoy, limite) : null,
+            estado: (m?.status as 'revisado' | undefined) ?? 'sin_preparar',
+            importeCentimos: m?.dueCents ?? null,
+            pagado: Boolean(m?.paymentEntryId),
+            desfasado: m
+              ? ahora
+                ? ahora.huella !== m.sha256
+                : await desfasado200(tx, m)
+              : false,
+            insuficienteCentimos:
+              m && ahora && ahora.importe > m.dueCents
+                ? ahora.importe - m.dueCents
+                : 0n,
+          });
+        }
+      }
+      const [propuestos] = await tx
+        .select({ n: sql<number>`count(*)::int` })
+        .from(ajustes)
+        .where(
+          and(
+            eq(ajustes.companyId, companyId),
+            eq(ajustes.status, 'propuesta'),
+            between(
+              ajustes.accrualDate,
+              `${ejercicio}-01-01`,
+              `${ejercicio}-12-31`,
+            ),
+          ),
+        );
+      return {
+        ejercicio,
+        modelos: lista,
+        alertas: alertasSociedades({
+          conParametros: Boolean(p),
+          diasAviso,
+          modelos: lista,
+          ajustesSinDecidir: propuestos.n,
+        }),
+      };
     });
   }
 

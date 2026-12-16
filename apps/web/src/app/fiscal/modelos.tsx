@@ -509,7 +509,7 @@ function Cerrar({
   );
 }
 
-function DosCampos({
+export function DosCampos({
   titulo,
   descripcion,
   campo,

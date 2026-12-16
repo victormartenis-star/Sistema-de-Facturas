@@ -3,7 +3,6 @@ import {
   periodicidadModelo,
   periodoFiscal,
   periodosDelEjercicio,
-  type AlertasFiscalesDto,
   type CalendarioFiscalDto,
   type DeclaracionFiscalDto,
   type EstadoSiiDto,
@@ -141,8 +140,9 @@ export const leerCalendario = (texto: string) =>
         ? { modelo: l, periodo: '', limite: '' }
         : { modelo, periodo: periodo ?? '', limite: limite ?? '' };
     });
-export const escribirCalendario = (c: RegimenFiscalDto['calendario']) =>
-  c.map((x) => `${x.modelo} ${x.periodo} ${x.limite}`).join('\n');
+export const escribirCalendario = (
+  c: readonly { modelo: string; periodo: string; limite: string }[],
+) => c.map((x) => `${x.modelo} ${x.periodo} ${x.limite}`).join('\n');
 export const leerFechas = (texto: string) =>
   texto.split(/[\s,;]+/).filter(Boolean);
 
@@ -161,7 +161,7 @@ export const tiposDe = (f: LibrosIvaDto['anotaciones'][number]) =>
     .join(' · ');
 
 export const resumenReferencias = (
-  a: AlertasFiscalesDto['alertas'][number],
+  a: { referencias: readonly string[] },
   max = 6,
 ) =>
   a.referencias.slice(0, max).join(', ') +

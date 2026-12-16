@@ -684,6 +684,8 @@ describe('Fase 57 · Impuesto sobre Sociedades', () => {
     await asiento('2025-12-31', ['6300', 100, 0], ['4752', 0, 100]);
     const b = await modelo200();
     expect(b.declaracion.desfasada).toBe(true);
+    expect(b.huella).toBe(b.declaracion.huella);
+    expect(b.borrador.contabilidad.devengadoCentimos).toBe('0');
     expect(b.asiento).toContainEqual({
       cuenta: '6300',
       importeCentimos: '200000',
@@ -735,6 +737,69 @@ describe('Fase 57 · Impuesto sobre Sociedades', () => {
     );
     await presentar(`${url}/1P`, '2025-04-20').expect(201);
     await presentar(`${url}/2P`, '2025-10-20').expect(201);
+  });
+
+  it('estado y alertas; un modelo cerrado enseña lo que se congeló', async () => {
+    const estado = async (q = '') =>
+      (await leer(`2025/sociedades${q}`).expect(200)).body as {
+        modelos: Record<string, unknown>[];
+        alertas: { codigo: string; referencias: string[] }[];
+      };
+    const codigos = async (q = '') =>
+      (await estado(q)).alertas.map((a) => a.codigo);
+    expect(await estado()).toMatchObject({
+      modelos: [],
+      alertas: [{ codigo: 'sin_parametros' }],
+    });
+    for (const q of ['?diasAviso=61', '?otra=1'])
+      expect((await leer(`2025/sociedades${q}`)).status).toBe(400);
+
+    const enDias = (n: number) =>
+      new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+    await parametros({
+      fraccionadoOpcionBase: true,
+      calendario: [
+        { modelo: '202', periodo: '1P', limite: '2025-04-20' },
+        { modelo: '200', periodo: '2025', limite: enDias(30) },
+      ],
+    }).expect(200);
+    await asiento('2025-02-10', ['5720', 10_000, 0], ['7050', 0, 10_000]);
+    await ajuste({ clase: 'permanente', importeCentimos: '100' });
+    expect(await codigos()).toEqual([
+      'plazo_vencido',
+      'ajustes_sin_decidir',
+      'sin_fecha_limite',
+    ]);
+    expect(await codigos('?diasAviso=40')).toContain('vencimiento_proximo');
+
+    const antes = await periodo202(1);
+    await escribir('post', '2025/pagos-fraccionados/1P/cerrar', {
+      huella: antes.huella,
+    }).expect(201);
+    await asiento('2025-03-01', ['5720', 1_000, 0], ['7050', 0, 1_000]);
+    const despues = await periodo202(1);
+    expect(despues).toMatchObject({
+      huella: antes.huella,
+      borrador: antes.borrador,
+      insuficienteCentimos: '17000',
+      declaracion: { desfasada: true },
+    });
+    const e = await estado();
+    expect(e.modelos[0]).toMatchObject({
+      modelo: '202',
+      periodo: '1P',
+      estado: 'revisado',
+      importeCentimos: '170000',
+      desfasado: true,
+      insuficienteCentimos: '17000',
+    });
+    expect(e.alertas.map((a) => a.codigo)).toEqual(
+      expect.arrayContaining([
+        'desfasado',
+        'fraccionado_insuficiente',
+        'pendiente_presentar',
+      ]),
+    );
   });
 
   it('dos cierres simultáneos dejan un solo 200', async () => {

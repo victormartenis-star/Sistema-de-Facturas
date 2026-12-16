@@ -4,6 +4,7 @@ import {
   SIN_DECISIONES,
   ajusteFiscalSchema,
   ajustesDeCuentas,
+  alertasSociedades,
   aplicarSaldos,
   asientoImpuestoAnual,
   asientoPagoSociedades,
@@ -21,6 +22,7 @@ import {
   type AjusteIs,
   type ApunteIs,
   type EntradaIs,
+  type EstadoModeloIs,
   type ParametrosFraccionado,
   type ParametrosIs,
   type SaldoFiscal,
@@ -549,6 +551,74 @@ describe('devengo mensual con los parámetros del impuesto', () => {
       { concepto: 'impuesto', importeCentimos: 1_000_000n },
     ]);
     expect(devengo((_b, ya) => ya).lineas).toEqual([]);
+  });
+});
+
+describe('alertas del impuesto', () => {
+  const m = (d: Partial<EstadoModeloIs>): EstadoModeloIs => ({
+    modelo: '202',
+    periodo: '1P',
+    terminado: true,
+    limite: '2025-04-20',
+    diasRestantes: 30,
+    estado: 'sin_preparar',
+    importeCentimos: null,
+    pagado: false,
+    desfasado: false,
+    insuficienteCentimos: 0n,
+    ...d,
+  });
+  const codigos = (modelo: Partial<EstadoModeloIs>, ajustesSinDecidir = 0) =>
+    alertasSociedades({
+      conParametros: true,
+      diasAviso: 15,
+      modelos: [m(modelo)],
+      ajustesSinDecidir,
+    }).map((a) => a.codigo);
+
+  it('sin parámetros solo avisa de eso', () => {
+    expect(
+      alertasSociedades({
+        conParametros: false,
+        diasAviso: 15,
+        modelos: [],
+        ajustesSinDecidir: 3,
+      }).map((a) => a.codigo),
+    ).toEqual(['sin_parametros']);
+  });
+
+  it('el plazo avisa en sus límites y calla al presentar', () => {
+    expect(codigos({ diasRestantes: 16 })).toEqual([]);
+    for (const diasRestantes of [0, 15])
+      expect(codigos({ diasRestantes })).toEqual(['vencimiento_proximo']);
+    expect(codigos({ diasRestantes: -1 })).toEqual(['plazo_vencido']);
+    expect(codigos({ limite: null, diasRestantes: null })).toEqual([
+      'sin_fecha_limite',
+    ]);
+    const presentado = { estado: 'presentado', importeCentimos: 5n } as const;
+    expect(codigos({ ...presentado, diasRestantes: -1 })).toEqual([
+      'pendiente_pago',
+    ]);
+    expect(codigos({ ...presentado, pagado: true })).toEqual([]);
+    expect(codigos({ ...presentado, importeCentimos: 0n })).toEqual([]);
+  });
+
+  it('desfase, insuficiencia, ajustes y modelos por presentar', () => {
+    expect(codigos({ estado: 'revisado', desfasado: true })).toEqual([
+      'desfasado',
+      'pendiente_presentar',
+    ]);
+    const presentado = {
+      estado: 'presentado',
+      pagado: true,
+      desfasado: true,
+    } as const;
+    // El 202 presentado avisa por el importe; el 200, por el desfase.
+    expect(codigos({ ...presentado, insuficienteCentimos: 1n })).toEqual([
+      'fraccionado_insuficiente',
+    ]);
+    expect(codigos({ ...presentado, modelo: '200' })).toEqual(['desfasado']);
+    expect(codigos({}, 2)).toEqual(['ajustes_sin_decidir']);
   });
 });
 

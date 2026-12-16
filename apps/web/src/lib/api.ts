@@ -1,4 +1,24 @@
-import { DOCUMENT_MAX_SIZE_MB } from '@erp/shared';
+import {
+  DOCUMENT_MAX_SIZE_MB,
+  ajusteFiscalDtoSchema,
+  ajustesFiscalesDtoSchema,
+  conciliacionSociedadesDtoSchema,
+  estadoSociedadesDtoSchema,
+  modelo200DtoSchema,
+  modeloSociedadesDtoSchema,
+  pagosFraccionadosDtoSchema,
+  parametrosSociedadesDtoSchema,
+  saldoFiscalDtoSchema,
+  saldosFiscalesDtoSchema,
+  simulacionSociedadesDtoSchema,
+  type AjusteFiscalInput,
+  type Cerrar200Input,
+  type DecidirAjusteFiscalInput,
+  type ParametrosSociedadesInput,
+  type PeriodoFraccionado,
+  type SaldoFiscalInput,
+  type SimuladorSociedadesInput,
+} from '@erp/shared';
 import {
   comparativaYoYDtoSchema,
   comparativaYoYQuerySchema,
@@ -3083,6 +3103,95 @@ export const fiscalApi = {
     leer55(
       declaracionFiscalDtoSchema,
       `/fiscal/modelos/${modelo}/${periodo}/${paso}`,
+      { ...escritura56(clave, d, version), method: 'POST' },
+    ),
+};
+
+export type PasoSociedades = 'cerrar' | 'presentado' | 'reabrir' | 'pago';
+/** Fase 57: Impuesto sobre Sociedades, modelos 200 y 202 y simulador. */
+export const sociedadesApi = {
+  estado: (ejercicio: number) =>
+    leer55(estadoSociedadesDtoSchema, `/fiscal/${ejercicio}/sociedades`),
+  /** Nulo si nadie ha fijado los parámetros del ejercicio. */
+  parametros: (ejercicio: number) =>
+    leer55(
+      parametrosSociedadesDtoSchema,
+      `/fiscal/parametros/${ejercicio}`,
+    ).catch((e: unknown) => {
+      if (e instanceof ApiError && e.code === 'TAX_PARAMETERS_NOT_FOUND')
+        return null;
+      throw e;
+    }),
+  fijarParametros: (
+    ejercicio: number,
+    d: ParametrosSociedadesInput,
+    version: number | undefined,
+    clave: string,
+  ) =>
+    leer55(parametrosSociedadesDtoSchema, `/fiscal/parametros/${ejercicio}`, {
+      ...escritura56(clave, d, version),
+      method: 'PUT',
+    }),
+  ajustes: (ejercicio: number) =>
+    leer55(ajustesFiscalesDtoSchema, `/fiscal/ajustes${qs({ ejercicio })}`),
+  crearAjuste: (d: AjusteFiscalInput, clave: string) =>
+    leer55(ajusteFiscalDtoSchema, '/fiscal/ajustes', {
+      ...escritura56(clave, d),
+      method: 'POST',
+    }),
+  decidirAjuste: (
+    id: string,
+    d: DecidirAjusteFiscalInput,
+    version: number,
+    clave: string,
+  ) =>
+    leer55(ajusteFiscalDtoSchema, `/fiscal/ajustes/${id}`, {
+      ...escritura56(clave, d, version),
+      method: 'PATCH',
+    }),
+  reservas: () => leer55(saldosFiscalesDtoSchema, '/fiscal/reservas'),
+  crearReserva: (d: SaldoFiscalInput, clave: string) =>
+    leer55(saldoFiscalDtoSchema, '/fiscal/reservas', {
+      ...escritura56(clave, d),
+      method: 'POST',
+    }),
+  anularReserva: (id: string, motivo: string, version: number, clave: string) =>
+    leer55(saldoFiscalDtoSchema, `/fiscal/reservas/${id}`, {
+      ...escritura56(clave, { motivo }, version),
+      method: 'PATCH',
+    }),
+  conciliacion: (ejercicio: number, mes: number) =>
+    leer55(
+      conciliacionSociedadesDtoSchema,
+      `/fiscal/${ejercicio}/conciliacion${qs({ mes })}`,
+    ),
+  modelo200: (ejercicio: number, d: Omit<Cerrar200Input, 'huella'>) =>
+    leer55(
+      modelo200DtoSchema,
+      `/fiscal/${ejercicio}/modelo-200${qs({ ...d, activarCreditos: String(d.activarCreditos) })}`,
+    ),
+  fraccionados: (ejercicio: number) =>
+    leer55(
+      pagosFraccionadosDtoSchema,
+      `/fiscal/${ejercicio}/pagos-fraccionados`,
+    ),
+  simular: (d: SimuladorSociedadesInput) =>
+    leer55(simulacionSociedadesDtoSchema, '/fiscal/simulador', {
+      method: 'POST',
+      body: JSON.stringify(d),
+    }),
+  /** Periodo nulo en el 200. */
+  paso: (
+    ejercicio: number,
+    periodo: PeriodoFraccionado | null,
+    paso: PasoSociedades,
+    d: object,
+    version: number | undefined,
+    clave: string,
+  ) =>
+    leer55(
+      modeloSociedadesDtoSchema,
+      `/fiscal/${ejercicio}/${periodo === null ? 'modelo-200' : `pagos-fraccionados/${periodo}`}/${paso}`,
       { ...escritura56(clave, d, version), method: 'POST' },
     ),
 };

@@ -23,6 +23,7 @@ import {
   decidirAjusteFiscalSchema,
   decisionesSociedadesQuerySchema,
   ejercicio57Schema,
+  estadoSociedadesQuerySchema,
   motivo62Schema,
   pagoModeloSchema,
   parametrosSociedadesSchema,
@@ -37,6 +38,7 @@ import {
   type ConciliacionSociedadesQuery,
   type DecidirAjusteFiscalInput,
   type DecisionesSociedades,
+  type EstadoSociedadesQuery,
   type Motivo62Input,
   type PagoModeloInput,
   type ParametrosSociedadesInput,
@@ -159,6 +161,16 @@ export class SociedadesController {
     @Query(vacio) _query: unknown,
   ) {
     return this.sociedades.simular(d);
+  }
+
+  /** Estado de los 202 y el 200 con sus alertas. */
+  @Get(':ejercicio/sociedades')
+  estado(
+    @Param('ejercicio', anual) ejercicio: number,
+    @Query(new ZodValidationPipe(estadoSociedadesQuerySchema))
+    q: EstadoSociedadesQuery,
+  ) {
+    return this.sociedades.estado(ejercicio, q.diasAviso);
   }
 
   @Get(':ejercicio/conciliacion')

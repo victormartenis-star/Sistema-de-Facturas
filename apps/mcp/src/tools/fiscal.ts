@@ -50,7 +50,7 @@ const clave = texto.describe(
   'Idempotency-Key. Repetir la misma en los reintentos de una petición; caduca a las 24 horas.',
 );
 const claveValida = z.string().trim().min(1).max(255).optional();
-const idempotencia = (k: unknown) => ({
+export const idempotencia = (k: unknown) => ({
   'Idempotency-Key': claveValida.parse(k) ?? randomUUID(),
 });
 const uuid = (v: unknown) => z.string().uuid().parse(v);
@@ -66,7 +66,7 @@ const consultaModelo = z
 const rutaModelo = (m: unknown, p: unknown) =>
   `/fiscal/modelos/${modeloFiscalSchema.parse(m)}/${periodoFiscalSchema.parse(p)}`;
 
-function leer<T>(lector: (d: unknown) => T, datos: unknown): T {
+export function leer<T>(lector: (d: unknown) => T, datos: unknown): T {
   try {
     return lector(datos);
   } catch {

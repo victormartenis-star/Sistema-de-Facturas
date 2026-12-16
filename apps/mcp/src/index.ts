@@ -46,6 +46,7 @@ import { registrarAnalisisFinanciero } from './tools/analisis-financiero';
 import { registrarLiquidez } from './tools/liquidez';
 import { registrarResultado } from './tools/resultado';
 import { registrarFiscal } from './tools/fiscal';
+import { registrarSociedades } from './tools/sociedades';
 import { registrarActivos } from './tools/activos';
 import { registrarAlmacen } from './tools/almacen';
 import { registrarMargenes } from './tools/margenes';
@@ -122,6 +123,7 @@ async function main() {
   registrarLiquidez(server);
   registrarResultado(server);
   registrarFiscal(server);
+  registrarSociedades(server);
   registrarActivos(server);
   registrarAlmacen(server);
   registrarMargenes(server);
