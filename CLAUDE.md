@@ -2,10 +2,10 @@
 
 ## Hoja de ruta obligatoria: lo primero en cada sesión
 
-El desarrollo sigue el **programa «Finanzas, Control y Producto» (Opción 4)**, aprobado por el usuario el 11-dic-2026. Plan canónico: `C:\Obsidian\ERP contruccion\Plan — Análisis Financiero DINTEL en el ERP (Opción 4).md`.
+El desarrollo sigue el **programa «Finanzas, Control y Producto» (Opción 4)**, aprobado por el usuario el 11-dic-2026. Plan canónico: `C:\Obsidian\ERP contruccion\output\Plan — Análisis Financiero DINTEL en el ERP (Opción 4).md`.
 
 Antes de responder al primer mensaje de cada sesión que trabaje en el ERP:
-1. Leer el bloque **«▶ Estado de ejecución»** del plan (al principio de la nota) y la sección «Opción 4» de `C:\Obsidian\ERP contruccion\Pendiente.md`.
+1. Leer el bloque **«▶ Estado de ejecución»** del plan (al principio de la nota) y la sección «Opción 4» de `C:\Obsidian\ERP contruccion\output\Pendiente.md`.
 2. Comprobar con `git log --oneline -5` que la última fase cerrada coincide con el marcador. Si no coincide, avisar al usuario antes de seguir.
 3. Decir en una línea en qué fase estamos y si lo que se pide encaja en ella.
 4. Trabajar solo en la **fase actual**, en el orden de olas del plan (ciberseguridad 43–52 la última). Si se pide otra fase del programa o algo fuera de orden: avisar y pedir confirmación expresa antes de desviarse. Los arreglos urgentes y las tareas ajenas al programa se permiten, diciéndolo.
@@ -62,7 +62,8 @@ El plugin `superpowers@superpowers-marketplace` (declarado en `.claude/settings.
 
 ## Sincronización con Obsidian
 
-- Bóveda canónica: `C:\Obsidian\ERP contruccion`. Al cerrar una fase se actualizan solo las notas afectadas (skill `erp-obsidian-github-close`).
+- Bóveda canónica: `C:\Obsidian\ERP contruccion`, dividida en `raw/` (material en bruto), `wiki/` (conocimiento estructurado) y `output/` (planes, informes y demás entregables). Sus normas están en `C:\Obsidian\ERP contruccion\CLAUDE.md` y se aplican **en cada petición sobre el ERP, aunque el usuario no lo mencione**: consultar antes `wiki/` y `output/`, y guardar después lo nuevo en su carpeta.
+- Al cerrar una fase se actualizan solo las notas afectadas (skill `erp-obsidian-github-close`).
 
 ## Entornos de desarrollo
 
