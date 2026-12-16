@@ -32,6 +32,8 @@ const cuentas: [string, string, TipoCuenta][] = [
   ['4730', 'Hacienda Pública, retenciones y pagos a cuenta', 'activo'],
   ['474', 'Activos por impuesto diferido', 'activo'],
   ['4740', 'Activos por diferencias temporarias deducibles', 'activo'],
+  ['4742', 'Derechos por deducciones pendientes de aplicar', 'activo'],
+  ['4745', 'Crédito por pérdidas a compensar del ejercicio', 'activo'],
   ['4750', 'Hacienda Pública acreedora por IVA', 'pasivo'],
   [
     '4752',

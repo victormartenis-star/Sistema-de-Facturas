@@ -36,6 +36,7 @@ import { cambiarEstado } from '../common/cambiar-estado';
 import { getRequestContext } from '../common/request-context';
 import { verificarVersion } from '../common/version';
 import { DbService } from '../db/db.service';
+import { impedimentoSociedades } from '../fase57/lectura';
 import {
   ContabilidadService,
   claveBloqueoEjercicio,
@@ -174,6 +175,8 @@ export class CierreEjercicioService {
     if (calculo.descuadre) {
       out.push({ code: 'FISCAL_YEAR_UNBALANCED', message: calculo.descuadre });
     }
+    const impuesto = await impedimentoSociedades(ex, companyId, ejercicio);
+    if (impuesto) out.push(impuesto);
     return out;
   }
 

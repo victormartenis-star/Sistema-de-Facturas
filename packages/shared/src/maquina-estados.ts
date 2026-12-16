@@ -57,6 +57,14 @@ import {
 } from './talones';
 import { AVAL_TRANSITIONS } from './avales';
 import {
+  AJUSTE_FISCAL_TRANSITIONS,
+  MODELO_SOCIEDADES_TRANSITIONS,
+  SALDO_FISCAL_TRANSITIONS,
+  type EstadoAjusteFiscal,
+  type EstadoModeloSociedades,
+  type EstadoSaldoFiscal,
+} from './fase57';
+import {
   EJECUCION_REPARTO_TRANSITIONS,
   type EstadoEjecucionReparto,
 } from './control-analitico';
@@ -208,6 +216,12 @@ export interface EstadoPorEntidad {
   cost_plan: EstadoPlanCoste;
   /** Libro oficial (Tramo 53.0): generado → presentado → legalizado | rechazado; sustituido. */
   official_book: EstadoLibroOficial;
+  /** Modelos 200 y 202 (Fase 57): revisado → presentado | anulado. */
+  corporate_tax_return: EstadoModeloSociedades;
+  /** Ajuste extracontable: propuesta → aprobada | rechazada; aprobada → anulada. */
+  tax_adjustment: EstadoAjusteFiscal;
+  /** Saldo fiscal inicial: activa → anulada. */
+  tax_reserve: EstadoSaldoFiscal;
 }
 
 export type EntidadConEstado = keyof EstadoPorEntidad;
@@ -333,6 +347,12 @@ function tablaDe(entidad: EntidadConEstado): Record<string, readonly string[]> {
       return PLAN_COSTE_TRANSITIONS;
     case 'official_book':
       return LIBRO_OFICIAL_TRANSITIONS;
+    case 'corporate_tax_return':
+      return MODELO_SOCIEDADES_TRANSITIONS;
+    case 'tax_adjustment':
+      return AJUSTE_FISCAL_TRANSITIONS;
+    case 'tax_reserve':
+      return SALDO_FISCAL_TRANSITIONS;
   }
 }
 

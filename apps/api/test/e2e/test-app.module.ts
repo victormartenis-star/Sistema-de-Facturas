@@ -54,6 +54,7 @@ import { AnalisisFinancieroModule } from '../../src/analisis-financiero/analisis
 import { Fase55Module } from '../../src/fase55/fase55.module';
 import { Fase56Module } from '../../src/fase56/fase56.module';
 import { Fase62Module } from '../../src/fase62/fase62.module';
+import { Fase57Module } from '../../src/fase57/fase57.module';
 import { WipModule } from '../../src/wip/wip.module';
 import { AvalesModule } from '../../src/avales/avales.module';
 import { CarteraModule } from '../../src/cartera/cartera.module';
@@ -147,6 +148,7 @@ import { SubcontratasModule } from '../../src/modules/subcontratas/subcontratas.
     Fase55Module,
     Fase56Module,
     Fase62Module,
+    Fase57Module,
     WipModule,
     AvalesModule,
     CarteraModule,

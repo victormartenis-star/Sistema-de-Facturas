@@ -869,6 +869,13 @@
       "when": 1797374986865,
       "tag": "0123_fase62_iva_sii_retenciones",
       "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "7",
+      "when": 1797384004476,
+      "tag": "0124_fase57_impuesto_sociedades",
+      "breakpoints": true
     }
   ]
 }

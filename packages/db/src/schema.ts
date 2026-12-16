@@ -4658,6 +4658,8 @@ export const journalEntrySourceEnum = pgEnum('journal_entry_source', [
   /** Liquidación periódica del IVA y pago o cobro de un modelo (0123). */
   'liquidacion_iva',
   'pago_impuesto',
+  /** Liquidación anual del Impuesto sobre Sociedades (0124). */
+  'liquidacion_sociedades',
 ]);
 
 export const journalEntryStatusEnum = pgEnum('journal_entry_status', [

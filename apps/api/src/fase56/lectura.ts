@@ -38,6 +38,7 @@ import {
   toCents,
   type ControlPrevio,
 } from '@erp/shared';
+import { impuestoMensual } from '../fase57/lectura';
 
 /** Saldos de resultados y de tesorería entre dos meses del ejercicio. */
 export async function saldosVentana(
@@ -262,6 +263,7 @@ export async function leerDevengos(
         .reduce((t, s) => t + s.netoDeudorCentimos, 0n),
       resultadoAntesImpuestosCentimos: antesImpuestos - amortizacion,
       impuestoContabilizadoCentimos: impuesto,
+      impuestoDebido: await impuestoMensual(ex, companyId, ejercicio, mes),
     }),
   };
 }

@@ -311,6 +311,8 @@ export function calcularDevengosMes(p: {
   /** Acumulado del ejercicio antes del impuesto, según el mayor. */
   resultadoAntesImpuestosCentimos: bigint;
   impuestoContabilizadoCentimos: bigint;
+  /** Fase 57: con parámetros del impuesto sustituye al tipo único. */
+  impuestoDebido?: (base: bigint, contabilizado: bigint) => bigint;
 }) {
   const lineas: LineaDevengo[] = [];
   const faltanParametros: ConceptoDevengo[] = [];
@@ -355,7 +357,8 @@ export function calcularDevengosMes(p: {
       t + (l.concepto === 'seguros' ? l.importeCentimos : -l.importeCentimos),
     p.resultadoAntesImpuestosCentimos,
   );
-  if (!p.parametros && base > 0n) faltanParametros.push('impuesto');
+  if (!p.impuestoDebido && !p.parametros && base > 0n)
+    faltanParametros.push('impuesto');
   else
     anotar({
       concepto: 'impuesto',
@@ -363,7 +366,9 @@ export function calcularDevengosMes(p: {
       cuentaDebe: '6300',
       cuentaHaber: '4752',
       importeCentimos:
-        impuestoDevengado(base, p.parametros?.tipoImpuestoBps ?? 0n) -
+        (p.impuestoDebido
+          ? p.impuestoDebido(base, p.impuestoContabilizadoCentimos)
+          : impuestoDevengado(base, p.parametros?.tipoImpuestoBps ?? 0n)) -
         p.impuestoContabilizadoCentimos,
     });
   return { lineas, faltanParametros };

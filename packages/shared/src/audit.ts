@@ -182,6 +182,10 @@ export const AUDIT_ENTITY_TYPES = [
   'cost_control_rule',
   'official_book',
   'ledger_balance_check',
+  'tax_parameters',
+  'tax_adjustment',
+  'tax_reserve',
+  'corporate_tax_return',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 
