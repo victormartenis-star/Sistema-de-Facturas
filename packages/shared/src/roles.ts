@@ -141,6 +141,12 @@ export const ROLES_INTERNOS = [
   'lector',
 ] as const satisfies readonly UserRole[];
 
+/** Quienes abren sesión en la app web: los internos y el auditor externo. */
+export const ROLES_APP = [
+  ...ROLES_INTERNOS,
+  'auditor',
+] as const satisfies readonly UserRole[];
+
 /**
  * Roles cuya visibilidad se restringe a sus obras asignadas
  * (`user_project_access`) en lugar de ver toda la empresa.

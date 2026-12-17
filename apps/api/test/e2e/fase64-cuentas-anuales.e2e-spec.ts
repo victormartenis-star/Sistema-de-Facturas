@@ -1100,6 +1100,53 @@ describe('Fase 64 · Cuentas anuales y auditoría externa', () => {
     problema(await leer(rutas[0], con.token), 403, 'AUDIT_YEAR_FORBIDDEN');
   });
 
+  it('el auditor abre sesión y descarga solo los documentos de sus ejercicios', async () => {
+    const pdf = Buffer.from(`%PDF-1.4\n% Sintético ${randomUUID()}\n%%EOF`);
+    const doc = (
+      await authed(app, admin)
+        .post('/documents')
+        .attach('file', pdf, 'acta añadida.pdf')
+        .expect(201)
+    ).body as { id: string };
+    const pedir = async (tipo: string, d: object) => {
+      const s = await auditoria('post', 'solicitudes', {
+        ejercicio: EJ,
+        tipo,
+        descripcion: 'Petición sintética',
+        vencimiento: `${EJ + 1}-04-30`,
+      }).expect(201);
+      const url = `solicitudes/${s.body.id}/entregar`;
+      await auditoria('post', url, d, { version: 1 }).expect(201);
+      return `/auditoria-externa/solicitudes/${s.body.id}/documento`;
+    };
+    const url = await pedir('otro', { documentoId: doc.id });
+    const extracto = await pedir('sumas_saldos', {});
+
+    const con = await auditor([EJ]);
+    expect((await leer('/auth/me', con.token).expect(200)).body).toMatchObject({
+      id: con.id,
+      role: 'auditor',
+    });
+    const r = await leer(url, con.token).buffer(true).expect(200);
+    expect(Buffer.compare(r.body as Buffer, pdf)).toBe(0);
+    expect(r.headers['content-disposition']).toBe(
+      "attachment; filename*=UTF-8''acta%20a%C3%B1adida.pdf",
+    );
+    problema(await leer(extracto, con.token), 404, 'AUDIT_DOCUMENT_NOT_FOUND');
+    problema(
+      await leer(`/documents/${doc.id}/file`, con.token),
+      403,
+      'PERMISSION_DENIED',
+    );
+    const sin = await auditor([EJ - 1]);
+    problema(await leer(url, sin.token), 403, 'AUDIT_YEAR_FORBIDDEN');
+    problema(
+      await leer(url, (await otraEmpresa()).token),
+      404,
+      'AUDIT_REQUEST_NOT_FOUND',
+    );
+  });
+
   it('el auditor no ve el borrador, y el acceso exige ese rol y fecha futura', async () => {
     await libro();
     await cuentas('', { modelo: 'normal', motivo }).expect(201);

@@ -9,6 +9,7 @@ import {
   Post,
   Put,
   Query,
+  StreamableFile,
 } from '@nestjs/common';
 import { z } from 'zod';
 import {
@@ -54,6 +55,7 @@ import {
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { rfc5987 } from '../documents/documents.controller';
 import { AuditoriaExternaService } from './auditoria-externa.service';
 import { CuentasAnualesService } from './cuentas-anuales.service';
 
@@ -189,6 +191,19 @@ export class AuditoriaExternaController {
     @Query(vacio) _query: unknown,
   ) {
     return this.auditoria.entrega(id);
+  }
+
+  /** El documento entregado: el auditor no tiene acceso a `/documents`. */
+  @Get('solicitudes/:id/documento')
+  async documento(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query(vacio) _query: unknown,
+  ) {
+    const { nombre, tipo, stream } = await this.auditoria.documento(id);
+    return new StreamableFile(stream, {
+      type: tipo,
+      disposition: `attachment; filename*=UTF-8''${rfc5987(nombre)}`,
+    });
   }
 
   @Post('solicitudes')

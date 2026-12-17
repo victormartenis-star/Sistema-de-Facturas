@@ -150,7 +150,7 @@ export const nombreObligacion = (
     : NOMBRE_OBLIGACION[o.tipo];
 
 /** Una hoja de cálculo ejecuta lo que empieza por estos signos. */
-const celdaCsv = (v: string) =>
+export const celdaCsv = (v: string) =>
   `"${(/^[=+\-@\t\r]/.test(v) ? `'${v}` : v).replaceAll('"', '""')}"`;
 
 export const calendarioCsv = (lista: readonly ObligacionCalendarioDto[]) =>

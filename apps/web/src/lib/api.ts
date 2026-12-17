@@ -1,6 +1,39 @@
 import {
   DOCUMENT_MAX_SIZE_MB,
   ajusteFiscalDtoSchema,
+  accesoAuditorDtoSchema,
+  accesosAuditorDtoSchema,
+  ajusteAuditoriaDtoSchema,
+  ajustesAuditoriaDtoSchema,
+  confirmacionSaldoDtoSchema,
+  confirmacionesSaldoDtoSchema,
+  cuentaAnualDtoSchema,
+  cuentasFormuladasDtoSchema,
+  depositoCuentasDtoSchema,
+  ejerciciosAuditorDtoSchema,
+  entregaAuditoriaDtoSchema,
+  muestraAuditoriaDtoSchema,
+  notaEditadaDtoSchema,
+  solicitudAuditoriaDtoSchema,
+  solicitudesAuditoriaDtoSchema,
+  transicionLibroDtoSchema,
+  type AbrirCuentasInput,
+  type AprobarCuentasInput,
+  type AvanzarConfirmacionInput,
+  type CodigoNota,
+  type CrearAccesoAuditorInput,
+  type CrearAjusteAuditoriaInput,
+  type CrearConfirmacionInput,
+  type CrearSolicitudAuditoriaInput,
+  type DecidirAjusteAuditoriaInput,
+  type DepositarCuentasInput,
+  type EntregarSolicitudInput,
+  type FormularCuentasInput,
+  type Motivo64Input,
+  type MuestraAuditoriaQuery,
+  type ResolverSolicitudInput,
+  type SignatureRequestCreateInput,
+  type SignatureRequestDto,
   alertasCumplimientoDtoSchema,
   calendarioGeneradoDtoSchema,
   calendarioSocietarioDtoSchema,
@@ -3220,6 +3253,179 @@ export const cumplimientoLegalApi = {
     clave: string,
   ) =>
     leer55(obligacionDtoSchema, `/cumplimiento/obligaciones/${id}/${accion}`, {
+      ...escritura56(clave, { motivo }, version),
+      method: 'POST',
+    }),
+};
+
+/** Fase 64: cuentas anuales formuladas, su firma y su depósito. */
+export const cuentasAnualesApi = {
+  consultar: (ejercicio: number) =>
+    leer55(cuentasFormuladasDtoSchema, `/cuentas-anuales/${ejercicio}`),
+  deposito: (ejercicio: number) =>
+    leer55(depositoCuentasDtoSchema, `/cuentas-anuales/${ejercicio}/deposito`),
+  transicion: (ejercicio: number) =>
+    leer55(
+      transicionLibroDtoSchema,
+      `/cuentas-anuales/${ejercicio}/transicion`,
+    ),
+  abrir: (ejercicio: number, d: AbrirCuentasInput, clave: string) =>
+    leer55(cuentaAnualDtoSchema, `/cuentas-anuales/${ejercicio}`, {
+      ...escritura56(clave, d),
+      method: 'POST',
+    }),
+  editarNota: (
+    ejercicio: number,
+    codigo: CodigoNota,
+    texto: string,
+    version: number,
+    clave: string,
+  ) =>
+    leer55(
+      notaEditadaDtoSchema,
+      `/cuentas-anuales/${ejercicio}/notas/${codigo}`,
+      { ...escritura56(clave, { texto }, version), method: 'PUT' },
+    ),
+  avanzar: (
+    ejercicio: number,
+    { accion, ...d }: PasoCuentas,
+    version: number,
+    clave: string,
+  ) =>
+    leer55(cuentaAnualDtoSchema, `/cuentas-anuales/${ejercicio}/${accion}`, {
+      ...escritura56(clave, d, version),
+      method: 'POST',
+    }),
+  firmas: () =>
+    request<SignatureRequestDto[]>(
+      '/e-signature/requests?entityTipo=cuentas_anuales',
+    ),
+  pedirFirma: (d: SignatureRequestCreateInput, clave: string) =>
+    request<SignatureRequestDto>('/e-signature/requests', {
+      ...escritura56(clave, d),
+      method: 'POST',
+    }),
+  firmar: (id: string, firmanteId: string, firmaData: string) =>
+    request<SignatureRequestDto>(
+      `/e-signature/requests/${id}/firmantes/${firmanteId}/firmar`,
+      { method: 'POST', body: JSON.stringify({ firmaData }) },
+    ),
+};
+export type PasoCuentas =
+  | ({ accion: 'descartar' } & Motivo64Input)
+  | ({ accion: 'formular' } & FormularCuentasInput)
+  | ({ accion: 'aprobar' } & AprobarCuentasInput)
+  | ({ accion: 'depositar' } & DepositarCuentasInput);
+
+/** Fase 64: lo que pide el auditor, confirmaciones, muestras y ajustes. */
+export const auditoriaExternaApi = {
+  misEjercicios: () =>
+    leer55(ejerciciosAuditorDtoSchema, '/auditoria-externa/ejercicios'),
+  solicitudes: (ejercicio: number) =>
+    leer55(
+      solicitudesAuditoriaDtoSchema,
+      `/auditoria-externa/solicitudes${qs({ ejercicio })}`,
+    ),
+  entrega: (id: string) =>
+    leer55(
+      entregaAuditoriaDtoSchema,
+      `/auditoria-externa/solicitudes/${id}/entrega`,
+    ),
+  /** El documento con el que se respondió a una solicitud. */
+  documento: async (id: string) => {
+    const token = readStoredSession()?.accessToken;
+    const r = await fetch(
+      `${API_URL}/auditoria-externa/solicitudes/${id}/documento`,
+      { headers: token ? { Authorization: `Bearer ${token}` } : {} },
+    );
+    if (!r.ok)
+      throw errorDeRespuesta(r.status, await r.json().catch(() => null));
+    const nombre = /filename\*=UTF-8''([^;]+)/.exec(
+      r.headers.get('Content-Disposition') ?? '',
+    )?.[1];
+    return {
+      nombre: nombre ? decodeURIComponent(nombre) : 'documento',
+      contenido: await r.blob(),
+    };
+  },
+  crearSolicitud: (d: CrearSolicitudAuditoriaInput, clave: string) =>
+    leer55(solicitudAuditoriaDtoSchema, '/auditoria-externa/solicitudes', {
+      ...escritura56(clave, d),
+      method: 'POST',
+    }),
+  entregar: (
+    id: string,
+    d: EntregarSolicitudInput,
+    version: number,
+    clave: string,
+  ) =>
+    leer55(
+      solicitudAuditoriaDtoSchema,
+      `/auditoria-externa/solicitudes/${id}/entregar`,
+      { ...escritura56(clave, d, version), method: 'POST' },
+    ),
+  resolver: (
+    id: string,
+    d: ResolverSolicitudInput,
+    version: number,
+    clave: string,
+  ) =>
+    leer55(
+      solicitudAuditoriaDtoSchema,
+      `/auditoria-externa/solicitudes/${id}`,
+      { ...escritura56(clave, d, version), method: 'PATCH' },
+    ),
+  muestra: (q: MuestraAuditoriaQuery) =>
+    leer55(muestraAuditoriaDtoSchema, `/auditoria-externa/muestra${qs(q)}`),
+  confirmaciones: (ejercicio: number) =>
+    leer55(
+      confirmacionesSaldoDtoSchema,
+      `/auditoria-externa/confirmaciones${qs({ ejercicio })}`,
+    ),
+  crearConfirmacion: (d: CrearConfirmacionInput, clave: string) =>
+    leer55(confirmacionSaldoDtoSchema, '/auditoria-externa/confirmaciones', {
+      ...escritura56(clave, d),
+      method: 'POST',
+    }),
+  avanzarConfirmacion: (
+    id: string,
+    d: AvanzarConfirmacionInput,
+    version: number,
+    clave: string,
+  ) =>
+    leer55(
+      confirmacionSaldoDtoSchema,
+      `/auditoria-externa/confirmaciones/${id}`,
+      { ...escritura56(clave, d, version), method: 'PATCH' },
+    ),
+  ajustes: (ejercicio: number) =>
+    leer55(
+      ajustesAuditoriaDtoSchema,
+      `/auditoria-externa/ajustes${qs({ ejercicio })}`,
+    ),
+  proponerAjuste: (d: CrearAjusteAuditoriaInput, clave: string) =>
+    leer55(ajusteAuditoriaDtoSchema, '/auditoria-externa/ajustes', {
+      ...escritura56(clave, d),
+      method: 'POST',
+    }),
+  decidirAjuste: (
+    id: string,
+    d: DecidirAjusteAuditoriaInput,
+    version: number,
+    clave: string,
+  ) =>
+    leer55(ajusteAuditoriaDtoSchema, `/auditoria-externa/ajustes/${id}`, {
+      ...escritura56(clave, d, version),
+      method: 'PATCH',
+    }),
+  accesos: () => leer55(accesosAuditorDtoSchema, '/auditoria-externa/accesos'),
+  darAcceso: (d: CrearAccesoAuditorInput, clave: string) =>
+    leer55(accesoAuditorDtoSchema, '/auditoria-externa/accesos', {
+      ...escritura56(clave, d),
+      method: 'POST',
+    }),
+  revocarAcceso: (id: string, motivo: string, version: number, clave: string) =>
+    leer55(accesoAuditorDtoSchema, `/auditoria-externa/accesos/${id}/revocar`, {
       ...escritura56(clave, { motivo }, version),
       method: 'POST',
     }),

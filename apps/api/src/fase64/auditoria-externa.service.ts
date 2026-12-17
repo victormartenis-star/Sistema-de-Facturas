@@ -8,6 +8,7 @@ import {
   bankAccounts,
   companies,
   contacts,
+  documents,
   journalEntries,
   users,
   type Tx,
@@ -42,6 +43,7 @@ import { cambiarEstado } from '../common/cambiar-estado';
 import { conflictoVersion, exigirIfMatchPositivo } from '../common/version';
 import { ContabilidadService } from '../contabilidad/contabilidad.service';
 import { DbService } from '../db/db.service';
+import { StorageService } from '../documents/storage.service';
 import { ambito55, dto55 } from '../fase55/ambito';
 import {
   conflicto,
@@ -147,6 +149,7 @@ export class AuditoriaExternaService {
     private readonly dbs: DbService,
     private readonly audit: AuditService,
     private readonly contabilidad: ContabilidadService,
+    private readonly storage: StorageService,
   ) {}
 
   private leer<T>(
@@ -221,6 +224,42 @@ export class AuditoriaExternaService {
           s.content === null ? null : sha256(s.content) === s.contentHash,
       };
     });
+  }
+
+  /** El documento con el que se respondió, con el alcance de la solicitud. */
+  async documento(id: string) {
+    const d = await leer64(this.dbs, async (tx, companyId) => {
+      const s = await this.solicitud(tx, companyId, id);
+      await exigirEjercicio(this.dbs, tx, s.year);
+      if (!s.documentId) return null;
+      const [doc] = await tx
+        .select({
+          clave: documents.storageKey,
+          nombre: documents.fileName,
+          tipo: documents.mimeType,
+        })
+        .from(documents)
+        .where(
+          and(
+            eq(documents.companyId, companyId),
+            eq(documents.id, s.documentId),
+            // El mismo contenido cuya huella se guardó al entregar.
+            eq(documents.fileSha256, s.contentHash!),
+            isNull(documents.deletedAt),
+          ),
+        );
+      return doc ?? null;
+    });
+    if (!d || !(await this.storage.exists(d.clave)))
+      throw noEncontrado(
+        'AUDIT_DOCUMENT_NOT_FOUND',
+        'La solicitud no tiene un documento disponible',
+      );
+    return {
+      nombre: d.nombre,
+      tipo: d.tipo,
+      stream: this.storage.read(d.clave),
+    };
   }
 
   private async solicitud(

@@ -6,6 +6,8 @@ import type { ComponentType } from 'react';
 import {
   ROLES_INTERNOS,
   ROLES_LECTURA_ADMINISTRACION,
+  ROLES_LECTURA_AUDITORIA,
+  USER_ROLES,
   tieneRol,
   type UserRole,
 } from '@erp/shared';
@@ -185,6 +187,18 @@ const GESTION: NavItem[] = [
     icon: IconGavel,
     roles: ROLES_LECTURA_ADMINISTRACION,
   },
+  {
+    href: '/cuentas-anuales',
+    label: 'Cuentas anuales',
+    icon: IconFileText,
+    roles: ROLES_LECTURA_AUDITORIA,
+  },
+  {
+    href: '/auditoria-externa',
+    label: 'Auditoría externa',
+    icon: IconClipboard,
+    roles: ROLES_LECTURA_AUDITORIA,
+  },
   { href: '/cierre-mensual', label: 'Cierre mensual', icon: IconCalculator },
   {
     href: '/cierre-ejercicio',
@@ -264,11 +278,15 @@ export function Sidebar() {
   const pathname = usePathname();
   const { user } = useAuth();
 
+  const auditor = user?.role === 'auditor';
+
   const isActive = (item: NavItem) =>
     item.exact ? pathname === item.href : pathname.startsWith(item.href);
 
   const renderItem = (item: NavItem) => {
-    if (item.roles && !tieneRol(user?.role, item.roles)) return null;
+    // El auditor externo solo ve lo que lo nombra.
+    if (!tieneRol(user?.role, item.roles ?? (auditor ? [] : USER_ROLES)))
+      return null;
     const active = isActive(item);
     const Icon = item.icon;
     return (
@@ -310,10 +328,10 @@ export function Sidebar() {
         <SectionTitle>Gestión</SectionTitle>
         <div className="space-y-1">{GESTION.map(renderItem)}</div>
 
-        <SectionTitle>Configuración</SectionTitle>
+        {!auditor && <SectionTitle>Configuración</SectionTitle>}
         <div className="space-y-1">{CONFIGURACION.map(renderItem)}</div>
 
-        <SectionTitle>Próximamente</SectionTitle>
+        {!auditor && <SectionTitle>Próximamente</SectionTitle>}
         <div className="space-y-1">
           {PROXIMAMENTE.map(({ label, icon: Icon }) => (
             <div

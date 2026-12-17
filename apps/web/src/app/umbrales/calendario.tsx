@@ -18,7 +18,8 @@ import {
   type ObligacionCalendarioDto,
 } from '@erp/shared';
 import { DecisionModal } from '@/components/decision-modal';
-import { useAvisarError, useToast } from '@/components/toast';
+import { SelectorDocumento } from '@/components/selector-documento';
+import { useToast } from '@/components/toast';
 import {
   btnGhostCls,
   btnPrimaryCls,
@@ -27,7 +28,7 @@ import {
   Modal,
   TableSkeleton,
 } from '@/components/ui';
-import { cumplimientoLegalApi, documentsApi } from '@/lib/api';
+import { cumplimientoLegalApi } from '@/lib/api';
 import {
   SEMAFOROS,
   calendarioCsv,
@@ -35,13 +36,20 @@ import {
   validarCalendario,
   type FilaCalendario,
 } from '@/lib/cumplimiento-legal';
+import { descargarCsv } from '@/lib/descarga';
 import { usePermisos } from '@/lib/permisos';
 import { AvisoError, celda, formCls, SinFilas } from '../fiscal/comunes';
 import { Tabla } from '../liquidez/paneles';
-import { Etiqueta, useCambio, type Props63 } from './comunes';
+import {
+  Botones,
+  Etiqueta,
+  SelectorPersona,
+  useCambio,
+  type Props63,
+  type Responsables,
+} from './comunes';
 
 type Accion = 'evidencia' | 'editar' | 'reabrir' | 'no-aplica';
-type Responsables = { id: string; nombre: string }[];
 
 /** Lo que vence en el año, con su semáforo, responsable y evidencia. */
 export function Calendario({ ejercicio: anio, usuario }: Props63) {
@@ -114,7 +122,7 @@ export function Calendario({ ejercicio: anio, usuario }: Props63) {
           className={`${btnGhostCls} disabled:opacity-50`}
           disabled={!q.data?.obligaciones.length}
           onClick={() =>
-            descargar(
+            descargarCsv(
               `calendario-societario-${anio}.csv`,
               calendarioCsv(q.data!.obligaciones),
             )
@@ -236,46 +244,6 @@ export function Calendario({ ejercicio: anio, usuario }: Props63) {
     </>
   );
 }
-
-/** El navegador añade el BOM para que Excel respete los acentos. */
-function descargar(nombre: string, csv: string) {
-  const url = URL.createObjectURL(
-    new Blob([String.fromCharCode(0xfeff), csv], {
-      type: 'text/csv;charset=utf-8',
-    }),
-  );
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = nombre;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
-const SelectorPersona = ({
-  personas,
-  valor,
-  onCambio,
-}: {
-  personas: Responsables;
-  valor: string;
-  onCambio: (id: string) => void;
-}) => (
-  <label>
-    <span className={labelCls}>Responsable</span>
-    <select
-      className={fieldCls}
-      value={valor}
-      onChange={(e) => onCambio(e.target.value)}
-    >
-      <option value="">Sin asignar</option>
-      {personas.map((p) => (
-        <option key={p.id} value={p.id}>
-          {p.nombre}
-        </option>
-      ))}
-    </select>
-  </label>
-);
 
 function Generar({
   cuentas,
@@ -522,27 +490,11 @@ function Evidencia({
   usuarioId: string;
   onCerrar: () => void;
 }) {
-  const avisar = useAvisarError();
-  const [busqueda, setBusqueda] = useState('');
   const [documentoId, setDocumento] = useState('');
-  const [subido, setSubido] = useState<{ id: string; fileName: string }>();
-  const [subiendo, setSubiendo] = useState(false);
   const [fecha, setFecha] = useState('');
   const [referencia, setReferencia] = useState('');
-  const docs = useQuery({
-    queryKey: ['umbrales', 'documentos', usuarioId, busqueda],
-    queryFn: () => documentsApi.list(busqueda, '', ''),
-    enabled: busqueda.trim().length >= 3,
-    retry: false,
-  });
-  const lista = [
-    ...(subido ? [subido] : []),
-    ...(docs.data ?? []).filter((d) => d.id !== subido?.id),
-  ];
-  // Al buscar otra cosa, lo elegido puede dejar de estar a la vista.
-  const elegido = lista.some((d) => d.id === documentoId) ? documentoId : '';
   const datos = evidenciaObligacionSchema.safeParse({
-    documentoId: elegido,
+    documentoId,
     fecha,
     referencia,
   });
@@ -554,18 +506,6 @@ function Evidencia({
       return 'Obligación cumplida';
     },
   );
-  const subir = async (file: File) => {
-    setSubiendo(true);
-    try {
-      const d = await documentsApi.upload(file, { docType: 'otro' });
-      setSubido(d);
-      setDocumento(d.id);
-    } catch (e) {
-      avisar(e);
-    } finally {
-      setSubiendo(false);
-    }
-  };
   return (
     <Modal open title={`Evidencia: ${nombreObligacion(o)}`} onClose={onCerrar}>
       <form
@@ -579,43 +519,7 @@ function Evidencia({
           Adjunta el documento que prueba el hecho. El ERP no presenta ni
           deposita nada.
         </p>
-        <label className="block">
-          <span className={labelCls}>Subir documento (PDF o imagen)</span>
-          <input
-            type="file"
-            accept="application/pdf,image/jpeg,image/png,image/webp"
-            disabled={subiendo}
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) void subir(f);
-            }}
-          />
-        </label>
-        <label className="block">
-          <span className={labelCls}>O buscar uno ya subido</span>
-          <input
-            className={fieldCls}
-            placeholder="Tres letras o más"
-            value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
-          />
-        </label>
-        <AvisoError error={docs.error} />
-        <label className="block">
-          <span className={labelCls}>Documento</span>
-          <select
-            className={fieldCls}
-            value={elegido}
-            onChange={(e) => setDocumento(e.target.value)}
-          >
-            <option value="">Sin elegir</option>
-            {lista.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.fileName}
-              </option>
-            ))}
-          </select>
-        </label>
+        <SelectorDocumento usuarioId={usuarioId} onCambio={setDocumento} />
         <label className="block">
           <span className={labelCls}>Fecha del hecho</span>
           <input
@@ -635,7 +539,7 @@ function Evidencia({
           />
         </label>
         <Botones
-          valido={datos.success && !aportar.isPending && !subiendo}
+          valido={datos.success && !aportar.isPending}
           texto="Dar por cumplida"
           onCerrar={onCerrar}
         />
@@ -643,26 +547,3 @@ function Evidencia({
     </Modal>
   );
 }
-
-const Botones = ({
-  valido,
-  texto,
-  onCerrar,
-}: {
-  valido: boolean;
-  texto: string;
-  onCerrar: () => void;
-}) => (
-  <div className="flex justify-end gap-2">
-    <button type="button" className={btnGhostCls} onClick={onCerrar}>
-      Cancelar
-    </button>
-    <button
-      type="submit"
-      className={`${btnPrimaryCls} disabled:opacity-50`}
-      disabled={!valido}
-    >
-      {texto}
-    </button>
-  </div>
-);

@@ -81,6 +81,8 @@ const WEB_SRC = resolve(__dirname, '../../../apps/web/src');
 const EXCEPCIONES: Record<string, string> = {
   'components/order-form-modal.tsx':
     'Modal de pedido: solo se abre desde app/pedidos/page.tsx, que oculta el disparador con <Autorizado accion="crear">.',
+  'components/selector-documento.tsx':
+    'Selector de documento: solo se monta en formularios de umbrales, cuentas anuales y auditoría externa, que ocultan el disparador con can().',
 };
 
 function ficheros(dir: string): string[] {

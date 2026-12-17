@@ -12,6 +12,7 @@ import {
   AuthTokensDto,
   ChangePasswordInput,
   LoginInput,
+  ROLES_APP,
   RefreshInput,
   RegisterInput,
   UserDto,
@@ -25,6 +26,7 @@ import { AuthService } from './auth.service';
 import { AuthenticatedRequest } from './jwt-auth.guard';
 import { Public } from './public.decorator';
 import { PermiteLector } from './read-only.guard';
+import { Roles } from './roles';
 
 /**
  * Límite estricto para los dos puntos de entrada de credenciales: 5/min por IP
@@ -87,6 +89,7 @@ export class AuthController {
 
   /** Ya protegido por el `JwtAuthGuard` global (no es `@Public()`). */
   @Get('me')
+  @Roles(...ROLES_APP)
   me(@Req() req: AuthenticatedRequest): Promise<UserDto> {
     return this.auth.me(req.user.sub);
   }
@@ -94,6 +97,7 @@ export class AuthController {
   /** Cambio de contraseña propia (exige la actual). Ver `changePassword` en el servicio. */
   @PermiteLector()
   @Patch('password')
+  @Roles(...ROLES_APP)
   @HttpCode(204)
   async changePassword(
     @Req() req: AuthenticatedRequest,

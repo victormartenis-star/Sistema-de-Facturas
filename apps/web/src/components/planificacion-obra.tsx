@@ -12,7 +12,7 @@ import {
   YAxis,
 } from 'recharts';
 import {
-  isPortalRole,
+  ROLES_INTERNOS,
   ROLES_APROBAR_LINEA_BASE,
   ROLES_GENERAR_LINEA_BASE,
   tieneRol,
@@ -206,7 +206,7 @@ export function PlanificacionObra({
   const claveGenerar = useClaveIntento(false);
   const clavesAprobar = useRef(new Map<string, string>());
   const rol = user?.role;
-  const puedeVer = Boolean(rol && !isPortalRole(rol));
+  const puedeVer = tieneRol(rol, ROLES_INTERNOS);
   const puedeGenerar =
     gestionar && can('crear') && tieneRol(rol, ROLES_GENERAR_LINEA_BASE);
   const puedeAprobar =

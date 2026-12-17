@@ -1,6 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
 import Anthropic from '@anthropic-ai/sdk';
-import type { AlertasCumplimientoDto, SituacionUmbralesDto } from '@erp/shared';
+import type {
+  AjusteAuditoriaDto,
+  AlertasCumplimientoDto,
+  ConfirmacionSaldoDto,
+  CuentasFormuladasDto,
+  SituacionUmbralesDto,
+  SolicitudAuditoriaDto,
+} from '@erp/shared';
 import { DbService } from '../db/db.service';
 
 const DEFAULT_MODEL =
@@ -126,6 +133,30 @@ const TOOLS: Anthropic.Tool[] = [
         anio: { type: 'number', description: 'Año en que vencen' },
       },
       required: ['anio'],
+    },
+  },
+  {
+    name: 'estado_cuentas_anuales',
+    description:
+      'Cuentas anuales de un ejercicio: ediciones con su estado (borrador, formulada, aprobada, depositada), qué impide formular, avisos y notas de la memoria sin escribir. Sirve para «¿están aprobadas las cuentas de 2025?» o «¿qué falta para formular?». Solo informa: formular, aprobar y depositar lo hace una persona.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        ejercicio: { type: 'number', description: 'Ejercicio de las cuentas' },
+      },
+      required: ['ejercicio'],
+    },
+  },
+  {
+    name: 'auditoria_externa',
+    description:
+      'Situación de la auditoría externa de un ejercicio: solicitudes del auditor con su vencimiento y estado, confirmaciones de saldo con sus diferencias y ajustes propuestos. Importes en céntimos. Nulo es falta de dato, no un cero.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        ejercicio: { type: 'number', description: 'Ejercicio auditado' },
+      },
+      required: ['ejercicio'],
     },
   },
   {
@@ -411,6 +442,73 @@ export class CopilotoService {
       case 'calendario_societario': {
         const qs = new URLSearchParams({ anio: String(input.anio) });
         return this.callApi(`/cumplimiento/calendario?${qs}`, accessToken);
+      }
+
+      case 'estado_cuentas_anuales': {
+        const c = (await this.callApi(
+          `/cuentas-anuales/${encodeURIComponent(String(input.ejercicio))}`,
+          accessToken,
+        )) as CuentasFormuladasDto;
+        // Sin los estados ni los textos: ocupan mucho y están en la pantalla.
+        return {
+          ejercicio: c.ejercicio,
+          modeloPropuesto: c.modeloPropuesto,
+          ediciones: c.ediciones.map((e) => ({
+            edicion: e.edicion,
+            modelo: e.modelo,
+            estado: e.estado,
+            formulada: e.formulacion?.fecha ?? null,
+            aprobada: e.aprobacion?.fecha ?? null,
+            depositada: e.deposito?.fecha ?? null,
+          })),
+          vigente: c.formulada?.vigente ?? null,
+          borrador: c.borrador && {
+            impedimentos: c.borrador.impedimentos,
+            avisos: c.borrador.avisos,
+            notasSinTexto: c.borrador.notas
+              .filter((n) => !n.texto.trim())
+              .map((n) => n.titulo),
+          },
+        };
+      }
+
+      case 'auditoria_externa': {
+        const qs = new URLSearchParams({ ejercicio: String(input.ejercicio) });
+        const pedir = (que: string) =>
+          this.callApi(`/auditoria-externa/${que}?${qs}`, accessToken);
+        const [s, c, a] = (await Promise.all([
+          pedir('solicitudes'),
+          pedir('confirmaciones'),
+          pedir('ajustes'),
+        ])) as [
+          { solicitudes: SolicitudAuditoriaDto[] },
+          { confirmaciones: ConfirmacionSaldoDto[] },
+          { ajustes: AjusteAuditoriaDto[] },
+        ];
+        return {
+          ejercicio: input.ejercicio,
+          solicitudes: s.solicitudes.map((x) => ({
+            tipo: x.tipo,
+            descripcion: x.descripcion,
+            vencimiento: x.vencimiento,
+            estado: x.estado,
+          })),
+          confirmaciones: c.confirmaciones.map((x) => ({
+            tipo: x.tipo,
+            destinatario: x.destinatario,
+            estado: x.estado,
+            librosCentimos: x.librosCentimos,
+            confirmadoCentimos: x.confirmadoCentimos,
+            sinExplicarCentimos: x.diferencia?.sinExplicarCentimos ?? null,
+          })),
+          ajustes: a.ajustes.map((x) => ({
+            tipo: x.tipo,
+            referencia: x.referencia,
+            descripcion: x.descripcion,
+            efectoResultadoCentimos: x.efectoResultadoCentimos,
+            estado: x.estado,
+          })),
+        };
       }
 
       default:
