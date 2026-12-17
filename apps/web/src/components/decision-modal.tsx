@@ -8,6 +8,7 @@ export function DecisionModal({
   titulo,
   descripcion,
   pideMotivo,
+  topeMotivo = 500,
   ocupado,
   onConfirmar,
   onCerrar,
@@ -15,6 +16,7 @@ export function DecisionModal({
   titulo: string;
   descripcion: string;
   pideMotivo: boolean;
+  topeMotivo?: number;
   ocupado: boolean;
   onConfirmar: (motivo?: string) => void;
   onCerrar: () => void;
@@ -38,7 +40,7 @@ export function DecisionModal({
             <textarea
               className={fieldCls}
               rows={3}
-              maxLength={500}
+              maxLength={topeMotivo}
               value={motivo}
               onChange={(e) => setMotivo(e.target.value)}
             />

@@ -82,6 +82,27 @@ describe('cifras de las notas', () => {
       'Trabajadores sin fecha de alta: 0',
     ]);
   });
+  it('las operaciones vinculadas llevan su tipo y los saldos, su signo', () => {
+    expect(
+      nota('operaciones_vinculadas', {
+        operaciones: [
+          {
+            nombre: 'Socio',
+            tipo: 'prestamo',
+            ingresosCentimos: '100',
+            pagosCentimos: '0',
+          },
+        ],
+        saldos: [{ cuenta: '5510', nombre: 'Socio', saldoCentimos: '-100' }],
+        contratosSocioUnico: 2,
+      }),
+    ).toEqual([
+      'Socio · Préstamos y cuentas corrientes · ingresos: 1,00 €',
+      'Socio · Préstamos y cuentas corrientes · pagos: 0,00 €',
+      '5510 Socio · saldo: −1,00 €',
+      'Contratos inscritos con el socio único: 2',
+    ]);
+  });
   it('la aplicación del resultado llega en euros', () => {
     expect(
       nota('aplicacion_resultado', {

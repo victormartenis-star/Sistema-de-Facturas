@@ -1,4 +1,5 @@
 import {
+  NOMBRE_OPERACION_VINCULADA,
   crearAjusteAuditoriaSchema,
   efectoResultadoAjuste,
   errorAjusteAuditoria,
@@ -11,6 +12,7 @@ import {
   type MuestraAuditoriaDto,
   type SolicitudAuditoriaDto,
   type TipoConfirmacion,
+  type TipoOperacionVinculada,
   type TipoSolicitudAuditoria,
   type AjusteAuditoriaDto,
 } from '@erp/shared';
@@ -26,11 +28,14 @@ export const rutaDeAuditor = (ruta: string) =>
 
 /* ───────────────────────────── textos ───────────────────────────── */
 
-const VERDE = 'bg-emerald-100 text-emerald-800';
-const AMBAR = 'bg-amber-100 text-amber-800';
-const ROJO = 'bg-red-100 text-red-800';
-const GRIS = 'bg-slate-100 text-slate-700';
-type Etiquetas<E extends string> = Record<E, { texto: string; clase: string }>;
+export const VERDE = 'bg-emerald-100 text-emerald-800';
+export const AMBAR = 'bg-amber-100 text-amber-800';
+export const ROJO = 'bg-red-100 text-red-800';
+export const GRIS = 'bg-slate-100 text-slate-700';
+export type Etiquetas<E extends string> = Record<
+  E,
+  { texto: string; clase: string }
+>;
 
 export const ESTADOS_CUENTAS: Etiquetas<CuentaAnualDto['estado']> = {
   borrador: { texto: 'Borrador', clase: GRIS },
@@ -137,6 +142,7 @@ const PALABRAS: Record<string, string | undefined> = {
   pmp: 'periodo medio de pago',
   ratioPagadas: 'ratio de operaciones pagadas',
   ratioPendientes: 'ratio de operaciones pendientes',
+  ingresos: 'ingresos',
   pagos: 'pagos',
   pendientes: 'pendiente de pago',
   facturasEnPlazo: 'facturas pagadas en plazo',
@@ -150,6 +156,8 @@ const PALABRAS: Record<string, string | undefined> = {
   sinSexo: 'Sexo sin informar',
   total: 'Total',
   sinFecha: 'Trabajadores sin fecha de alta',
+  saldo: 'saldo',
+  contratosSocioUnico: 'Contratos inscritos con el socio único',
 };
 const UNIDADES: [string, (v: string | null) => string][] = [
   ['Centimos', importeFiscal],
@@ -174,6 +182,9 @@ export function filasNota(
         filasNota(x, [
           ...donde,
           [x.cuenta, x.nombre ?? x.categoria].filter(Boolean).join(' '),
+          ...(x.tipo
+            ? [NOMBRE_OPERACION_VINCULADA[x.tipo as TipoOperacionVinculada]]
+            : []),
         ]),
       );
     const unidad = UNIDADES.find(([sufijo]) => clave.endsWith(sufijo));

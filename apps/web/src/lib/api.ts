@@ -1,6 +1,34 @@
 import {
   DOCUMENT_MAX_SIZE_MB,
   ajusteFiscalDtoSchema,
+  contratoSocioDtoSchema,
+  cuadreVinculadasDtoSchema,
+  cuentaVinculadaDtoSchema,
+  expedienteValorDtoSchema,
+  expedientesValorDtoSchema,
+  interesVinculadoDtoSchema,
+  interesesVinculadosDtoSchema,
+  libroContratosDtoSchema,
+  limiteVinculadasDtoSchema,
+  limitesVinculadasDtoSchema,
+  operacionVinculadaDtoSchema,
+  operacionesVinculadasDtoSchema,
+  parteVinculadaDtoSchema,
+  partesVinculadasDtoSchema,
+  resumenVinculadasDtoSchema,
+  type CerrarParteVinculadaInput,
+  type ClasificarOperacionVinculadaInput,
+  type CrearContratoSocioInput,
+  type CrearExpedienteValorInput,
+  type CrearOperacionVinculadaInput,
+  type CrearParteVinculadaInput,
+  type DecidirContratoSocioInput,
+  type DecidirExpedienteValorInput,
+  type DecidirInteresesInput,
+  type FijarLimiteVinculadasInput,
+  type MarcarCuentaVinculadaInput,
+  type OperacionesVinculadasQuery,
+  type ProponerInteresesInput,
   accesoAuditorDtoSchema,
   accesosAuditorDtoSchema,
   ajusteAuditoriaDtoSchema,
@@ -3429,6 +3457,161 @@ export const auditoriaExternaApi = {
       ...escritura56(clave, { motivo }, version),
       method: 'POST',
     }),
+};
+
+/** Fase 60: operaciones vinculadas y socio único. */
+const enviar60 = <T>(
+  dto: Lector<T>,
+  method: 'POST' | 'PUT' | 'PATCH',
+  ruta: string,
+  clave: string,
+  d: object,
+  version?: number,
+) =>
+  leer55(dto, `/vinculadas/${ruta}`, {
+    ...escritura56(clave, d, version),
+    method,
+  });
+export const vinculadasApi = {
+  partes: () => leer55(partesVinculadasDtoSchema, '/vinculadas/partes'),
+  crearParte: (d: CrearParteVinculadaInput, clave: string) =>
+    enviar60(parteVinculadaDtoSchema, 'POST', 'partes', clave, d),
+  cerrarParte: (
+    id: string,
+    d: CerrarParteVinculadaInput,
+    version: number,
+    clave: string,
+  ) =>
+    enviar60(
+      parteVinculadaDtoSchema,
+      'PATCH',
+      `partes/${id}`,
+      clave,
+      d,
+      version,
+    ),
+  marcarCuenta: (d: MarcarCuentaVinculadaInput, clave: string) =>
+    enviar60(cuentaVinculadaDtoSchema, 'POST', 'cuentas', clave, d),
+  retirarCuenta: (id: string, motivo: string, version: number, clave: string) =>
+    enviar60(
+      cuentaVinculadaDtoSchema,
+      'PATCH',
+      `cuentas/${id}`,
+      clave,
+      { motivo },
+      version,
+    ),
+  operaciones: (q: OperacionesVinculadasQuery) =>
+    leer55(operacionesVinculadasDtoSchema, `/vinculadas/operaciones${qs(q)}`),
+  crearOperacion: (d: CrearOperacionVinculadaInput, clave: string) =>
+    enviar60(operacionVinculadaDtoSchema, 'POST', 'operaciones', clave, d),
+  /** Sin versión la primera vez que se corrige ese documento. */
+  clasificar: (
+    d: ClasificarOperacionVinculadaInput,
+    version: number | null,
+    clave: string,
+  ) =>
+    enviar60(
+      operacionVinculadaDtoSchema,
+      'PUT',
+      'operaciones/clasificacion',
+      clave,
+      d,
+      version ?? undefined,
+    ),
+  anularOperacion: (
+    id: string,
+    motivo: string,
+    version: number,
+    clave: string,
+  ) =>
+    enviar60(
+      operacionVinculadaDtoSchema,
+      'PATCH',
+      `operaciones/${id}`,
+      clave,
+      { motivo },
+      version,
+    ),
+  resumen: (ejercicio: number) =>
+    leer55(
+      resumenVinculadasDtoSchema,
+      `/vinculadas/resumen${qs({ ejercicio })}`,
+    ),
+  cuadre: (ejercicio: number, grupoId: string) =>
+    leer55(
+      cuadreVinculadasDtoSchema,
+      `/vinculadas/cuadre${qs({ ejercicio, grupoId })}`,
+    ),
+  limites: (ejercicio: number) =>
+    leer55(
+      limitesVinculadasDtoSchema,
+      `/vinculadas/limites${qs({ ejercicio })}`,
+    ),
+  fijarLimite: (
+    d: FijarLimiteVinculadasInput,
+    version: number | undefined,
+    clave: string,
+  ) => enviar60(limiteVinculadasDtoSchema, 'PUT', 'limites', clave, d, version),
+  expedientes: (ejercicio: number) =>
+    leer55(
+      expedientesValorDtoSchema,
+      `/vinculadas/expedientes${qs({ ejercicio })}`,
+    ),
+  crearExpediente: (d: CrearExpedienteValorInput, clave: string) =>
+    enviar60(expedienteValorDtoSchema, 'POST', 'expedientes', clave, d),
+  decidirExpediente: (
+    id: string,
+    d: DecidirExpedienteValorInput,
+    version: number,
+    clave: string,
+  ) =>
+    enviar60(
+      expedienteValorDtoSchema,
+      'PATCH',
+      `expedientes/${id}`,
+      clave,
+      d,
+      version,
+    ),
+  libro: () => leer55(libroContratosDtoSchema, '/vinculadas/libro-contratos'),
+  crearContrato: (d: CrearContratoSocioInput, clave: string) =>
+    enviar60(contratoSocioDtoSchema, 'POST', 'libro-contratos', clave, d),
+  decidirContrato: (
+    id: string,
+    d: DecidirContratoSocioInput,
+    version: number,
+    clave: string,
+  ) =>
+    enviar60(
+      contratoSocioDtoSchema,
+      'PATCH',
+      `libro-contratos/${id}`,
+      clave,
+      d,
+      version,
+    ),
+  intereses: (ejercicio: number) =>
+    leer55(
+      interesesVinculadosDtoSchema,
+      `/vinculadas/intereses${qs({ ejercicio })}`,
+    ),
+  proponerIntereses: (d: ProponerInteresesInput, clave: string) =>
+    enviar60(interesVinculadoDtoSchema, 'POST', 'intereses', clave, d),
+  decidirIntereses: (
+    id: string,
+    d: DecidirInteresesInput,
+    version: number,
+    clave: string,
+  ) =>
+    enviar60(
+      interesVinculadoDtoSchema,
+      'PATCH',
+      `intereses/${id}`,
+      clave,
+      d,
+      version,
+    ),
 };
 
 /** Fase 57: Impuesto sobre Sociedades, modelos 200 y 202 y simulador. */

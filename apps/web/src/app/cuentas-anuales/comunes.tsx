@@ -41,18 +41,21 @@ interface Vista {
   Componente: ComponentType<Props64>;
 }
 
-/** Permiso, ejercicio y apartados de las dos páginas de la Fase 64. */
+/** Permiso, ejercicio y apartados de una página por ejercicios. */
 export function Pagina64(p: {
   titulo: string;
   subtitulo: string;
   vistas: Record<string, Vista>;
+  /** Quién entra y qué lee el resto; por defecto, las de la Fase 64. */
+  roles?: readonly UserRole[];
+  sinPermiso?: string;
 }) {
   const { user } = useAuth();
-  if (!user || !tieneRol(user.role, ROLES_LECTURA_AUDITORIA))
+  if (!user || !tieneRol(user.role, p.roles ?? ROLES_LECTURA_AUDITORIA))
     return (
       <p role="alert">
-        No tienes permiso para consultar las cuentas anuales ni la auditoría
-        externa.
+        {p.sinPermiso ??
+          'No tienes permiso para consultar las cuentas anuales ni la auditoría externa.'}
       </p>
     );
   return (

@@ -188,6 +188,12 @@ const GESTION: NavItem[] = [
     roles: ROLES_LECTURA_ADMINISTRACION,
   },
   {
+    href: '/vinculadas',
+    label: 'Operaciones vinculadas',
+    icon: IconUsers,
+    roles: ROLES_LECTURA_ADMINISTRACION,
+  },
+  {
     href: '/cuentas-anuales',
     label: 'Cuentas anuales',
     icon: IconFileText,

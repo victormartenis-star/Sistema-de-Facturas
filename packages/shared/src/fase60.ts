@@ -29,6 +29,18 @@ export const TIPOS_OPERACION_VINCULADA = [
   'otras',
 ] as const;
 export type TipoOperacionVinculada = (typeof TIPOS_OPERACION_VINCULADA)[number];
+export const NOMBRE_OPERACION_VINCULADA: Record<
+  TipoOperacionVinculada,
+  string
+> = {
+  servicios: 'Servicios',
+  bienes: 'Compra o venta de bienes',
+  cesion_personal: 'Cesión de personal',
+  prestamo: 'Préstamos y cuentas corrientes',
+  intereses: 'Intereses',
+  dividendos: 'Dividendos',
+  otras: 'Otras operaciones',
+};
 
 /** `excluida`: el documento no es una operación (p. ej. solo liquida otra). */
 export const CLASIFICACIONES_VINCULADA = [

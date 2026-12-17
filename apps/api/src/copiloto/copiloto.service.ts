@@ -5,6 +5,11 @@ import type {
   AlertasCumplimientoDto,
   ConfirmacionSaldoDto,
   CuentasFormuladasDto,
+  ExpedienteValorDto,
+  InteresVinculadoDto,
+  LibroContratosDto,
+  PartesVinculadasDto,
+  ResumenVinculadasDto,
   SituacionUmbralesDto,
   SolicitudAuditoriaDto,
 } from '@erp/shared';
@@ -155,6 +160,30 @@ const TOOLS: Anthropic.Tool[] = [
       type: 'object',
       properties: {
         ejercicio: { type: 'number', description: 'Ejercicio auditado' },
+      },
+      required: ['ejercicio'],
+    },
+  },
+  {
+    name: 'operaciones_vinculadas',
+    description:
+      'Operaciones con partes vinculadas de un ejercicio (socio único, administradores, sociedades del grupo): importes por persona y tipo, saldos de sus cuentas (positivo: nos deben), límites superados y avisos. Sirve para «¿hay que presentar el modelo 232?» o «¿cuánto nos debe el socio?». Importes en céntimos. El aviso sin_limites es que la empresa no ha cargado los límites: dilo y no supongas valores legales.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        ejercicio: { type: 'number', description: 'Ejercicio a consultar' },
+      },
+      required: ['ejercicio'],
+    },
+  },
+  {
+    name: 'documentacion_vinculadas',
+    description:
+      'Documentación de las partes vinculadas en un ejercicio: expedientes de valor de mercado, intereses propuestos o contabilizados de sus cuentas corrientes y libro completo de contratos con el socio único. Importes en céntimos y tipos en puntos básicos. Solo informa: aprobar, contabilizar e inscribir lo hace una persona.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        ejercicio: { type: 'number', description: 'Ejercicio a consultar' },
       },
       required: ['ejercicio'],
     },
@@ -506,6 +535,91 @@ export class CopilotoService {
             referencia: x.referencia,
             descripcion: x.descripcion,
             efectoResultadoCentimos: x.efectoResultadoCentimos,
+            estado: x.estado,
+          })),
+        };
+      }
+
+      case 'operaciones_vinculadas': {
+        const qs = new URLSearchParams({ ejercicio: String(input.ejercicio) });
+        const r = (await this.callApi(
+          `/vinculadas/resumen?${qs}`,
+          accessToken,
+        )) as ResumenVinculadasDto;
+        // El modelo habla de personas, no de identificadores.
+        const nombres = new Map(r.partes.map((p) => [p.id, p.nombre]));
+        const nombre = (id?: string | null) => (id && nombres.get(id)) || null;
+        return {
+          ejercicio: r.ejercicio,
+          corte: r.corte,
+          partes: r.partes.map((p) => ({
+            nombre: p.nombre,
+            tipo: p.tipo,
+            operaciones: p.operaciones,
+            totalCentimos: p.totalCentimos,
+          })),
+          saldos: r.saldos.map((x) => ({
+            cuenta: x.cuenta,
+            parte: nombre(x.parteId),
+            saldoCentimos: x.saldoCentimos,
+          })),
+          limites: r.limites.map((l) => ({
+            finalidad: l.finalidad,
+            ambito: l.ambito,
+            limiteCentimos: l.limiteCentimos,
+            baseLegal: l.baseLegal,
+          })),
+          avisos: r.avisos.map(({ parteId, contratoId: _id, ...a }) => ({
+            ...a,
+            parte: nombre(parteId),
+          })),
+        };
+      }
+
+      case 'documentacion_vinculadas': {
+        const qs = new URLSearchParams({ ejercicio: String(input.ejercicio) });
+        const pedir = (que: string) =>
+          this.callApi(`/vinculadas/${que}`, accessToken);
+        const [p, e, i, l] = (await Promise.all([
+          pedir('partes'),
+          pedir(`expedientes?${qs}`),
+          pedir(`intereses?${qs}`),
+          pedir('libro-contratos'),
+        ])) as [
+          PartesVinculadasDto,
+          { expedientes: ExpedienteValorDto[] },
+          { intereses: InteresVinculadoDto[] },
+          LibroContratosDto,
+        ];
+        const nombres = new Map(p.partes.map((x) => [x.id, x.nombre]));
+        return {
+          ejercicio: input.ejercicio,
+          expedientes: e.expedientes.map((x) => ({
+            parte: nombres.get(x.parteId) ?? null,
+            tipo: x.tipo,
+            metodo: x.metodo,
+            estado: x.estado,
+          })),
+          intereses: i.intereses.map((x) => ({
+            cuenta: x.cuenta,
+            desde: x.desde,
+            hasta: x.hasta,
+            tipoPb: x.tipoPb,
+            aFavorCentimos: x.aFavorCentimos,
+            enContraCentimos: x.enContraCentimos,
+            retencionCentimos: x.retencionCentimos,
+            estado: x.estado,
+          })),
+          contratosSocioUnico: l.contratos.map((x) => ({
+            numero: x.numero,
+            fecha: x.fecha,
+            objeto: x.objeto,
+            importeCentimos: x.importeCentimos,
+            estado: x.estado,
+          })),
+          decisionesSocioUnico: l.decisiones.map((x) => ({
+            descripcion: x.descripcion,
+            vencimiento: x.vencimiento,
             estado: x.estado,
           })),
         };

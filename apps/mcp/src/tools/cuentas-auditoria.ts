@@ -41,9 +41,8 @@ import {
   transicionLibroDtoSchema,
 } from '@erp/shared';
 import { z } from 'zod';
-import { pedir, pedirVersionado, query } from '../api';
-import { ejecutarConSalida, salidaConProblema } from '../comun';
-import { idempotencia, leer } from './fiscal';
+import { query } from '../api';
+import { registrarTabla, type Consulta, type Escritura } from './tabla';
 
 // Como en cumplimiento-legal: los tipos erróneos y las claves desconocidas
 // llegan al contrato estricto de @erp/shared para responder con errorCode.
@@ -79,14 +78,7 @@ const firmasDtoSchema = z.object({
   ),
 });
 
-const consultas: {
-  nombre: string;
-  entrada: z.ZodRawShape;
-  ruta: (q: unknown) => string;
-  dto: z.ZodTypeAny;
-  adaptar?: (d: unknown) => unknown;
-  descripcion: string;
-}[] = [
+const consultas: Consulta[] = [
   {
     nombre: 'cuentas_anuales_formuladas',
     entrada: { ejercicio },
@@ -197,19 +189,7 @@ const deId = (que: string, fin = '') => ({
     `/auditoria-externa/${que}/${uuid(v.id)}${fin}`,
 });
 
-const escrituras: {
-  nombre: string;
-  metodo: 'POST' | 'PUT' | 'PATCH';
-  /** Datos que van en la ruta y no en el cuerpo. */
-  enRuta: string[];
-  ruta: (v: Record<string, unknown>) => string;
-  entrada: z.ZodRawShape;
-  cuerpo: z.ZodTypeAny;
-  dto: z.ZodTypeAny;
-  /** De qué es la versión; sin él, es un alta. */
-  versionDe?: string;
-  descripcion: string;
-}[] = [
+const escrituras: Escritura[] = [
   {
     nombre: 'abrir_borrador_cuentas',
     metodo: 'POST',
@@ -458,70 +438,5 @@ const escrituras: {
 ];
 
 /** Fase 64: cuentas anuales formuladas y soporte a la auditoría externa. */
-export function registrarCuentasAuditoria(server: McpServer) {
-  for (const c of consultas)
-    server.registerTool(
-      c.nombre,
-      {
-        description: `${c.descripcion} ${UNIDADES}`,
-        inputSchema: z.object(c.entrada).passthrough(),
-        outputSchema: salidaConProblema(c.dto),
-        annotations: { readOnlyHint: true },
-      },
-      async (filtros) =>
-        ejecutarConSalida(async () => {
-          const datos = await pedir(c.ruta(filtros));
-          return leer(
-            (d) => c.dto.parse(c.adaptar ? c.adaptar(d) : d) as unknown,
-            datos,
-          );
-        }),
-    );
-
-  for (const e of escrituras)
-    server.registerTool(
-      e.nombre,
-      {
-        description: e.descripcion,
-        inputSchema: z
-          .object({
-            ...e.entrada,
-            ...(e.versionDe && {
-              version: numero.describe('Versión leída, entero positivo.'),
-            }),
-            clave: texto.describe(
-              'Idempotency-Key. Repetir la misma en los reintentos de una petición; caduca a las 24 horas.',
-            ),
-          })
-          .passthrough(),
-        outputSchema: salidaConProblema(e.dto),
-        annotations: { readOnlyHint: false },
-      },
-      async ({ clave, ...args }) =>
-        ejecutarConSalida(async () => {
-          const ruta = e.ruta(args);
-          const { version, ...resto } = args as Record<string, unknown>;
-          const datos = Object.fromEntries(
-            Object.entries(e.versionDe ? resto : args).filter(
-              ([k]) => !e.enRuta.includes(k),
-            ),
-          );
-          const init = {
-            method: e.metodo,
-            body: JSON.stringify(e.cuerpo.parse(datos)),
-            headers: idempotencia(clave),
-          };
-          return leer(
-            (d) => e.dto.parse(d) as unknown,
-            e.versionDe
-              ? await pedirVersionado(
-                  ruta,
-                  init,
-                  async () => version as number,
-                  e.versionDe,
-                )
-              : await pedir(ruta, init),
-          );
-        }),
-    );
-}
+export const registrarCuentasAuditoria = (server: McpServer) =>
+  registrarTabla(server, UNIDADES, consultas, escrituras);
