@@ -195,6 +195,13 @@ export const AUDIT_ENTITY_TYPES = [
   'balance_confirmation',
   'audit_adjustment',
   'auditor_year_access',
+  'related_party',
+  'related_party_account',
+  'related_party_operation',
+  'related_party_limit',
+  'transfer_pricing_file',
+  'sole_shareholder_contract',
+  'related_party_interest',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 

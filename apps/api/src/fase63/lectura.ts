@@ -21,6 +21,7 @@ import {
   type Magnitud,
   type ReglaUmbralLegal,
 } from '@erp/shared';
+import { leerMayorPorPersona } from '../fase60/lectura';
 
 export type Umbral63 = typeof umbrales.$inferSelect;
 export type Evaluacion63 = typeof evaluaciones.$inferSelect;
@@ -174,6 +175,7 @@ export async function leerMagnitudes(
         isNull(trabajadores.deletedAt),
       ),
     );
+  const vinculadas = await leerMayorPorPersona(ex, companyId, ejercicios, hoy);
   const vivas = new Map(
     (await evaluacionesVivas(ex, companyId)).map((e) => [e.year, e]),
   );
@@ -197,8 +199,8 @@ export async function leerMagnitudes(
           ? plantilla.centesimas
           : null,
       volumen_operaciones: suma(volumen.get(ejercicio)),
-      // El ERP no identifica todavía a las partes vinculadas (Fase 60).
-      operaciones_vinculadas: null,
+      // Lo mayor con una sola persona; sin partes marcadas no se sabe.
+      operaciones_vinculadas: vinculadas.get(ejercicio) ?? null,
     };
     const huella = huellaDe(calculado);
     const evaluacion = vivas.get(ejercicio) ?? null;

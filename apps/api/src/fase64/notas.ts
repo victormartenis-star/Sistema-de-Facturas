@@ -20,6 +20,7 @@ import {
 import type { ContabilidadService } from '../contabilidad/contabilidad.service';
 import type { Ambito55 } from '../fase55/ambito';
 import { leerCartera } from '../fase55/cartera';
+import { notaVinculadas } from '../fase60/lectura';
 import { corteDe } from './comun';
 
 /** Cuentas de balance que son instrumentos financieros. */
@@ -115,6 +116,12 @@ export async function leerDatosNotas(
       saldosAcreedores: notaSaldos(pasivo, ['47']),
     },
     periodo_medio_pago: periodoMedioPago,
+    operaciones_vinculadas: await notaVinculadas(
+      tx,
+      a.companyId,
+      ejercicio,
+      corte,
+    ),
     avales_garantias: avales
       ? {
           emitidosCentimos: toCents(avales.emitidosSaldoVivo ?? 0),

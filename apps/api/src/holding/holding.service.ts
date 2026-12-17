@@ -1276,6 +1276,22 @@ export class HoldingService {
     return { pares, externo };
   }
 
+  /**
+   * Base facturada entre las sociedades del grupo, al 100 % y en la moneda de
+   * cada una: lo que toma de cada par la eliminación de operaciones (Fase 60).
+   */
+  async operacionesIntragrupo(groupId: string, p: PeriodoConsolidacion) {
+    const ms = await this.perimetro(await this.cargarGrupo(groupId), p);
+    return {
+      sociedades: ms.map(({ m, nombre, nif }) => ({
+        id: m.memberCompanyId,
+        nombre,
+        nif,
+      })),
+      pares: (await this.operaciones(ms, p)).pares,
+    };
+  }
+
   private ajusteDto(a: ConsolidationAdjustment): AjusteConsolidacionDto {
     return {
       id: a.id,

@@ -4664,6 +4664,8 @@ export const journalEntrySourceEnum = pgEnum('journal_entry_source', [
   /** Liquidación anual del Impuesto sobre Sociedades (0124). */
   'liquidacion_sociedades',
   'ajuste_auditoria',
+  /** Intereses de mercado con socios y partes vinculadas (0127). */
+  'interes_vinculado',
 ]);
 
 export const journalEntryStatusEnum = pgEnum('journal_entry_status', [

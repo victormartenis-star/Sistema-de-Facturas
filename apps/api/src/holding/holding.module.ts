@@ -9,5 +9,6 @@ import { TiposCambioService } from './tipos-cambio.service';
 @Module({
   controllers: [HoldingController, GroupReportingController],
   providers: [HoldingService, TiposCambioService, GroupReportingService],
+  exports: [HoldingService],
 })
 export class HoldingModule {}

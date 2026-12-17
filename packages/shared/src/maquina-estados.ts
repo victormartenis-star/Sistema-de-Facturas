@@ -81,6 +81,16 @@ import {
   type EstadoSolicitudAuditoria,
 } from './fase64';
 import {
+  CONTRATO_SOCIO_TRANSITIONS,
+  EXPEDIENTE_VALOR_TRANSITIONS,
+  INTERES_VINCULADO_TRANSITIONS,
+  OPERACION_VINCULADA_TRANSITIONS,
+  type EstadoContratoSocio,
+  type EstadoExpedienteValor,
+  type EstadoInteresVinculado,
+  type EstadoOperacionVinculada,
+} from './fase60';
+import {
   EJECUCION_REPARTO_TRANSITIONS,
   type EstadoEjecucionReparto,
 } from './control-analitico';
@@ -250,6 +260,14 @@ export interface EstadoPorEntidad {
   balance_confirmation: EstadoConfirmacion;
   /** Ajuste del auditor: propuesto → aceptado → contabilizado → anulado. */
   audit_adjustment: EstadoAjusteAuditoria;
+  /** Operación vinculada a mano (Fase 60): vigente → anulada. */
+  related_party_operation: EstadoOperacionVinculada;
+  /** Expediente de valor de mercado: borrador → aprobado → sustituido. */
+  transfer_pricing_file: EstadoExpedienteValor;
+  /** Contrato del socio único: pendiente → inscrito | anulado. */
+  sole_shareholder_contract: EstadoContratoSocio;
+  /** Intereses vinculados: propuesto → contabilizado → anulado. */
+  related_party_interest: EstadoInteresVinculado;
 }
 
 export type EntidadConEstado = keyof EstadoPorEntidad;
@@ -393,6 +411,14 @@ function tablaDe(entidad: EntidadConEstado): Record<string, readonly string[]> {
       return CONFIRMACION_TRANSITIONS;
     case 'audit_adjustment':
       return AJUSTE_AUDITORIA_TRANSITIONS;
+    case 'related_party_operation':
+      return OPERACION_VINCULADA_TRANSITIONS;
+    case 'transfer_pricing_file':
+      return EXPEDIENTE_VALOR_TRANSITIONS;
+    case 'sole_shareholder_contract':
+      return CONTRATO_SOCIO_TRANSITIONS;
+    case 'related_party_interest':
+      return INTERES_VINCULADO_TRANSITIONS;
   }
 }
 
