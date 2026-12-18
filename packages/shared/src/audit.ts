@@ -202,6 +202,11 @@ export const AUDIT_ENTITY_TYPES = [
   'transfer_pricing_file',
   'sole_shareholder_contract',
   'related_party_interest',
+  'project_economic_profile',
+  'project_committee_package',
+  'project_economics_snapshot',
+  'project_risk_flag',
+  'project_closeout',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 

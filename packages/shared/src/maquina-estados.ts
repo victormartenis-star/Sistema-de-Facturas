@@ -91,6 +91,14 @@ import {
   type EstadoOperacionVinculada,
 } from './fase60';
 import {
+  CIERRE_OBRA_TRANSITIONS,
+  OBRA_TRANSITIONS,
+  RIESGO_OBRA_TRANSITIONS,
+  type EstadoCierreObra,
+  type EstadoRiesgoObra,
+} from './fase65';
+import type { ProjectStatus } from './projects';
+import {
   EJECUCION_REPARTO_TRANSITIONS,
   type EstadoEjecucionReparto,
 } from './control-analitico';
@@ -268,6 +276,12 @@ export interface EstadoPorEntidad {
   sole_shareholder_contract: EstadoContratoSocio;
   /** Intereses vinculados: propuesto → contabilizado → anulado. */
   related_party_interest: EstadoInteresVinculado;
+  /** Obra (Fase 65): por ahora solo la usa la ficha de cierre. */
+  project: ProjectStatus;
+  /** Aviso de obra en riesgo: abierta → reconocida → resuelta. */
+  project_risk_flag: EstadoRiesgoObra;
+  /** Ficha de cierre de obra: borrador → aprobada. */
+  project_closeout: EstadoCierreObra;
 }
 
 export type EntidadConEstado = keyof EstadoPorEntidad;
@@ -419,6 +433,12 @@ function tablaDe(entidad: EntidadConEstado): Record<string, readonly string[]> {
       return CONTRATO_SOCIO_TRANSITIONS;
     case 'related_party_interest':
       return INTERES_VINCULADO_TRANSITIONS;
+    case 'project':
+      return OBRA_TRANSITIONS;
+    case 'project_risk_flag':
+      return RIESGO_OBRA_TRANSITIONS;
+    case 'project_closeout':
+      return CIERRE_OBRA_TRANSITIONS;
   }
 }
 
