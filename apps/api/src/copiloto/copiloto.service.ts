@@ -19,6 +19,8 @@ import type {
   EconomiaObraDto,
   RentabilidadObrasDto,
   RiesgoObraDto,
+  RequisitoClasificacionDto,
+  RevisionContratoDto,
 } from '@erp/shared';
 import { DbService } from '../db/db.service';
 
@@ -362,6 +364,42 @@ const TOOLS: Anthropic.Tool[] = [
         },
       },
       required: ['notificationId'],
+    },
+  },
+  {
+    name: 'revision_precios_contrato',
+    description:
+      'Revisión de precios de un contrato con el cliente: fórmula vigente, coeficiente Kt e importe revisado de cada certificación (calculado, facturado o anulado, y si es provisional por índices no definitivos) y certificaciones todavía sin revisión. Los totales calculado y facturado son solo del cliente (ingreso); lo trasladado a subcontratas (coste) va aparte. Importes en céntimos; Kt en millonésimas. Solo informa: crear o activar fórmulas, calcular y facturar revisiones lo hace una persona.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        contratoId: {
+          type: 'string',
+          description: 'UUID del contrato de obra con el cliente',
+        },
+      },
+      required: ['contratoId'],
+    },
+  },
+  {
+    name: 'requisito_clasificacion',
+    description:
+      'Antes de licitar una obra pública: si se exige clasificación de contratista, la categoría que pide la anualidad media y si la clasificación propia vigente la cubre. Sirve para «¿podemos presentarnos a esta licitación?». Importes en céntimos. Solo informa.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        grupo: { type: 'string', description: 'Grupo de la A a la K' },
+        subgrupo: { type: 'number', description: 'Subgrupo del 1 al 9' },
+        valorEstimadoCentimos: {
+          type: 'string',
+          description: 'Valor estimado sin IVA en céntimos',
+        },
+        plazoMeses: {
+          type: 'number',
+          description: 'Plazo de ejecución en meses',
+        },
+      },
+      required: ['grupo', 'subgrupo', 'valorEstimadoCentimos', 'plazoMeses'],
     },
   },
 ];
@@ -825,6 +863,73 @@ export class CopilotoService {
           acuerdos: k.acuerdos,
           alertasHoy: alertas,
         };
+      }
+
+      case 'revision_precios_contrato': {
+        const r = (await this.callApi(
+          `/contratos/${encodeURIComponent(String(input.contratoId ?? ''))}/revision-precios`,
+          accessToken,
+        )) as RevisionContratoDto;
+        const vivas = r.revisiones.filter((v) => v.status !== 'anulada');
+        // Lo del cliente es ingreso; lo trasladado a subcontratas, coste.
+        const suma = (filtro: (v: (typeof vivas)[number]) => boolean) =>
+          vivas
+            .filter(filtro)
+            .reduce((t, v) => t + BigInt(v.amountCents), 0n)
+            .toString();
+        const cliente = (estado: string) => (v: (typeof vivas)[number]) =>
+          v.certificationId !== null && v.status === estado;
+        const vigente = r.formulas.find(
+          (f) => f.status === 'vigente' && f.contratoSubcontrataId === null,
+        );
+        return {
+          formula: vigente
+            ? {
+                referencia: vigente.reference,
+                tipo: vigente.kind,
+                periodoBase: vigente.basePeriod,
+                decimalesKt: vigente.ktDecimals,
+                traslados: r.formulas.filter(
+                  (f) =>
+                    f.parentFormulaId === vigente.id && f.status !== 'anulada',
+                ).length,
+              }
+            : null,
+          borradores: r.formulas.filter((f) => f.status === 'borrador').length,
+          calculadoCents: suma(cliente('calculada')),
+          facturadoCents: suma(cliente('facturada')),
+          trasladadoSubcontratasCents: suma(
+            (v) => v.certSubcontrataId !== null,
+          ),
+          provisionales: vivas.filter((v) => v.provisional).length,
+          revisiones: vivas.map((v) => ({
+            periodo: v.period,
+            ktMicro: v.ktMicro,
+            importe: v.amountCents,
+            aplica: v.applies,
+            motivo: v.reason,
+            estado: v.status,
+            provisional: v.provisional,
+            subcontrata: v.certSubcontrataId !== null,
+          })),
+          sinRevisar: r.pendientes.map((c) => ({
+            seq: c.seq,
+            fecha: c.certDate,
+          })),
+        };
+      }
+
+      case 'requisito_clasificacion': {
+        const p = new URLSearchParams({
+          grupo: String(input.grupo ?? ''),
+          subgrupo: String(input.subgrupo ?? ''),
+          valorEstimadoCentimos: String(input.valorEstimadoCentimos ?? ''),
+          plazoMeses: String(input.plazoMeses ?? ''),
+        });
+        return (await this.callApi(
+          `/clasificacion-contratista/requisito?${p}`,
+          accessToken,
+        )) as RequisitoClasificacionDto;
       }
 
       default:

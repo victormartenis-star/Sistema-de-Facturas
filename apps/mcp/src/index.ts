@@ -51,6 +51,7 @@ import { registrarCumplimientoLegal } from './tools/cumplimiento-legal';
 import { registrarCuentasAuditoria } from './tools/cuentas-auditoria';
 import { registrarVinculadas } from './tools/vinculadas';
 import { registrarCompraEstrategica } from './tools/compra-estrategica';
+import { registrarRevisionPrecios } from './tools/revision-precios';
 import { registrarEconomiaObra } from './tools/economia-obra';
 import { registrarActivos } from './tools/activos';
 import { registrarAlmacen } from './tools/almacen';
@@ -134,6 +135,7 @@ async function main() {
   registrarVinculadas(server);
   registrarEconomiaObra(server);
   registrarCompraEstrategica(server);
+  registrarRevisionPrecios(server);
   registrarActivos(server);
   registrarAlmacen(server);
   registrarMargenes(server);

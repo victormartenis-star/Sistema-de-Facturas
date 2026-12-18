@@ -1,4 +1,25 @@
 import {
+  clasificacionDtoSchema,
+  clasificacionesDtoSchema,
+  formulaRevisionDtoSchema,
+  garantiasContratoDtoSchema,
+  importacionIndicesDtoSchema,
+  indicesOficialesDtoSchema,
+  reclamacionDemoraDtoSchema,
+  reclamacionesDemoraDtoSchema,
+  requisitoClasificacionDtoSchema,
+  revisionContratoDtoSchema,
+  revisionPreciosDtoSchema,
+  type CalcularRevisionInput,
+  type ClasificacionInput,
+  type FacturarRevisionInput,
+  type FormulaRevisionInput,
+  type ImportarIndicesInput,
+  type IndicesQuery,
+  type ReclamacionDemoraInput,
+  type RequisitoClasificacionQuery,
+} from '@erp/shared';
+import {
   DOCUMENT_MAX_SIZE_MB,
   ajusteFiscalDtoSchema,
   contratoSocioDtoSchema,
@@ -6976,5 +6997,141 @@ export const compraEstrategicaApi = {
       'POST',
       `indicadores/${periodo}/cerrar`,
       clave,
+    ),
+};
+
+/** Fase 67: revisión de precios y contratación pública. */
+const enviar67 = <T>(
+  dto: Lector<T>,
+  ruta: string,
+  clave: string,
+  d: object = {},
+  version?: number,
+  method: 'POST' | 'PUT' = 'POST',
+) => leer55(dto, ruta, { ...escritura56(clave, d, version), method });
+const rev67 = (contratoId: string) =>
+  `/contratos/${contratoId}/revision-precios`;
+export const contratacionPublicaApi = {
+  revision: (contratoId: string) =>
+    leer55(revisionContratoDtoSchema, rev67(contratoId)),
+  garantias: (contratoId: string) =>
+    leer55(garantiasContratoDtoSchema, `/contratos/${contratoId}/garantias`),
+  demora: (contratoId: string) =>
+    leer55(
+      reclamacionesDemoraDtoSchema,
+      `/contratos/${contratoId}/intereses-demora`,
+    ),
+  indices: (q: IndicesQuery = {}) =>
+    leer55(indicesOficialesDtoSchema, `/indices${qs(q)}`),
+  clasificaciones: () =>
+    leer55(clasificacionesDtoSchema, '/clasificacion-contratista'),
+  requisito: (q: RequisitoClasificacionQuery) =>
+    leer55(
+      requisitoClasificacionDtoSchema,
+      `/clasificacion-contratista/requisito${qs(q)}`,
+    ),
+  /** Sin formulaId crea; con él corrige el borrador. */
+  guardarFormula: (
+    contratoId: string,
+    d: FormulaRevisionInput,
+    clave: string,
+    formula?: { id: string; version: number },
+  ) =>
+    formula
+      ? enviar67(
+          formulaRevisionDtoSchema,
+          `${rev67(contratoId)}/${formula.id}`,
+          clave,
+          d,
+          formula.version,
+          'PUT',
+        )
+      : enviar67(formulaRevisionDtoSchema, rev67(contratoId), clave, d),
+  activarFormula: (
+    contratoId: string,
+    id: string,
+    version: number,
+    clave: string,
+  ) =>
+    enviar67(
+      formulaRevisionDtoSchema,
+      `${rev67(contratoId)}/${id}/activar`,
+      clave,
+      {},
+      version,
+    ),
+  anularFormula: (
+    contratoId: string,
+    id: string,
+    motivo: string,
+    version: number,
+    clave: string,
+  ) =>
+    enviar67(
+      formulaRevisionDtoSchema,
+      `${rev67(contratoId)}/${id}/anular`,
+      clave,
+      { motivo },
+      version,
+    ),
+  calcular: (contratoId: string, d: CalcularRevisionInput, clave: string) =>
+    enviar67(
+      revisionPreciosDtoSchema,
+      `${rev67(contratoId)}/calcular`,
+      clave,
+      d,
+    ),
+  facturar: (
+    contratoId: string,
+    id: string,
+    d: FacturarRevisionInput,
+    version: number,
+    clave: string,
+  ) =>
+    enviar67(
+      revisionPreciosDtoSchema,
+      `${rev67(contratoId)}/revisiones/${id}/facturar`,
+      clave,
+      d,
+      version,
+    ),
+  anularRevision: (
+    contratoId: string,
+    id: string,
+    motivo: string,
+    version: number,
+    clave: string,
+  ) =>
+    enviar67(
+      revisionPreciosDtoSchema,
+      `${rev67(contratoId)}/revisiones/${id}/anular`,
+      clave,
+      { motivo },
+      version,
+    ),
+  importarIndices: (d: ImportarIndicesInput, clave: string) =>
+    enviar67(importacionIndicesDtoSchema, '/indices/importar', clave, d),
+  registrarClasificacion: (d: ClasificacionInput, clave: string) =>
+    enviar67(clasificacionDtoSchema, '/clasificacion-contratista', clave, d),
+  reclamar: (contratoId: string, d: ReclamacionDemoraInput, clave: string) =>
+    enviar67(
+      reclamacionDemoraDtoSchema,
+      `/contratos/${contratoId}/intereses-demora`,
+      clave,
+      d,
+    ),
+  cobrar: (
+    contratoId: string,
+    id: string,
+    fechaCobro: string,
+    version: number,
+    clave: string,
+  ) =>
+    enviar67(
+      reclamacionDemoraDtoSchema,
+      `/contratos/${contratoId}/intereses-demora/${id}/cobrar`,
+      clave,
+      { fechaCobro },
+      version,
     ),
 };

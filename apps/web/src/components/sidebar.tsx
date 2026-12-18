@@ -162,6 +162,12 @@ const GESTION: NavItem[] = [
     icon: IconClipboard,
     roles: ROLES_INTERNOS,
   },
+  {
+    href: '/revision-precios',
+    label: 'Revisión de precios',
+    icon: IconEuro,
+    roles: ROLES_INTERNOS,
+  },
   { href: '/contabilidad', label: 'Contabilidad', icon: IconCalculator },
   {
     href: '/analisis-financiero',
