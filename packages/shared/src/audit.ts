@@ -213,6 +213,11 @@ export const AUDIT_ENTITY_TYPES = [
   'framework_agreement',
   'procurement_exception',
   'procurement_kpis_monthly',
+  'price_index',
+  'price_revision_formula',
+  'price_revision',
+  'contractor_classification',
+  'late_interest_claim',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 

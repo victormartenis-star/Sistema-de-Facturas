@@ -911,6 +911,13 @@
       "when": 1797597134300,
       "tag": "0129_fase66_compra_estrategica",
       "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "7",
+      "when": 1797617959672,
+      "tag": "0130_fase67_revision_precios",
+      "breakpoints": true
     }
   ]
 }

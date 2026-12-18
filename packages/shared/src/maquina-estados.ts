@@ -14,6 +14,14 @@ import {
   type EstadoAcuerdoMarco,
   type EstadoExcepcionCompra,
 } from './fase66';
+import {
+  FORMULA_REVISION_TRANSITIONS,
+  RECLAMACION_DEMORA_TRANSITIONS,
+  REVISION_PRECIOS_TRANSITIONS,
+  type EstadoFormulaRevision,
+  type EstadoReclamacionDemora,
+  type EstadoRevisionPrecios,
+} from './fase67';
 import { BUDGET_TRANSITIONS } from './budgets';
 import type { CertStatus } from './certifications';
 import { CERT_TRANSITIONS } from './certifications';
@@ -292,6 +300,12 @@ export interface EstadoPorEntidad {
   framework_agreement: EstadoAcuerdoMarco;
   /** Excepción a la disciplina de ofertas: pendiente → aprobada | rechazada. */
   procurement_exception: EstadoExcepcionCompra;
+  /** Fórmula de revisión de precios (Fase 67): borrador → vigente → anulada. */
+  price_revision_formula: EstadoFormulaRevision;
+  /** Revisión de precios de una certificación: calculada → facturada | anulada. */
+  price_revision: EstadoRevisionPrecios;
+  /** Reclamación de intereses de demora: reclamada → cobrada | anulada. */
+  late_interest_claim: EstadoReclamacionDemora;
 }
 
 export type EntidadConEstado = keyof EstadoPorEntidad;
@@ -453,6 +467,12 @@ function tablaDe(entidad: EntidadConEstado): Record<string, readonly string[]> {
       return ACUERDO_MARCO_TRANSITIONS;
     case 'procurement_exception':
       return EXCEPCION_COMPRA_TRANSITIONS;
+    case 'price_revision_formula':
+      return FORMULA_REVISION_TRANSITIONS;
+    case 'price_revision':
+      return REVISION_PRECIOS_TRANSITIONS;
+    case 'late_interest_claim':
+      return RECLAMACION_DEMORA_TRANSITIONS;
   }
 }
 

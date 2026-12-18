@@ -4666,6 +4666,8 @@ export const journalEntrySourceEnum = pgEnum('journal_entry_source', [
   'ajuste_auditoria',
   /** Intereses de mercado con socios y partes vinculadas (0127). */
   'interes_vinculado',
+  /** Intereses de demora cobrados a la Administración (0130). */
+  'interes_demora',
 ]);
 
 export const journalEntryStatusEnum = pgEnum('journal_entry_status', [
