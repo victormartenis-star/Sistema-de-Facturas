@@ -22,6 +22,12 @@ import {
   type EstadoReclamacionDemora,
   type EstadoRevisionPrecios,
 } from './fase67';
+import {
+  OFERTA_TRANSITIONS,
+  OPORTUNIDAD_TRANSITIONS,
+  type EstadoOferta,
+  type EtapaOportunidad,
+} from './fase68';
 import { BUDGET_TRANSITIONS } from './budgets';
 import type { CertStatus } from './certifications';
 import { CERT_TRANSITIONS } from './certifications';
@@ -306,6 +312,10 @@ export interface EstadoPorEntidad {
   price_revision: EstadoRevisionPrecios;
   /** Reclamación de intereses de demora: reclamada → cobrada | anulada. */
   late_interest_claim: EstadoReclamacionDemora;
+  /** Oportunidad comercial (Fase 68): prospecto → estudio → presentada → adjudicada | perdida, o descartada. */
+  opportunity: EtapaOportunidad;
+  /** Versión de una oferta: borrador → presentada → adjudicada | perdida, o sustituida. */
+  bid: EstadoOferta;
 }
 
 export type EntidadConEstado = keyof EstadoPorEntidad;
@@ -473,6 +483,10 @@ function tablaDe(entidad: EntidadConEstado): Record<string, readonly string[]> {
       return REVISION_PRECIOS_TRANSITIONS;
     case 'late_interest_claim':
       return RECLAMACION_DEMORA_TRANSITIONS;
+    case 'opportunity':
+      return OPORTUNIDAD_TRANSITIONS;
+    case 'bid':
+      return OFERTA_TRANSITIONS;
   }
 }
 

@@ -6178,6 +6178,8 @@ export const approvalOperationEnum = pgEnum('approval_operation', [
   // Fase 22 (0086): umbrales P2P por empresa en solicitudes y hojas de servicio.
   'solicitud_compra',
   'hoja_servicio',
+  // Fase 68 (0131): oferta comercial por importe, al presentarla.
+  'oferta',
 ]);
 
 // Jerarquía de aprobación de `@erp/shared` (`ROLES_APROBADOR`, menor a mayor).

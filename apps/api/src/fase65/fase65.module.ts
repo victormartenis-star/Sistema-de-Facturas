@@ -16,5 +16,6 @@ import { GestionEconomiaObraService } from './gestion.service';
     EconomiaObraService,
     GestionEconomiaObraService,
   ],
+  exports: [EconomiaObraService],
 })
 export class Fase65Module {}

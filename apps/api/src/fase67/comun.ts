@@ -22,8 +22,8 @@ interface Cambio<T> {
 }
 
 /**
- * Escritura de la Fase 67: idempotencia obligatoria (24 h), cerrojo por
- * empresa y auditoría en la misma transacción.
+ * Escritura de la Fase 67 (y de la 68, con `fase`): idempotencia obligatoria
+ * (24 h), cerrojo por empresa y auditoría en la misma transacción.
  */
 export function escribir67<T>(
   dbs: DbService,
@@ -36,6 +36,7 @@ export function escribir67<T>(
     clave: string | undefined;
     version?: number;
     cerrojo: string;
+    fase?: 67 | 68;
   },
   ejecutar: (tx: Tx, companyId: string, userId: string) => Promise<Cambio<T>>,
 ) {
@@ -47,7 +48,7 @@ export function escribir67<T>(
   const { userId, companyId } = dbs.getContext();
   return dbs.db.transaction(async (tx) => {
     await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtext(${`fase67:${companyId}:${o.cerrojo}`}))`,
+      sql`select pg_advisory_xact_lock(hashtext(${`fase${o.fase ?? 67}:${companyId}:${o.cerrojo}`}))`,
     );
     const idem = await reservarIdempotenciaTx(tx, {
       companyId,
@@ -74,7 +75,7 @@ export function escribir67<T>(
         action: c.anterior ? 'update' : 'create',
         oldData: c.anterior ? dto55(c.anterior) : undefined,
         newData: dto,
-        meta: { fase: 67, ...c.meta },
+        meta: { fase: o.fase ?? 67, ...c.meta },
       });
     return dto;
   });

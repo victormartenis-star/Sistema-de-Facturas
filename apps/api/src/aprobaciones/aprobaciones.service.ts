@@ -24,11 +24,13 @@ import {
   approvalRules,
   approvalSteps,
   auditLog,
+  bids,
   certificacionesSubcontrata,
   contacts,
   contratosSubcontrata,
   invoiceLines,
   invoices,
+  opportunities,
   projects,
   purchaseOrders,
   purchaseRequisitionLines,
@@ -409,6 +411,28 @@ export class AprobacionesService {
           referencia: h.numero,
           importe: h.importe,
           projectId: h.projectId,
+        };
+      }
+    } else if (operacion === 'oferta') {
+      // Fase 68: oferta comercial por su precio de venta; aún no tiene obra.
+      const [o] = await ex
+        .select({
+          codigo: opportunities.code,
+          numero: bids.number,
+          venta: bids.saleCents,
+          projectId: bids.projectId,
+        })
+        .from(bids)
+        .innerJoin(opportunities, eq(opportunities.id, bids.opportunityId))
+        .where(and(eq(bids.id, id), eq(bids.companyId, companyId)))
+        .limit(1);
+      if (o) {
+        doc = {
+          operacion,
+          id,
+          referencia: `${o.codigo} · v${o.numero}`,
+          importe: centsToNumeric(o.venta),
+          projectId: o.projectId,
         };
       }
     } else {

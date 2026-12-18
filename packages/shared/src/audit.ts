@@ -218,6 +218,12 @@ export const AUDIT_ENTITY_TYPES = [
   'price_revision',
   'contractor_classification',
   'late_interest_claim',
+  // Fase 68: comercial.
+  'opportunity',
+  'bid',
+  'bid_competitor',
+  'tender',
+  'commercial_settings',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 

@@ -37,6 +37,7 @@ export const OPERACIONES_APROBACION = [
   'liberacion_retencion',
   'solicitud_compra',
   'hoja_servicio',
+  'oferta',
 ] as const satisfies readonly OperacionAprobacion[];
 
 /**
@@ -58,6 +59,7 @@ export const OPERACION_APROBACION_LABELS: Record<OperacionAprobacion, string> =
     liberacion_retencion: 'Liberación o sustitución de retenciones',
     solicitud_compra: 'Solicitud de compra (umbral P2P)',
     hoja_servicio: 'Hoja de entrada de servicios (umbral P2P)',
+    oferta: 'Oferta comercial',
   };
 
 /** Qué paso queda retenido sin aprobación, por operación. */
@@ -69,6 +71,7 @@ export const PUERTA_APROBACION_LABELS: Record<OperacionAprobacion, string> = {
   liberacion_retencion: 'ejecutar la liberación (adelanta los vencimientos)',
   solicitud_compra: 'aprobar la solicitud de compra',
   hoja_servicio: 'aceptar la hoja de servicios (conformidad)',
+  oferta: 'presentar la oferta al cliente',
 };
 
 // `ROLES_APROBADOR`, `RolAprobador`, `NIVEL_ROL_APROBADOR` y

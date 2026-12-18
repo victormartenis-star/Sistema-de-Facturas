@@ -1575,7 +1575,9 @@ export type OperacionAprobacion =
   /** Fase 22: umbral P2P de la solicitud de compra (al aprobarla). */
   | 'solicitud_compra'
   /** Fase 22: umbral P2P de la hoja de entrada de servicios (al aceptarla). */
-  | 'hoja_servicio';
+  | 'hoja_servicio'
+  /** Fase 68: oferta comercial por importe (al presentarla). */
+  | 'oferta';
 
 // `RolAprobador` y `NIVEL_ROL_APROBADOR` viven en `./roles`.
 
