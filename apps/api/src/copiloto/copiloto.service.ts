@@ -12,7 +12,10 @@ import type {
   ResumenVinculadasDto,
   SituacionUmbralesDto,
   SolicitudAuditoriaDto,
+  AlertaCompraDto,
+  BancoPreciosDto,
   CarteraObrasDto,
+  IndicadoresComprasDto,
   EconomiaObraDto,
   RentabilidadObrasDto,
   RiesgoObraDto,
@@ -212,6 +215,41 @@ const TOOLS: Anthropic.Tool[] = [
     name: 'cartera_y_riesgos_obras',
     description:
       'Vista de todas las obras: cartera pendiente y meses de cartera, margen a fin de obra por tipología y cliente, y avisos de riesgo abiertos o reconocidos. Sirve para preparar el comité mensual o «¿qué obras pierden dinero?». Importes en céntimos, márgenes en puntos básicos y mesesCartera en centésimas de mes (480 = 4,8 meses). La cartera es del mes pedido; los avisos (avisosHoy) son los vigentes hoy. Solo informa: reconocer avisos, congelar el comité o aprobar un cierre lo hace una persona.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        periodo: {
+          type: 'string',
+          description: 'Mes AAAA-MM; el actual si se omite',
+        },
+      },
+    },
+  },
+  {
+    name: 'precio_de_mercado',
+    description:
+      'Precios del banco propio para un concepto: los adjudicados en comparativos y peticiones de ofertas y las altas manuales, con su mediana, mínimo y máximo si se da la unidad, y actualizados con una serie de índices si se da. Sirve para «¿a cuánto compramos el m3 de hormigón?» o «¿es caro este precio?». Importes en céntimos. Solo informa: dar de alta o anular precios lo hace una persona.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        q: { type: 'string', description: 'Texto del concepto' },
+        unidad: {
+          type: 'string',
+          description:
+            'Unidad exacta (m3, m2, ud, h…); sin ella no hay referencia',
+        },
+        serie: {
+          type: 'string',
+          description: 'Serie de índices para llevar los precios a hoy',
+        },
+      },
+      required: ['q'],
+    },
+  },
+  {
+    name: 'cuadro_compras',
+    description:
+      'Cuadro de compras de un mes y alertas de hoy: ahorro de contratación (presupuesto de coste menos lo adjudicado) por obra y en total, disciplina de ofertas (al menos 3 y la más barata, o excepción aprobada), concentración de proveedores a 12 meses con HHI y rappel devengado de los acuerdos marco; alertas de lotes sin justificar, precios fuera de mercado, proveedores no homologados y dependencia alta. Importes en céntimos; ahorro, cuotas y HHI en puntos básicos. Solo informa: aprobar excepciones, firmar acuerdos o cerrar el mes lo hace una persona.',
     input_schema: {
       type: 'object',
       properties: {
@@ -725,6 +763,67 @@ export class CopilotoService {
               valor: a.valor,
               umbral: a.umbral,
             })),
+        };
+      }
+
+      case 'precio_de_mercado': {
+        const p: Record<string, string> = { q: String(input.q ?? '') };
+        if (input.unidad) p.unidad = String(input.unidad);
+        if (input.serie) p.serie = String(input.serie);
+        const b = (await this.callApi(
+          `/compras/banco-precios?${new URLSearchParams(p)}`,
+          accessToken,
+        )) as BancoPreciosDto;
+        return {
+          referencia: b.referencia,
+          serie: b.serie,
+          sinIndice: b.sinIndice,
+          precios: b.items.length,
+          recortado: b.recortado,
+          // Los 20 más recientes bastan para citar ejemplos.
+          ultimos: b.items.slice(0, 20).map((i) => ({
+            concepto: i.concepto,
+            unidad: i.unidad,
+            fecha: i.fecha,
+            origen: i.origen,
+            precio: i.precioCentimos,
+            actualizado: i.precioActualizadoCentimos,
+            proveedor: i.proveedor?.nombre ?? null,
+            obra: i.obra?.codigo ?? null,
+          })),
+        };
+      }
+
+      case 'cuadro_compras': {
+        const qs = input.periodo
+          ? `?${new URLSearchParams({ periodo: String(input.periodo) })}`
+          : '';
+        const [k, alertas] = (await Promise.all([
+          this.callApi(`/compras/indicadores${qs}`, accessToken),
+          this.callApi('/compras/alertas', accessToken),
+        ])) as [IndicadoresComprasDto, AlertaCompraDto[]];
+        return {
+          periodo: k.periodo,
+          cerrado: k.cerrado,
+          ahorro: k.ahorro,
+          porObra: k.porObra,
+          disciplina: k.disciplina,
+          lotesSinJustificar: k.lotes
+            .filter((l) => l.disciplina.sinJustificar.length)
+            .map((l) => ({
+              obra: l.codigoObra,
+              titulo: l.titulo,
+              ofertas: l.disciplina.numeroOfertas,
+              incumple: l.disciplina.sinJustificar,
+            })),
+          concentracion: {
+            totalCents: k.concentracion.totalCents,
+            hhi: k.concentracion.hhi,
+            top10Pb: k.concentracion.top10Pb,
+            top: k.concentracion.top.map(({ contactId: _c, ...t }) => t),
+          },
+          acuerdos: k.acuerdos,
+          alertasHoy: alertas,
         };
       }
 

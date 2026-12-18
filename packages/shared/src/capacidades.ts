@@ -118,6 +118,8 @@ export const RECURSOS_UI = [
   'economia_obra',
   /** Comentarios del comité de obras y reconocer avisos (Fase 65): dirección y jefe de obra, en sus obras. */
   'comite_obra',
+  /** Compra estratégica (Opción 4 · Fase 66): banco de precios, índices, evaluaciones, acuerdos marco y excepciones admin, gerente y administración; activar o cancelar acuerdos, decidir excepciones y cerrar el mes solo admin y gerente. */
+  'compra_estrategica',
 ] as const;
 export type RecursoUi = (typeof RECURSOS_UI)[number];
 
@@ -145,6 +147,7 @@ export function can(
     (recurso === 'devengo_intereses_poliza' && accion === 'cambiarEstado') ||
     (recurso === 'devengo_cierre' && accion === 'cambiarEstado') ||
     (recurso === 'economia_obra' && accion === 'cambiarEstado') ||
+    (recurso === 'compra_estrategica' && accion === 'cambiarEstado') ||
     recurso === 'control_analitico' ||
     recurso === 'tarifa_interna' ||
     recurso === 'cae' ||
@@ -182,7 +185,8 @@ export function can(
     recurso === 'revaloracion_divisas' ||
     recurso === 'devengo_intereses_poliza' ||
     recurso === 'devengo_cierre' ||
-    recurso === 'economia_obra';
+    recurso === 'economia_obra' ||
+    recurso === 'compra_estrategica';
   if (restringida) return tieneRol(rol, ROLES_RECTIFICAR);
   return true;
 }

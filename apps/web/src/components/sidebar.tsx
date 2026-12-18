@@ -156,6 +156,12 @@ const GESTION: NavItem[] = [
     icon: IconEuro,
     roles: ROLES_INTERNOS,
   },
+  {
+    href: '/compras-estrategicas',
+    label: 'Compra estratégica',
+    icon: IconClipboard,
+    roles: ROLES_INTERNOS,
+  },
   { href: '/contabilidad', label: 'Contabilidad', icon: IconCalculator },
   {
     href: '/analisis-financiero',

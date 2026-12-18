@@ -16,6 +16,16 @@ import {
   parteVinculadaDtoSchema,
   partesVinculadasDtoSchema,
   carteraObrasDtoSchema,
+  acuerdoMarcoConRappelDtoSchema,
+  acuerdoMarcoDtoSchema,
+  alertasComprasDtoSchema,
+  bancoPreciosDtoSchema,
+  evaluacionProveedorDtoSchema,
+  excepcionCompraDtoSchema,
+  indicadoresComprasDtoSchema,
+  indicePrecioDtoSchema,
+  precioBancoDtoSchema,
+  sincronizacionBancoDtoSchema,
   cierreObraDtoSchema,
   cierreOPropuestaObraDtoSchema,
   comentarioComiteDtoSchema,
@@ -35,6 +45,15 @@ import {
   type CrearParteVinculadaInput,
   type PerfilEconomicoObraInput,
   type RiesgosObraQuery,
+  type AcuerdoMarcoInput,
+  type AcuerdosMarcoQuery,
+  type BancoPreciosQuery,
+  type DecidirExcepcionInput,
+  type EvaluacionProveedorInput,
+  type ExcepcionCompraInput,
+  type ExcepcionesCompraQuery,
+  type IndicePrecioInput,
+  type PrecioManualInput,
   type DecidirContratoSocioInput,
   type DecidirExpedienteValorInput,
   type DecidirInteresesInput,
@@ -6824,5 +6843,138 @@ export const planesCosteApi = {
     request<ControlPreventivoPlanDto>(
       '/planes-coste/control-preventivo',
       postCo(input),
+    ),
+};
+
+/** Fase 66: banco de precios, cuadro de compras, evaluaciones y acuerdos marco. */
+const enviar66 = <T>(
+  dto: Lector<T>,
+  method: 'POST' | 'PUT',
+  ruta: string,
+  clave: string,
+  d: object = {},
+  version?: number,
+) =>
+  leer55(dto, `/compras/${ruta}`, {
+    ...escritura56(clave, d, version),
+    method,
+  });
+export const compraEstrategicaApi = {
+  banco: (q: BancoPreciosQuery) =>
+    leer55(bancoPreciosDtoSchema, `/compras/banco-precios${qs(q)}`),
+  indices: (serie: string) =>
+    leer55(indicePrecioDtoSchema.array(), `/compras/indices/${serie}`),
+  indicadores: (periodo?: string) =>
+    leer55(
+      indicadoresComprasDtoSchema,
+      `/compras/indicadores${qs({ periodo })}`,
+    ),
+  alertas: () => leer55(alertasComprasDtoSchema, '/compras/alertas'),
+  evaluaciones: (proveedorId: string) =>
+    leer55(
+      evaluacionProveedorDtoSchema.array(),
+      `/compras/proveedores/${proveedorId}/evaluaciones`,
+    ),
+  acuerdos: (q: AcuerdosMarcoQuery = {}) =>
+    leer55(
+      acuerdoMarcoConRappelDtoSchema.array(),
+      `/compras/acuerdos-marco${qs(q)}`,
+    ),
+  excepciones: (q: ExcepcionesCompraQuery = {}) =>
+    leer55(excepcionCompraDtoSchema.array(), `/compras/excepciones${qs(q)}`),
+  altaPrecio: (d: PrecioManualInput, clave: string) =>
+    enviar66(precioBancoDtoSchema, 'POST', 'banco-precios', clave, d),
+  anularPrecio: (id: string, motivo: string, version: number, clave: string) =>
+    enviar66(
+      precioBancoDtoSchema,
+      'POST',
+      `banco-precios/${id}/anular`,
+      clave,
+      { motivo },
+      version,
+    ),
+  sincronizar: (clave: string) =>
+    enviar66(
+      sincronizacionBancoDtoSchema,
+      'POST',
+      'banco-precios/sincronizar',
+      clave,
+    ),
+  /** Sin versión, la primera vez. */
+  fijarIndice: (
+    serie: string,
+    periodo: string,
+    d: IndicePrecioInput,
+    version: number | undefined,
+    clave: string,
+  ) =>
+    enviar66(
+      indicePrecioDtoSchema,
+      'PUT',
+      `indices/${serie}/${periodo}`,
+      clave,
+      d,
+      version,
+    ),
+  evaluar: (proveedorId: string, d: EvaluacionProveedorInput, clave: string) =>
+    enviar66(
+      evaluacionProveedorDtoSchema,
+      'POST',
+      `proveedores/${proveedorId}/evaluaciones`,
+      clave,
+      d,
+    ),
+  crearAcuerdo: (d: AcuerdoMarcoInput, clave: string) =>
+    enviar66(acuerdoMarcoDtoSchema, 'POST', 'acuerdos-marco', clave, d),
+  editarAcuerdo: (
+    id: string,
+    d: AcuerdoMarcoInput,
+    version: number,
+    clave: string,
+  ) =>
+    enviar66(
+      acuerdoMarcoDtoSchema,
+      'PUT',
+      `acuerdos-marco/${id}`,
+      clave,
+      d,
+      version,
+    ),
+  cambiarAcuerdo: (
+    id: string,
+    accion: 'activar' | 'cancelar',
+    version: number,
+    clave: string,
+  ) =>
+    enviar66(
+      acuerdoMarcoDtoSchema,
+      'POST',
+      `acuerdos-marco/${id}/${accion}`,
+      clave,
+      {},
+      version,
+    ),
+  pedirExcepcion: (d: ExcepcionCompraInput, clave: string) =>
+    enviar66(excepcionCompraDtoSchema, 'POST', 'excepciones', clave, d),
+  decidirExcepcion: (
+    id: string,
+    d: DecidirExcepcionInput,
+    version: number,
+    clave: string,
+  ) =>
+    enviar66(
+      excepcionCompraDtoSchema,
+      'POST',
+      `excepciones/${id}/decidir`,
+      clave,
+      d,
+      version,
+    ),
+  cerrarMes: (periodo: string, clave: string) =>
+    enviar66(
+      indicadoresComprasDtoSchema,
+      'POST',
+      `indicadores/${periodo}/cerrar`,
+      clave,
     ),
 };
