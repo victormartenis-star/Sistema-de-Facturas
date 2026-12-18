@@ -41,6 +41,7 @@ export default defineConfig({
     './src/schema-fase64.ts',
     './src/schema-fase60.ts',
     './src/schema-fase65.ts',
+    './src/schema-fase66.ts',
   ],
   out: './drizzle',
   dbCredentials: {

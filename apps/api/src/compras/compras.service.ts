@@ -113,6 +113,7 @@ import { InvoicesService } from '../invoices/invoices.service';
 import { PurchaseOrdersService } from '../purchase-orders/purchase-orders.service';
 import { cantidadesPorLinea, cuadreDeFactura } from './cuadre';
 import { hojasServicioDto } from './hojas-servicio';
+import { registrarAdjudicacionEnBanco } from '../fase66/banco';
 
 /** Traduce el rechazo de una regla pura de compras a RFC 7807 (422). */
 function regla<T>(fn: () => T): T {
@@ -1068,6 +1069,13 @@ export class ComprasService {
         'adjudicada',
         {},
         r.version,
+      );
+      // Fase 66: cada adjudicación queda en el banco de precios.
+      await registrarAdjudicacionEnBanco(
+        tx,
+        r.companyId,
+        this.dbs.getContext().userId,
+        { peticionId: r.id },
       );
       await this.audit.registrar(tx, {
         entityType: 'purchase_rfq',

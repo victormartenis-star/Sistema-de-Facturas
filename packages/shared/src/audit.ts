@@ -207,6 +207,12 @@ export const AUDIT_ENTITY_TYPES = [
   'project_economics_snapshot',
   'project_risk_flag',
   'project_closeout',
+  'price_bank_item',
+  'price_bank_index',
+  'supplier_evaluation',
+  'framework_agreement',
+  'procurement_exception',
+  'procurement_kpis_monthly',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 

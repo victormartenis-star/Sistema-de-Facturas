@@ -904,6 +904,13 @@
       "when": 1797590104320,
       "tag": "0128_fase65_rentabilidad_obra",
       "breakpoints": true
+    },
+    {
+      "idx": 129,
+      "version": "7",
+      "when": 1797597134300,
+      "tag": "0129_fase66_compra_estrategica",
+      "breakpoints": true
     }
   ]
 }

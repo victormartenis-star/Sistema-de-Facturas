@@ -8,6 +8,12 @@
  */
 
 import type { BudgetStatus } from './budgets';
+import {
+  ACUERDO_MARCO_TRANSITIONS,
+  EXCEPCION_COMPRA_TRANSITIONS,
+  type EstadoAcuerdoMarco,
+  type EstadoExcepcionCompra,
+} from './fase66';
 import { BUDGET_TRANSITIONS } from './budgets';
 import type { CertStatus } from './certifications';
 import { CERT_TRANSITIONS } from './certifications';
@@ -282,6 +288,10 @@ export interface EstadoPorEntidad {
   project_risk_flag: EstadoRiesgoObra;
   /** Ficha de cierre de obra: borrador → aprobada. */
   project_closeout: EstadoCierreObra;
+  /** Acuerdo marco con proveedor (Fase 66): borrador → vigente → cancelado. */
+  framework_agreement: EstadoAcuerdoMarco;
+  /** Excepción a la disciplina de ofertas: pendiente → aprobada | rechazada. */
+  procurement_exception: EstadoExcepcionCompra;
 }
 
 export type EntidadConEstado = keyof EstadoPorEntidad;
@@ -439,6 +449,10 @@ function tablaDe(entidad: EntidadConEstado): Record<string, readonly string[]> {
       return RIESGO_OBRA_TRANSITIONS;
     case 'project_closeout':
       return CIERRE_OBRA_TRANSITIONS;
+    case 'framework_agreement':
+      return ACUERDO_MARCO_TRANSITIONS;
+    case 'procurement_exception':
+      return EXCEPCION_COMPRA_TRANSITIONS;
   }
 }
 

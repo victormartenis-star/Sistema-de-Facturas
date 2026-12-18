@@ -43,6 +43,7 @@ import {
 } from '@erp/shared';
 import { AuditService } from '../../audit/audit.service';
 import { DbService } from '../../db/db.service';
+import { registrarAdjudicacionEnBanco } from '../../fase66/banco';
 
 function toDto(
   row: Comparativo,
@@ -509,6 +510,13 @@ export class ComparativosService {
         })
         .where(eq(comparativos.id, comparativo.id))
         .returning();
+      // Fase 66: cada adjudicación queda en el banco de precios.
+      await registrarAdjudicacionEnBanco(
+        tx,
+        companyId,
+        this.dbs.getContext().userId,
+        { comparativoId: comparativo.id },
+      );
       await this.audit.registrar(tx, [
         {
           // Fase 17: el pedido nacido de la adjudicación también deja su
