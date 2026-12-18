@@ -15,6 +15,17 @@ import {
   operacionesVinculadasDtoSchema,
   parteVinculadaDtoSchema,
   partesVinculadasDtoSchema,
+  carteraObrasDtoSchema,
+  cierreObraDtoSchema,
+  cierreOPropuestaObraDtoSchema,
+  comentarioComiteDtoSchema,
+  comiteObrasDtoSchema,
+  congelacionComiteDtoSchema,
+  economiaObraDtoSchema,
+  evaluacionRiesgosObraDtoSchema,
+  perfilEconomicoObraDtoSchema,
+  rentabilidadObrasDtoSchema,
+  riesgoObraDtoSchema,
   resumenVinculadasDtoSchema,
   type CerrarParteVinculadaInput,
   type ClasificarOperacionVinculadaInput,
@@ -22,6 +33,8 @@ import {
   type CrearExpedienteValorInput,
   type CrearOperacionVinculadaInput,
   type CrearParteVinculadaInput,
+  type PerfilEconomicoObraInput,
+  type RiesgosObraQuery,
   type DecidirContratoSocioInput,
   type DecidirExpedienteValorInput,
   type DecidirInteresesInput,
@@ -3610,6 +3623,125 @@ export const vinculadasApi = {
       `intereses/${id}`,
       clave,
       d,
+      version,
+    ),
+};
+
+/** Fase 65: rentabilidad integral por obra, comité mensual y cierre. */
+const enviar65 = <T>(
+  dto: Lector<T>,
+  method: 'POST' | 'PUT',
+  ruta: string,
+  clave: string,
+  d: object = {},
+  version?: number,
+) =>
+  leer55(dto, `/obras/${ruta}`, {
+    ...escritura56(clave, d, version),
+    method,
+  });
+const deMes = (periodo?: string) => qs({ periodo });
+export const economiaObraApi = {
+  ficha: (projectId: string, periodo?: string) =>
+    leer55(
+      economiaObraDtoSchema,
+      `/obras/${projectId}/economia${deMes(periodo)}`,
+    ),
+  cartera: (periodo?: string) =>
+    leer55(carteraObrasDtoSchema, `/obras/economia/cartera${deMes(periodo)}`),
+  rentabilidad: (periodo?: string) =>
+    leer55(
+      rentabilidadObrasDtoSchema,
+      `/obras/economia/rentabilidad${deMes(periodo)}`,
+    ),
+  riesgos: (q: RiesgosObraQuery = {}) =>
+    leer55(riesgoObraDtoSchema.array(), `/obras/economia/riesgos${qs(q)}`),
+  comite: (periodo: string) =>
+    leer55(comiteObrasDtoSchema, `/obras/economia/comite/${periodo}`),
+  cierre: (projectId: string) =>
+    leer55(
+      cierreOPropuestaObraDtoSchema,
+      `/obras/${projectId}/economia/cierre`,
+    ),
+  /** Sin versión, la primera vez. */
+  fijarPerfil: (
+    projectId: string,
+    d: PerfilEconomicoObraInput,
+    version: number | undefined,
+    clave: string,
+  ) =>
+    enviar65(
+      perfilEconomicoObraDtoSchema,
+      'PUT',
+      `${projectId}/economia/perfil`,
+      clave,
+      d,
+      version,
+    ),
+  evaluarRiesgos: (clave: string) =>
+    enviar65(
+      evaluacionRiesgosObraDtoSchema,
+      'POST',
+      'economia/riesgos/evaluar',
+      clave,
+    ),
+  reconocerRiesgo: (
+    id: string,
+    motivo: string,
+    version: number,
+    clave: string,
+  ) =>
+    enviar65(
+      riesgoObraDtoSchema,
+      'POST',
+      `economia/riesgos/${id}/reconocer`,
+      clave,
+      { motivo },
+      version,
+    ),
+  comentar: (
+    projectId: string,
+    periodo: string,
+    comentario: string,
+    version: number | undefined,
+    clave: string,
+  ) =>
+    enviar65(
+      comentarioComiteDtoSchema,
+      'PUT',
+      `${projectId}/economia/comite/${periodo}/comentario`,
+      clave,
+      { comentario },
+      version,
+    ),
+  congelarComite: (periodo: string, clave: string) =>
+    enviar65(
+      congelacionComiteDtoSchema,
+      'POST',
+      `economia/comite/${periodo}`,
+      clave,
+    ),
+  guardarCierre: (
+    projectId: string,
+    lecciones: string,
+    version: number | undefined,
+    clave: string,
+  ) =>
+    enviar65(
+      cierreObraDtoSchema,
+      'PUT',
+      `${projectId}/economia/cierre`,
+      clave,
+      { lecciones },
+      version,
+    ),
+  aprobarCierre: (projectId: string, version: number, clave: string) =>
+    enviar65(
+      cierreObraDtoSchema,
+      'POST',
+      `${projectId}/economia/cierre/aprobar`,
+      clave,
+      {},
       version,
     ),
 };

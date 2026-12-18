@@ -114,6 +114,10 @@ export const RECURSOS_UI = [
   'devengo_intereses_poliza',
   /** Devengos del cierre mensual y ajustes de EBITDA (Opción 4 · Fase 56): preparar, proponer y fijar parámetros admin, gerente y administración; decidir solo admin y gerente. */
   'devengo_cierre',
+  /** Economía de obra (Opción 4 · Fase 65): perfil, evaluar avisos y preparar el cierre admin, gerente y administración; congelar el comité y aprobar el cierre solo admin y gerente. */
+  'economia_obra',
+  /** Comentarios del comité de obras y reconocer avisos (Fase 65): dirección y jefe de obra, en sus obras. */
+  'comite_obra',
 ] as const;
 export type RecursoUi = (typeof RECURSOS_UI)[number];
 
@@ -140,6 +144,7 @@ export function can(
     (recurso === 'revaloracion_divisas' && accion === 'cambiarEstado') ||
     (recurso === 'devengo_intereses_poliza' && accion === 'cambiarEstado') ||
     (recurso === 'devengo_cierre' && accion === 'cambiarEstado') ||
+    (recurso === 'economia_obra' && accion === 'cambiarEstado') ||
     recurso === 'control_analitico' ||
     recurso === 'tarifa_interna' ||
     recurso === 'cae' ||
@@ -147,7 +152,8 @@ export function can(
     recurso === 'regla_liquidacion'
   )
     return tieneRol(rol, ROLES_DIRECCION);
-  if (recurso === 'personal_obra') return tieneRol(rol, ROLES_DIRECCION_Y_OBRA);
+  if (recurso === 'personal_obra' || recurso === 'comite_obra')
+    return tieneRol(rol, ROLES_DIRECCION_Y_OBRA);
   const restringida =
     (accion === 'rectificar' &&
       (recurso === 'factura' || recurso === 'certificacion')) ||
@@ -175,7 +181,8 @@ export function can(
     recurso === 'cierre_copa' ||
     recurso === 'revaloracion_divisas' ||
     recurso === 'devengo_intereses_poliza' ||
-    recurso === 'devengo_cierre';
+    recurso === 'devengo_cierre' ||
+    recurso === 'economia_obra';
   if (restringida) return tieneRol(rol, ROLES_RECTIFICAR);
   return true;
 }

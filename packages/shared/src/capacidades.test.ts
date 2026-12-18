@@ -46,6 +46,8 @@ describe('can', () => {
                 (r === 'revaloracion_divisas' && a === 'cambiarEstado') ||
                 (r === 'devengo_intereses_poliza' && a === 'cambiarEstado') ||
                 (r === 'devengo_cierre' && a === 'cambiarEstado') ||
+                (r === 'economia_obra' && a === 'cambiarEstado') ||
+                r === 'comite_obra' ||
                 r === 'control_analitico' ||
                 r === 'tarifa_interna' ||
                 r === 'cae' ||

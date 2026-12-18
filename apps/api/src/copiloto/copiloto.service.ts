@@ -12,6 +12,10 @@ import type {
   ResumenVinculadasDto,
   SituacionUmbralesDto,
   SolicitudAuditoriaDto,
+  CarteraObrasDto,
+  EconomiaObraDto,
+  RentabilidadObrasDto,
+  RiesgoObraDto,
 } from '@erp/shared';
 import { DbService } from '../db/db.service';
 
@@ -186,6 +190,36 @@ const TOOLS: Anthropic.Tool[] = [
         ejercicio: { type: 'number', description: 'Ejercicio a consultar' },
       },
       required: ['ejercicio'],
+    },
+  },
+  {
+    name: 'rentabilidad_obra',
+    description:
+      'Margen de una obra al cierre de un mes: cascada (estudio, contratado, objetivo, real y fin de obra), producción ejecutada, certificada, facturada y cobrada, cartera pendiente, CPI/SPI, provisión por pérdidas y avisos. Sirve para «¿cómo va el margen de la obra?» o «¿qué le queda por ejecutar?». Importes en céntimos, márgenes en puntos básicos, CPI y SPI ×10 000. Los modificados aprobados no suman al contrato.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        projectId: { type: 'string', description: 'UUID de la obra' },
+        periodo: {
+          type: 'string',
+          description: 'Mes AAAA-MM; el actual si se omite',
+        },
+      },
+      required: ['projectId'],
+    },
+  },
+  {
+    name: 'cartera_y_riesgos_obras',
+    description:
+      'Vista de todas las obras: cartera pendiente y meses de cartera, margen a fin de obra por tipología y cliente, y avisos de riesgo abiertos o reconocidos. Sirve para preparar el comité mensual o «¿qué obras pierden dinero?». Importes en céntimos, márgenes en puntos básicos y mesesCartera en centésimas de mes (480 = 4,8 meses). La cartera es del mes pedido; los avisos (avisosHoy) son los vigentes hoy. Solo informa: reconocer avisos, congelar el comité o aprobar un cierre lo hace una persona.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        periodo: {
+          type: 'string',
+          description: 'Mes AAAA-MM; el actual si se omite',
+        },
+      },
     },
   },
   {
@@ -622,6 +656,75 @@ export class CopilotoService {
             vencimiento: x.vencimiento,
             estado: x.estado,
           })),
+        };
+      }
+
+      case 'rentabilidad_obra': {
+        const qs = input.periodo
+          ? `?${new URLSearchParams({ periodo: String(input.periodo) })}`
+          : '';
+        const f = (await this.callApi(
+          `/obras/${encodeURIComponent(String(input.projectId))}/economia${qs}`,
+          accessToken,
+        )) as EconomiaObraDto;
+        // Sin las curvas mes a mes: el modelo necesita el último punto.
+        return {
+          obra: {
+            codigo: f.obra.codigo,
+            nombre: f.obra.nombre,
+            estado: f.obra.estado,
+          },
+          periodo: f.periodo,
+          corte: f.corte,
+          tipologia: f.perfil?.tipologia ?? null,
+          magnitudes: f.magnitudes,
+          cascada: f.cascada,
+          margenFinObra: f.margenFinObra,
+          cartera: {
+            pendiente: f.cartera.pendiente,
+            margenPendiente: f.cartera.margenPendiente,
+          },
+          produccionDoceMeses: f.produccionDoceMeses,
+          evm: f.evm,
+          provision: f.provision,
+          avisos: f.avisos,
+          modificadosAprobados: f.modificadosAprobados,
+          notas: f.notas,
+        };
+      }
+
+      case 'cartera_y_riesgos_obras': {
+        const qs = input.periodo
+          ? `?${new URLSearchParams({ periodo: String(input.periodo) })}`
+          : '';
+        const [c, r, avisos] = (await Promise.all([
+          this.callApi(`/obras/economia/cartera${qs}`, accessToken),
+          this.callApi(`/obras/economia/rentabilidad${qs}`, accessToken),
+          this.callApi('/obras/economia/riesgos', accessToken),
+        ])) as [CarteraObrasDto, RentabilidadObrasDto, RiesgoObraDto[]];
+        return {
+          periodo: c.periodo,
+          corte: c.corte,
+          total: { ...c.total, calendario: undefined },
+          obras: c.obras.map((o) => ({
+            codigo: o.obra.codigo,
+            nombre: o.obra.nombre,
+            contrato: o.contrato,
+            cartera: o.cartera.pendiente,
+            margenFinObra: o.margenFinObra,
+          })),
+          porTipologia: r.porTipologia,
+          porCliente: r.porCliente.map(({ clave: _c, ...g }) => g),
+          avisosHoy: avisos
+            .filter((a) => a.estado !== 'resuelta')
+            .map((a) => ({
+              obra: a.codigo,
+              tipo: a.tipo,
+              severidad: a.severidad,
+              estado: a.estado,
+              valor: a.valor,
+              umbral: a.umbral,
+            })),
         };
       }
 

@@ -89,6 +89,8 @@ export function escribir65<T>(
     cerrojo: string;
     /** Obra que debe seguir siendo accesible, también al repetir. */
     obra?: string;
+    /** Otra comprobación de acceso que también vale para las repeticiones. */
+    acceso?: (tx: Tx) => Promise<void>;
   },
   ejecutar: (tx: Tx, companyId: string, userId: string) => Promise<Cambio<T>>,
 ) {
@@ -104,6 +106,7 @@ export function escribir65<T>(
       sql`select pg_advisory_xact_lock(hashtext(${`economia-obra:${companyId}:${o.cerrojo}`}))`,
     );
     if (o.obra) await exigirObraAccesible(dbs, o.obra, { tx });
+    if (o.acceso) await o.acceso(tx);
     const idem = await reservarIdempotenciaTx(tx, {
       companyId,
       userId,

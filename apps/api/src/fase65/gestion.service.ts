@@ -509,6 +509,21 @@ export class GestionEconomiaObraService {
         clave,
         version,
         cerrojo: 'riesgos',
+        // El aviso ha de seguir siendo de una obra visible, también al repetir.
+        acceso: async (tx) => {
+          const [f] = await tx
+            .select({ projectId: projectRiskFlags.projectId })
+            .from(projectRiskFlags)
+            .where(
+              and(
+                eq(projectRiskFlags.companyId, this.dbs.getCompanyId()),
+                eq(projectRiskFlags.id, id),
+              ),
+            );
+          const accesibles = await this.dbs.getObrasAccesibles(tx);
+          if (!f || (accesibles !== null && !accesibles.includes(f.projectId)))
+            throw noEncontradoRiesgo();
+        },
       },
       async (tx, companyId, userId) => {
         const [antes] = await tx
@@ -521,12 +536,7 @@ export class GestionEconomiaObraService {
             ),
           )
           .for('no key update');
-        const accesibles = await this.dbs.getObrasAccesibles(tx);
-        if (
-          !antes ||
-          (accesibles !== null && !accesibles.includes(antes.projectId))
-        )
-          throw noEncontradoRiesgo();
+        if (!antes) throw noEncontradoRiesgo();
         verificarVersion(antes.version, version);
         if (antes.status !== 'abierta')
           throw conflicto(

@@ -150,6 +150,12 @@ const GESTION: NavItem[] = [
     label: 'Analítica ejecutiva (EVM)',
     icon: IconTrendingUp,
   },
+  {
+    href: '/economia-obras',
+    label: 'Economía de obras',
+    icon: IconEuro,
+    roles: ROLES_INTERNOS,
+  },
   { href: '/contabilidad', label: 'Contabilidad', icon: IconCalculator },
   {
     href: '/analisis-financiero',
