@@ -174,6 +174,12 @@ const GESTION: NavItem[] = [
     icon: IconTrendingUp,
     roles: ROLES_LECTURA_ADMINISTRACION,
   },
+  {
+    href: '/plan-financiero',
+    label: 'Plan financiero',
+    icon: IconChart,
+    roles: ROLES_LECTURA_ADMINISTRACION,
+  },
   { href: '/contabilidad', label: 'Contabilidad', icon: IconCalculator },
   {
     href: '/analisis-financiero',

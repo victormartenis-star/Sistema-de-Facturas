@@ -21,6 +21,9 @@ import type {
   RiesgoObraDto,
   IndicadoresComercialDto,
   OportunidadDetalleDto,
+  ComparativaPlanDto,
+  PlanDetalleDto,
+  PlanesFinancierosDto,
   RequisitoClasificacionDto,
   RevisionContratoDto,
 } from '@erp/shared';
@@ -435,6 +438,32 @@ const TOOLS: Anthropic.Tool[] = [
         },
       },
       required: ['oportunidadId'],
+    },
+  },
+  {
+    name: 'planes_financieros',
+    description:
+      'Planes financieros de la empresa (presupuestos y forecasts a 12–36 meses): escenario, estado (borrador, aprobado o sustituido) y resumen del último cálculo con ventas, EBITDA, resultado, caja final, caja mínima y meses de caja. Importes en céntimos (texto).',
+    input_schema: {
+      type: 'object',
+      properties: {
+        tipo: {
+          type: 'string',
+          description: 'presupuesto o forecast, opcional',
+        },
+      },
+    },
+  },
+  {
+    name: 'plan_financiero',
+    description:
+      'Un plan financiero: resumen del cálculo, escenarios pesimista y optimista, última reestimación y comparativa presupuesto/forecast/real con la desviación del real mes a mes y si hay una reestimación pendiente tras un cierre. Importes en céntimos (texto).',
+    input_schema: {
+      type: 'object',
+      properties: {
+        planId: { type: 'string', description: 'UUID del plan' },
+      },
+      required: ['planId'],
     },
   },
 ];
@@ -1031,6 +1060,82 @@ export class CopilotoService {
           })),
           motivoCierre: r.closeReason,
           ganador: r.winnerName,
+        };
+      }
+
+      case 'planes_financieros': {
+        const tipo =
+          input.tipo === 'presupuesto' || input.tipo === 'forecast'
+            ? `?tipo=${input.tipo}`
+            : '';
+        const r = (await this.callApi(
+          `/plan-financiero${tipo}`,
+          accessToken,
+        )) as PlanesFinancierosDto;
+        return r.map((p) => ({
+          id: p.id,
+          codigo: p.code,
+          nombre: p.name,
+          tipo: p.kind,
+          escenario: p.scenario,
+          estado: p.status,
+          inicio: p.startMonth,
+          meses: p.months,
+          resumen: p.resumen && {
+            ventas: p.resumen.ventas,
+            ebitda: p.resumen.ebitda,
+            resultado: p.resumen.resultado,
+            cajaFinal: p.resumen.cajaFinal,
+            cajaMinima: p.resumen.cajaMinima,
+            mesesDeCaja: p.resumen.mesesDeCaja,
+          },
+        }));
+      }
+
+      case 'plan_financiero': {
+        const id = encodeURIComponent(String(input.planId ?? ''));
+        const d = (await this.callApi(
+          `/plan-financiero/${id}`,
+          accessToken,
+        )) as PlanDetalleDto;
+        const c = d.calculo
+          ? ((await this.callApi(
+              `/plan-financiero/${id}/comparativa`,
+              accessToken,
+            )) as ComparativaPlanDto)
+          : null;
+        return {
+          codigo: d.plan.code,
+          nombre: d.plan.name,
+          tipo: d.plan.kind,
+          escenario: d.plan.scenario,
+          estado: d.plan.status,
+          inicio: d.plan.startMonth,
+          meses: d.plan.months,
+          resumen: d.calculo?.resumen ?? null,
+          calculoAlDia: d.calculo?.actualizado ?? false,
+          escenarios: d.escenarios.map((e) => ({
+            escenario: e.escenario,
+            codigo: e.codigo,
+            resultado: e.resumen?.resultado ?? null,
+            cajaMinima: e.resumen?.cajaMinima ?? null,
+            mesesDeCaja: e.resumen?.mesesDeCaja ?? null,
+          })),
+          ultimaReestimacion: d.ultimaReestimacion
+            ? {
+                cierre: d.ultimaReestimacion.cierre,
+                resultado: d.ultimaReestimacion.resumen.resultado,
+                cajaFinal: d.ultimaReestimacion.resumen.cajaFinal,
+              }
+            : null,
+          comparativa: c && {
+            ultimoMesCerrado: c.ultimoMesCerrado,
+            reestimacionPendiente: c.reestimacionPendiente,
+            totales: c.totales,
+            desviacionReal: c.meses
+              .filter((m) => m.desviacionReal)
+              .map((m) => ({ periodo: m.periodo, ...m.desviacionReal })),
+          },
         };
       }
 

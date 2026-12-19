@@ -1,4 +1,19 @@
 import {
+  comparativaPlanDtoSchema,
+  fuentesPlanDtoSchema,
+  planCalculadoDtoSchema,
+  planDetalleDtoSchema,
+  planFinancieroDtoSchema,
+  planesFinancierosDtoSchema,
+  reestimacionPlanDtoSchema,
+  simulacionPlanDtoSchema,
+  type EscenarioPlanInput,
+  type PlanFinancieroInput,
+  type PlanesFinancierosQuery,
+  type ReestimarPlanInput,
+  type SimularPlanInput,
+} from '@erp/shared';
+import {
   adjudicacionDtoSchema,
   competidorDtoSchema,
   indicadoresComercialDtoSchema,
@@ -7289,4 +7304,47 @@ export const comercialApi = {
       version,
       'PUT',
     ),
+};
+
+/** Fase 69: plan financiero integrado a 12–36 meses. */
+const pf69 = (ruta = '') => `/plan-financiero${ruta}`;
+export const planFinancieroApi = {
+  planes: (q: PlanesFinancierosQuery = {}) =>
+    leer55(planesFinancierosDtoSchema, pf69(qs(q))),
+  detalle: (id: string) => leer55(planDetalleDtoSchema, pf69(`/${id}`)),
+  comparativa: (id: string) =>
+    leer55(comparativaPlanDtoSchema, pf69(`/${id}/comparativa`)),
+  fuentes: (inicio: string, meses: number) =>
+    leer55(fuentesPlanDtoSchema, pf69(`/fuentes${qs({ inicio, meses })}`)),
+  /** Sin versión crea; con ella corrige el borrador. */
+  guardar: (
+    d: PlanFinancieroInput,
+    clave: string,
+    o?: { id: string; version: number },
+  ) =>
+    leer55(planCalculadoDtoSchema, pf69(o ? `/${o.id}` : ''), {
+      ...escritura56(clave, d, o?.version),
+      method: o ? 'PUT' : 'POST',
+    }),
+  escenario: (id: string, d: EscenarioPlanInput, clave: string) =>
+    leer55(planCalculadoDtoSchema, pf69(`/${id}/escenarios`), {
+      ...escritura56(clave, d),
+      method: 'POST',
+    }),
+  aprobar: (id: string, version: number, clave: string) =>
+    leer55(planFinancieroDtoSchema, pf69(`/${id}/aprobar`), {
+      ...escritura56(clave, {}, version),
+      method: 'POST',
+    }),
+  reestimar: (id: string, d: ReestimarPlanInput, clave: string) =>
+    leer55(reestimacionPlanDtoSchema, pf69(`/${id}/reestimar`), {
+      ...escritura56(clave, d),
+      method: 'POST',
+    }),
+  /** Solo calcula: la API no guarda nada. */
+  simular: (id: string, d: SimularPlanInput) =>
+    leer55(simulacionPlanDtoSchema, pf69(`/${id}/simular`), {
+      body: JSON.stringify(d),
+      method: 'POST',
+    }),
 };

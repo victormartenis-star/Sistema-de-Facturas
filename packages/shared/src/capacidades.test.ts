@@ -50,6 +50,7 @@ describe('can', () => {
                 (r === 'compra_estrategica' && a === 'cambiarEstado') ||
                 (r === 'contratacion_publica' && a === 'cambiarEstado') ||
                 (r === 'comercial' && a === 'cambiarEstado') ||
+                (r === 'plan_financiero' && a === 'cambiarEstado') ||
                 r === 'comite_obra' ||
                 r === 'control_analitico' ||
                 r === 'tarifa_interna' ||

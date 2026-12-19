@@ -124,6 +124,8 @@ export const RECURSOS_UI = [
   'contratacion_publica',
   /** Comercial (Opción 4 · Fase 68): oportunidades, ofertas, competidores y licitaciones admin, gerente y administración; aprobar el margen, adjudicar y fijar el margen mínimo solo admin y gerente. */
   'comercial',
+  /** Plan financiero (Opción 4 · Fase 69): planes, escenarios, reestimación y simulación admin, gerente y administración; aprobar el presupuesto solo admin y gerente. */
+  'plan_financiero',
 ] as const;
 export type RecursoUi = (typeof RECURSOS_UI)[number];
 
@@ -154,6 +156,7 @@ export function can(
     (recurso === 'compra_estrategica' && accion === 'cambiarEstado') ||
     (recurso === 'contratacion_publica' && accion === 'cambiarEstado') ||
     (recurso === 'comercial' && accion === 'cambiarEstado') ||
+    (recurso === 'plan_financiero' && accion === 'cambiarEstado') ||
     recurso === 'control_analitico' ||
     recurso === 'tarifa_interna' ||
     recurso === 'cae' ||
@@ -194,7 +197,8 @@ export function can(
     recurso === 'economia_obra' ||
     recurso === 'compra_estrategica' ||
     recurso === 'contratacion_publica' ||
-    recurso === 'comercial';
+    recurso === 'comercial' ||
+    recurso === 'plan_financiero';
   if (restringida) return tieneRol(rol, ROLES_RECTIFICAR);
   return true;
 }
