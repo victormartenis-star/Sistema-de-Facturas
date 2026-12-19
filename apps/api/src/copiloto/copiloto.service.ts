@@ -22,8 +22,10 @@ import type {
   IndicadoresComercialDto,
   OportunidadDetalleDto,
   ComparativaPlanDto,
+  IndicadoresPersonalDto,
   PlanDetalleDto,
   PlanesFinancierosDto,
+  PlantillaMesDto,
   RequisitoClasificacionDto,
   RevisionContratoDto,
 } from '@erp/shared';
@@ -464,6 +466,30 @@ const TOOLS: Anthropic.Tool[] = [
         planId: { type: 'string', description: 'UUID del plan' },
       },
       required: ['planId'],
+    },
+  },
+  {
+    name: 'indicadores_personal',
+    description:
+      'Productividad del personal de un ejercicio (solo agregados, sin datos de ningún trabajador): FTE medio, coste, coste medio por FTE, ventas y resultado por FTE, Seguridad Social sobre sueldos, coste hora real, absentismo, horas imputadas a obra sobre pagadas, cuadre de las nóminas con el mayor y variación frente al año anterior. Importes en céntimos y FTE y ratios en puntos básicos (10.000 = 1 FTE o 100 %), como texto; nulo = sin dato.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        ejercicio: { type: 'number', description: 'Año natural' },
+      },
+      required: ['ejercicio'],
+    },
+  },
+  {
+    name: 'plantilla_personal',
+    description:
+      'Plantilla propia de un mes en FTE (solo agregados): personas, altas, bajas y FTE por categoría, sexo, contrato y centro. FTE en puntos básicos (10.000 = 1 FTE).',
+    input_schema: {
+      type: 'object',
+      properties: {
+        periodo: { type: 'string', description: 'Mes AAAA-MM' },
+      },
+      required: ['periodo'],
     },
   },
 ];
@@ -1137,6 +1163,30 @@ export class CopilotoService {
               .map((m) => ({ periodo: m.periodo, ...m.desviacionReal })),
           },
         };
+      }
+
+      // Datos personales (RGPD): el copiloto solo maneja agregados, también
+      // con administración; el detalle por trabajador no sale hacia el modelo.
+      case 'indicadores_personal': {
+        const r = (await this.callApi(
+          `/personal/indicadores?ejercicio=${encodeURIComponent(String(input.ejercicio ?? ''))}`,
+          accessToken,
+        )) as IndicadoresPersonalDto;
+        return {
+          ejercicio: r.ejercicio,
+          anual: r.anual,
+          anterior: r.anterior,
+          variacion: r.variacion,
+          meses: r.meses.filter((m) => m.plantillaCalculada || m.nominas),
+        };
+      }
+
+      case 'plantilla_personal': {
+        const { trabajadores: _detalle, ...agregados } = (await this.callApi(
+          `/personal/plantilla?periodo=${encodeURIComponent(String(input.periodo ?? ''))}`,
+          accessToken,
+        )) as PlantillaMesDto;
+        return agregados;
       }
 
       default:

@@ -1,4 +1,13 @@
 import {
+  indicadoresPersonalDtoSchema,
+  nominaDetalleDtoSchema,
+  nominaDtoSchema,
+  nominasDtoSchema,
+  plantillaMesDtoSchema,
+  type NominaInput,
+  type NominasQuery,
+} from '@erp/shared';
+import {
   comparativaPlanDtoSchema,
   fuentesPlanDtoSchema,
   planCalculadoDtoSchema,
@@ -7347,4 +7356,34 @@ export const planFinancieroApi = {
       body: JSON.stringify(d),
       method: 'POST',
     }),
+};
+
+/** Fase 58: personal y productividad (el detalle personal, solo administración). */
+export const personalApi = {
+  plantilla: (periodo: string) =>
+    leer55(plantillaMesDtoSchema, `/personal/plantilla${qs({ periodo })}`),
+  calcular: (periodo: string, clave: string) =>
+    leer55(plantillaMesDtoSchema, '/personal/plantilla/calcular', {
+      ...escritura56(clave, { periodo }),
+      method: 'POST',
+    }),
+  nominas: (q: NominasQuery = {}) =>
+    leer55(nominasDtoSchema, `/personal/nominas${qs(q)}`),
+  nomina: (id: string) =>
+    leer55(nominaDetalleDtoSchema, `/personal/nominas/${id}`),
+  registrar: (d: NominaInput, clave: string) =>
+    leer55(nominaDtoSchema, '/personal/nominas', {
+      ...escritura56(clave, d),
+      method: 'POST',
+    }),
+  anular: (id: string, version: number, motivo: string, clave: string) =>
+    leer55(nominaDtoSchema, `/personal/nominas/${id}/anular`, {
+      ...escritura56(clave, { motivo }, version),
+      method: 'POST',
+    }),
+  indicadores: (ejercicio: number) =>
+    leer55(
+      indicadoresPersonalDtoSchema,
+      `/personal/indicadores${qs({ ejercicio })}`,
+    ),
 };

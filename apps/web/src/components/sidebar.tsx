@@ -180,6 +180,12 @@ const GESTION: NavItem[] = [
     icon: IconChart,
     roles: ROLES_LECTURA_ADMINISTRACION,
   },
+  {
+    href: '/personal',
+    label: 'Personal y productividad',
+    icon: IconUsers,
+    roles: ROLES_LECTURA_ADMINISTRACION,
+  },
   { href: '/contabilidad', label: 'Contabilidad', icon: IconCalculator },
   {
     href: '/analisis-financiero',

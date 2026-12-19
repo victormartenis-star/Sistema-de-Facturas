@@ -53,6 +53,7 @@ import { registrarVinculadas } from './tools/vinculadas';
 import { registrarCompraEstrategica } from './tools/compra-estrategica';
 import { registrarComercial } from './tools/comercial';
 import { registrarPlanFinanciero } from './tools/plan-financiero';
+import { registrarPersonal } from './tools/personal';
 import { registrarRevisionPrecios } from './tools/revision-precios';
 import { registrarEconomiaObra } from './tools/economia-obra';
 import { registrarActivos } from './tools/activos';
@@ -140,6 +141,7 @@ async function main() {
   registrarRevisionPrecios(server);
   registrarComercial(server);
   registrarPlanFinanciero(server);
+  registrarPersonal(server);
   registrarActivos(server);
   registrarAlmacen(server);
   registrarMargenes(server);

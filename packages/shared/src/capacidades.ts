@@ -126,6 +126,8 @@ export const RECURSOS_UI = [
   'comercial',
   /** Plan financiero (Opción 4 · Fase 69): planes, escenarios, reestimación y simulación admin, gerente y administración; aprobar el presupuesto solo admin y gerente. */
   'plan_financiero',
+  /** Personal y productividad (Opción 4 · Fase 58): calcular la plantilla, importar y anular nóminas admin, gerente y administración (la anulación, otra persona que quien la registró). */
+  'personal_productividad',
 ] as const;
 export type RecursoUi = (typeof RECURSOS_UI)[number];
 
@@ -198,7 +200,8 @@ export function can(
     recurso === 'compra_estrategica' ||
     recurso === 'contratacion_publica' ||
     recurso === 'comercial' ||
-    recurso === 'plan_financiero';
+    recurso === 'plan_financiero' ||
+    recurso === 'personal_productividad';
   if (restringida) return tieneRol(rol, ROLES_RECTIFICAR);
   return true;
 }
