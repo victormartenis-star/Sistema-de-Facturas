@@ -6,8 +6,10 @@ import {
   type DbOrTx,
 } from '@erp/db';
 import {
+  centsToNumeric,
   conciliar,
   saldoTerceroAFecha,
+  toCents,
   todayIso,
   type ConciliacionCierreDto,
   type PartidaConciliacion,
@@ -120,6 +122,7 @@ export class ConciliacionCierreService {
       anticiposProvMayor,
       almacenAux,
       almacenMayor,
+      bajasDudosos,
     ] = await Promise.all([
       uno(sql`select (
           (select coalesce(sum(a.amount), 0) from bank_guarantee_accruals a
@@ -149,7 +152,8 @@ export class ConciliacionCierreService {
           order by project_id, year desc, month desc) p`),
       mayor((c) => sql`${c} like '4994%'`, true),
       this.terceros(ex, companyId, fecha, 'venta', 'cobro'),
-      mayor((c) => sql`${c} like '4300%'`, false),
+      // Fase 59: el dudoso cobro (4360) sigue siendo saldo de clientes.
+      mayor((c) => sql`${c} like '4300%' or ${c} like '4360%'`, false),
       mayor((c) => sql`${c} like '4301%'`, false),
       this.terceros(ex, companyId, fecha, 'compra', 'pago'),
       mayor((c) => sql`${c} like '4000%'`, true),
@@ -161,7 +165,12 @@ export class ConciliacionCierreService {
       uno(sql`select coalesce(sum(total_value), 0)::text as v from stock_movements
         where company_id = ${companyId} and type <> 'traspaso'
           and movement_date <= ${fecha}`),
-      mayor((c) => sql`${c} like '3%'`, false),
+      // El deterioro de existencias (39x) no es valor del kárdex.
+      mayor((c) => sql`${c} like '3%' and ${c} not like '39%'`, false),
+      // Fase 59: créditos dados de baja definitiva (fuera del mayor, aún en cartera).
+      uno(sql`select coalesce(sum(reclass_cents - recovered_cents), 0)::text as v
+        from impairment_files where company_id = ${companyId}
+          and status = 'baja' and written_off_on <= ${fecha}`),
     ]);
     return {
       fecha,
@@ -198,8 +207,10 @@ export class ConciliacionCierreService {
           clave: 'clientes',
           etiqueta:
             'Clientes: facturas emitidas pendientes de cobro (sin retención)',
-          cuentas: '4300',
-          auxiliar: clientesAux.ordinario,
+          cuentas: '4300 + 4360',
+          auxiliar: centsToNumeric(
+            toCents(clientesAux.ordinario) - BigInt(bajasDudosos),
+          ),
           mayor: clientesMayor,
         },
         {

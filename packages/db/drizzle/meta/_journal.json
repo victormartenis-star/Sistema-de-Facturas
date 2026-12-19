@@ -939,6 +939,13 @@
       "when": 1797704925171,
       "tag": "0133_fase58_personal_productividad",
       "breakpoints": true
+    },
+    {
+      "idx": 134,
+      "version": "7",
+      "when": 1797711090509,
+      "tag": "0134_fase59_calidad_activos",
+      "breakpoints": true
     }
   ]
 }

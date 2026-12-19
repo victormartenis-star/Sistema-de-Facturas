@@ -742,6 +742,12 @@ export class ContabilidadService {
           code: 'PAYROLL_REVERSE_FROM_IMPORT',
           message: 'El asiento de una nómina se anula desde la propia nómina',
         });
+      if (o?.source === 'deterioro')
+        throw new ConflictException({
+          code: 'IMPAIRMENT_REVERSE_FROM_FILE',
+          message:
+            'El asiento de un deterioro se revierte o da de baja desde su expediente',
+        });
       const contra = await this.anularEnTx(
         tx,
         companyId,

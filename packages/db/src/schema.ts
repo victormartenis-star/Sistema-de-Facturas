@@ -868,6 +868,9 @@ export const paymentMilestones = pgTable(
     settledAmount: numeric('settled_amount', { precision: 14, scale: 2 })
       .notNull()
       .default('0'),
+    /** Retención: fecha prevista de liberación fijada a mano (Fase 59). */
+    releaseForecastDate: date('release_forecast_date'),
+    releaseForecastReason: varchar('release_forecast_reason', { length: 240 }),
     /** Control optimista: +1 en cada liquidación, anulación o cambio de estado. */
     version: integer('version').notNull().default(1),
     createdAt: timestamp('created_at', { withTimezone: true })
@@ -4687,6 +4690,8 @@ export const journalEntrySourceEnum = pgEnum('journal_entry_source', [
   'interes_demora',
   /** Resumen de nómina importado (0133). */
   'nomina',
+  /** Expediente de deterioro de existencias o de crédito (0134). */
+  'deterioro',
 ]);
 
 export const journalEntryStatusEnum = pgEnum('journal_entry_status', [

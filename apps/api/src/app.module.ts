@@ -71,6 +71,7 @@ import { Fase67Module } from './fase67/fase67.module';
 import { Fase68Module } from './fase68/fase68.module';
 import { Fase69Module } from './fase69/fase69.module';
 import { Fase58Module } from './fase58/fase58.module';
+import { Fase59Module } from './fase59/fase59.module';
 import { WipModule } from './wip/wip.module';
 import { AvalesModule } from './avales/avales.module';
 import { EsgModule } from './modules/esg/esg.module';
@@ -152,6 +153,7 @@ import { InformesModule } from './modules/informes/informes.module';
     Fase68Module,
     Fase69Module,
     Fase58Module,
+    Fase59Module,
     WipModule,
     AvalesModule,
     OcrModule,
