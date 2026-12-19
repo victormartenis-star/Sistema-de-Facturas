@@ -224,6 +224,9 @@ export const AUDIT_ENTITY_TYPES = [
   'bid_competitor',
   'tender',
   'commercial_settings',
+  // Fase 69: plan financiero.
+  'financial_plan',
+  'forecast_run',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 

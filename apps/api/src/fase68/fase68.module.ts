@@ -11,5 +11,6 @@ import { ComercialController } from './fase68.controller';
   imports: [DbModule, AuditModule, AprobacionesModule, Fase65Module],
   controllers: [ComercialController],
   providers: [ComercialService],
+  exports: [ComercialService],
 })
 export class Fase68Module {}

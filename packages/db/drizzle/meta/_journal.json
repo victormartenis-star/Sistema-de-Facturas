@@ -925,6 +925,13 @@
       "when": 1797624488683,
       "tag": "0131_fase68_comercial",
       "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1797639400838,
+      "tag": "0132_fase69_plan_financiero",
+      "breakpoints": true
     }
   ]
 }
