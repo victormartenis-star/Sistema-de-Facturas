@@ -168,6 +168,12 @@ const GESTION: NavItem[] = [
     icon: IconEuro,
     roles: ROLES_INTERNOS,
   },
+  {
+    href: '/comercial',
+    label: 'Comercial',
+    icon: IconTrendingUp,
+    roles: ROLES_LECTURA_ADMINISTRACION,
+  },
   { href: '/contabilidad', label: 'Contabilidad', icon: IconCalculator },
   {
     href: '/analisis-financiero',

@@ -19,6 +19,8 @@ import type {
   EconomiaObraDto,
   RentabilidadObrasDto,
   RiesgoObraDto,
+  IndicadoresComercialDto,
+  OportunidadDetalleDto,
   RequisitoClasificacionDto,
   RevisionContratoDto,
 } from '@erp/shared';
@@ -400,6 +402,39 @@ const TOOLS: Anthropic.Tool[] = [
         },
       },
       required: ['grupo', 'subgrupo', 'valorEstimadoCentimos', 'plazoMeses'],
+    },
+  },
+  {
+    name: 'embudo_comercial',
+    description:
+      'Situación comercial de la empresa: oportunidades e importe por etapa del embudo, embudo ponderado por probabilidad, tasa de éxito (número e importe) por tipología, previsión de ventas por mes, margen ofertado frente al real de las obras adjudicadas y cartera contratada. Importes en céntimos (texto) y porcentajes en puntos básicos.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        desde: {
+          type: 'string',
+          description: 'Ofertas decididas desde (AAAA-MM-DD), opcional',
+        },
+        hasta: {
+          type: 'string',
+          description: 'Ofertas decididas hasta (AAAA-MM-DD), opcional',
+        },
+      },
+    },
+  },
+  {
+    name: 'oportunidad_comercial',
+    description:
+      'Ficha de una oportunidad comercial: etapa, probabilidad, versiones de la oferta con coste, venta y margen, si falta la aprobación de margen, competidores y licitación. Importes en céntimos (texto) y márgenes en puntos básicos.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        oportunidadId: {
+          type: 'string',
+          description: 'UUID de la oportunidad',
+        },
+      },
+      required: ['oportunidadId'],
     },
   },
 ];
@@ -930,6 +965,73 @@ export class CopilotoService {
           `/clasificacion-contratista/requisito?${p}`,
           accessToken,
         )) as RequisitoClasificacionDto;
+      }
+
+      case 'embudo_comercial': {
+        const p = new URLSearchParams();
+        if (input.desde) p.set('desde', String(input.desde));
+        if (input.hasta) p.set('hasta', String(input.hasta));
+        const q = p.size ? `?${p}` : '';
+        const r = (await this.callApi(
+          `/comercial/indicadores${q}`,
+          accessToken,
+        )) as IndicadoresComercialDto;
+        return {
+          embudo: r.embudo,
+          embudoPonderadoCents: r.embudoPonderadoCentimos,
+          tasaExito: {
+            total: r.tasaExito.total,
+            porTipologia: r.tasaExito.porTipologia,
+          },
+          estudiosEnCurso: r.cargaEstudios.borradores,
+          prevision: r.prevision.meses
+            .filter((m) => m.oportunidades > 0)
+            .map((m) => ({
+              periodo: m.periodo,
+              ponderado: m.ponderadoCentimos,
+            })),
+          decisionesVencidas: r.prevision.vencidas.oportunidades,
+          margenOfertadoVsReal: r.margenOfertadoVsReal.total,
+          carteraContratada: r.carteraContratada,
+        };
+      }
+
+      case 'oportunidad_comercial': {
+        const r = (await this.callApi(
+          `/comercial/oportunidades/${encodeURIComponent(String(input.oportunidadId ?? ''))}`,
+          accessToken,
+        )) as OportunidadDetalleDto;
+        return {
+          codigo: r.code,
+          titulo: r.title,
+          cliente: r.clienteNombre,
+          etapa: r.stage,
+          probabilidadPb: r.probabilityBps,
+          fechaDecision: r.decisionDate,
+          margenMinimoPb: r.margenMinimoPb,
+          licitacion: r.licitacion
+            ? {
+                expediente: r.licitacion.reference,
+                limite: r.licitacion.deadline,
+              }
+            : null,
+          ofertas: r.ofertas.map((o) => ({
+            version: o.number,
+            estado: o.status,
+            costeCents: o.costCents,
+            ventaCents: o.saleCents,
+            margenPb: o.marginBps,
+            lineasSinCoste: o.unpricedLines,
+            faltaAprobacionMargen: o.requiereAprobacionMargen,
+            competidores: o.competidores.map((c) => ({
+              nombre: c.name,
+              importe: c.amountCents,
+              ganador: c.winner,
+            })),
+          })),
+          motivoCierre: r.closeReason,
+          ganador: r.winnerName,
+        };
       }
 
       default:

@@ -1,4 +1,26 @@
 import {
+  adjudicacionDtoSchema,
+  competidorDtoSchema,
+  indicadoresComercialDtoSchema,
+  licitacionDtoSchema,
+  licitacionesDtoSchema,
+  ofertaDtoSchema,
+  oportunidadDetalleDtoSchema,
+  oportunidadDtoSchema,
+  oportunidadesDtoSchema,
+  parametrosComercialDtoSchema,
+  parametrosGuardadosDtoSchema,
+  type AdjudicarOfertaInput,
+  type CompetidorInput,
+  type ImportarBc3OfertaInput,
+  type IndicadoresComercialQuery,
+  type LicitacionInput,
+  type OfertaInput,
+  type OportunidadInput,
+  type OportunidadesQuery,
+  type PerderOportunidadInput,
+} from '@erp/shared';
+import {
   clasificacionDtoSchema,
   clasificacionesDtoSchema,
   formulaRevisionDtoSchema,
@@ -7133,5 +7155,138 @@ export const contratacionPublicaApi = {
       clave,
       { fechaCobro },
       version,
+    ),
+};
+
+/** Fase 68: comercial (embudo, ofertas, licitaciones y adjudicación). */
+const com68 = (ruta: string) => `/comercial/${ruta}`;
+const enviar68 = <T>(
+  dto: Lector<T>,
+  ruta: string,
+  clave: string,
+  d: object = {},
+  version?: number,
+  method: 'POST' | 'PUT' = 'POST',
+) => leer55(dto, com68(ruta), { ...escritura56(clave, d, version), method });
+export const comercialApi = {
+  oportunidades: (q: OportunidadesQuery = {}) =>
+    leer55(oportunidadesDtoSchema, com68(`oportunidades${qs(q)}`)),
+  oportunidad: (id: string) =>
+    leer55(oportunidadDetalleDtoSchema, com68(`oportunidades/${id}`)),
+  licitaciones: () => leer55(licitacionesDtoSchema, com68('licitaciones')),
+  parametros: () => leer55(parametrosComercialDtoSchema, com68('parametros')),
+  indicadores: (q: IndicadoresComercialQuery = {}) =>
+    leer55(indicadoresComercialDtoSchema, com68(`indicadores${qs(q)}`)),
+  /** Sin versión crea; con ella corrige. */
+  guardarOportunidad: (
+    d: OportunidadInput,
+    clave: string,
+    o?: { id: string; version: number },
+  ) =>
+    o
+      ? enviar68(
+          oportunidadDtoSchema,
+          `oportunidades/${o.id}`,
+          clave,
+          d,
+          o.version,
+          'PUT',
+        )
+      : enviar68(oportunidadDtoSchema, 'oportunidades', clave, d),
+  descartar: (id: string, motivo: string, version: number, clave: string) =>
+    enviar68(
+      oportunidadDtoSchema,
+      `oportunidades/${id}/descartar`,
+      clave,
+      { motivo },
+      version,
+    ),
+  perder: (
+    id: string,
+    d: PerderOportunidadInput,
+    version: number,
+    clave: string,
+  ) =>
+    enviar68(
+      oportunidadDtoSchema,
+      `oportunidades/${id}/perder`,
+      clave,
+      d,
+      version,
+    ),
+  /** Con oferta viva hace falta su versión: queda sustituida. */
+  crearOferta: (
+    oportunidadId: string,
+    d: OfertaInput,
+    clave: string,
+    versionViva?: number,
+  ) =>
+    enviar68(
+      ofertaDtoSchema,
+      `oportunidades/${oportunidadId}/ofertas`,
+      clave,
+      d,
+      versionViva,
+    ),
+  editarOferta: (id: string, d: OfertaInput, version: number, clave: string) =>
+    enviar68(ofertaDtoSchema, `ofertas/${id}`, clave, d, version, 'PUT'),
+  importarBc3: (
+    id: string,
+    d: ImportarBc3OfertaInput,
+    version: number,
+    clave: string,
+  ) => enviar68(ofertaDtoSchema, `ofertas/${id}/bc3`, clave, d, version),
+  aprobarMargen: (id: string, version: number, clave: string) =>
+    enviar68(
+      ofertaDtoSchema,
+      `ofertas/${id}/aprobar-margen`,
+      clave,
+      {},
+      version,
+    ),
+  presentar: (id: string, version: number, clave: string) =>
+    enviar68(ofertaDtoSchema, `ofertas/${id}/presentar`, clave, {}, version),
+  competidor: (id: string, d: CompetidorInput, clave: string) =>
+    enviar68(competidorDtoSchema, `ofertas/${id}/competidores`, clave, d),
+  adjudicar: (
+    id: string,
+    d: AdjudicarOfertaInput,
+    version: number,
+    clave: string,
+  ) =>
+    enviar68(
+      adjudicacionDtoSchema,
+      `ofertas/${id}/adjudicar`,
+      clave,
+      d,
+      version,
+    ),
+  crearLicitacion: (d: LicitacionInput, clave: string) =>
+    enviar68(licitacionDtoSchema, 'licitaciones', clave, d),
+  descartarLicitacion: (
+    id: string,
+    motivo: string,
+    version: number,
+    clave: string,
+  ) =>
+    enviar68(
+      licitacionDtoSchema,
+      `licitaciones/${id}/descartar`,
+      clave,
+      { motivo },
+      version,
+    ),
+  guardarParametros: (
+    margenMinimoPb: number,
+    clave: string,
+    version?: number,
+  ) =>
+    enviar68(
+      parametrosGuardadosDtoSchema,
+      'parametros',
+      clave,
+      { margenMinimoPb },
+      version,
+      'PUT',
     ),
 };
