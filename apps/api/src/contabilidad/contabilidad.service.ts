@@ -726,6 +726,22 @@ export class ContabilidadService {
     const companyId = this.dbs.getCompanyId();
     const data = asientoAnularSchema.parse(input);
     const contraId = await this.dbs.db.transaction(async (tx) => {
+      // El asiento de una nómina (Fase 58) se anula con la nómina: así no se
+      // separa de su retención ni se salta la segregación de funciones.
+      const [o] = await tx
+        .select({ source: journalEntries.source })
+        .from(journalEntries)
+        .where(
+          and(
+            eq(journalEntries.id, id),
+            eq(journalEntries.companyId, companyId),
+          ),
+        );
+      if (o?.source === 'nomina')
+        throw new ConflictException({
+          code: 'PAYROLL_REVERSE_FROM_IMPORT',
+          message: 'El asiento de una nómina se anula desde la propia nómina',
+        });
       const contra = await this.anularEnTx(
         tx,
         companyId,

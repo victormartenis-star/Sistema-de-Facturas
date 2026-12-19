@@ -28,6 +28,9 @@ function toDto(row: Trabajador, proveedorNombre: string | null): TrabajadorDto {
     fechaAlta: row.fechaAlta,
     fechaBaja: row.fechaBaja,
     sexo: row.sexo,
+    jornadaPb: row.jornadaPb,
+    tipoContrato: row.tipoContrato,
+    centroTrabajo: row.centroTrabajo,
     notas: row.notas,
     createdAt: row.createdAt.toISOString(),
   };
@@ -98,6 +101,9 @@ export class TrabajadoresService {
           fechaAlta: data.fechaAlta ?? null,
           fechaBaja: data.fechaBaja ?? null,
           sexo: data.sexo ?? null,
+          jornadaPb: data.jornadaPb ?? 10_000,
+          tipoContrato: data.tipoContrato ?? 'indefinido',
+          centroTrabajo: data.centroTrabajo ?? null,
           notas: data.notas ?? null,
         })
         .returning();
@@ -148,6 +154,13 @@ export class TrabajadoresService {
           fechaAlta: data.fechaAlta ?? null,
         }),
         ...(data.sexo !== undefined && { sexo: data.sexo ?? null }),
+        ...(data.jornadaPb !== undefined && { jornadaPb: data.jornadaPb }),
+        ...(data.tipoContrato !== undefined && {
+          tipoContrato: data.tipoContrato,
+        }),
+        ...(data.centroTrabajo !== undefined && {
+          centroTrabajo: data.centroTrabajo ?? null,
+        }),
         ...(data.fechaBaja !== undefined && {
           fechaBaja: data.fechaBaja ?? null,
         }),

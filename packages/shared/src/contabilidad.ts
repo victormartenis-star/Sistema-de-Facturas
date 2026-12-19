@@ -77,6 +77,7 @@ export const ORIGENES_ASIENTO = [
   'ajuste_auditoria',
   'interes_vinculado',
   'interes_demora',
+  'nomina',
 ] as const;
 export type OrigenAsiento = (typeof ORIGENES_ASIENTO)[number];
 
@@ -119,6 +120,7 @@ export const ORIGEN_ASIENTO_LABELS: Record<OrigenAsiento, string> = {
   ajuste_auditoria: 'Ajuste propuesto por la auditoría externa',
   interes_vinculado: 'Intereses de mercado con partes vinculadas',
   interes_demora: 'Intereses de demora cobrados a la Administración',
+  nomina: 'Resumen de nómina importado',
 };
 
 export const ESTADOS_ASIENTO = ['contabilizado', 'anulado'] as const;

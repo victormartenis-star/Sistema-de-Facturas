@@ -63,6 +63,7 @@ import { Fase66Module } from '../../src/fase66/fase66.module';
 import { Fase67Module } from '../../src/fase67/fase67.module';
 import { Fase68Module } from '../../src/fase68/fase68.module';
 import { Fase69Module } from '../../src/fase69/fase69.module';
+import { Fase58Module } from '../../src/fase58/fase58.module';
 import { WipModule } from '../../src/wip/wip.module';
 import { AvalesModule } from '../../src/avales/avales.module';
 import { CarteraModule } from '../../src/cartera/cartera.module';
@@ -165,6 +166,7 @@ import { SubcontratasModule } from '../../src/modules/subcontratas/subcontratas.
     Fase67Module,
     Fase68Module,
     Fase69Module,
+    Fase58Module,
     WipModule,
     AvalesModule,
     CarteraModule,

@@ -12,6 +12,7 @@ import {
   invoiceTaxData as datosFactura,
   invoices,
   journalEntries,
+  payrollImports,
   taxRegimes as regimenes,
   taxReturns,
   taxWithholdings as retenciones,
@@ -754,6 +755,22 @@ export class FiscalService {
           throw conflicto(
             'TAX_WITHHOLDING_CANCELLED',
             'La retención ya está anulada',
+          );
+        // La retención de una nómina (Fase 58) se anula con la nómina.
+        const [nomina] = await tx
+          .select({ id: payrollImports.id })
+          .from(payrollImports)
+          .where(
+            and(
+              eq(payrollImports.companyId, companyId),
+              eq(payrollImports.withholdingId, id),
+              eq(payrollImports.status, 'registrada'),
+            ),
+          );
+        if (nomina)
+          throw conflicto(
+            'PAYROLL_REVERSE_FROM_IMPORT',
+            'La retención de una nómina se anula desde la propia nómina',
           );
         await this.exigirRetencionAbierta(
           tx,

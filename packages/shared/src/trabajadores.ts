@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TIPOS_CONTRATO } from './fase58';
 
 /**
  * Maestro de trabajadores (personal propio y subcontratado).
@@ -53,6 +54,10 @@ export const trabajadorCreateSchema = z.object({
   fechaBaja: isoDate.nullish(),
   /** Para la plantilla por sexo de la memoria anual (Fase 64). */
   sexo: z.enum(['H', 'M']).nullish(),
+  /** Fase 58: jornada en pb sobre la completa (5.000 = media jornada). */
+  jornadaPb: z.number().int().min(1).max(10_000).optional(),
+  tipoContrato: z.enum(TIPOS_CONTRATO).optional(),
+  centroTrabajo: z.string().trim().min(1).max(60).nullish(),
   notas: z.string().trim().max(1000).nullish(),
 });
 
@@ -75,6 +80,9 @@ export interface TrabajadorDto {
   fechaAlta: string | null;
   fechaBaja: string | null;
   sexo: string | null;
+  jornadaPb: number;
+  tipoContrato: string;
+  centroTrabajo: string | null;
   notas: string | null;
   createdAt: string;
 }

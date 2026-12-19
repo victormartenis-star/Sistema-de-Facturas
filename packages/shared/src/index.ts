@@ -119,6 +119,7 @@ export * from './fase68';
 export * from './fase68-dto';
 export * from './fase69';
 export * from './fase69-dto';
+export * from './fase58';
 export * from './banca-electronica';
 export * from './eam';
 export * from './grc';

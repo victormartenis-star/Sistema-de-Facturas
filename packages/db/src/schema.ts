@@ -1872,43 +1872,60 @@ export const trabajadorTipoEnum = pgEnum('trabajador_tipo', [
   'subcontratado',
 ]);
 
-export const trabajadores = pgTable('trabajadores', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  companyId: uuid('company_id')
-    .notNull()
-    .references(() => companies.id),
-  nombre: text('nombre').notNull(),
-  /** DNI/NIE; libre porque a veces se da de alta sin él (alta urgente en obra). */
-  documentoIdentidad: text('documento_identidad'),
-  categoryId: uuid('category_id').references(() => categories.id),
-  tipo: trabajadorTipoEnum('tipo').notNull().default('propio'),
-  /** Subcontrata a la que pertenece; solo tiene sentido con tipo = 'subcontratado'. */
-  proveedorId: uuid('proveedor_id').references(() => proveedores.id, {
-    onDelete: 'set null',
-  }),
-  /** Tarifas habituales para prellenar el alta de un parte; el parte puede pisarlas. */
-  ordinaryRateDefault: numeric('ordinary_rate_default', {
-    precision: 10,
-    scale: 2,
-  }),
-  overtimeRateDefault: numeric('overtime_rate_default', {
-    precision: 10,
-    scale: 2,
-  }),
-  activo: boolean('activo').notNull().default(true),
-  fechaAlta: date('fecha_alta'),
-  fechaBaja: date('fecha_baja'),
-  /** H o M, para la memoria de las cuentas anuales (Fase 64); null = sin informar. */
-  sexo: varchar('sexo', { length: 1 }),
-  notas: text('notas'),
-  deletedAt: timestamp('deleted_at', { withTimezone: true }),
-  createdAt: timestamp('created_at', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  updatedAt: timestamp('updated_at', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const trabajadores = pgTable(
+  'trabajadores',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    nombre: text('nombre').notNull(),
+    /** DNI/NIE; libre porque a veces se da de alta sin él (alta urgente en obra). */
+    documentoIdentidad: text('documento_identidad'),
+    categoryId: uuid('category_id').references(() => categories.id),
+    tipo: trabajadorTipoEnum('tipo').notNull().default('propio'),
+    /** Subcontrata a la que pertenece; solo tiene sentido con tipo = 'subcontratado'. */
+    proveedorId: uuid('proveedor_id').references(() => proveedores.id, {
+      onDelete: 'set null',
+    }),
+    /** Tarifas habituales para prellenar el alta de un parte; el parte puede pisarlas. */
+    ordinaryRateDefault: numeric('ordinary_rate_default', {
+      precision: 10,
+      scale: 2,
+    }),
+    overtimeRateDefault: numeric('overtime_rate_default', {
+      precision: 10,
+      scale: 2,
+    }),
+    activo: boolean('activo').notNull().default(true),
+    fechaAlta: date('fecha_alta'),
+    fechaBaja: date('fecha_baja'),
+    /** H o M, para la memoria de las cuentas anuales (Fase 64); null = sin informar. */
+    sexo: varchar('sexo', { length: 1 }),
+    /** Fase 58: jornada en pb sobre la completa (5.000 = media jornada). */
+    jornadaPb: integer('jornada_pb').notNull().default(10_000),
+    /** Fase 58: indefinido, temporal, fijo_discontinuo o formacion. */
+    tipoContrato: varchar('tipo_contrato', { length: 16 })
+      .notNull()
+      .default('indefinido'),
+    /** Fase 58: centro de trabajo para la plantilla; null = sin informar. */
+    centroTrabajo: varchar('centro_trabajo', { length: 60 }),
+    notas: text('notas'),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check(
+      'trabajadores_plantilla_check',
+      sql`${t.jornadaPb} BETWEEN 1 AND 10000 AND ${t.tipoContrato} IN ('indefinido', 'temporal', 'fijo_discontinuo', 'formacion')`,
+    ),
+  ],
+);
 
 export type Trabajador = typeof trabajadores.$inferSelect;
 export type NewTrabajador = typeof trabajadores.$inferInsert;
@@ -4668,6 +4685,8 @@ export const journalEntrySourceEnum = pgEnum('journal_entry_source', [
   'interes_vinculado',
   /** Intereses de demora cobrados a la Administración (0130). */
   'interes_demora',
+  /** Resumen de nómina importado (0133). */
+  'nomina',
 ]);
 
 export const journalEntryStatusEnum = pgEnum('journal_entry_status', [

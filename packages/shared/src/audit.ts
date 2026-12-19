@@ -227,6 +227,9 @@ export const AUDIT_ENTITY_TYPES = [
   // Fase 69: plan financiero.
   'financial_plan',
   'forecast_run',
+  // Fase 58: personal y productividad.
+  'workforce_monthly',
+  'payroll_import',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 
