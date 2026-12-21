@@ -1805,6 +1805,8 @@ export const equipos = pgTable(
       .defaultNow(),
   },
   (t) => [
+    /** Destino de las FK compuestas por empresa (leasing y pólizas, Fase 42). */
+    unique('equipos_company_id_unique').on(t.companyId, t.id),
     uniqueIndex('equipos_company_codigo_unique')
       .on(t.companyId, t.codigo)
       .where(sql`${t.codigo} IS NOT NULL`),

@@ -22,6 +22,6 @@ import { OrdenesService } from './ordenes.service';
     ExplotacionService,
     CostesOperativosService,
   ],
-  exports: [EquiposEamService],
+  exports: [EquiposEamService, ExplotacionService],
 })
 export class EamModule {}

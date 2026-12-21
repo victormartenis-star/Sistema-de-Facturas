@@ -17,6 +17,7 @@ import {
 import {
   companies,
   costCenters,
+  equipos,
   invoices,
   journalEntries,
   journalEntryLines,
@@ -136,9 +137,19 @@ export const insurancePolicies = pgTable(
     endDate: date('end_date').notNull(),
     status: varchar('status', { length: 12 }).notNull().default('activa'),
     ...revision(),
+    /** Equipo asegurado: seguro de flota (Fase 42, 0135). */
+    equipoId: uuid('equipo_id'),
   },
   (t) => [
     unique('insurance_policies_company_id_unique').on(t.companyId, t.id),
+    foreignKey({
+      name: 'insurance_policies_equipo_fk',
+      columns: [t.companyId, t.equipoId],
+      foreignColumns: [equipos.companyId, equipos.id],
+    }),
+    index('insurance_policies_company_equipo_idx')
+      .on(t.companyId, t.equipoId)
+      .where(sql`equipo_id IS NOT NULL`),
     foreignKey({
       name: 'insurance_policies_invoice_fk',
       columns: [t.companyId, t.contactId, t.invoiceId],

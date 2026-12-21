@@ -234,6 +234,10 @@ export const AUDIT_ENTITY_TYPES = [
   'impairment_file',
   'collection_action',
   'asset_review',
+  // Fase 42: leasing de equipos y seguros de flota.
+  'equipment_lease',
+  'lease_study',
+  'insurance_policy_fleet',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 

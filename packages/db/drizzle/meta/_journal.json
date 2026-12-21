@@ -946,6 +946,13 @@
       "when": 1797711090509,
       "tag": "0134_fase59_calidad_activos",
       "breakpoints": true
+    },
+    {
+      "idx": 135,
+      "version": "7",
+      "when": 1797856337471,
+      "tag": "0135_fase42_equipos_leasing",
+      "breakpoints": true
     }
   ]
 }

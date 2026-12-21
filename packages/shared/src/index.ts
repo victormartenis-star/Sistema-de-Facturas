@@ -147,3 +147,4 @@ export * from './co-pa';
 export * from './planificacion';
 export * from './edt-subcontrata';
 export * from './fase59-dto';
+export * from './fase42';
