@@ -128,6 +128,8 @@ export const RECURSOS_UI = [
   'plan_financiero',
   /** Personal y productividad (Opción 4 · Fase 58): calcular la plantilla, importar y anular nóminas admin, gerente y administración (la anulación, otra persona que quien la registró). */
   'personal_productividad',
+  /** Flota y leasing (Opción 4 · Fase 42): leasing, estudios y seguros de flota admin, gerente y administración; decidir un estudio, otra persona que quien lo propuso. */
+  'flota_leasing',
 ] as const;
 export type RecursoUi = (typeof RECURSOS_UI)[number];
 
@@ -201,7 +203,8 @@ export function can(
     recurso === 'contratacion_publica' ||
     recurso === 'comercial' ||
     recurso === 'plan_financiero' ||
-    recurso === 'personal_productividad';
+    recurso === 'personal_productividad' ||
+    recurso === 'flota_leasing';
   if (restringida) return tieneRol(rol, ROLES_RECTIFICAR);
   return true;
 }

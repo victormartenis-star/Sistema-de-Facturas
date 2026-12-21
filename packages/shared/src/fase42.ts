@@ -643,10 +643,13 @@ const referencia = z
     /^[A-Za-z0-9][A-Za-z0-9._/-]{0,39}$/,
     'Referencia sin espacios (máx. 40)',
   );
-const diaPago = fecha.refine(
-  (f) => Number(f.slice(8, 10)) <= 28,
-  'El día de pago no puede pasar del 28',
-);
+const diaPago = fecha
+  .refine(
+    (f) => Number(f.slice(8, 10)) <= 28,
+    'El día de pago no puede pasar del 28',
+  )
+  // El cuadro (hasta 360 meses) debe seguir siendo una fecha AAAA-MM-DD.
+  .refine((f) => f < '9900-01-01', 'Fecha de pago fuera de rango');
 
 export const leasingSchema = z
   .object({
@@ -661,6 +664,7 @@ export const leasingSchema = z
     comisionCancelacionPb: pb(1000).default(0),
     notas: z.string().trim().max(1000).optional(),
   })
+  .strict()
   .refine((d) => (entero(d.principalCentimos) ?? 1n) > 0n, {
     message: 'El principal debe ser positivo',
     path: ['principalCentimos'],
@@ -696,6 +700,7 @@ export const estudioCompraSchema = z
     fechaPrimeraCuota: diaPago,
     ...caja,
   })
+  .strict()
   .refine((d) => (entero(d.precioContadoCentimos) ?? 1n) > 0n, {
     message: 'El precio al contado debe ser positivo',
     path: ['precioContadoCentimos'],
@@ -706,12 +711,12 @@ export const estudioCompraSchema = z
   });
 export type EstudioCompraInput = z.input<typeof estudioCompraSchema>;
 
-export const estudioCancelacionSchema = z.object({ fecha, ...caja });
+export const estudioCancelacionSchema = z.object({ fecha, ...caja }).strict();
 export type EstudioCancelacionInput = z.input<typeof estudioCancelacionSchema>;
 
-export const rechazarEstudioSchema = z.object({
-  motivo: z.string().trim().min(10).max(500),
-});
+export const rechazarEstudioSchema = z
+  .object({ motivo: z.string().trim().min(10).max(500) })
+  .strict();
 export type RechazarEstudioInput = z.input<typeof rechazarEstudioSchema>;
 
 export const estudiosLeasingQuerySchema = z.object({
@@ -735,7 +740,7 @@ export const costeEquipoQuerySchema = z
   });
 export type CosteEquipoQuery = z.input<typeof costeEquipoQuerySchema>;
 
-export const vincularSeguroSchema = z.object({
-  equipoId: z.string().uuid().nullable(),
-});
+export const vincularSeguroSchema = z
+  .object({ equipoId: z.string().uuid().nullable() })
+  .strict();
 export type VincularSeguroInput = z.input<typeof vincularSeguroSchema>;

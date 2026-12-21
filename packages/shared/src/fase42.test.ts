@@ -344,6 +344,14 @@ describe('esquemas', () => {
     expect(
       leasingSchema.safeParse({ ...ok, principalCentimos: '1.5' }).success,
     ).toBe(false);
+    // Empresa inyectada y cuadros que saldrían de AAAA-MM-DD.
+    expect(leasingSchema.safeParse({ ...ok, companyId: 'x' }).success).toBe(
+      false,
+    );
+    expect(
+      leasingSchema.safeParse({ ...ok, fechaPrimeraCuota: '9999-12-15' })
+        .success,
+    ).toBe(false);
     expect(() =>
       leasingSchema.parse({ ...ok, opcionCompraCentimos: '6000000' }),
     ).toThrow();

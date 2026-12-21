@@ -1,4 +1,24 @@
 import {
+  costeEquipoDtoSchema,
+  costeEquipoQuerySchema,
+  estudioCancelacionSchema,
+  estudioCompraSchema,
+  estudioLeasingDtoSchema,
+  estudiosLeasingDtoSchema,
+  estudiosLeasingQuerySchema,
+  fechaOpcionalQuerySchema,
+  leasingDetalleDtoSchema,
+  leasingDtoSchema,
+  leasingSchema,
+  leasingsDtoSchema,
+  previsionEquipoDtoSchema,
+  rechazarEstudioSchema,
+  resumenLeasingDtoSchema,
+  segurosFlotaDtoSchema,
+  vincularSeguroSchema,
+  vinculoSeguroDtoSchema,
+} from '@erp/shared';
+import {
   deterioroSchema,
   deteriorosQuerySchema,
   dudosoCobroQuerySchema,
@@ -7483,4 +7503,94 @@ export const calidadActivosApi = {
       ...escritura56(clave, revisionActivosSchema.parse(d)),
       method: 'POST',
     }),
+};
+
+/** Fase 42: leasing de equipos, estudios con SoD, coste total, previsión y seguros de flota. */
+export const flotaLeasingApi = {
+  leasings: (fecha?: string) =>
+    leer55(
+      leasingsDtoSchema,
+      `/leasing${qs(fechaOpcionalQuerySchema.parse({ fecha }))}`,
+    ),
+  leasing: (id: string, fecha?: string) =>
+    leer55(
+      leasingDetalleDtoSchema,
+      `/leasing/${id}${qs(fechaOpcionalQuerySchema.parse({ fecha }))}`,
+    ),
+  resumen: (fecha?: string) =>
+    leer55(
+      resumenLeasingDtoSchema,
+      `/leasing/resumen${qs(fechaOpcionalQuerySchema.parse({ fecha }))}`,
+    ),
+  estudios: (q: unknown = {}) =>
+    leer55(
+      estudiosLeasingDtoSchema,
+      `/leasing/estudios${qs(estudiosLeasingQuerySchema.parse(q))}`,
+    ),
+  coste: (equipoId: string, q: unknown) =>
+    leer55(
+      costeEquipoDtoSchema,
+      `/flota/equipos/${equipoId}/coste-total${qs(costeEquipoQuerySchema.parse(q))}`,
+    ),
+  prevision: (equipoId: string, fecha?: string) =>
+    leer55(
+      previsionEquipoDtoSchema,
+      `/flota/equipos/${equipoId}/prevision${qs(fechaOpcionalQuerySchema.parse({ fecha }))}`,
+    ),
+  seguros: (fecha?: string) =>
+    leer55(
+      segurosFlotaDtoSchema,
+      `/flota/seguros${qs(fechaOpcionalQuerySchema.parse({ fecha }))}`,
+    ),
+  alta: (d: unknown, clave: string) =>
+    leer55(leasingDtoSchema, '/leasing', {
+      ...escritura56(clave, leasingSchema.parse(d)),
+      method: 'POST',
+    }),
+  proponerCompra: (d: unknown, clave: string) =>
+    leer55(estudioLeasingDtoSchema, '/leasing/estudios', {
+      ...escritura56(clave, estudioCompraSchema.parse(d)),
+      method: 'POST',
+    }),
+  proponerCancelacion: (leasingId: string, d: unknown, clave: string) =>
+    leer55(
+      estudioLeasingDtoSchema,
+      `/leasing/${leasingId}/estudio-cancelacion`,
+      {
+        ...escritura56(clave, estudioCancelacionSchema.parse(d)),
+        method: 'POST',
+      },
+    ),
+  decidir: (
+    id: string,
+    version: number,
+    accion: 'aprobar' | 'rechazar',
+    d: unknown,
+    clave: string,
+  ) => {
+    if (!versionValida(version))
+      throw new Error('Lee primero una versión válida del estudio');
+    const cuerpo = accion === 'aprobar' ? {} : rechazarEstudioSchema.parse(d);
+    return leer55(
+      estudioLeasingDtoSchema,
+      `/leasing/estudios/${id}/${accion}`,
+      {
+        ...escritura56(clave, cuerpo, version),
+        method: 'POST',
+      },
+    );
+  },
+  vincularSeguro: (
+    polizaId: string,
+    version: number,
+    d: unknown,
+    clave: string,
+  ) => {
+    if (!versionValida(version))
+      throw new Error('Lee primero una versión válida de la póliza');
+    return leer55(vinculoSeguroDtoSchema, `/flota/seguros/${polizaId}/equipo`, {
+      ...escritura56(clave, vincularSeguroSchema.parse(d), version),
+      method: 'POST',
+    });
+  },
 };

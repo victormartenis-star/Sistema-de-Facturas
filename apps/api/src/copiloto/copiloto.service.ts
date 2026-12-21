@@ -528,6 +528,61 @@ const TOOLS: Anthropic.Tool[] = [
       required: name === 'revision_activos' ? ['trimestre'] : [],
     },
   })),
+  // Fase 42: flota y leasing (solo lectura).
+  {
+    name: 'leasing_flota',
+    description:
+      'Leasing vivo de los equipos a una fecha (corto y largo plazo) frente al mayor 1740/5240 e intereses 6623. Importes en céntimos como texto.',
+    input_schema: {
+      type: 'object' as const,
+      properties: {
+        fecha: { type: 'string' as const, description: 'AAAA-MM-DD' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'coste_hora_equipo',
+    description:
+      'Coste total de un equipo en un periodo (TCO + intereses del leasing), coste por hora y tarifa con margen para obras y ofertas. Céntimos como texto.',
+    input_schema: {
+      type: 'object' as const,
+      properties: {
+        equipoId: { type: 'string' as const, description: 'UUID del equipo' },
+        desde: { type: 'string' as const, description: 'AAAA-MM-DD' },
+        hasta: { type: 'string' as const, description: 'AAAA-MM-DD' },
+        margenPb: {
+          type: 'number' as const,
+          description: 'Margen en puntos básicos (1000 = 10 %)',
+        },
+      },
+      required: ['equipoId', 'desde', 'hasta'],
+    },
+  },
+  {
+    name: 'prevision_revisiones',
+    description:
+      'Próxima revisión de cada plan de mantenimiento de un equipo por ritmo de uso y calendario.',
+    input_schema: {
+      type: 'object' as const,
+      properties: {
+        equipoId: { type: 'string' as const, description: 'UUID del equipo' },
+      },
+      required: ['equipoId'],
+    },
+  },
+  {
+    name: 'seguros_flota',
+    description:
+      'Equipos en servicio con sus pólizas de flota vigentes y los que no tienen ninguna.',
+    input_schema: {
+      type: 'object' as const,
+      properties: {
+        fecha: { type: 'string' as const, description: 'AAAA-MM-DD' },
+      },
+      required: [],
+    },
+  },
 ];
 
 @Injectable()
@@ -1241,6 +1296,41 @@ export class CopilotoService {
           `/deterioros/revision?trimestre=${encodeURIComponent(String(input.trimestre ?? ''))}`,
           accessToken,
         );
+      case 'leasing_flota':
+      case 'seguros_flota': {
+        const ruta =
+          name === 'leasing_flota' ? '/leasing/resumen' : '/flota/seguros';
+        return this.callApi(
+          `${ruta}${input.fecha ? `?fecha=${encodeURIComponent(String(input.fecha))}` : ''}`,
+          accessToken,
+        );
+      }
+      case 'coste_hora_equipo':
+      case 'prevision_revisiones': {
+        const equipoId = String(input.equipoId ?? '');
+        if (
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+            equipoId,
+          )
+        )
+          return { error: 'equipoId debe ser un UUID' };
+        if (name === 'prevision_revisiones')
+          return this.callApi(
+            `/flota/equipos/${equipoId}/prevision`,
+            accessToken,
+          );
+        const q = new URLSearchParams({
+          desde: String(input.desde ?? ''),
+          hasta: String(input.hasta ?? ''),
+          ...(input.margenPb !== undefined
+            ? { margenPb: String(input.margenPb) }
+            : {}),
+        });
+        return this.callApi(
+          `/flota/equipos/${equipoId}/coste-total?${q.toString()}`,
+          accessToken,
+        );
+      }
       default:
         return { error: `Herramienta desconocida: ${name}` };
     }

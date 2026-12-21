@@ -81,6 +81,12 @@ const GESTION: NavItem[] = [
     label: 'Mantenimiento predictivo',
     icon: IconTruck,
   },
+  {
+    href: '/flota-leasing',
+    label: 'Flota y leasing',
+    icon: IconTruck,
+    roles: ROLES_LECTURA_ADMINISTRACION,
+  },
   { href: '/trabajadores', label: 'Trabajadores', icon: IconUsers },
   { href: '/laboral', label: 'Laboral · PRL / CAE', icon: IconShield },
   { href: '/compras', label: 'Compras (P2P)', icon: IconClipboard },
