@@ -253,6 +253,12 @@ describe('contratos', () => {
       valorRecuperableCentimos: '60000',
     });
     expect(ok.success).toBe(true);
+    if (ok.success) {
+      for (const campo of ['valorContableCentimos', 'valorRecuperableCentimos'])
+        expect(
+          deterioroSchema.safeParse({ ...ok.data, [campo]: '2.2' }).success,
+        ).toBe(false);
+    }
     expect(
       deterioroSchema.safeParse({
         referencia: 'DET-1',

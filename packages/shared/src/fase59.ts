@@ -401,6 +401,8 @@ export const deterioroSchema = z
       if (!d.valorContableCentimos)
         mal('valorContableCentimos', 'Indica el valor contable');
       else if (
+        centimos.safeParse(d.valorContableCentimos).success &&
+        centimos.safeParse(d.valorRecuperableCentimos).success &&
         BigInt(d.valorRecuperableCentimos) >= BigInt(d.valorContableCentimos)
       )
         mal(

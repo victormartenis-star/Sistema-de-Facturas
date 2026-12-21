@@ -186,6 +186,12 @@ const GESTION: NavItem[] = [
     icon: IconUsers,
     roles: ROLES_LECTURA_ADMINISTRACION,
   },
+  {
+    href: '/calidad-activos',
+    label: 'Calidad de activos',
+    icon: IconShield,
+    roles: ROLES_INTERNOS,
+  },
   { href: '/contabilidad', label: 'Contabilidad', icon: IconCalculator },
   {
     href: '/analisis-financiero',

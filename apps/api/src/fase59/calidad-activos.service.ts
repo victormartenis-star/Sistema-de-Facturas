@@ -764,6 +764,8 @@ export class CalidadActivosService {
           version,
           'aprobado',
         );
+        if (x.createdBy === userId)
+          throw sodConflicto('Quien propuso el expediente no puede revertirlo');
         this.exigirFecha(d.fecha, x.accrualDate);
         const importe = BigInt(d.importeCentimos);
         const cobrado = BigInt(d.cobradoCentimos);
@@ -874,6 +876,10 @@ export class CalidadActivosService {
           version,
           'aprobado',
         );
+        if (x.createdBy === userId)
+          throw sodConflicto(
+            'Quien propuso el expediente no puede darlo de baja',
+          );
         if (x.kind !== 'credito')
           throw conflicto(E.ESTADO, 'La baja definitiva es solo de créditos');
         this.exigirFecha(d.fecha, x.accrualDate);

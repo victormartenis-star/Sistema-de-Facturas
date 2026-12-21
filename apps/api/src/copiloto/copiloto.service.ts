@@ -492,6 +492,42 @@ const TOOLS: Anthropic.Tool[] = [
       required: ['periodo'],
     },
   },
+  ...[
+    [
+      'deterioros',
+      'Expedientes de deterioro y estado. Importes en céntimos como texto.',
+    ],
+    [
+      'dudoso_cobro',
+      'Dudoso cobro, pendientes y gestiones. Importes en céntimos como texto.',
+    ],
+    [
+      'retenciones_obra',
+      'Retenciones, antigüedad y previsión de liberación de las obras accesibles. Importes en céntimos como texto.',
+    ],
+    [
+      'revision_activos',
+      'Revisión trimestral de activos, alertas y estado de firma. Solo lectura.',
+    ],
+  ].map(([name, description]) => ({
+    name: name!,
+    description: description!,
+    input_schema: {
+      type: 'object' as const,
+      properties:
+        name === 'revision_activos'
+          ? {
+              trimestre: {
+                type: 'string' as const,
+                description: 'AAAA-T1..T4',
+              },
+            }
+          : name === 'deterioros'
+            ? {}
+            : { fecha: { type: 'string' as const, description: 'AAAA-MM-DD' } },
+      required: name === 'revision_activos' ? ['trimestre'] : [],
+    },
+  })),
 ];
 
 @Injectable()
@@ -1189,6 +1225,22 @@ export class CopilotoService {
         return agregados;
       }
 
+      case 'deterioros':
+        return this.callApi('/deterioros', accessToken);
+      case 'dudoso_cobro':
+      case 'retenciones_obra': {
+        const ruta =
+          name === 'dudoso_cobro' ? '/dudoso-cobro' : '/retenciones-obra';
+        return this.callApi(
+          `${ruta}${input.fecha ? `?fecha=${encodeURIComponent(String(input.fecha))}` : ''}`,
+          accessToken,
+        );
+      }
+      case 'revision_activos':
+        return this.callApi(
+          `/deterioros/revision?trimestre=${encodeURIComponent(String(input.trimestre ?? ''))}`,
+          accessToken,
+        );
       default:
         return { error: `Herramienta desconocida: ${name}` };
     }

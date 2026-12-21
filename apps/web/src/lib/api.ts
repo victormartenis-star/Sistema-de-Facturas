@@ -1,4 +1,26 @@
 import {
+  deterioroSchema,
+  deteriorosQuerySchema,
+  dudosoCobroQuerySchema,
+  retencionesObraQuerySchema,
+  trimestreQuerySchema,
+  rechazarDeterioroSchema,
+  revertirDeterioroSchema,
+  bajaDeterioroSchema,
+  gestionCobroSchema,
+  previsionRetencionSchema,
+  revisionActivosSchema,
+  deterioroDtoSchema,
+  deteriorosDtoSchema,
+  deterioroDetalleDtoSchema,
+  dudosoCobroDtoSchema,
+  retencionesObraDtoSchema,
+  revisionActivosDtoSchema,
+  firmaActivosDtoSchema,
+  gestionCobroDtoSchema,
+  previsionRetencionDtoSchema,
+} from '@erp/shared';
+import {
   indicadoresPersonalDtoSchema,
   nominaDetalleDtoSchema,
   nominaDtoSchema,
@@ -7386,4 +7408,79 @@ export const personalApi = {
       indicadoresPersonalDtoSchema,
       `/personal/indicadores${qs({ ejercicio })}`,
     ),
+};
+
+/** Fase 59: contratos compartidos; las decisiones siguen en la API. */
+export const calidadActivosApi = {
+  deterioros: (q: unknown = {}) =>
+    leer55(
+      deteriorosDtoSchema,
+      `/deterioros${qs(deteriorosQuerySchema.parse(q))}`,
+    ),
+  detalle: (id: string) =>
+    leer55(deterioroDetalleDtoSchema, `/deterioros/${id}`),
+  dudosos: (fecha: string) =>
+    leer55(
+      dudosoCobroDtoSchema,
+      `/dudoso-cobro${qs(dudosoCobroQuerySchema.parse({ fecha }))}`,
+    ),
+  retenciones: (fecha: string, projectId?: string) =>
+    leer55(
+      retencionesObraDtoSchema,
+      `/retenciones-obra${qs(retencionesObraQuerySchema.parse({ fecha, projectId }))}`,
+    ),
+  revision: (trimestre: string) =>
+    leer55(
+      revisionActivosDtoSchema,
+      `/deterioros/revision${qs(trimestreQuerySchema.parse({ trimestre }))}`,
+    ),
+  proponer: (d: unknown, clave: string) =>
+    leer55(deterioroDtoSchema, '/deterioros', {
+      ...escritura56(clave, deterioroSchema.parse(d)),
+      method: 'POST',
+    }),
+  decidir: (
+    id: string,
+    version: number,
+    accion: 'aprobar' | 'rechazar' | 'revertir' | 'baja',
+    d: unknown,
+    clave: string,
+  ) => {
+    if (!versionValida(version))
+      throw new Error('Lee primero una versión válida del expediente');
+    const cuerpo =
+      accion === 'aprobar'
+        ? {}
+        : {
+            rechazar: rechazarDeterioroSchema,
+            revertir: revertirDeterioroSchema,
+            baja: bajaDeterioroSchema,
+          }[accion].parse(d);
+    return leer55(deterioroDtoSchema, `/deterioros/${id}/${accion}`, {
+      ...escritura56(clave, cuerpo, version),
+      method: 'POST',
+    });
+  },
+  gestion: (id: string, d: unknown, clave: string) =>
+    leer55(gestionCobroDtoSchema, `/dudoso-cobro/${id}/gestiones`, {
+      ...escritura56(clave, gestionCobroSchema.parse(d)),
+      method: 'POST',
+    }),
+  prevision: (id: string, version: number, d: unknown, clave: string) => {
+    if (!versionValida(version))
+      throw new Error('Lee primero una versión válida de la retención');
+    return leer55(
+      previsionRetencionDtoSchema,
+      `/retenciones-obra/${id}/prevision`,
+      {
+        ...escritura56(clave, previsionRetencionSchema.parse(d), version),
+        method: 'POST',
+      },
+    );
+  },
+  firmar: (d: unknown, clave: string) =>
+    leer55(firmaActivosDtoSchema, '/deterioros/revision', {
+      ...escritura56(clave, revisionActivosSchema.parse(d)),
+      method: 'POST',
+    }),
 };
