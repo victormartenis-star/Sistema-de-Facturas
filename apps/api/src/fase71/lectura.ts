@@ -440,7 +440,7 @@ export async function leerPosiciones(
  * Apuntes con la historia completa, que sustituye a la apertura si hay cierre
  * del ejercicio anterior. Original anulado y contra-asiento cuentan los dos.
  */
-const apuntesDe = (companyId: string) => sql`
+export const apuntesDe = (companyId: string) => sql`
     from journal_entries je
     join journal_entry_lines l on l.company_id = je.company_id and l.entry_id = je.id
     join ledger_accounts la on la.company_id = l.company_id and la.id = l.account_id

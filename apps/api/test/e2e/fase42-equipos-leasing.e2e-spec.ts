@@ -143,6 +143,37 @@ describe('Fase 42 · Equipos: leasing, coste total y seguros de flota', () => {
         '2026-06-30',
       ).toString(),
     });
+    // Un asiento anulado y su contra-asiento se compensan.
+    await authed(app, admin)
+      .post('/contabilidad/cuentas/inicializar')
+      .expect(200);
+    for (const codigo of ['174', '1740'])
+      await authed(app, admin)
+        .post('/contabilidad/cuentas')
+        .send({ codigo, nombre: 'Arrendamiento financiero sintético' })
+        .expect(201);
+    const asiento = (
+      await authed(app, admin)
+        .post('/contabilidad/asientos')
+        .send({
+          fecha: '2026-06-01',
+          concepto: 'Leasing sintético',
+          lineas: [
+            { cuenta: '5720', debe: 100, haber: 0 },
+            { cuenta: '1740', debe: 0, haber: 100 },
+          ],
+        })
+        .expect(201)
+    ).body;
+    const mayorLargo = async () =>
+      (await leer('leasing/resumen').expect(200)).body.mayorLargoCentimos;
+    expect(await mayorLargo()).toBe('10000');
+    await authed(app, admin)
+      .post(`/contabilidad/asientos/${asiento.id}/anular`)
+      .set('If-Match', `"${asiento.version}"`)
+      .send({ motivo: 'Error de importe sintético' })
+      .expect(201);
+    expect(await mayorLargo()).toBe('0');
     expect((await leer('leasing', lector).expect(200)).body).toHaveLength(1);
 
     // Las condiciones del contrato no cambian ni se borra (trigger).

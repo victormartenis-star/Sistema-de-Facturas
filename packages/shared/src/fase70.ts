@@ -95,6 +95,8 @@ export interface ComponentesExposicion {
   produccionSinFacturar: bigint;
   /** Avales emitidos a favor del cliente, vivos. */
   avales: bigint;
+  /** Abonos en firme (rectificativas aprobadas) aún sin devolver al cliente. */
+  abonosPendientes: bigint;
   ofertas: { importe: bigint; probabilidadPb: number }[];
 }
 
@@ -104,6 +106,22 @@ export interface Exposicion extends Omit<ComponentesExposicion, 'ofertas'> {
 }
 
 /** Exposición total: suma de componentes y ofertas por su probabilidad. */
+/**
+ * Lo que una operación nueva añade a la exposición: el abono que no ha hecho
+ * falta para dejarla en cero también la compensa.
+ */
+export function adicionalNeto(e: Exposicion, importe: bigint): bigint {
+  const sobrante =
+    e.abonosPendientes -
+    e.pendienteCobro -
+    e.retenciones -
+    e.produccionSinFacturar -
+    e.avales -
+    e.ofertasPonderadas;
+  if (sobrante <= 0n) return importe;
+  return importe > sobrante ? importe - sobrante : 0n;
+}
+
 export function exposicionCliente(c: ComponentesExposicion): Exposicion {
   const ofertasPonderadas = c.ofertas.reduce(
     (s, o) =>
@@ -123,16 +141,19 @@ export function exposicionCliente(c: ComponentesExposicion): Exposicion {
     produccionSinFacturar:
       c.produccionSinFacturar > 0n ? c.produccionSinFacturar : 0n,
     avales: noNegativo(c.avales, 'El aval'),
+    abonosPendientes: noNegativo(c.abonosPendientes, 'El abono'),
   };
+  const bruta =
+    base.pendienteCobro +
+    base.retenciones +
+    base.produccionSinFacturar +
+    base.avales +
+    ofertasPonderadas;
   return {
     ...base,
     ofertasPonderadas,
-    total:
-      base.pendienteCobro +
-      base.retenciones +
-      base.produccionSinFacturar +
-      base.avales +
-      ofertasPonderadas,
+    // Los abonos restan, pero nunca dejan la exposición por debajo de cero.
+    total: bruta > base.abonosPendientes ? bruta - base.abonosPendientes : 0n,
   };
 }
 

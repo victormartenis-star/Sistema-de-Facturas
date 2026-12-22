@@ -12,6 +12,7 @@ const exposicion = {
   retenciones: '0',
   produccionSinFacturar: '0',
   avales: '0',
+  abonosPendientes: '0',
   ofertasPonderadas: '0',
   total: '9007199254740993',
 };

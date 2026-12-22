@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  adicionalNeto,
   ErrorFase70,
   INDEMNIZACION_COBRO_CENTIMOS,
   ejecutarReclamacionesSchema,
@@ -21,6 +22,7 @@ describe('exposicionCliente', () => {
       retenciones: 50_000n,
       produccionSinFacturar: 200_000n,
       avales: 30_000n,
+      abonosPendientes: 0n,
       ofertas: [
         { importe: 1_000_000n, probabilidadPb: 2500 },
         { importe: 333n, probabilidadPb: 5000 },
@@ -37,9 +39,34 @@ describe('exposicionCliente', () => {
       retenciones: 0n,
       produccionSinFacturar: -500n,
       avales: 0n,
+      abonosPendientes: 0n,
       ofertas: [],
     });
     expect(e).toMatchObject({ produccionSinFacturar: 0n, total: 100n });
+  });
+
+  it('los abonos en firme restan, con suelo cero', () => {
+    const base = {
+      pendienteCobro: 100n,
+      retenciones: 20n,
+      produccionSinFacturar: 0n,
+      avales: 0n,
+      ofertas: [],
+    };
+    expect(exposicionCliente({ ...base, abonosPendientes: 50n })).toMatchObject(
+      { pendienteCobro: 100n, abonosPendientes: 50n, total: 70n },
+    );
+    const saldado = exposicionCliente({ ...base, abonosPendientes: 170n });
+    expect(saldado.total).toBe(0n);
+    // Los 50 que sobran compensan la operación siguiente.
+    expect(adicionalNeto(saldado, 60n)).toBe(10n);
+    expect(adicionalNeto(saldado, 40n)).toBe(0n);
+    expect(
+      adicionalNeto(exposicionCliente({ ...base, abonosPendientes: 50n }), 60n),
+    ).toBe(60n);
+    expect(() => exposicionCliente({ ...base, abonosPendientes: -1n })).toThrow(
+      ErrorFase70,
+    );
   });
 
   it('rechaza importes negativos y probabilidades fuera de rango', () => {
@@ -48,6 +75,7 @@ describe('exposicionCliente', () => {
       retenciones: 0n,
       produccionSinFacturar: 0n,
       avales: 0n,
+      abonosPendientes: 0n,
       ofertas: [],
     };
     expect(() => exposicionCliente({ ...base, avales: -1n })).toThrow(

@@ -19,20 +19,30 @@ export interface Props63 {
 }
 
 /** Mutación con su clave por petición y refresco de todo el apartado. */
+/** Claves que sobreviven al formulario: una por operación y contenido. */
+const clavesCompartidas = clavesPorPeticion();
+
 export function useCambio<T>(
   fn: (datos: T, clave: string) => Promise<unknown>,
   alTerminar: (d: T) => string,
   apartado = 'umbrales',
+  /**
+   * Qué operación es (usuario, ruta y versión). Con ella, reabrir el
+   * formulario tras perder la respuesta reutiliza la clave y no duplica.
+   */
+  operacion?: string,
 ) {
   const qc = useQueryClient();
   const toast = useToast();
   const avisar = useAvisarError();
-  const [claves] = useState(() => clavesPorPeticion());
+  const [propias] = useState(() => clavesPorPeticion());
+  const claves = operacion ? clavesCompartidas : propias;
+  const peticion = (d: T) => (operacion ? [operacion, d] : d);
   const refrescar = () => qc.invalidateQueries({ queryKey: [apartado] });
   return useMutation({
-    mutationFn: (d: T) => fn(d, claves.de(d)),
+    mutationFn: (d: T) => fn(d, claves.de(peticion(d))),
     onSuccess: async (_r, d) => {
-      claves.completar(d);
+      claves.completar(peticion(d));
       toast(alTerminar(d));
       await refrescar();
     },

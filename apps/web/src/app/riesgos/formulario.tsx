@@ -62,6 +62,7 @@ export function FormularioRiesgos({
     },
     () => 'Operación registrada',
     'fase72',
+    `${usuario.id}:${f.metodo ?? 'POST'}:${o.ruta}:${o.version ?? ''}`,
   );
   const poner = (n: string, x: string) => setV((a) => ({ ...a, [n]: x }));
   const validacion = f.esquema.safeParse({

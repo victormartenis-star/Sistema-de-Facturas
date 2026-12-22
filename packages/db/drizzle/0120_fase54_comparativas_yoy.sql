@@ -12,7 +12,7 @@ CREATE VIEW "public"."ledger_balances_monthly_analytic" AS (
     join journal_entries e on e.company_id = l.company_id and e.id = l.entry_id
     join ledger_accounts a on a.company_id = l.company_id and a.id = l.account_id
     left join journal_entries o on o.company_id = e.company_id and o.id = e.reverses_id
-    where coalesce(o.source, e.source) not in
+    where coalesce(o.source, e.source)::text not in
       ('apertura_ejercicio', 'regularizacion_ejercicio', 'cierre_ejercicio', 'importacion_historica')
     union all
     select l.company_id, extract(year from r.period_to)::smallint,

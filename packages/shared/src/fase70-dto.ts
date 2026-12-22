@@ -19,6 +19,7 @@ export const exposicionDtoSchema = z.object({
   retenciones: entero,
   produccionSinFacturar: entero,
   avales: entero,
+  abonosPendientes: entero,
   ofertasPonderadas: entero,
   total: entero,
 });

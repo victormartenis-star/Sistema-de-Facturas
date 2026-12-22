@@ -385,13 +385,42 @@ test('jefe de obra: solo lo de su obra, y registra lo que ocurre', async ({
     await expect(region(page, n)).toHaveCount(0);
   const ficha = await verFicha(page);
   await expect(ficha.getByRole('button', { name: 'Evaluar' })).toHaveCount(0);
-  await ficha.getByRole('button', { name: 'Ha ocurrido' }).click();
-  await rellenar(page, {
-    'Impacto (€)': '12.345,67',
-    'Número de alerta (opcional)': '28',
-    'Qué ha pasado': 'Hecho sintético',
+  const registrar = async () => {
+    await ficha.getByRole('button', { name: 'Ha ocurrido' }).click();
+    await rellenar(page, {
+      'Impacto (€)': '12.345,67',
+      'Número de alerta (opcional)': '28',
+      'Qué ha pasado': 'Hecho sintético',
+    });
+  };
+  // El servidor guarda pero la respuesta se pierde: repetir no duplica.
+  const ruta = '**/materializaciones';
+  const claves: (string | undefined)[] = [];
+  await page.route(ruta, async (r) => {
+    if (r.request().method() !== 'POST') return r.continue();
+    claves.push(r.request().headers()['idempotency-key']);
+    if (claves.length > 1) return r.continue();
+    expect((await r.fetch()).status()).toBe(201);
+    await r.abort();
   });
+  await registrar();
+  await dialogo(page).getByRole('button', { name: 'Confirmar' }).click();
+  await expect.poll(() => claves.length).toBe(1);
+  await expect(
+    dialogo(page).getByRole('button', { name: 'Confirmar' }),
+  ).toBeEnabled();
+  await dialogo(page).getByRole('button', { name: 'Cancelar' }).click();
+  await expect(dialogo(page)).not.toBeVisible();
+  await registrar();
   await confirmar(page);
+  await page.unroute(ruta);
+  expect(claves[1]).toBe(claves[0]);
+  await expect(
+    page
+      .getByRole('table', { name: 'Materializaciones' })
+      .getByRole('row')
+      .filter({ hasText: 'Hecho sintético' }),
+  ).toHaveCount(1);
   await expect(
     fila(page, 'Materializaciones', 'Hecho sintético'),
   ).toContainText('12.345,67 €');

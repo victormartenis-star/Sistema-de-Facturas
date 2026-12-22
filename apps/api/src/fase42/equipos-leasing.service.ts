@@ -50,6 +50,7 @@ import {
   sodConflicto,
 } from '../fase64/comun';
 import { escribir67 } from '../fase67/comun';
+import { apuntesDe } from '../fase71/lectura';
 
 type Leasing = typeof equipmentLeases.$inferSelect;
 type Estudio = typeof leaseStudies.$inferSelect;
@@ -372,16 +373,7 @@ export class EquiposLeasingService {
   ) {
     const r = await tx.execute(sql`
       select coalesce(sum(${acreedor ? sql`l.credit - l.debit` : sql`l.debit - l.credit`}), 0)::text as v
-      from journal_entry_lines l
-      join journal_entries je on je.id = l.entry_id
-      join ledger_accounts la on la.id = l.account_id
-      where l.company_id = ${companyId} and je.entry_date <= ${hasta}
-        and je.status = 'contabilizado' and je.source <> 'cierre_ejercicio'
-        and je.source <> 'regularizacion_ejercicio'
-        and not (je.source = 'apertura_ejercicio' and exists (
-          select 1 from journal_entries ci where ci.company_id = je.company_id
-            and ci.source = 'cierre_ejercicio' and ci.fiscal_year = je.fiscal_year - 1
-            and ci.status = 'contabilizado' and ci.reverses_id is null))
+      ${apuntesDe(companyId)} and je.entry_date <= ${hasta}
         ${desde ? sql`and je.entry_date >= ${desde}` : sql``}
         and la.code like ${patron}`);
     return toCents((r.rows[0] as { v: string }).v);

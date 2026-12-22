@@ -68,6 +68,8 @@ export function FichaRiesgo({
             <dd>{importe68(f.exposicion.avales)}</dd>
             <dt>Ofertas ponderadas</dt>
             <dd>{importe68(f.exposicion.ofertasPonderadas)}</dd>
+            <dt>Abonos pendientes (restan)</dt>
+            <dd>{importe68(f.exposicion.abonosPendientes)}</dd>
             <dt>Exposición total</dt>
             <dd>{importe68(f.exposicion.total)}</dd>
             <dt>{importe ? 'Con la operación nueva' : 'Frente al límite'}</dt>

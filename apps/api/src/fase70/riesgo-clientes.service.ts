@@ -14,6 +14,7 @@ import {
   INDEMNIZACION_COBRO_CENTIMOS,
   addDays,
   daysBetween,
+  adicionalNeto,
   evaluarLimite,
   exposicionCliente,
   interesesDemora,
@@ -253,6 +254,23 @@ export class RiesgoClientesService {
       ) v where v.pendiente::numeric > 0
       order by v.vencimiento, v.numero`);
 
+    // Lo que se debe devolver al cliente por rectificativas aprobadas.
+    const abonos = await ex.execute(sql`
+      select v."contactId", sum(v.pendiente)::text as importe from (
+        select i.contact_id as "contactId",
+          pm.amount - coalesce((select sum(ps.amount) from payment_settlements ps
+            where ps.company_id = pm.company_id and ps.milestone_id = pm.id
+              and ${liquidacionEnVigorA(fecha)} and ps.settled_on <= ${fecha}), 0) as pendiente
+        from payment_milestones pm
+        join invoices i on i.id = pm.invoice_id and i.company_id = pm.company_id
+        where pm.company_id = ${companyId} and pm.direction = 'pago'
+          and i.kind = 'venta' and i.rectifies_invoice_id is not null
+          and i.status in ${FACTURAS_CONTABLES}
+          and i.deleted_at is null and i.issue_date <= ${fecha}
+          ${deCliente('i.contact_id')}
+      ) v where v.pendiente > 0
+      group by v."contactId"`);
+
     const hist = await ex.execute(sql`
       select i.contact_id as "contactId",
         min(i.issue_date)::text as primera,
@@ -348,6 +366,12 @@ export class RiesgoClientesService {
         toCents(r.importe as string),
       ]),
     );
+    const mAbono = new Map(
+      (abonos.rows as Fila[]).map((r) => [
+        r.contactId as string,
+        toCents(r.importe as string),
+      ]),
+    );
     const mOfer = porCliente(ofertas.rows as Fila[]);
 
     const ids = new Set<string>([
@@ -417,6 +441,7 @@ export class RiesgoClientesService {
             ),
             produccionSinFacturar: mProd.get(c.id) ?? 0n,
             avales: mAval.get(c.id) ?? 0n,
+            abonosPendientes: mAbono.get(c.id) ?? 0n,
             ofertas: (mOfer.get(c.id) ?? []).map((r) => ({
               importe: BigInt(r.importe as string),
               probabilidadPb: Number(r.pb),
@@ -594,7 +619,7 @@ export class RiesgoClientesService {
                 modo: aprobado.mode as ModoLimite,
               }
             : null,
-          importe ? BigInt(importe) : 0n,
+          adicionalNeto(d!.exposicion, importe ? BigInt(importe) : 0n),
         ),
         scoring: { ...scoring, anterior: previos[0] ?? null },
         historial: d!.historial,
@@ -1209,7 +1234,7 @@ export class RiesgoClientesService {
     const ev = evaluarLimite(
       d?.exposicion.total ?? 0n,
       { importe: l.limitCents, modo: l.mode as ModoLimite },
-      importe,
+      d ? adicionalNeto(d.exposicion, importe) : importe,
     );
     if (ev.bloquea)
       throw conflicto(

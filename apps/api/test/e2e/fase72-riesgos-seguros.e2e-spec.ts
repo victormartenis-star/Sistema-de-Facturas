@@ -476,6 +476,50 @@ describe('Fase 72 · Riesgos, controles, seguros y continuidad', () => {
     expect(await codigos()).toEqual(['poliza_vence']);
   });
 
+  it('arrancar obra, siniestro y bajas a la vez no se interbloquean', async () => {
+    const vigente = await poliza(dia(-10), dia(20));
+    for (let i = 0; i < 8; i++) {
+      const obra = await createProject(app, admin, { status: 'adjudicada' });
+      const req = (
+        await escribir(`obras/${obra.id}/seguros`, requisito).expect(201)
+      ).body;
+      const c = (await cobertura(vigente, { obraId: obra.id }).expect(201))
+        .body;
+      const [arranque, siniestro, baja, exigencia] = await Promise.all([
+        authed(app, admin)
+          .patch(`/projects/${obra.id}`)
+          .set('If-Match', '"1"')
+          .send({ status: 'en_curso' }),
+        escribir('seguros/siniestros', {
+          coberturaId: c.id,
+          obraId: obra.id,
+          referencia: `SIN-C${i}`,
+          fechaSiniestro: dia(-1),
+          fechaParte: HOY,
+          descripcion: 'Daños sintéticos',
+          reclamadoCentimos: '100',
+        }),
+        escribir(
+          `seguros/coberturas/${c.id}/baja`,
+          { motivo: MOTIVO },
+          { version: 1 },
+        ),
+        escribir(
+          `obras/${obra.id}/seguros/${req.id}/baja`,
+          { motivo: MOTIVO },
+          { token: gerente, version: 1 },
+        ),
+      ]);
+      // Un interbloqueo saldría como 500 en alguna de las cuatro.
+      expect([200, 409]).toContain(arranque!.status);
+      if (arranque!.status === 409)
+        expect(arranque!.body.errorCode).toBe('PROJECT_INSURANCE_MISSING');
+      expect([201, 409, 422]).toContain(siniestro!.status);
+      expect(baja!.status).toBe(201);
+      expect(exigencia!.status).toBe(201);
+    }
+  });
+
   it('inventario de pólizas, prima periodificada y siniestros', async () => {
     const id = await poliza('2026-01-01', '2026-12-31');
     const c = (

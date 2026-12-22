@@ -452,6 +452,17 @@ describe('Fase 70 · Riesgo de crédito de clientes y gestión del cobro', () =>
     const baja = await rectificar(30);
     expect(baja.periodAmount).toBeLessThan(0);
     expect((await facturar(baja.id).expect(201)).body.status).toBe('facturada');
+    // El abono en firme resta de la exposición.
+    const e = (
+      await leer(`clientes/${c.id}/riesgo?fecha=2026-03-31`).expect(200)
+    ).body.exposicion;
+    expect(BigInt(e.abonosPendientes)).toBeGreaterThan(0n);
+    expect(BigInt(e.total)).toBe(
+      BigInt(e.pendienteCobro) +
+        BigInt(e.retenciones) -
+        BigInt(e.abonosPendientes),
+    );
+    expect(await total()).toBeLessThan(despues);
   });
 
   it('reclamación escalonada, intereses de demora, scoring, previsión, alertas y seguro de crédito', async () => {

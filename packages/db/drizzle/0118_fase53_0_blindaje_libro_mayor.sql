@@ -174,8 +174,8 @@ INSERT INTO ledger_balances_monthly
 SELECT l.company_id,
        je.fiscal_year,
        (CASE
-          WHEN coalesce(CASE WHEN je.source = 'anulacion' THEN o.source END, je.source) = 'apertura_ejercicio' THEN 0
-          WHEN coalesce(CASE WHEN je.source = 'anulacion' THEN o.source END, je.source)
+          WHEN coalesce(CASE WHEN je.source = 'anulacion' THEN o.source END, je.source)::text = 'apertura_ejercicio' THEN 0
+          WHEN coalesce(CASE WHEN je.source = 'anulacion' THEN o.source END, je.source)::text
                IN ('regularizacion_ejercicio', 'cierre_ejercicio') THEN 13
           ELSE extract(month FROM je.entry_date)::int
         END)::smallint,
