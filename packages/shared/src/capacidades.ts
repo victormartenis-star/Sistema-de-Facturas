@@ -132,6 +132,8 @@ export const RECURSOS_UI = [
   'flota_leasing',
   /** Riesgo de clientes (Opción 4 · Fase 70): límites, reclamaciones y seguros de crédito admin, gerente y administración; decidir un límite, otra persona que quien lo propuso. */
   'riesgo_clientes',
+  /** Financiación bancaria (Opción 4 · Fase 71): posiciones, covenants, CIRBE, cierre financiero y colocaciones admin, gerente y administración; decidir una colocación, otra persona que quien la propuso. */
+  'financiacion_bancaria',
 ] as const;
 export type RecursoUi = (typeof RECURSOS_UI)[number];
 
@@ -207,7 +209,8 @@ export function can(
     recurso === 'plan_financiero' ||
     recurso === 'personal_productividad' ||
     recurso === 'flota_leasing' ||
-    recurso === 'riesgo_clientes';
+    recurso === 'riesgo_clientes' ||
+    recurso === 'financiacion_bancaria';
   if (restringida) return tieneRol(rol, ROLES_RECTIFICAR);
   return true;
 }

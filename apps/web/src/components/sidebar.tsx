@@ -126,6 +126,12 @@ const GESTION: NavItem[] = [
     icon: IconWallet,
     roles: ROLES_LECTURA_ADMINISTRACION,
   },
+  {
+    href: '/bancos',
+    label: 'Financiación bancaria',
+    icon: IconWallet,
+    roles: ROLES_LECTURA_ADMINISTRACION,
+  },
   { href: '/tesoreria/talones', label: 'Talones y cheques', icon: IconWallet },
   { href: '/tesoreria/remesas', label: 'Remesas SEPA', icon: IconWallet },
   { href: '/tesoreria/obra', label: 'Tesorería por obra', icon: IconWallet },

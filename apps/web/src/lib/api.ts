@@ -7670,3 +7670,144 @@ export const riesgoClientesApi = {
       method: 'POST',
     }),
 };
+
+import {
+  actualizarPosicionSchema,
+  alertasBancosDtoSchema,
+  cancelarPosicionSchema,
+  cierreFinancieroDtoSchema,
+  cierreFinancieroSchema,
+  colocacionDtoSchema,
+  colocacionSchema,
+  colocacionesDtoSchema,
+  conciliacionCirbeDtoSchema,
+  covenantDtoSchema,
+  covenantSchema,
+  covenantsDtoSchema,
+  evaluacionCovenantsDtoSchema,
+  evaluarCovenantsSchema,
+  excedentesDtoSchema,
+  excedentesQuerySchema,
+  fechaBancosQuerySchema,
+  importarCirbeSchema,
+  informesCirbeDtoSchema,
+  liquidarColocacionSchema,
+  motivoBancosSchema,
+  poolBancarioDtoSchema,
+  posicionBancariaDtoSchema,
+  posicionBancariaSchema,
+  posicionDetalleDtoSchema,
+  proyeccionCovenantsDtoSchema,
+} from '@erp/shared';
+
+const versionada71 = (clave: string, d: object, version: number) => {
+  if (!versionValida(version))
+    throw new Error('Lee primero una versión válida del registro');
+  return { ...escritura56(clave, d, version), method: 'POST' };
+};
+/** Fase 71: pool bancario, covenants, CIRBE, cierre financiero y colocación de excedentes con SoD. */
+export const bancosApi = {
+  pool: (fecha?: string) =>
+    leer55(
+      poolBancarioDtoSchema,
+      `/bancos/pool${qs(fechaBancosQuerySchema.parse({ fecha }))}`,
+    ),
+  posicion: (id: string, fecha?: string) =>
+    leer55(
+      posicionDetalleDtoSchema,
+      `/bancos/posiciones/${id}${qs(fechaBancosQuerySchema.parse({ fecha }))}`,
+    ),
+  alertas: (fecha?: string) =>
+    leer55(
+      alertasBancosDtoSchema,
+      `/bancos/alertas${qs(fechaBancosQuerySchema.parse({ fecha }))}`,
+    ),
+  covenants: () => leer55(covenantsDtoSchema, '/bancos/covenants'),
+  proyeccion: () =>
+    leer55(proyeccionCovenantsDtoSchema, '/bancos/covenants/proyeccion'),
+  informesCirbe: () => leer55(informesCirbeDtoSchema, '/bancos/cirbe'),
+  conciliacionCirbe: (id: string) =>
+    leer55(conciliacionCirbeDtoSchema, `/bancos/cirbe/${id}`),
+  previsionCierre: (fecha: string) =>
+    leer55(
+      cierreFinancieroDtoSchema,
+      `/bancos/cierre${qs(cierreFinancieroSchema.pick({ fecha: true }).parse({ fecha }))}`,
+    ),
+  excedentes: (q: unknown = {}) =>
+    leer55(
+      excedentesDtoSchema,
+      `/bancos/excedentes${qs(excedentesQuerySchema.parse(q))}`,
+    ),
+  colocaciones: () => leer55(colocacionesDtoSchema, '/bancos/colocaciones'),
+  crearPosicion: (d: unknown, clave: string) =>
+    leer55(posicionBancariaDtoSchema, '/bancos/posiciones', {
+      ...escritura56(clave, posicionBancariaSchema.parse(d)),
+      method: 'POST',
+    }),
+  actualizarPosicion: (
+    id: string,
+    version: number,
+    d: unknown,
+    clave: string,
+  ) =>
+    leer55(posicionBancariaDtoSchema, `/bancos/posiciones/${id}`, {
+      ...versionada71(clave, actualizarPosicionSchema.parse(d), version),
+      method: 'PUT',
+    }),
+  cancelarPosicion: (id: string, version: number, d: unknown, clave: string) =>
+    leer55(
+      posicionBancariaDtoSchema,
+      `/bancos/posiciones/${id}/cancelar`,
+      versionada71(clave, cancelarPosicionSchema.parse(d), version),
+    ),
+  crearCovenant: (d: unknown, clave: string) =>
+    leer55(covenantDtoSchema, '/bancos/covenants', {
+      ...escritura56(clave, covenantSchema.parse(d)),
+      method: 'POST',
+    }),
+  evaluarCovenants: (d: unknown, clave: string) =>
+    leer55(evaluacionCovenantsDtoSchema, '/bancos/covenants/evaluar', {
+      ...escritura56(clave, evaluarCovenantsSchema.parse(d)),
+      method: 'POST',
+    }),
+  bajaCovenant: (id: string, version: number, d: unknown, clave: string) =>
+    leer55(
+      covenantDtoSchema,
+      `/bancos/covenants/${id}/baja`,
+      versionada71(clave, motivoBancosSchema.parse(d), version),
+    ),
+  importarCirbe: (d: unknown, clave: string) =>
+    leer55(conciliacionCirbeDtoSchema, '/bancos/cirbe/importar', {
+      ...escritura56(clave, importarCirbeSchema.parse(d)),
+      method: 'POST',
+    }),
+  cerrar: (d: unknown, clave: string) =>
+    leer55(cierreFinancieroDtoSchema, '/bancos/cierre', {
+      ...escritura56(clave, cierreFinancieroSchema.parse(d)),
+      method: 'POST',
+    }),
+  proponerColocacion: (d: unknown, clave: string) =>
+    leer55(colocacionDtoSchema, '/bancos/colocaciones', {
+      ...escritura56(clave, colocacionSchema.parse(d)),
+      method: 'POST',
+    }),
+  decidirColocacion: (
+    id: string,
+    version: number,
+    accion: 'aprobar' | 'rechazar' | 'liquidar' | 'anular',
+    d: unknown,
+    clave: string,
+  ) => {
+    const cuerpo =
+      accion === 'aprobar'
+        ? {}
+        : accion === 'liquidar'
+          ? liquidarColocacionSchema.parse(d)
+          : motivoBancosSchema.parse(d);
+    return leer55(
+      colocacionDtoSchema,
+      `/bancos/colocaciones/${id}/${accion}`,
+      versionada71(clave, cuerpo, version),
+    );
+  },
+};

@@ -651,6 +651,98 @@ const TOOLS: Anthropic.Tool[] = [
       required: [],
     },
   },
+  // Fase 71: financiación bancaria (solo lectura).
+  {
+    name: 'pool_bancario',
+    description:
+      'Pool bancario por entidad: límite, dispuesto, disponible, corto y largo plazo, coste efectivo y cuadre con el mayor. Importes en céntimos como texto.',
+    input_schema: {
+      type: 'object' as const,
+      properties: {
+        fecha: { type: 'string' as const, description: 'AAAA-MM-DD' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'posicion_bancaria',
+    description:
+      'Detalle de una posición bancaria registrada; en un préstamo, su cuadro con corto y largo plazo.',
+    input_schema: {
+      type: 'object' as const,
+      properties: {
+        posicionId: {
+          type: 'string' as const,
+          description: 'UUID de la posición',
+        },
+        fecha: { type: 'string' as const, description: 'AAAA-MM-DD' },
+      },
+      required: ['posicionId'],
+    },
+  },
+  {
+    name: 'covenants_bancarios',
+    description:
+      'Covenants con los bancos: última prueba, holgura y meses sin evaluar. Umbral y valor en puntos básicos del cociente (30000 = 3,00 veces); en fondos_propios, en céntimos.',
+    input_schema: {
+      type: 'object' as const,
+      properties: {},
+      required: [],
+    },
+  },
+  {
+    name: 'proyeccion_covenants',
+    description:
+      'Covenants proyectados mes a mes con el plan financiero aprobado.',
+    input_schema: {
+      type: 'object' as const,
+      properties: {},
+      required: [],
+    },
+  },
+  {
+    name: 'conciliacion_cirbe',
+    description:
+      'Informes de la CIRBE importados; con informeId, su conciliación con el pool por entidad.',
+    input_schema: {
+      type: 'object' as const,
+      properties: {
+        informeId: {
+          type: 'string' as const,
+          description: 'UUID del informe',
+        },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'excedentes_tesoreria',
+    description:
+      'Caja que excede del colchón, colocaciones vivas con su rendimiento y ofertas de pronto pago. Céntimos como texto.',
+    input_schema: {
+      type: 'object' as const,
+      properties: {
+        fecha: { type: 'string' as const, description: 'AAAA-MM-DD' },
+        colchonCentimos: {
+          type: 'string' as const,
+          description: 'Céntimos enteros que se quieren conservar',
+        },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'alertas_bancos',
+    description:
+      'Alertas bancarias: covenants en riesgo o sin evaluar, líneas que vencen en 90 días y CIRBE descuadrada.',
+    input_schema: {
+      type: 'object' as const,
+      properties: {
+        fecha: { type: 'string' as const, description: 'AAAA-MM-DD' },
+      },
+      required: [],
+    },
+  },
 ];
 
 @Injectable()
@@ -1398,6 +1490,44 @@ export class CopilotoService {
           `/flota/equipos/${equipoId}/coste-total?${q.toString()}`,
           accessToken,
         );
+      }
+      case 'pool_bancario':
+      case 'posicion_bancaria':
+      case 'covenants_bancarios':
+      case 'proyeccion_covenants':
+      case 'conciliacion_cirbe':
+      case 'excedentes_tesoreria':
+      case 'alertas_bancos': {
+        const campo = {
+          posicion_bancaria: 'posicionId',
+          conciliacion_cirbe: 'informeId',
+        }[name as string];
+        const id = String((campo && input[campo]) ?? '');
+        if (
+          (id || name === 'posicion_bancaria') &&
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+            id,
+          )
+        )
+          return { error: `${campo} debe ser un UUID` };
+        const [ruta, filtros] = {
+          pool_bancario: ['/bancos/pool', ['fecha']],
+          posicion_bancaria: [`/bancos/posiciones/${id}`, ['fecha']],
+          covenants_bancarios: ['/bancos/covenants', []],
+          proyeccion_covenants: ['/bancos/covenants/proyeccion', []],
+          conciliacion_cirbe: [`/bancos/cirbe${id && `/${id}`}`, []],
+          excedentes_tesoreria: [
+            '/bancos/excedentes',
+            ['fecha', 'colchonCentimos'],
+          ],
+          alertas_bancos: ['/bancos/alertas', ['fecha']],
+        }[name] as [string, string[]];
+        const q = new URLSearchParams(
+          filtros
+            .filter((f) => input[f] !== undefined && input[f] !== '')
+            .map((f) => [f, String(input[f])]),
+        ).toString();
+        return this.callApi(`${ruta}${q ? `?${q}` : ''}`, accessToken);
       }
       case 'riesgo_clientes':
       case 'riesgo_cliente':
