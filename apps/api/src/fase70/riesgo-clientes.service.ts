@@ -548,7 +548,9 @@ export class RiesgoClientesService {
   /* ─────────────────────────── consultas ─────────────────────────── */
 
   /** Ficha de riesgo de un cliente; con `importe`, evalúa esa operación nueva. */
-  riesgo(contactId: string, fecha = todayIso(), importe?: string) {
+  riesgo(id: string, fecha = todayIso(), importe?: string) {
+    // Postgres devuelve los UUID en minúsculas y los mapas por cliente comparan texto.
+    const contactId = id.toLowerCase();
     return this.leer(async (tx, companyId) => {
       await this.cliente(tx, companyId, contactId);
       const [d] = await this.datos(tx, companyId, fecha, { contactId });
@@ -720,7 +722,11 @@ export class RiesgoClientesService {
             estado ? eq(customerCreditLimits.status, estado) : undefined,
           ),
         )
-        .orderBy(desc(customerCreditLimits.createdAt))
+        // Los pendientes de decidir, siempre dentro del tope.
+        .orderBy(
+          sql`${customerCreditLimits.status} = 'propuesto' desc`,
+          desc(customerCreditLimits.createdAt),
+        )
         .limit(500);
       return rows.map((r) => ({ ...dtoLimite(r.l), cliente: r.nombre }));
     });

@@ -400,6 +400,11 @@ export const limiteRiesgoSchema = z
   .strict();
 export type LimiteRiesgoInput = z.input<typeof limiteRiesgoSchema>;
 
+export const limitesRiesgoQuerySchema = z.object({
+  estado: z.enum(ESTADOS_LIMITE).optional(),
+});
+export type LimitesRiesgoQuery = z.input<typeof limitesRiesgoQuerySchema>;
+
 export const rechazarLimiteSchema = z
   .object({ motivo: z.string().trim().min(10).max(500) })
   .strict();

@@ -56,6 +56,7 @@ import { registrarPlanFinanciero } from './tools/plan-financiero';
 import { registrarPersonal } from './tools/personal';
 import { registrarCalidadActivos } from './tools/calidad-activos';
 import { registrarFlotaLeasing } from './tools/flota-leasing';
+import { registrarRiesgoClientes } from './tools/riesgo-clientes';
 import { registrarRevisionPrecios } from './tools/revision-precios';
 import { registrarEconomiaObra } from './tools/economia-obra';
 import { registrarActivos } from './tools/activos';
@@ -146,6 +147,7 @@ async function main() {
   registrarPersonal(server);
   registrarCalidadActivos(server);
   registrarFlotaLeasing(server);
+  registrarRiesgoClientes(server);
   registrarActivos(server);
   registrarAlmacen(server);
   registrarMargenes(server);

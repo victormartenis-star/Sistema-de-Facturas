@@ -361,6 +361,99 @@ describe('Fase 70 · Riesgo de crédito de clientes y gestión del cobro', () =>
     ).rejects.toThrow();
   });
 
+  it('rectificativa al alza: consume límite, se bloquea por encima y a la baja nunca', async () => {
+    const c = await cliente('Promotora Rectificada Sintética');
+    const obra = await createProject(app, admin, { contractAmount: 100_000 });
+    const facturar = (id: string) =>
+      authed(app, admin)
+        .post(`/certifications/${id}/facturar`)
+        .send({
+          contactId: c.id,
+          invoiceNumber: `REC70-${randomUUID().slice(0, 6)}`,
+          issueDate: '2026-03-02',
+        });
+    const fijarLimite = async (importe: string) => {
+      const l = (
+        await escribir(`clientes/${c.id}/limite`, limite(importe), {
+          put: true,
+        }).expect(200)
+      ).body;
+      await escribir(
+        `clientes/limites/${l.id}/aprobar`,
+        {},
+        { token: gerente, version: 1 },
+      ).expect(201);
+    };
+    const total = async () =>
+      BigInt(
+        (await leer(`clientes/${c.id}/riesgo`).expect(200)).body.exposicion
+          .total,
+      );
+    const facturas = async () =>
+      (
+        (
+          await getDb().execute(
+            sql`select count(*)::int n from invoices where contact_id = ${c.id}`,
+          )
+        ).rows[0] as { n: number }
+      ).n;
+    const c1 = (
+      await authed(app, admin)
+        .post('/certifications')
+        .send({ projectId: obra.id, certDate: '2026-03-01', cumulativePct: 40 })
+        .expect(201)
+    ).body;
+    await facturar(c1.id).expect(201);
+    const antes = await total();
+    const rectificar = async (cumulativePct: number) =>
+      (
+        await authed(app, admin)
+          .post(`/certifications/${c1.id}/rectificar`)
+          .send({
+            certDate: '2026-03-02',
+            rectificationMotive: 'R4',
+            rectificationType: 'I',
+            facturaeReasonCode: '16',
+            cumulativePct,
+            motivo: 'Medición sintética corregida',
+          })
+          .expect(201)
+      ).body;
+
+    // El % no puede subir: el alza viene de un contrato corregido a más importe.
+    // Cabe la factura original, pero no el aumento.
+    await fijarLimite((antes + 100n).toString());
+    await authed(app, admin)
+      .patch(`/projects/${obra.id}`)
+      .set(
+        'If-Match',
+        `"${(await authed(app, admin).get(`/projects/${obra.id}`).expect(200)).body.version}"`,
+      )
+      .send({ contractAmount: 150_000 })
+      .expect(200);
+    const alza = await rectificar(40);
+    expect(alza.periodAmount).toBe(20_000);
+    problema(await facturar(alza.id), 409, 'CREDIT_LIMIT_EXCEEDED');
+    expect(await facturas()).toBe(1);
+    const st = await getDb().execute(
+      sql`select status::text s from certifications where id = ${alza.id}`,
+    );
+    expect((st.rows[0] as { s: string }).s).toBe('borrador');
+
+    // Con un límite mayor aprobado se emite y la exposición sube.
+    await fijarLimite((antes * 2n).toString());
+    expect((await facturar(alza.id).expect(201)).body.status).toBe('facturada');
+    expect(await facturas()).toBe(2);
+    const despues = await total();
+    expect(despues).toBeGreaterThan(antes);
+
+    // A la baja se emite aunque el límite ya esté superado.
+    await fijarLimite('1');
+    const baja = await rectificar(30);
+    expect(baja.periodAmount).toBeLessThan(0);
+    expect((await facturar(baja.id).expect(201)).body.status).toBe('facturada');
+  });
+
   it('reclamación escalonada, intereses de demora, scoring, previsión, alertas y seguro de crédito', async () => {
     const c = await cliente('Constructora Cliente Sintética');
     const fv = await facturaVenta(c.id, '2026-01-02', '2026-01-10');

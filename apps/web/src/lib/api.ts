@@ -1,4 +1,23 @@
 import {
+  alertasCobroDtoSchema,
+  ejecutarReclamacionesSchema,
+  fechaRiesgoQuerySchema,
+  limiteRiesgoDtoSchema,
+  limiteRiesgoSchema,
+  limitesRiesgoDtoSchema,
+  previsionCobrosDtoSchema,
+  previsionCobrosQuerySchema,
+  rechazarLimiteSchema,
+  reclamacionEjecutadaDtoSchema,
+  reclamacionesDtoSchema,
+  riesgoClienteDtoSchema,
+  riesgoClienteQuerySchema,
+  riesgosClientesDtoSchema,
+  seguroCreditoDtoSchema,
+  seguroCreditoSchema,
+  segurosCreditoDtoSchema,
+} from '@erp/shared';
+import {
   costeEquipoDtoSchema,
   costeEquipoQuerySchema,
   estudioCancelacionSchema,
@@ -7593,4 +7612,61 @@ export const flotaLeasingApi = {
       method: 'POST',
     });
   },
+};
+
+/** Fase 70: riesgo de crédito de clientes, límites con SoD, reclamaciones, previsión y seguro. */
+export const riesgoClientesApi = {
+  riesgos: (fecha?: string) =>
+    leer55(
+      riesgosClientesDtoSchema,
+      `/clientes/riesgo${qs(fechaRiesgoQuerySchema.parse({ fecha }))}`,
+    ),
+  riesgo: (clienteId: string, q: unknown = {}) =>
+    leer55(
+      riesgoClienteDtoSchema,
+      `/clientes/${clienteId}/riesgo${qs(riesgoClienteQuerySchema.parse(q))}`,
+    ),
+  limites: () => leer55(limitesRiesgoDtoSchema, '/clientes/limites'),
+  alertas: (fecha?: string) =>
+    leer55(
+      alertasCobroDtoSchema,
+      `/cobros/alertas${qs(fechaRiesgoQuerySchema.parse({ fecha }))}`,
+    ),
+  prevision: (q: unknown = {}) =>
+    leer55(
+      previsionCobrosDtoSchema,
+      `/cobros/prevision${qs(previsionCobrosQuerySchema.parse(q))}`,
+    ),
+  reclamaciones: () => leer55(reclamacionesDtoSchema, '/cobros/reclamaciones'),
+  seguros: () => leer55(segurosCreditoDtoSchema, '/cobros/seguros-credito'),
+  proponerLimite: (clienteId: string, d: unknown, clave: string) =>
+    leer55(limiteRiesgoDtoSchema, `/clientes/${clienteId}/limite`, {
+      ...escritura56(clave, limiteRiesgoSchema.parse(d)),
+      method: 'PUT',
+    }),
+  decidirLimite: (
+    id: string,
+    version: number,
+    accion: 'aprobar' | 'rechazar',
+    d: unknown,
+    clave: string,
+  ) => {
+    if (!versionValida(version))
+      throw new Error('Lee primero una versión válida del límite');
+    const cuerpo = accion === 'aprobar' ? {} : rechazarLimiteSchema.parse(d);
+    return leer55(limiteRiesgoDtoSchema, `/clientes/limites/${id}/${accion}`, {
+      ...escritura56(clave, cuerpo, version),
+      method: 'POST',
+    });
+  },
+  reclamar: (d: unknown, clave: string) =>
+    leer55(reclamacionEjecutadaDtoSchema, '/cobros/reclamaciones/ejecutar', {
+      ...escritura56(clave, ejecutarReclamacionesSchema.parse(d)),
+      method: 'POST',
+    }),
+  registrarSeguro: (d: unknown, clave: string) =>
+    leer55(seguroCreditoDtoSchema, '/cobros/seguros-credito', {
+      ...escritura56(clave, seguroCreditoSchema.parse(d)),
+      method: 'POST',
+    }),
 };

@@ -9,15 +9,14 @@ import {
   Put,
   Query,
 } from '@nestjs/common';
-import { z } from 'zod';
 import {
-  ESTADOS_LIMITE,
   ROLES_ADMINISTRACION,
   ROLES_APROBADOR,
   ROLES_LECTURA_ADMINISTRACION,
   ejecutarReclamacionesSchema,
   fechaRiesgoQuerySchema,
   limiteRiesgoSchema,
+  limitesRiesgoQuerySchema,
   previsionCobrosQuerySchema,
   rechazarLimiteSchema,
   reclamacionesQuerySchema,
@@ -26,6 +25,7 @@ import {
   type EjecutarReclamacionesInput,
   type FechaRiesgoQuery,
   type LimiteRiesgoInput,
+  type LimitesRiesgoQuery,
   type PrevisionCobrosQuery,
   type RechazarLimiteInput,
   type ReclamacionesQuery,
@@ -38,9 +38,7 @@ import { RiesgoClientesService } from './riesgo-clientes.service';
 
 const uuid = new ParseUUIDPipe();
 const fechaQ = new ZodValidationPipe(fechaRiesgoQuerySchema);
-const limitesQ = new ZodValidationPipe(
-  z.object({ estado: z.enum(ESTADOS_LIMITE).optional() }),
-);
+const limitesQ = new ZodValidationPipe(limitesRiesgoQuerySchema);
 
 /**
  * Riesgo de crédito de clientes y gestión del cobro (Fase 70). Administración
@@ -58,7 +56,7 @@ export class Fase70Controller {
   }
 
   @Get('clientes/limites')
-  limites(@Query(limitesQ) q: { estado?: string }) {
+  limites(@Query(limitesQ) q: LimitesRiesgoQuery) {
     return this.s.limites(q.estado);
   }
 

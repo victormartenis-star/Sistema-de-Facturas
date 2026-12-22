@@ -583,6 +583,74 @@ const TOOLS: Anthropic.Tool[] = [
       required: [],
     },
   },
+  // Fase 70: riesgo de clientes y cobros (solo lectura).
+  {
+    name: 'riesgo_clientes',
+    description:
+      'Riesgo de crédito de todos los clientes: exposición total, vencido, límite, uso y scoring A–E. Importes en céntimos como texto.',
+    input_schema: {
+      type: 'object' as const,
+      properties: {
+        fecha: { type: 'string' as const, description: 'AAAA-MM-DD' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'riesgo_cliente',
+    description:
+      'Ficha de riesgo de un cliente: exposición, límite, scoring, vencimientos, cartas y seguro de crédito. Con importe simula una operación nueva frente a su límite. Céntimos como texto.',
+    input_schema: {
+      type: 'object' as const,
+      properties: {
+        clienteId: { type: 'string' as const, description: 'UUID del cliente' },
+        fecha: { type: 'string' as const, description: 'AAAA-MM-DD' },
+        importe: {
+          type: 'string' as const,
+          description: 'Céntimos enteros de la operación a simular',
+        },
+      },
+      required: ['clienteId'],
+    },
+  },
+  {
+    name: 'prevision_cobros',
+    description:
+      'Previsión de cobros por mes y cliente, ponderada por el historial de pago. Céntimos como texto.',
+    input_schema: {
+      type: 'object' as const,
+      properties: {
+        fecha: { type: 'string' as const, description: 'AAAA-MM-DD' },
+        meses: { type: 'number' as const, description: 'De 1 a 12' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'alertas_cobros',
+    description:
+      'Alertas de cobro: límite superado, revisión vencida, scoring que empeora y cobro esperado no producido.',
+    input_schema: {
+      type: 'object' as const,
+      properties: {
+        fecha: { type: 'string' as const, description: 'AAAA-MM-DD' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'reclamaciones_cobro',
+    description:
+      'Reclamaciones de cobro ejecutadas con sus cartas, intereses de demora e indemnización.',
+    input_schema: {
+      type: 'object' as const,
+      properties: {
+        desde: { type: 'string' as const, description: 'AAAA-MM-DD' },
+        hasta: { type: 'string' as const, description: 'AAAA-MM-DD' },
+      },
+      required: [],
+    },
+  },
 ];
 
 @Injectable()
@@ -1330,6 +1398,36 @@ export class CopilotoService {
           `/flota/equipos/${equipoId}/coste-total?${q.toString()}`,
           accessToken,
         );
+      }
+      case 'riesgo_clientes':
+      case 'riesgo_cliente':
+      case 'prevision_cobros':
+      case 'alertas_cobros':
+      case 'reclamaciones_cobro': {
+        const clienteId = String(input.clienteId ?? '');
+        if (
+          name === 'riesgo_cliente' &&
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+            clienteId,
+          )
+        )
+          return { error: 'clienteId debe ser un UUID' };
+        const [ruta, filtros] = {
+          riesgo_clientes: ['/clientes/riesgo', ['fecha']],
+          riesgo_cliente: [
+            `/clientes/${clienteId}/riesgo`,
+            ['fecha', 'importe'],
+          ],
+          prevision_cobros: ['/cobros/prevision', ['fecha', 'meses']],
+          alertas_cobros: ['/cobros/alertas', ['fecha']],
+          reclamaciones_cobro: ['/cobros/reclamaciones', ['desde', 'hasta']],
+        }[name] as [string, string[]];
+        const q = new URLSearchParams(
+          filtros
+            .filter((f) => input[f] !== undefined && input[f] !== '')
+            .map((f) => [f, String(input[f])]),
+        ).toString();
+        return this.callApi(`${ruta}${q ? `?${q}` : ''}`, accessToken);
       }
       default:
         return { error: `Herramienta desconocida: ${name}` };
