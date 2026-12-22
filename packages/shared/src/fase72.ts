@@ -446,7 +446,9 @@ const fecha = z
     (f) => {
       const d = new Date(`${f}T00:00:00Z`);
       return (
+        // Los plazos que se suman a una fecha no deben pasar del año 9999.
         f >= '1900-01-01' &&
+        f < '9990-01-01' &&
         !Number.isNaN(d.getTime()) &&
         d.toISOString().startsWith(f)
       );

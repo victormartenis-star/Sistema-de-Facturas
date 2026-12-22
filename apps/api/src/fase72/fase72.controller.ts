@@ -100,6 +100,11 @@ export class Fase72Controller {
     return this.r.cargarInforme(d, clave);
   }
 
+  @Get('riesgos/responsables')
+  responsables() {
+    return this.r.responsables();
+  }
+
   @Get('riesgos/alertas')
   @Roles(...ROLES_INTERNOS)
   alertas(@Query(fechaQ) q: FechaRiesgosQuery) {

@@ -154,3 +154,4 @@ export * from './fase70-dto';
 export * from './fase71';
 export * from './fase71-dto';
 export * from './fase72';
+export * from './fase72-dto';

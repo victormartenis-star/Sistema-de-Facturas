@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 import {
   controlTests as pruebas,
   internalControls as controles,
@@ -7,11 +7,13 @@ import {
   riskAssessments as evaluaciones,
   riskEvents as eventos,
   risks as riesgos,
+  users,
   type Tx,
 } from '@erp/db';
 import {
   CODIGOS_ERROR_FASE72 as E,
   RIESGOS_INFORME,
+  ROLES_INTERNOS,
   riesgoInherente,
   riesgoResidual,
   todayIso,
@@ -87,6 +89,24 @@ export class RiesgosService {
   ) {}
 
   /* ─────────────────────────── lectura ─────────────────────────── */
+
+  /** Quién puede responder de un riesgo, control o acción: solo el nombre. */
+  responsables() {
+    return leer72(this.dbs, async (tx, companyId) => ({
+      responsables: await tx
+        .select({ id: users.id, nombre: users.fullName })
+        .from(users)
+        .where(
+          and(
+            eq(users.companyId, companyId),
+            eq(users.isActive, true),
+            isNull(users.deletedAt),
+            inArray(users.role, [...ROLES_INTERNOS]),
+          ),
+        )
+        .orderBy(asc(users.fullName), asc(users.id)),
+    }));
+  }
 
   listar(fecha = todayIso()) {
     return leer72(this.dbs, async (tx, companyId, obras) => ({

@@ -7811,3 +7811,58 @@ export const bancosApi = {
     );
   },
 };
+
+import {
+  alertasRiesgosDtoSchema,
+  continuidadDtoSchema,
+  controlesDtoSchema,
+  fechaRiesgosQuerySchema,
+  informeRiesgosDetalleDtoSchema,
+  informesRiesgosDtoSchema,
+  mapaRiesgosDtoSchema,
+  pruebasControlDtoSchema,
+  responsablesRiesgosDtoSchema,
+  riesgoFichaDtoSchema,
+  segurosDtoSchema,
+  segurosObraDtoSchema,
+} from '@erp/shared';
+
+const enFecha = (ruta: string, fecha?: string) =>
+  `${ruta}${qs(fechaRiesgosQuerySchema.parse({ fecha }))}`;
+/** Fase 72: riesgos, controles con SoD, seguros por obra, continuidad e informe. */
+export const riesgosApi = {
+  responsables: () =>
+    leer55(responsablesRiesgosDtoSchema, '/riesgos/responsables'),
+  mapa: (fecha?: string) =>
+    leer55(mapaRiesgosDtoSchema, enFecha('/riesgos', fecha)),
+  ficha: (id: string, fecha?: string) =>
+    leer55(riesgoFichaDtoSchema, enFecha(`/riesgos/${id}`, fecha)),
+  alertas: (fecha?: string) =>
+    leer55(alertasRiesgosDtoSchema, enFecha('/riesgos/alertas', fecha)),
+  controles: (fecha?: string) =>
+    leer55(controlesDtoSchema, enFecha('/controles', fecha)),
+  pruebas: (id: string, fecha?: string) =>
+    leer55(pruebasControlDtoSchema, enFecha(`/controles/${id}/pruebas`, fecha)),
+  seguros: (fecha?: string) =>
+    leer55(segurosDtoSchema, enFecha('/seguros', fecha)),
+  obra: (id: string, fecha?: string) =>
+    leer55(segurosObraDtoSchema, enFecha(`/obras/${id}/seguros`, fecha)),
+  continuidad: () => leer55(continuidadDtoSchema, '/continuidad'),
+  informes: () => leer55(informesRiesgosDtoSchema, '/riesgos/informes'),
+  informe: (id: string) =>
+    leer55(informeRiesgosDetalleDtoSchema, `/riesgos/informes/${id}`),
+  /** El cuerpo llega ya validado con el esquema de su formulario. */
+  escribir: <T>(
+    dto: Lector<T>,
+    ruta: string,
+    d: object,
+    clave: string,
+    o: { metodo?: 'POST' | 'PUT'; version?: number } = {},
+  ) =>
+    leer55(dto, ruta, {
+      ...('version' in o
+        ? versionada71(clave, d, o.version!)
+        : escritura56(clave, d)),
+      method: o.metodo ?? 'POST',
+    }),
+};

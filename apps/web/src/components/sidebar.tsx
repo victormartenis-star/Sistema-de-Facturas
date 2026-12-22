@@ -127,6 +127,12 @@ const GESTION: NavItem[] = [
     roles: ROLES_LECTURA_ADMINISTRACION,
   },
   {
+    href: '/riesgos',
+    label: 'Riesgos y seguros',
+    icon: IconShield,
+    roles: ROLES_INTERNOS,
+  },
+  {
     href: '/bancos',
     label: 'Financiación bancaria',
     icon: IconWallet,

@@ -743,6 +743,103 @@ const TOOLS: Anthropic.Tool[] = [
       required: [],
     },
   },
+  // Fase 72: riesgos, controles, seguros y continuidad (solo lectura).
+  {
+    name: 'mapa_riesgos',
+    description:
+      'Registro de riesgos con dueño, inherente y residual (1 a 25), controles, plan de acción y pólizas. El jefe de obra ve solo los de sus obras.',
+    input_schema: {
+      type: 'object' as const,
+      properties: {
+        fecha: { type: 'string' as const, description: 'AAAA-MM-DD' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'ficha_riesgo',
+    description:
+      'Un riesgo con sus evaluaciones y las veces que se ha materializado.',
+    input_schema: {
+      type: 'object' as const,
+      properties: {
+        riesgoId: { type: 'string' as const, description: 'UUID del riesgo' },
+        fecha: { type: 'string' as const, description: 'AAAA-MM-DD' },
+      },
+      required: ['riesgoId'],
+    },
+  },
+  {
+    name: 'alertas_riesgos',
+    description:
+      'Alertas de riesgos: obra sin el seguro exigido, póliza que vence en 30 días, control sin probar y riesgo alto sin plan.',
+    input_schema: {
+      type: 'object' as const,
+      properties: {
+        fecha: { type: 'string' as const, description: 'AAAA-MM-DD' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'controles_internos',
+    description:
+      'Controles clave con su última prueba, plazo y situación, y la matriz de segregación de funciones.',
+    input_schema: {
+      type: 'object' as const,
+      properties: {
+        fecha: { type: 'string' as const, description: 'AAAA-MM-DD' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'seguros_empresa',
+    description:
+      'Pólizas con coberturas, sumas, franquicias, prima pendiente y siniestros. Importes en céntimos como texto.',
+    input_schema: {
+      type: 'object' as const,
+      properties: {
+        fecha: { type: 'string' as const, description: 'AAAA-MM-DD' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'seguros_obra',
+    description:
+      'Seguros que exige el contrato de una obra y si están cubiertos. Céntimos como texto.',
+    input_schema: {
+      type: 'object' as const,
+      properties: {
+        obraId: { type: 'string' as const, description: 'UUID de la obra' },
+        fecha: { type: 'string' as const, description: 'AAAA-MM-DD' },
+      },
+      required: ['obraId'],
+    },
+  },
+  {
+    name: 'continuidad_negocio',
+    description:
+      'Dependencias críticas (proveedores, personas y sistemas) con su plan y próxima revisión.',
+    input_schema: {
+      type: 'object' as const,
+      properties: {},
+      required: [],
+    },
+  },
+  {
+    name: 'informe_riesgos',
+    description:
+      'Informes trimestrales de riesgos emitidos; con informeId, su contenido.',
+    input_schema: {
+      type: 'object' as const,
+      properties: {
+        informeId: { type: 'string' as const, description: 'UUID del informe' },
+      },
+      required: [],
+    },
+  },
 ];
 
 @Injectable()
@@ -1488,6 +1585,45 @@ export class CopilotoService {
         });
         return this.callApi(
           `/flota/equipos/${equipoId}/coste-total?${q.toString()}`,
+          accessToken,
+        );
+      }
+      case 'mapa_riesgos':
+      case 'ficha_riesgo':
+      case 'alertas_riesgos':
+      case 'controles_internos':
+      case 'seguros_empresa':
+      case 'seguros_obra':
+      case 'continuidad_negocio':
+      case 'informe_riesgos': {
+        const campo = {
+          ficha_riesgo: 'riesgoId',
+          seguros_obra: 'obraId',
+          informe_riesgos: 'informeId',
+        }[name as string];
+        const id = String((campo && input[campo]) ?? '');
+        if (
+          (id || name === 'ficha_riesgo' || name === 'seguros_obra') &&
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+            id,
+          )
+        )
+          return { error: `${campo} debe ser un UUID` };
+        const ruta = {
+          mapa_riesgos: '/riesgos',
+          ficha_riesgo: `/riesgos/${id}`,
+          alertas_riesgos: '/riesgos/alertas',
+          controles_internos: '/controles',
+          seguros_empresa: '/seguros',
+          seguros_obra: `/obras/${id}/seguros`,
+          continuidad_negocio: '/continuidad',
+          informe_riesgos: `/riesgos/informes${id && `/${id}`}`,
+        }[name];
+        const conFecha =
+          name !== 'continuidad_negocio' && name !== 'informe_riesgos';
+        const fecha = conFecha && input.fecha ? String(input.fecha) : '';
+        return this.callApi(
+          `${ruta}${fecha && `?${new URLSearchParams({ fecha })}`}`,
           accessToken,
         );
       }

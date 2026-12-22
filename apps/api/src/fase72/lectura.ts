@@ -216,13 +216,20 @@ export async function leerRiesgos(
   );
   const as = agrupar(
     await tx
-      .select()
+      .select({ a: acciones, responsable: users.fullName })
       .from(acciones)
+      .innerJoin(
+        users,
+        and(
+          eq(users.companyId, acciones.companyId),
+          eq(users.id, acciones.ownerId),
+        ),
+      )
       .where(
         and(eq(acciones.companyId, companyId), inArray(acciones.riskId, ids)),
       )
       .orderBy(acciones.dueDate, acciones.id),
-    (a) => a.riskId,
+    (f) => f.a.riskId,
   );
   const { contratadas } = await leerCoberturas(tx, companyId, o.obras, fecha);
   return filas.map(({ r, responsable, obra }) => {
@@ -243,7 +250,10 @@ export async function leerRiesgos(
       residual,
       nivel: residual === null ? null : nivelRiesgo(residual),
       controles: controlesRiesgo,
-      acciones: (as.get(r.id) ?? []).map(dtoAccion),
+      acciones: (as.get(r.id) ?? []).map((f) => ({
+        ...dtoAccion(f.a),
+        responsable: f.responsable,
+      })),
       polizas: contratadas
         .filter(
           (c) =>
