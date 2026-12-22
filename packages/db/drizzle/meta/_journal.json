@@ -960,6 +960,13 @@
       "when": 1797898991804,
       "tag": "0136_fase70_riesgo_clientes",
       "breakpoints": true
+    },
+    {
+      "idx": 137,
+      "version": "7",
+      "when": 1797940933089,
+      "tag": "0137_fase71_financiacion_bancaria",
+      "breakpoints": true
     }
   ]
 }

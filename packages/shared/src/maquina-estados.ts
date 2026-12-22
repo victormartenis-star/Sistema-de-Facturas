@@ -141,6 +141,14 @@ import { ACTIVO_TRANSITIONS } from './activos';
 import type { EstadoAsiento } from './contabilidad';
 import { ASIENTO_TRANSITIONS } from './contabilidad';
 import {
+  COLOCACION_TRANSITIONS,
+  COVENANT_TRANSITIONS,
+  POSICION_TRANSITIONS,
+  type EstadoColocacion,
+  type EstadoCovenant,
+  type EstadoPosicion,
+} from './fase71';
+import {
   AJUSTE_TRANSITO_TRANSITIONS,
   type EstadoAjusteTransito,
 } from './fase23';
@@ -208,6 +216,10 @@ export interface EstadoPorEntidad {
   milestone: MilestoneStatus;
   cert_subcontrata: CertSubcontrataStatus;
   journal_entry: EstadoAsiento;
+  /** Fase 71: posición bancaria, covenant y colocación de excedentes. */
+  bank_facility: EstadoPosicion;
+  covenant: EstadoCovenant;
+  cash_investment: EstadoColocacion;
   settlement: SettlementStatus;
   fixed_asset: EstadoActivo;
   approval_request: EstadoSolicitudAprobacion;
@@ -360,6 +372,12 @@ function tablaDe(entidad: EntidadConEstado): Record<string, readonly string[]> {
       return CERT_SUBCONTRATA_TRANSITIONS;
     case 'journal_entry':
       return ASIENTO_TRANSITIONS;
+    case 'bank_facility':
+      return POSICION_TRANSITIONS;
+    case 'covenant':
+      return COVENANT_TRANSITIONS;
+    case 'cash_investment':
+      return COLOCACION_TRANSITIONS;
     case 'settlement':
       return SETTLEMENT_TRANSITIONS;
     case 'fixed_asset':

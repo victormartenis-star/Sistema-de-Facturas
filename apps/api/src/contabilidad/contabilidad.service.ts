@@ -21,6 +21,7 @@ import {
 } from 'drizzle-orm';
 import {
   abcRuns,
+  cashInvestments,
   closePolicies,
   contacts,
   costCenters,
@@ -105,6 +106,13 @@ import {
 const LOTE_INTERFAZ = 500;
 /** Máximo de movimientos que devuelve el libro mayor en una consulta. */
 const LIMITE_MAYOR = 2000;
+
+type AlCerrarMes = (
+  tx: Tx,
+  companyId: string,
+  ejercicio: number,
+  mes: number,
+) => Promise<void>;
 
 export interface NuevoAsiento {
   companyId: string;
@@ -217,6 +225,20 @@ export class ContabilidadService {
     private readonly dbs: DbService,
     private readonly audit: AuditService,
   ) {}
+
+  /**
+   * Trabajo de otros módulos al cerrar un mes, por cualquiera de las vías de
+   * cierre (covenants de la Fase 71). Va en la transacción del cierre.
+   */
+  private readonly alCerrar: AlCerrarMes[] = [];
+
+  alCerrarMes(fn: AlCerrarMes) {
+    this.alCerrar.push(fn);
+  }
+
+  private async avisarMesCerrado(...a: Parameters<AlCerrarMes>) {
+    for (const fn of this.alCerrar) await fn(...a);
+  }
 
   /* ─────────────────────────── plan de cuentas ─────────────────────────── */
 
@@ -748,6 +770,26 @@ export class ContabilidadService {
           message:
             'El asiento de un deterioro se revierte o da de baja desde su expediente',
         });
+      if (o?.source === 'financiacion') {
+        const [colocacion] = await tx
+          .select({ id: cashInvestments.id })
+          .from(cashInvestments)
+          .where(
+            and(
+              eq(cashInvestments.companyId, companyId),
+              or(
+                eq(cashInvestments.entryId, id),
+                eq(cashInvestments.settlementEntryId, id),
+              ),
+            ),
+          );
+        if (colocacion)
+          throw new ConflictException({
+            code: 'CASH_INVESTMENT_REVERSE_FROM_SOURCE',
+            message:
+              'El asiento de una colocación se anula desde la propia colocación',
+          });
+      }
       const contra = await this.anularEnTx(
         tx,
         companyId,
@@ -1338,6 +1380,8 @@ export class ContabilidadService {
       oldData: { ejercicio, mes, estado: estadoAnterior },
       newData: { ejercicio, mes, estado, ...auditoria },
     });
+    if (estado === 'cerrado')
+      await this.avisarMesCerrado(tx, companyId, ejercicio, mes);
     return { id: fila.id, estadoAnterior, version: fila.version };
   }
 
@@ -1519,6 +1563,9 @@ export class ContabilidadService {
           updatedAt: new Date(),
         },
       });
+    if (cerrado)
+      for (const mes of [...cambian].sort((a, b) => a - b))
+        await this.avisarMesCerrado(tx, companyId, ejercicio, mes);
     return cambian;
   }
 

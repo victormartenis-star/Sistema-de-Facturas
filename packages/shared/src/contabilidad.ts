@@ -79,6 +79,7 @@ export const ORIGENES_ASIENTO = [
   'interes_demora',
   'nomina',
   'deterioro',
+  'financiacion',
 ] as const;
 export type OrigenAsiento = (typeof ORIGENES_ASIENTO)[number];
 
@@ -123,6 +124,7 @@ export const ORIGEN_ASIENTO_LABELS: Record<OrigenAsiento, string> = {
   interes_demora: 'Intereses de demora cobrados a la Administración',
   nomina: 'Resumen de nómina importado',
   deterioro: 'Deterioro de activos',
+  financiacion: 'Financiación bancaria y excedentes',
 };
 
 export const ESTADOS_ASIENTO = ['contabilizado', 'anulado'] as const;

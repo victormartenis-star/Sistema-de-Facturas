@@ -4694,6 +4694,8 @@ export const journalEntrySourceEnum = pgEnum('journal_entry_source', [
   'nomina',
   /** Expediente de deterioro de existencias o de crédito (0134). */
   'deterioro',
+  /** Reclasificación, devengo y colocación de excedentes (0137). */
+  'financiacion',
 ]);
 
 export const journalEntryStatusEnum = pgEnum('journal_entry_status', [
@@ -7415,6 +7417,7 @@ export const bankGuaranteeLines = pgTable(
       .defaultNow(),
   },
   (t) => [
+    unique('bank_guarantee_lines_company_id_unique').on(t.companyId, t.id),
     uniqueIndex('bank_guarantee_lines_issuer_unique').on(t.companyId, t.issuer),
     check('bank_guarantee_lines_limite', sql`${t.limitAmount} >= 0`),
   ],
@@ -9006,6 +9009,7 @@ export const creditLines = pgTable(
       .defaultNow(),
   },
   (t) => [
+    unique('credit_lines_company_id_unique').on(t.companyId, t.id),
     uniqueIndex('credit_lines_company_reference_unique').on(
       t.companyId,
       t.reference,

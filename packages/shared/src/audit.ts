@@ -224,6 +224,13 @@ export const AUDIT_ENTITY_TYPES = [
   'bid_competitor',
   'tender',
   'commercial_settings',
+  // Fase 71: financiación bancaria, covenants y excedentes.
+  'bank_facility',
+  'covenant',
+  'covenant_test',
+  'cirbe_import',
+  'cash_investment',
+  'financing_close',
   // Fase 69: plan financiero.
   'financial_plan',
   'forecast_run',
