@@ -36,7 +36,7 @@ export function escribir67<T>(
     clave: string | undefined;
     version?: number;
     cerrojo: string;
-    fase?: 42 | 58 | 59 | 67 | 68 | 69 | 70 | 71;
+    fase?: 42 | 58 | 59 | 67 | 68 | 69 | 70 | 71 | 72;
   },
   ejecutar: (tx: Tx, companyId: string, userId: string) => Promise<Cambio<T>>,
 ) {

@@ -11,6 +11,7 @@ import {
   projectCreateSchema,
   ProjectStatus,
   ProjectUpdateInput,
+  todayIso,
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
 import {
@@ -20,6 +21,7 @@ import {
   verificarVersion,
 } from '../common/version';
 import { DbService } from '../db/db.service';
+import { exigirCoberturaObra } from '../fase72/cobertura';
 
 /** 404 de obra con su código de dominio (existe, es de otra empresa o está borrada). */
 function obraNoEncontrada(): NotFoundException {
@@ -148,6 +150,8 @@ export class ProjectsService {
           .limit(1);
         if (!actual) throw obraNoEncontrada();
         verificarVersion(actual.version, versionEsperada);
+        if (input.status === 'en_curso' && actual.status !== 'en_curso')
+          await exigirCoberturaObra(tx, companyId, actual.id, todayIso());
         const [actualizada] = await tx
           .update(projects)
           .set({

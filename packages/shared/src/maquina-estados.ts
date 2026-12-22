@@ -149,6 +149,18 @@ import {
   type EstadoPosicion,
 } from './fase71';
 import {
+  BAJA_TRANSITIONS,
+  RIESGO_TRANSITIONS,
+  ACCION_RIESGO_TRANSITIONS,
+  SINIESTRO_TRANSITIONS,
+  type EstadoAccionRiesgo,
+  type EstadoControl,
+  type EstadoRequisitoSeguro,
+  type EstadoRiesgo,
+  type EstadoSiniestro,
+  type EstadoVigencia72,
+} from './fase72';
+import {
   AJUSTE_TRANSITO_TRANSITIONS,
   type EstadoAjusteTransito,
 } from './fase23';
@@ -220,6 +232,14 @@ export interface EstadoPorEntidad {
   bank_facility: EstadoPosicion;
   covenant: EstadoCovenant;
   cash_investment: EstadoColocacion;
+  /** Fase 72: riesgos, controles, seguros y continuidad. */
+  risk: EstadoRiesgo;
+  risk_action: EstadoAccionRiesgo;
+  internal_control: EstadoControl;
+  insurance_coverage: EstadoVigencia72;
+  insurance_claim: EstadoSiniestro;
+  project_insurance_requirement: EstadoRequisitoSeguro;
+  business_dependency: EstadoVigencia72;
   settlement: SettlementStatus;
   fixed_asset: EstadoActivo;
   approval_request: EstadoSolicitudAprobacion;
@@ -378,6 +398,17 @@ function tablaDe(entidad: EntidadConEstado): Record<string, readonly string[]> {
       return COVENANT_TRANSITIONS;
     case 'cash_investment':
       return COLOCACION_TRANSITIONS;
+    case 'risk':
+      return RIESGO_TRANSITIONS;
+    case 'risk_action':
+      return ACCION_RIESGO_TRANSITIONS;
+    case 'internal_control':
+    case 'insurance_coverage':
+    case 'project_insurance_requirement':
+    case 'business_dependency':
+      return BAJA_TRANSITIONS;
+    case 'insurance_claim':
+      return SINIESTRO_TRANSITIONS;
     case 'settlement':
       return SETTLEMENT_TRANSITIONS;
     case 'fixed_asset':

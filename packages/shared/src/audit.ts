@@ -231,6 +231,18 @@ export const AUDIT_ENTITY_TYPES = [
   'cirbe_import',
   'cash_investment',
   'financing_close',
+  // Fase 72: riesgos, controles, seguros y continuidad.
+  'risk',
+  'risk_assessment',
+  'risk_action',
+  'risk_event',
+  'internal_control',
+  'control_test',
+  'insurance_coverage',
+  'insurance_claim',
+  'project_insurance_requirement',
+  'business_dependency',
+  'risk_report',
   // Fase 69: plan financiero.
   'financial_plan',
   'forecast_run',
