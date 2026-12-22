@@ -20,6 +20,7 @@ import {
   certificationRectifySchema,
   computeCertification,
   round2,
+  toCents,
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
 import {
@@ -33,6 +34,7 @@ import {
   verificarVersion,
   falloActualizacion,
 } from '../common/version';
+import { RiesgoClientesService } from '../fase70/riesgo-clientes.service';
 import { InvoicesService } from '../invoices/invoices.service';
 
 const UNIQUE_VIOLATION = '23505';
@@ -77,6 +79,7 @@ export class CertificationsService {
     private readonly dbs: DbService,
     private readonly invoicesService: InvoicesService,
     private readonly audit: AuditService,
+    private readonly riesgo: RiesgoClientesService,
   ) {}
 
   /** Convierte filas a DTO resolviendo, en una sola consulta, el nº de la certificación original de las rectificativas. */
@@ -474,6 +477,16 @@ export class CertificationsService {
             ],
           },
         );
+      // Fase 70: una rectificativa al alza también consume límite de riesgo.
+      const importe = toCents(invoice.totalAmount);
+      if (importe > 0n)
+        await this.riesgo.exigirLimite(
+          tx,
+          invoice.contactId,
+          importe,
+          data.issueDate,
+          id,
+        );
       await this.invoicesService.aprobarEnTx(tx, invoice, contact);
       const updated = await cambiarEstado(
         tx,
@@ -590,6 +603,15 @@ export class CertificationsService {
         prep.companyId,
         prep.data,
         prep.amounts,
+      );
+      // Fase 70: con un límite de riesgo en modo bloqueo no se emite por
+      // encima (la propia certificación deja de contar como sin facturar).
+      await this.riesgo.exigirLimite(
+        tx,
+        invoice.contactId,
+        toCents(invoice.totalAmount),
+        data.issueDate,
+        id,
       );
       await this.invoicesService.aprobarEnTx(tx, invoice, prep.contact);
       const updated = await cambiarEstado(

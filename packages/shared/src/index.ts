@@ -149,3 +149,4 @@ export * from './edt-subcontrata';
 export * from './fase59-dto';
 export * from './fase42';
 export * from './fase42-dto';
+export * from './fase70';

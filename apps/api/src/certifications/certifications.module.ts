@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { Fase70Module } from '../fase70/fase70.module';
 import { InvoicesModule } from '../invoices/invoices.module';
 import { ChangeOrdersModule } from '../modules/change-orders/change-orders.module';
 import { CertificationsController } from './certifications.controller';
@@ -10,7 +11,8 @@ import { CertificationLinesService } from './certification-lines.service';
   // ChangeOrdersModule: bloquea certificar una partida con un
   // contradictorio/modificado pendiente de resolver, ver
   // `CertificationLinesService.create()`.
-  imports: [InvoicesModule, ChangeOrdersModule],
+  // Fase70Module: límite de riesgo del cliente al facturar la certificación.
+  imports: [InvoicesModule, ChangeOrdersModule, Fase70Module],
   controllers: [CertificationsController, CertificationLinesController],
   providers: [CertificationsService, CertificationLinesService],
 })

@@ -32,6 +32,7 @@ import * as fase69 from './schema-fase69';
 import * as fase58 from './schema-fase58';
 import * as fase59 from './schema-fase59';
 import * as fase42 from './schema-fase42';
+import * as fase70 from './schema-fase70';
 
 export * from './schema';
 export * from './schema-co-pa';
@@ -65,6 +66,7 @@ export * from './schema-fase69';
 export * from './schema-fase58';
 export * from './schema-fase59';
 export * from './schema-fase42';
+export * from './schema-fase70';
 export const schema: typeof base &
   typeof coPa &
   typeof planificacion &
@@ -96,7 +98,8 @@ export const schema: typeof base &
   typeof fase69 &
   typeof fase58 &
   typeof fase59 &
-  typeof fase42 = {
+  typeof fase42 &
+  typeof fase70 = {
   ...base,
   ...coPa,
   ...planificacion,
@@ -129,6 +132,7 @@ export const schema: typeof base &
   ...fase58,
   ...fase59,
   ...fase42,
+  ...fase70,
 };
 
 export type Db = NodePgDatabase<typeof schema>;

@@ -238,6 +238,10 @@ export const AUDIT_ENTITY_TYPES = [
   'equipment_lease',
   'lease_study',
   'insurance_policy_fleet',
+  // Fase 70: riesgo de crédito de clientes y gestión del cobro.
+  'customer_credit_limit',
+  'dunning_run',
+  'credit_insurance',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 

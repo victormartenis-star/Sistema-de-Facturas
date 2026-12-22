@@ -953,6 +953,13 @@
       "when": 1797856337471,
       "tag": "0135_fase42_equipos_leasing",
       "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1797898991804,
+      "tag": "0136_fase70_riesgo_clientes",
+      "breakpoints": true
     }
   ]
 }
