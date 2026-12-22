@@ -474,6 +474,7 @@ import {
   ifMatch,
   nuevoUuid,
 } from './api-error';
+import { crearClavesPendientes, EVENTO_REPETIDA } from './claves-pendientes';
 import type { ExportRecurso, PaginaDto } from '@erp/shared';
 import {
   versionLineaBaseSchema,
@@ -1023,7 +1024,43 @@ async function tryRefresh(): Promise<boolean> {
   }
 }
 
-async function request<T>(
+const clavesPendientes = crearClavesPendientes();
+
+/**
+ * Las escrituras con `Idempotency-Key` que repiten un intento sin éxito
+ * confirmado llevan la clave de aquel, no la que traiga la pantalla.
+ */
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const cabeceras = init?.headers as Record<string, string> | undefined;
+  const clave = cabeceras?.['Idempotency-Key'];
+  if (!clave) return enviar<T>(path, init);
+  const intento = clavesPendientes.iniciar(
+    {
+      usuario: readStoredSession()?.user.id,
+      metodo: init?.method ?? 'GET',
+      ruta: path,
+      version: cabeceras?.['If-Match'],
+      cuerpo: init?.body,
+    },
+    clave,
+  );
+  try {
+    const respuesta = await enviar<T>(path, {
+      ...init,
+      headers: { ...cabeceras, ...idempotencyKey(intento.clave) },
+    });
+    intento.completar();
+    if (intento.repetida && typeof window !== 'undefined') {
+      window.dispatchEvent(new Event(EVENTO_REPETIDA));
+    }
+    return respuesta;
+  } catch (error) {
+    intento.fallar(error);
+    throw error;
+  }
+}
+
+async function enviar<T>(
   path: string,
   init?: RequestInit,
   retried = false,
@@ -1051,7 +1088,7 @@ async function request<T>(
       refreshInFlight = null;
     });
     const ok = await refreshInFlight;
-    if (ok) return request<T>(path, init, true);
+    if (ok) return enviar<T>(path, init, true);
   }
 
   if (!res.ok) {
@@ -1174,6 +1211,7 @@ export const contactsApi = {
   create: (input: ContactCreateInput) =>
     request<ContactDto>('/contacts', {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   update: (id: string, input: ContactUpdateInput, version: number) =>
@@ -1668,9 +1706,15 @@ export const invoicesApi = {
       body: JSON.stringify(input),
     }),
   approve: (id: string) =>
-    request<InvoiceDto>(`/invoices/${id}/aprobar`, { method: 'POST' }),
+    request<InvoiceDto>(`/invoices/${id}/aprobar`, {
+      method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
+    }),
   markPaid: (id: string) =>
-    request<InvoiceDto>(`/invoices/${id}/pagar`, { method: 'POST' }),
+    request<InvoiceDto>(`/invoices/${id}/pagar`, {
+      method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
+    }),
   /**
    * Anula la factura. Fuera de borrador la API exige `motivo` (5-500
    * caracteres); siempre se envía un cuerpo JSON, aunque sea `{}`.
@@ -1678,6 +1722,7 @@ export const invoicesApi = {
   cancel: (id: string, motivo?: string) =>
     request<InvoiceDto>(`/invoices/${id}/anular`, {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(motivo ? { motivo } : {}),
     }),
   /** Crea la factura rectificativa (total o por diferencias) en borrador. */
@@ -1713,12 +1758,14 @@ export const certificationsApi = {
   invoice: (id: string, input: CertificationInvoiceInput) =>
     request<CertificationDto>(`/certifications/${id}/facturar`, {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   /** Certificación rectificativa: fija un nuevo acumulado a origen (puede bajar). */
   rectify: (id: string, input: CertificationRectifyInput) =>
     request<CertificationDto>(`/certifications/${id}/rectificar`, {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   remove: (id: string, version?: number) =>
@@ -1734,6 +1781,7 @@ export const certificationLinesApi = {
   create: (certId: string, input: CertificationLineCreateInput) =>
     request<CertificationLineDto>(`/certifications/${certId}/lines`, {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   update: (
@@ -1778,6 +1826,7 @@ export const purchaseOrdersApi = {
   create: (input: PurchaseOrderCreateInput) =>
     request<PurchaseOrderDto>('/purchase-orders', {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   get: (id: string) => request<PurchaseOrderDto>(`/purchase-orders/${id}`),
@@ -1790,10 +1839,12 @@ export const purchaseOrdersApi = {
   close: (id: string) =>
     request<PurchaseOrderDto>(`/purchase-orders/${id}/cerrar`, {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
     }),
   cancel: (id: string) =>
     request<PurchaseOrderDto>(`/purchase-orders/${id}/anular`, {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
     }),
   remove: (id: string, version?: number) =>
     request<void>(`/purchase-orders/${id}`, {
@@ -1830,6 +1881,7 @@ export const deliveryNotesApi = {
   create: (input: DeliveryNoteCreateInput) =>
     request<DeliveryNoteDto>('/delivery-notes', {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   update: (id: string, input: DeliveryNoteUpdateInput, version?: number) =>
@@ -2188,9 +2240,15 @@ export const treasuryApi = {
       },
     ),
   pay: (id: string) =>
-    request<void>(`/treasury/milestones/${id}/pagar`, { method: 'POST' }),
+    request<void>(`/treasury/milestones/${id}/pagar`, {
+      method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
+    }),
   reopen: (id: string) =>
-    request<void>(`/treasury/milestones/${id}/reabrir`, { method: 'POST' }),
+    request<void>(`/treasury/milestones/${id}/reabrir`, {
+      method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
+    }),
   setPaymentInstrument: (id: string, input: SetPaymentInstrumentInput) =>
     request<void>(`/treasury/milestones/${id}/instrumento`, {
       method: 'PATCH',
@@ -2222,6 +2280,7 @@ export const treasuryApi = {
   createBankAccount: (input: BankAccountCreateInput) =>
     request<BankAccountDto>('/treasury/cuentas', {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   updateBankAccount: (id: string, input: BankAccountUpdateInput) =>
@@ -2436,10 +2495,17 @@ export const realEstateApi = {
   ) =>
     request<RealEstatePaymentMilestoneDto>(
       `/real-estate/reservations/${reservationId}/cobros`,
-      { method: 'POST', body: JSON.stringify(input) },
+      {
+        method: 'POST',
+        headers: idempotencyKey(nuevoUuid()),
+        body: JSON.stringify(input),
+      },
     ),
   payPayment: (id: string) =>
-    request<void>(`/real-estate/cobros/${id}/cobrar`, { method: 'POST' }),
+    request<void>(`/real-estate/cobros/${id}/cobrar`, {
+      method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
+    }),
   getKeyHandover: (reservationId: string) =>
     request<RealEstateKeyHandoverDto | null>(
       `/real-estate/reservations/${reservationId}/entrega-llaves`,
@@ -2543,13 +2609,18 @@ export const investorsApi = {
       `/investment-accounts/${accountId}/cashflows`,
       {
         method: 'POST',
+        headers: idempotencyKey(nuevoUuid()),
         body: JSON.stringify(input),
       },
     ),
   distribute: (accountId: string, input: DistributeDividendInput) =>
     request<DistributeDividendResultDto>(
       `/investment-accounts/${accountId}/distribuir`,
-      { method: 'POST', body: JSON.stringify(input) },
+      {
+        method: 'POST',
+        headers: idempotencyKey(nuevoUuid()),
+        body: JSON.stringify(input),
+      },
     ),
 };
 
@@ -2573,6 +2644,7 @@ export const budgetsApi = {
   create: (projectId: string, input: BudgetCreateInput) =>
     request<BudgetDto>(`/projects/${projectId}/budgets`, {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
 
@@ -2588,6 +2660,7 @@ export const budgetsApi = {
   duplicate: (id: string, input: BudgetDuplicateInput = {}) =>
     request<BudgetDto>(`/budgets/${id}/duplicar`, {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
 
@@ -2623,6 +2696,7 @@ export const budgetsApi = {
   createItem: (budgetId: string, input: BudgetItemCreateInput) =>
     request<BudgetItemDto>(`/budgets/${budgetId}/items`, {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
 
@@ -3492,6 +3566,7 @@ export const cuentasAnualesApi = {
     request<SignatureRequestDto>('/e-signature/requests', {
       ...escritura56(clave, d),
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
     }),
   firmar: (id: string, firmanteId: string, firmaData: string) =>
     request<SignatureRequestDto>(
@@ -4015,6 +4090,7 @@ export const contabilidadApi = {
   contabilizarPendientes: () =>
     request<ResultadoInterfazDto>('/contabilidad/interfaz/contabilizar', {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
     }),
   mayor: (cuenta: string, desde?: string, hasta?: string) =>
     request<LibroMayorDto>(
@@ -4220,6 +4296,7 @@ export const activosApi = {
   amortizar: (hasta: string) =>
     request<ResultadoAmortizacionDto>('/activos/amortizar', {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify({ hasta }),
     }),
   baja: (id: string, input: ActivoBajaInput, version: number, clave: string) =>

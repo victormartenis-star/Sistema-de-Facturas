@@ -4,6 +4,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useRef,
   useState,
   type ReactNode,
@@ -13,6 +14,7 @@ import {
   esPuertaAprobacion,
   MENSAJE_CONFLICTO_VERSION,
 } from '@/lib/api-error';
+import { EVENTO_REPETIDA } from '@/lib/claves-pendientes';
 import { textoDeError } from '@/lib/errores';
 import { IconAlertTriangle, IconCheck, IconInfo, IconX } from './icons';
 
@@ -108,6 +110,17 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     },
     [dismiss],
   );
+
+  useEffect(() => {
+    const avisar = () =>
+      toast(
+        'Has repetido un envío que quedó sin confirmar: consta una sola vez. Si querías registrar otro igual, envíalo de nuevo.',
+        'info',
+        { etiqueta: 'Entendido', onClick: () => {} },
+      );
+    window.addEventListener(EVENTO_REPETIDA, avisar);
+    return () => window.removeEventListener(EVENTO_REPETIDA, avisar);
+  }, [toast]);
 
   return (
     <ToastContext.Provider value={toast}>
