@@ -3,23 +3,58 @@ import {
   CallHandler,
   ConflictException,
   ExecutionContext,
+  ForbiddenException,
   HttpException,
   Injectable,
   Logger,
   NestInterceptor,
 } from '@nestjs/common';
 import { and, eq, isNull, lt, sql } from 'drizzle-orm';
-import { createHash } from 'node:crypto';
+import { createHash, scrypt } from 'node:crypto';
+import { promisify } from 'node:util';
 import type { Request, Response } from 'express';
 import { catchError, from, mergeMap, Observable, of, throwError } from 'rxjs';
 import { getDb, idempotencyKeys } from '@erp/db';
 import { jsonCanonico } from '@erp/shared';
 import type { AuthenticatedRequest } from '../../auth/jwt-auth.guard';
+import { DbService } from '../../db/db.service';
 import { parsearIfMatch } from '../version';
 
 /** SHA-256 hex (64 caracteres) del JSON canónico del cuerpo. */
 export function hashCuerpo(cuerpo: unknown): string {
   return createHash('sha256').update(jsonCanonico(cuerpo)).digest('hex');
+}
+
+const derivar = promisify<string, string, number, Buffer>(scrypt);
+
+/**
+ * Lo que identifica la petición. El fichero cuenta por su contenido, y las
+ * contraseñas pasan por `scrypt`: su huella rápida no debe quedar guardada.
+ */
+async function contenidoDe(
+  cuerpo: unknown,
+  clave: string,
+  fichero?: { originalname: string; mimetype: string; buffer: Buffer },
+): Promise<unknown> {
+  let contenido = cuerpo;
+  if (cuerpo && typeof cuerpo === 'object' && !Array.isArray(cuerpo)) {
+    const copia: Record<string, unknown> = { ...cuerpo };
+    for (const [campo, valor] of Object.entries(copia)) {
+      if (/password/i.test(campo) && typeof valor === 'string') {
+        copia[campo] = (await derivar(valor, clave, 32)).toString('hex');
+      }
+    }
+    contenido = copia;
+  }
+  if (!fichero) return contenido;
+  return {
+    cuerpo: contenido,
+    fichero: [
+      fichero.originalname,
+      fichero.mimetype,
+      createHash('sha256').update(fichero.buffer).digest('hex'),
+    ],
+  };
 }
 
 export const CODIGO_CLAVE_REUTILIZADA = 'IDEMPOTENCY_KEY_REUSED';
@@ -49,6 +84,8 @@ type Adquisicion =
 export class IdempotenciaInterceptor implements NestInterceptor {
   private readonly logger = new Logger(IdempotenciaInterceptor.name);
 
+  constructor(private readonly dbs: DbService) {}
+
   async intercept(
     context: ExecutionContext,
     next: CallHandler,
@@ -77,7 +114,7 @@ export class IdempotenciaInterceptor implements NestInterceptor {
     const contexto = hashCuerpo({ version: version ?? null, consulta });
     const contextoVacio =
       version === undefined && Object.keys(consulta).length === 0;
-    const hash = hashCuerpo(req.body);
+    const hash = hashCuerpo(await contenidoDe(req.body, clave, req.file));
     const db = getDb();
 
     const adq = await this.adquirir(
@@ -92,6 +129,7 @@ export class IdempotenciaInterceptor implements NestInterceptor {
       res,
     );
     if ('replay' in adq) {
+      await this.exigirObraAccesible(adq.replay.body);
       res.setHeader('Idempotent-Replayed', 'true');
       res.status(adq.replay.status);
       return of(adq.replay.body);
@@ -146,6 +184,19 @@ export class IdempotenciaInterceptor implements NestInterceptor {
         ).pipe(mergeMap(() => throwError(() => err)));
       }),
     );
+  }
+
+  /** Lo guardado no se repite a quien ha perdido el acceso a su obra. */
+  private async exigirObraAccesible(respuesta: unknown): Promise<void> {
+    const obra = (respuesta as { projectId?: unknown } | null)?.projectId;
+    if (typeof obra !== 'string') return;
+    const accesibles = await this.dbs.getObrasAccesibles();
+    if (accesibles !== null && !accesibles.includes(obra)) {
+      throw new ForbiddenException({
+        code: 'PROJECT_ACCESS_DENIED',
+        message: 'No tienes acceso a esa obra',
+      });
+    }
   }
 
   /** Id de la fila de la que esta petición es dueña, o la respuesta a repetir. */

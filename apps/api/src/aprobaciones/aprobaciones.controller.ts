@@ -76,6 +76,7 @@ export class AprobacionesController {
   }
 
   @Patch('reglas/:id')
+  @Idempotente()
   @Roles(...ROLES_DIRECCION)
   actualizarRegla(
     @Param('id', ParseUUIDPipe) id: string,

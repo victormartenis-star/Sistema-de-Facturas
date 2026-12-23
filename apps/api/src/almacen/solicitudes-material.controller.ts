@@ -64,6 +64,7 @@ export class SolicitudesMaterialController {
 
   /** Reserva el faltante con el stock libre actual. `If-Match` opcional. */
   @Post(':id/reservar')
+  @Idempotente()
   @Roles(...ROLES_OBRA)
   @HttpCode(200)
   reservar(

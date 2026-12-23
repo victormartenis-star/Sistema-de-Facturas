@@ -30,6 +30,7 @@ import {
   ROLES_ADMINISTRACION,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
+import { Idempotente } from '../common/idempotencia/idempotente.decorator';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { ControlObraService } from './control-obra.service';
 
@@ -70,6 +71,7 @@ export class ControlObraController {
   }
 
   @Put('obras/:id/umbrales')
+  @Idempotente()
   @Roles(...ROLES_DIRECCION)
   fijarUmbrales(
     @Param('id', ParseUUIDPipe) id: string,

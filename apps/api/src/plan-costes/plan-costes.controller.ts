@@ -33,6 +33,7 @@ import {
   type ReglaControlPlanUpdateInput,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
+import { Idempotente } from '../common/idempotencia/idempotente.decorator';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { PlanCostesService } from './plan-costes.service';
 
@@ -83,6 +84,7 @@ export class PlanCostesController {
   }
 
   @Patch('reglas/:id')
+  @Idempotente()
   @Roles(...ROLES_DIRECCION)
   actualizarRegla(
     @Param('id', ParseUUIDPipe) id: string,

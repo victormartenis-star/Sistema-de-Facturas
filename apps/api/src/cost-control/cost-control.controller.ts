@@ -88,6 +88,7 @@ export class CostControlController {
 
   /** Modo (observación / aviso / bloqueo), tolerancia y umbral de aviso. */
   @Put('projects/:id/control-presupuestario')
+  @Idempotente()
   @Roles(...ROLES_DIRECCION)
   configurarControl(
     @Param('id', ParseUUIDPipe) id: string,

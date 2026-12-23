@@ -80,6 +80,17 @@ describe('claves de las escrituras sin confirmar', () => {
     expect(c.iniciar(alta, 'k2').clave).toBe('k2');
   });
 
+  it('no retiene contraseñas en la huella', () => {
+    const guardar = vi.spyOn(Map.prototype, 'set');
+    const c = crearClavesPendientes();
+    const cuerpo = JSON.stringify({ email: 'a@b.c', newPassword: 'cla"ve\\1' });
+    c.iniciar({ ...alta, cuerpo }, 'k1');
+    const huella = String(guardar.mock.calls.at(-1)?.[0]);
+    guardar.mockRestore();
+    expect(huella).toContain('a@b.c');
+    expect(huella).not.toContain('ve');
+  });
+
   it('distingue los ficheros adjuntos', () => {
     const c = crearClavesPendientes();
     const subir = (nombre: string) => {

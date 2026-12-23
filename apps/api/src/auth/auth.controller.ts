@@ -21,6 +21,7 @@ import {
   refreshSchema,
   registerSchema,
 } from '@erp/shared';
+import { Idempotente } from '../common/idempotencia/idempotente.decorator';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { AuthService } from './auth.service';
 import { AuthenticatedRequest } from './jwt-auth.guard';
@@ -97,6 +98,7 @@ export class AuthController {
   /** Cambio de contraseña propia (exige la actual). Ver `changePassword` en el servicio. */
   @PermiteLector()
   @Patch('password')
+  @Idempotente()
   @Roles(...ROLES_APP)
   @HttpCode(204)
   async changePassword(

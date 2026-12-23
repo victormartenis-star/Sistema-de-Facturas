@@ -64,6 +64,7 @@ export class IncidenciasPRLController {
   }
 
   @Patch(':id')
+  @Idempotente()
   @Roles(...ROLES_OBRA)
   update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -75,6 +76,7 @@ export class IncidenciasPRLController {
   }
 
   @Delete(':id')
+  @Idempotente()
   @Roles(...ROLES_DIRECCION)
   @HttpCode(204)
   remove(

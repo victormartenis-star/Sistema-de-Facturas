@@ -18,6 +18,7 @@ import {
   projectCreateSchema,
   projectUpdateSchema,
 } from '@erp/shared';
+import { Idempotente } from '../common/idempotencia/idempotente.decorator';
 import { VersionEsperada } from '../common/version';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { ProjectsService } from './projects.service';
@@ -40,6 +41,7 @@ export class ProjectsController {
   }
 
   @Post()
+  @Idempotente()
   create(
     @Body(new ZodValidationPipe(projectCreateSchema))
     body: ProjectCreateInput,
@@ -48,6 +50,7 @@ export class ProjectsController {
   }
 
   @Patch(':id')
+  @Idempotente()
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(projectUpdateSchema))
@@ -58,6 +61,7 @@ export class ProjectsController {
   }
 
   @Delete(':id')
+  @Idempotente()
   @HttpCode(204)
   async remove(
     @Param('id', ParseUUIDPipe) id: string,

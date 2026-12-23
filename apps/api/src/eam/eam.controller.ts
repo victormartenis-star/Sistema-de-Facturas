@@ -101,6 +101,7 @@ export class EamController {
   }
 
   @Patch('equipos/:id/ficha')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   ficha(
     @Param('id', ParseUUIDPipe) id: string,
@@ -144,6 +145,7 @@ export class EamController {
   }
 
   @Post('asignaciones/:id/cerrar')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(200)
   cerrarAsignacion(
@@ -171,6 +173,7 @@ export class EamController {
   }
 
   @Patch('planes/:id')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   actualizarPlan(
     @Param('id', ParseUUIDPipe) id: string,

@@ -1185,18 +1185,19 @@ export const projectsApi = {
   create: (input: ProjectCreateInput) =>
     request<ProjectDto>('/projects', {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   update: (id: string, input: ProjectUpdateInput, version: number) =>
     request<ProjectDto>(`/projects/${id}`, {
       method: 'PATCH',
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
       body: JSON.stringify(input),
     }),
   remove: (id: string, version: number) =>
     request<void>(`/projects/${id}`, {
       method: 'DELETE',
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
     }),
 };
 
@@ -1217,13 +1218,13 @@ export const contactsApi = {
   update: (id: string, input: ContactUpdateInput, version: number) =>
     request<ContactDto>(`/contacts/${id}`, {
       method: 'PATCH',
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
       body: JSON.stringify(input),
     }),
   remove: (id: string, version: number) =>
     request<void>(`/contacts/${id}`, {
       method: 'DELETE',
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
     }),
 };
 
@@ -1245,15 +1246,23 @@ export const documentsApi = {
     form.append('file', file);
     if (meta?.projectId) form.append('projectId', meta.projectId);
     if (meta?.docType) form.append('docType', meta.docType);
-    return request<DocumentDto>('/documents', { method: 'POST', body: form });
+    return request<DocumentDto>('/documents', {
+      method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
+      body: form,
+    });
   },
   update: (id: string, input: DocumentUpdateInput) =>
     request<DocumentDto>(`/documents/${id}`, {
       method: 'PATCH',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   remove: (id: string) =>
-    request<void>(`/documents/${id}`, { method: 'DELETE' }),
+    request<void>(`/documents/${id}`, {
+      method: 'DELETE',
+      headers: idempotencyKey(nuevoUuid()),
+    }),
 };
 
 export const phasesApi = {
@@ -1262,14 +1271,20 @@ export const phasesApi = {
   create: (projectId: string, input: PhaseCreateInput) =>
     request<PhaseDto>(`/projects/${projectId}/phases`, {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   update: (id: string, input: PhaseUpdateInput) =>
     request<PhaseDto>(`/phases/${id}`, {
       method: 'PATCH',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
-  remove: (id: string) => request<void>(`/phases/${id}`, { method: 'DELETE' }),
+  remove: (id: string) =>
+    request<void>(`/phases/${id}`, {
+      method: 'DELETE',
+      headers: idempotencyKey(nuevoUuid()),
+    }),
   /** Presupuesto teórico vs. gasto imputado real. */
   deviation: (projectId: string) =>
     request<DeviationReportDto>(`/projects/${projectId}/desvio`),
@@ -1285,18 +1300,24 @@ export const comparativosApi = {
   create: (input: ComparativoCreateInput) =>
     request<ComparativoDto>('/comparativos', {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   update: (id: string, input: ComparativoUpdateInput) =>
     request<ComparativoDto>(`/comparativos/${id}`, {
       method: 'PATCH',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   remove: (id: string) =>
-    request<void>(`/comparativos/${id}`, { method: 'DELETE' }),
+    request<void>(`/comparativos/${id}`, {
+      method: 'DELETE',
+      headers: idempotencyKey(nuevoUuid()),
+    }),
   addOferta: (comparativoId: string, input: ComparativoOfertaCreateInput) =>
     request<ComparativoOfertaDto>(`/comparativos/${comparativoId}/ofertas`, {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   updateOferta: (
@@ -1306,15 +1327,21 @@ export const comparativosApi = {
   ) =>
     request<ComparativoOfertaDto>(
       `/comparativos/${comparativoId}/ofertas/${ofertaId}`,
-      { method: 'PATCH', body: JSON.stringify(input) },
+      {
+        method: 'PATCH',
+        headers: idempotencyKey(nuevoUuid()),
+        body: JSON.stringify(input),
+      },
     ),
   removeOferta: (comparativoId: string, ofertaId: string) =>
     request<void>(`/comparativos/${comparativoId}/ofertas/${ofertaId}`, {
       method: 'DELETE',
+      headers: idempotencyKey(nuevoUuid()),
     }),
   adjudicar: (id: string, input: ComparativoAdjudicarInput) =>
     request<ComparativoDto>(`/comparativos/${id}/adjudicar`, {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   ahorro: () => request<SavingsOpportunityDto[]>('/comparativos/ahorro'),
@@ -1356,12 +1383,18 @@ export const partesDiariosApi = {
     request<PartePersonalDto>(`/partes-diarios/personal/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(input),
-      headers: versionValida(version) ? ifMatch(version) : {},
+      headers: {
+        ...(versionValida(version) ? ifMatch(version) : {}),
+        ...idempotencyKey(nuevoUuid()),
+      },
     }),
   removePersonal: (id: string, version?: number) =>
     request<void>(`/partes-diarios/personal/${id}`, {
       method: 'DELETE',
-      headers: versionValida(version) ? ifMatch(version) : {},
+      headers: {
+        ...(versionValida(version) ? ifMatch(version) : {}),
+        ...idempotencyKey(nuevoUuid()),
+      },
     }),
   approvePersonal: (id: string, version?: number, clave?: string) =>
     request<PartePersonalDto>(`/partes-diarios/personal/${id}/aprobar`, {
@@ -1400,12 +1433,12 @@ export const partesDiariosApi = {
     request<ParteMaquinariaDto>(`/partes-diarios/maquinaria/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(input),
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
     }),
   removeMaquinaria: (id: string, version?: number) =>
     request<void>(`/partes-diarios/maquinaria/${id}`, {
       method: 'DELETE',
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
     }),
   approveMaquinaria: (id: string, version?: number, clave?: string) =>
     request<ParteMaquinariaDto>(`/partes-diarios/maquinaria/${id}/aprobar`, {
@@ -1429,23 +1462,33 @@ export const equiposApi = {
   create: (input: EquipoCreateInput) =>
     request<EquipoDto>('/equipos', {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   update: (id: string, input: EquipoUpdateInput) =>
     request<EquipoDto>(`/equipos/${id}`, {
       method: 'PATCH',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
-  remove: (id: string) => request<void>(`/equipos/${id}`, { method: 'DELETE' }),
+  remove: (id: string) =>
+    request<void>(`/equipos/${id}`, {
+      method: 'DELETE',
+      headers: idempotencyKey(nuevoUuid()),
+    }),
   listMantenimientos: (equipoId: string) =>
     request<MantenimientoEquipoDto[]>(`/equipos/${equipoId}/mantenimientos`),
   createMantenimiento: (input: MantenimientoCreateInput) =>
     request<MantenimientoEquipoDto>('/equipos/mantenimientos', {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   removeMantenimiento: (id: string) =>
-    request<void>(`/equipos/mantenimientos/${id}`, { method: 'DELETE' }),
+    request<void>(`/equipos/mantenimientos/${id}`, {
+      method: 'DELETE',
+      headers: idempotencyKey(nuevoUuid()),
+    }),
 };
 
 export const trabajadoresApi = {
@@ -1461,15 +1504,20 @@ export const trabajadoresApi = {
   create: (input: TrabajadorCreateInput) =>
     request<TrabajadorDto>('/trabajadores', {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   update: (id: string, input: TrabajadorUpdateInput) =>
     request<TrabajadorDto>(`/trabajadores/${id}`, {
       method: 'PATCH',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   remove: (id: string) =>
-    request<void>(`/trabajadores/${id}`, { method: 'DELETE' }),
+    request<void>(`/trabajadores/${id}`, {
+      method: 'DELETE',
+      headers: idempotencyKey(nuevoUuid()),
+    }),
 };
 
 /** Solo se envía If-Match con una versión entera positiva (nunca se inventa). */
@@ -1508,7 +1556,10 @@ export const laboralApi = {
     request<RequisitoPrlDto>(`/laboral/prl/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(input),
-      headers: versionValida(version) ? ifMatch(version) : {},
+      headers: {
+        ...(versionValida(version) ? ifMatch(version) : {}),
+        ...idempotencyKey(nuevoUuid()),
+      },
     }),
   asignaciones: (projectId: string) =>
     request<AsignacionObraDto[]>(`/laboral/obras/${projectId}/asignaciones`),
@@ -1556,7 +1607,10 @@ export const laboralApi = {
     request<CaeHabilitacionDto>(`/laboral/cae/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(input),
-      headers: versionValida(version) ? ifMatch(version) : {},
+      headers: {
+        ...(versionValida(version) ? ifMatch(version) : {}),
+        ...idempotencyKey(nuevoUuid()),
+      },
     }),
   fijarControl: (projectId: string, activo: boolean, version?: number) =>
     request<{ projectId: string; controlActivo: boolean; version: number }>(
@@ -1564,7 +1618,10 @@ export const laboralApi = {
       {
         method: 'PATCH',
         body: JSON.stringify({ activo }),
-        headers: versionValida(version) ? ifMatch(version) : {},
+        headers: {
+          ...(versionValida(version) ? ifMatch(version) : {}),
+          ...idempotencyKey(nuevoUuid()),
+        },
       },
     ),
   estado: (projectId: string, fecha?: string) =>
@@ -1587,7 +1644,10 @@ export const laboralApi = {
     request<ConfiguracionPrlCaeDto>('/laboral/configuracion', {
       method: 'PATCH',
       body: JSON.stringify(input),
-      headers: versionValida(version) ? ifMatch(version) : {},
+      headers: {
+        ...(versionValida(version) ? ifMatch(version) : {}),
+        ...idempotencyKey(nuevoUuid()),
+      },
     }),
   alertas: (filtro: { projectId?: string; estado?: string } = {}) => {
     const q = new URLSearchParams();
@@ -1650,7 +1710,10 @@ export const costControlApi = {
       {
         method: 'PUT',
         body: JSON.stringify(input),
-        headers: version > 0 ? ifMatch(version) : {},
+        headers: {
+          ...(version > 0 ? ifMatch(version) : {}),
+          ...idempotencyKey(nuevoUuid()),
+        },
       },
     ),
 };
@@ -1702,7 +1765,7 @@ export const invoicesApi = {
   update: (id: string, input: InvoiceUpdateInput, version?: number) =>
     request<InvoiceDto>(`/invoices/${id}`, {
       method: 'PATCH',
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
       body: JSON.stringify(input),
     }),
   approve: (id: string) =>
@@ -1735,7 +1798,7 @@ export const invoicesApi = {
   remove: (id: string, version?: number) =>
     request<void>(`/invoices/${id}`, {
       method: 'DELETE',
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
     }),
 };
 
@@ -1771,7 +1834,7 @@ export const certificationsApi = {
   remove: (id: string, version?: number) =>
     request<void>(`/certifications/${id}`, {
       method: 'DELETE',
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
     }),
 };
 
@@ -1792,13 +1855,13 @@ export const certificationLinesApi = {
   ) =>
     request<CertificationLineDto>(`/certifications/${certId}/lines/${lineId}`, {
       method: 'PATCH',
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
       body: JSON.stringify(input),
     }),
   remove: (certId: string, lineId: string, version?: number) =>
     request<void>(`/certifications/${certId}/lines/${lineId}`, {
       method: 'DELETE',
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
     }),
 };
 
@@ -1833,7 +1896,7 @@ export const purchaseOrdersApi = {
   update: (id: string, input: PurchaseOrderUpdateInput, version?: number) =>
     request<PurchaseOrderDto>(`/purchase-orders/${id}`, {
       method: 'PATCH',
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
       body: JSON.stringify(input),
     }),
   close: (id: string) =>
@@ -1849,7 +1912,7 @@ export const purchaseOrdersApi = {
   remove: (id: string, version?: number) =>
     request<void>(`/purchase-orders/${id}`, {
       method: 'DELETE',
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
     }),
 };
 
@@ -1887,23 +1950,25 @@ export const deliveryNotesApi = {
   update: (id: string, input: DeliveryNoteUpdateInput, version?: number) =>
     request<DeliveryNoteDto>(`/delivery-notes/${id}`, {
       method: 'PATCH',
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
       body: JSON.stringify(input),
     }),
   validate: (id: string) =>
     request<DeliveryNoteDto>(`/delivery-notes/${id}/validar`, {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
     }),
   /** Devuelve un albarán validado (sin factura) a pendiente, con motivo. */
   returnToPending: (id: string, input: DeliveryNoteReturnInput) =>
     request<DeliveryNoteDto>(`/delivery-notes/${id}/devolver`, {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   remove: (id: string, version?: number) =>
     request<void>(`/delivery-notes/${id}`, {
       method: 'DELETE',
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
     }),
 };
 
@@ -1922,15 +1987,19 @@ export const validationApi = {
   reprocess: (documentId: string) =>
     request<{ documentId: string; status: string }>(
       `/documents/${documentId}/extraer`,
-      { method: 'POST' },
+      { method: 'POST', headers: idempotencyKey(nuevoUuid()) },
     ),
   validate: (documentId: string, input: ExtractionValidateInput) =>
     request<ValidationResultDto>(`/validacion/${documentId}/validar`, {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   reject: (documentId: string) =>
-    request<void>(`/validacion/${documentId}/rechazar`, { method: 'POST' }),
+    request<void>(`/validacion/${documentId}/rechazar`, {
+      method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
+    }),
 };
 
 export const complianceApi = {
@@ -1942,38 +2011,59 @@ export const complianceApi = {
   setRequired: (contactId: string, required: boolean) =>
     request<ComplianceSummaryDto>(
       `/contacts/${contactId}/cumplimiento/exigir`,
-      { method: 'POST', body: JSON.stringify({ required }) },
+      {
+        method: 'POST',
+        headers: idempotencyKey(nuevoUuid()),
+        body: JSON.stringify({ required }),
+      },
     ),
   addDoc: (contactId: string, input: ComplianceDocCreateInput) =>
     request<ComplianceDocDto>(
       `/contacts/${contactId}/cumplimiento/documentos`,
-      { method: 'POST', body: JSON.stringify(input) },
+      {
+        method: 'POST',
+        headers: idempotencyKey(nuevoUuid()),
+        body: JSON.stringify(input),
+      },
     ),
   updateDoc: (docId: string, input: ComplianceDocUpdateInput) =>
     request<ComplianceDocDto>(`/cumplimiento/documentos/${docId}`, {
       method: 'PATCH',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   removeDoc: (docId: string) =>
-    request<void>(`/cumplimiento/documentos/${docId}`, { method: 'DELETE' }),
+    request<void>(`/cumplimiento/documentos/${docId}`, {
+      method: 'DELETE',
+      headers: idempotencyKey(nuevoUuid()),
+    }),
   block: (contactId: string, reason: string) =>
     request<ComplianceSummaryDto>(
       `/contacts/${contactId}/cumplimiento/bloquear`,
-      { method: 'POST', body: JSON.stringify({ reason }) },
+      {
+        method: 'POST',
+        headers: idempotencyKey(nuevoUuid()),
+        body: JSON.stringify({ reason }),
+      },
     ),
   unblock: (contactId: string) =>
     request<ComplianceSummaryDto>(
       `/contacts/${contactId}/cumplimiento/desbloquear`,
-      { method: 'POST' },
+      { method: 'POST', headers: idempotencyKey(nuevoUuid()) },
     ),
   grantWaiver: (contactId: string, input: ComplianceWaiverInput) =>
     request<ComplianceWaiverDto>(
       `/contacts/${contactId}/cumplimiento/exencion`,
-      { method: 'POST', body: JSON.stringify(input) },
+      {
+        method: 'POST',
+        headers: idempotencyKey(nuevoUuid()),
+        body: JSON.stringify(input),
+      },
     ),
   revokeWaiver: (contactId: string) =>
     request<void>(`/contacts/${contactId}/cumplimiento/exencion`, {
       method: 'DELETE',
+      headers: idempotencyKey(nuevoUuid()),
     }),
   alertas: (days = 30) =>
     request<ComplianceAlertDto[]>(`/cumplimiento/alertas?days=${days}`),
@@ -2003,12 +2093,12 @@ export const permisosApi = {
     request<PermisoPublicoDto>(`/permisos/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(input),
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
     }),
   remove: (id: string, version?: number) =>
     request<void>(`/permisos/${id}`, {
       method: 'DELETE',
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
     }),
 };
 
@@ -2032,12 +2122,12 @@ export const contratosObraApi = {
     request<ContratoObraDto>(`/contratos-obra/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(input),
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
     }),
   remove: (id: string, version?: number) =>
     request<void>(`/contratos-obra/${id}`, {
       method: 'DELETE',
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
     }),
   listAnexos: (id: string) =>
     request<ContratoObraAnexoDto[]>(`/contratos-obra/${id}/anexos`),
@@ -2071,12 +2161,12 @@ export const actasRecepcionApi = {
     request<ActaRecepcionDto>(`/actas-recepcion/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(input),
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
     }),
   remove: (id: string, version?: number) =>
     request<void>(`/actas-recepcion/${id}`, {
       method: 'DELETE',
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
     }),
   listRepasos: (id: string) =>
     request<ActaRecepcionRepasoDto[]>(`/actas-recepcion/${id}/repasos`),
@@ -2098,7 +2188,7 @@ export const actasRecepcionApi = {
     request<ActaRecepcionRepasoDto>(`/actas-recepcion/repasos/${repasoId}`, {
       method: 'PATCH',
       body: JSON.stringify(input),
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
     }),
   firmar: (id: string, version?: number, clave?: string) =>
     request<ActaRecepcionDto>(`/actas-recepcion/${id}/firmar`, {
@@ -2134,12 +2224,12 @@ export const incidenciasPRLApi = {
     request<IncidenciaPRLDto>(`/incidencias-prl/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(input),
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
     }),
   remove: (id: string, version?: number) =>
     request<void>(`/incidencias-prl/${id}`, {
       method: 'DELETE',
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
     }),
 };
 
@@ -2152,10 +2242,17 @@ export const bimApi = {
     form.append('file', file);
     form.append('projectId', projectId);
     form.append('name', name);
-    return request<BimModelDto>('/bim/models', { method: 'POST', body: form });
+    return request<BimModelDto>('/bim/models', {
+      method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
+      body: form,
+    });
   },
   remove: (id: string) =>
-    request<void>(`/bim/models/${id}`, { method: 'DELETE' }),
+    request<void>(`/bim/models/${id}`, {
+      method: 'DELETE',
+      headers: idempotencyKey(nuevoUuid()),
+    }),
   listLinks: (modelId: string) =>
     request<BimElementLinkDto[]>(`/bim/models/${modelId}/links`),
   upsertLink: (
@@ -2165,7 +2262,11 @@ export const bimApi = {
   ) =>
     request<BimElementLinkDto>(
       `/bim/models/${modelId}/links/${encodeURIComponent(globalId)}`,
-      { method: 'PUT', body: JSON.stringify(input) },
+      {
+        method: 'PUT',
+        headers: idempotencyKey(nuevoUuid()),
+        body: JSON.stringify(input),
+      },
     ),
   /**
    * Descarga el `.ifc` original ya autenticado, como buffer — el visor 3D
@@ -2189,6 +2290,7 @@ export const contractAiApi = {
   auditar: (input: ContractAuditRequestInput) =>
     request<ContractAuditDto>('/contract-ai/auditar', {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   list: (projectId?: string) =>
@@ -2236,7 +2338,7 @@ export const treasuryApi = {
       {
         method: 'POST',
         body: JSON.stringify({ motivo }),
-        headers: ifMatch(version),
+        headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
       },
     ),
   pay: (id: string) =>
@@ -2252,6 +2354,7 @@ export const treasuryApi = {
   setPaymentInstrument: (id: string, input: SetPaymentInstrumentInput) =>
     request<void>(`/treasury/milestones/${id}/instrumento`, {
       method: 'PATCH',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   crossedMaturities: (from?: string, to?: string) => {
@@ -2286,6 +2389,7 @@ export const treasuryApi = {
   updateBankAccount: (id: string, input: BankAccountUpdateInput) =>
     request<BankAccountDto>(`/treasury/cuentas/${id}`, {
       method: 'PATCH',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
 };
@@ -2303,6 +2407,7 @@ export const bankReconciliationApi = {
     form.append('file', file);
     return request<BankImportSummaryDto>('/bank-reconciliation/importar', {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: form,
     });
   },
@@ -2324,13 +2429,14 @@ export const bankReconciliationApi = {
       `/bank-reconciliation/transacciones/${transactionId}/conciliar`,
       {
         method: 'POST',
+        headers: idempotencyKey(nuevoUuid()),
         body: JSON.stringify({ milestoneId }),
       },
     ),
   unreconcile: (transactionId: string) =>
     request<void>(
       `/bank-reconciliation/transacciones/${transactionId}/desconciliar`,
-      { method: 'POST' },
+      { method: 'POST', headers: idempotencyKey(nuevoUuid()) },
     ),
 };
 
@@ -2346,23 +2452,30 @@ export const changeOrdersApi = {
   create: (input: ChangeOrderCreateInput) =>
     request<ChangeOrderDto>('/change-orders', {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   update: (id: string, input: ChangeOrderUpdateInput) =>
     request<ChangeOrderDto>(`/change-orders/${id}`, {
       method: 'PATCH',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   remove: (id: string) =>
-    request<void>(`/change-orders/${id}`, { method: 'DELETE' }),
+    request<void>(`/change-orders/${id}`, {
+      method: 'DELETE',
+      headers: idempotencyKey(nuevoUuid()),
+    }),
   enviar: (id: string, input: ChangeOrderEnviarInput) =>
     request<ChangeOrderDto>(`/change-orders/${id}/enviar`, {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   resolver: (id: string, input: ChangeOrderResolverInput) =>
     request<ChangeOrderDto>(`/change-orders/${id}/resolver`, {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
 };
@@ -2375,6 +2488,7 @@ export const offlineFieldApi = {
   createFichaje: (input: FichajeCreateInput) =>
     request<FichajeDto>('/fichajes', {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   listChecklists: (projectId?: string) =>
@@ -2384,6 +2498,7 @@ export const offlineFieldApi = {
   createChecklist: (input: PrlChecklistCreateInput) =>
     request<PrlChecklistDto>('/checklist-prl', {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
 };
@@ -2396,6 +2511,7 @@ export const esgApi = {
   createFactor: (input: EsgFactorCreateInput) =>
     request<EsgFactorDto>('/esg/factores', {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   listRegistros: (projectId?: string) =>
@@ -2405,10 +2521,14 @@ export const esgApi = {
   createRegistro: (input: EsgRegistroCreateInput) =>
     request<EsgRegistroEmisionDto>('/esg/registros', {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   removeRegistro: (id: string) =>
-    request<void>(`/esg/registros/${id}`, { method: 'DELETE' }),
+    request<void>(`/esg/registros/${id}`, {
+      method: 'DELETE',
+      headers: idempotencyKey(nuevoUuid()),
+    }),
   informe: (projectId: string) =>
     request<EsgInformeDto>(`/esg/informe?projectId=${projectId}`),
   listVales: (projectId?: string) =>
@@ -2418,10 +2538,14 @@ export const esgApi = {
   createVale: (input: RcdValeCreateInput) =>
     request<RcdValeDto>('/esg/rcd/vales', {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   removeVale: (id: string) =>
-    request<void>(`/esg/rcd/vales/${id}`, { method: 'DELETE' }),
+    request<void>(`/esg/rcd/vales/${id}`, {
+      method: 'DELETE',
+      headers: idempotencyKey(nuevoUuid()),
+    }),
   informeRcd: (projectId: string) =>
     request<RcdInformeDto>(`/esg/rcd/informe?projectId=${projectId}`),
 };
@@ -2436,15 +2560,20 @@ export const realEstateApi = {
   createUnit: (input: RealEstateUnitCreateInput) =>
     request<RealEstateUnitDto>('/real-estate/units', {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   updateUnit: (id: string, input: RealEstateUnitUpdateInput) =>
     request<RealEstateUnitDto>(`/real-estate/units/${id}`, {
       method: 'PATCH',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   removeUnit: (id: string) =>
-    request<void>(`/real-estate/units/${id}`, { method: 'DELETE' }),
+    request<void>(`/real-estate/units/${id}`, {
+      method: 'DELETE',
+      headers: idempotencyKey(nuevoUuid()),
+    }),
   commercialization: (projectId: string) =>
     request<{
       projectId: string;
@@ -2459,6 +2588,7 @@ export const realEstateApi = {
   createReservation: (input: RealEstateReservationCreateInput) =>
     request<RealEstateReservationDto>('/real-estate/reservations', {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   cancelReservation: (id: string, input: RealEstateReservationCancelInput) =>
@@ -2466,6 +2596,7 @@ export const realEstateApi = {
       `/real-estate/reservations/${id}/cancelar`,
       {
         method: 'POST',
+        headers: idempotencyKey(nuevoUuid()),
         body: JSON.stringify(input),
       },
     ),
@@ -2474,6 +2605,7 @@ export const realEstateApi = {
       `/real-estate/reservations/${id}/contrato`,
       {
         method: 'POST',
+        headers: idempotencyKey(nuevoUuid()),
         body: JSON.stringify(input),
       },
     ),
@@ -2482,6 +2614,7 @@ export const realEstateApi = {
       `/real-estate/reservations/${id}/escritura`,
       {
         method: 'POST',
+        headers: idempotencyKey(nuevoUuid()),
         body: JSON.stringify(input),
       },
     ),
@@ -2516,7 +2649,11 @@ export const realEstateApi = {
   ) =>
     request<RealEstateKeyHandoverDto>(
       `/real-estate/reservations/${reservationId}/entrega-llaves`,
-      { method: 'POST', body: JSON.stringify(input) },
+      {
+        method: 'POST',
+        headers: idempotencyKey(nuevoUuid()),
+        body: JSON.stringify(input),
+      },
     ),
   listIncidents: (unitId?: string) =>
     request<PostventaIncidentDto[]>(
@@ -2525,6 +2662,7 @@ export const realEstateApi = {
   createIncident: (input: PostventaIncidentCreateInput) =>
     request<PostventaIncidentDto>('/real-estate/postventa', {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   updateIncidentStatus: (
@@ -2533,6 +2671,7 @@ export const realEstateApi = {
   ) =>
     request<PostventaIncidentDto>(`/real-estate/postventa/${id}/estado`, {
       method: 'PATCH',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
 };
@@ -2542,11 +2681,13 @@ export const investorsApi = {
   createInvestor: (input: InvestorCreateInput) =>
     request<InvestorDto>('/investors', {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   updateInvestor: (id: string, input: InvestorUpdateInput) =>
     request<InvestorDto>(`/investors/${id}`, {
       method: 'PATCH',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   listAccounts: (projectId?: string) =>
@@ -2558,15 +2699,20 @@ export const investorsApi = {
   createAccount: (input: InvestmentAccountCreateInput) =>
     request<InvestmentAccountDto>('/investment-accounts', {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   updateAccount: (id: string, input: InvestmentAccountUpdateInput) =>
     request<InvestmentAccountDto>(`/investment-accounts/${id}`, {
       method: 'PATCH',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   removeAccount: (id: string) =>
-    request<void>(`/investment-accounts/${id}`, { method: 'DELETE' }),
+    request<void>(`/investment-accounts/${id}`, {
+      method: 'DELETE',
+      headers: idempotencyKey(nuevoUuid()),
+    }),
   report: (id: string, discountRate: number, asOfDate?: string) => {
     const params = new URLSearchParams({ discountRate: String(discountRate) });
     if (asOfDate) params.set('asOfDate', asOfDate);
@@ -2583,6 +2729,7 @@ export const investorsApi = {
       `/investment-accounts/${accountId}/participations`,
       {
         method: 'POST',
+        headers: idempotencyKey(nuevoUuid()),
         body: JSON.stringify(input),
       },
     ),
@@ -2593,12 +2740,16 @@ export const investorsApi = {
   ) =>
     request<ParticipationDto>(
       `/investment-accounts/${accountId}/participations/${participationId}`,
-      { method: 'PATCH', body: JSON.stringify(input) },
+      {
+        method: 'PATCH',
+        headers: idempotencyKey(nuevoUuid()),
+        body: JSON.stringify(input),
+      },
     ),
   removeParticipation: (accountId: string, participationId: string) =>
     request<void>(
       `/investment-accounts/${accountId}/participations/${participationId}`,
-      { method: 'DELETE' },
+      { method: 'DELETE', headers: idempotencyKey(nuevoUuid()) },
     ),
   listCashflows: (accountId: string) =>
     request<InvestmentCashflowDto[]>(
@@ -2652,7 +2803,7 @@ export const budgetsApi = {
   update: (id: string, input: BudgetUpdateInput, version?: number) =>
     request<BudgetDto>(`/budgets/${id}`, {
       method: 'PATCH',
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
       body: JSON.stringify(input),
     }),
 
@@ -2668,7 +2819,7 @@ export const budgetsApi = {
   remove: (id: string, version?: number) =>
     request<void>(`/budgets/${id}`, {
       method: 'DELETE',
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
     }),
 
   /**
@@ -2687,7 +2838,7 @@ export const budgetsApi = {
     if (name) form.append('name', name);
     return request<Bc3ImportResultDto>(
       `/projects/${projectId}/budgets/import/bc3`,
-      { method: 'POST', body: form },
+      { method: 'POST', headers: idempotencyKey(nuevoUuid()), body: form },
     );
   },
 
@@ -2707,14 +2858,14 @@ export const budgetsApi = {
   ) =>
     request<BudgetItemDto>(`/budget-items/${itemId}`, {
       method: 'PATCH',
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
       body: JSON.stringify(input),
     }),
 
   removeItem: (itemId: string, version?: number) =>
     request<void>(`/budget-items/${itemId}`, {
       method: 'DELETE',
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
     }),
 };
 
@@ -2740,6 +2891,7 @@ export const usersApi = {
   create: (input: UserCreateInput) =>
     request<UserDto>('/users', {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   update: (
@@ -2750,17 +2902,18 @@ export const usersApi = {
     request<UserDto>(`/users/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(input),
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
     }),
   remove: (id: string, version: number) =>
     request<void>(`/users/${id}`, {
       method: 'DELETE',
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
     }),
   listAccess: (id: string) => request<string[]>(`/users/${id}/acceso-obras`),
   setAccess: (id: string, projectIds: string[]) =>
     request<void>(`/users/${id}/acceso-obras`, {
       method: 'PUT',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify({ projectIds }),
     }),
 };
@@ -2854,6 +3007,7 @@ export const informesApi = {
   enviarEmail: (markdown: string, mes: string, to: string[]) =>
     request<{ sent: boolean }>('/informes/mensual/email', {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify({ markdown, mes, to }),
     }),
 };
@@ -2881,6 +3035,7 @@ export const alertsApi = {
   updateRule: (type: AlertRuleType, input: AlertRuleUpdateInput) =>
     request<AlertRuleDto>(`/alerts/rules/${type}`, {
       method: 'PATCH',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   listNotifications: (onlyUnread = false) =>
@@ -2890,13 +3045,20 @@ export const alertsApi = {
   unreadCount: () =>
     request<{ count: number }>('/alerts/notifications/no-leidas'),
   markRead: (id: string) =>
-    request<void>(`/alerts/notifications/${id}/leer`, { method: 'PATCH' }),
+    request<void>(`/alerts/notifications/${id}/leer`, {
+      method: 'PATCH',
+      headers: idempotencyKey(nuevoUuid()),
+    }),
   markAllRead: () =>
     request<void>('/alerts/notifications/marcar-todas-leidas', {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
     }),
   run: () =>
-    request<NotificationsRunSummaryDto>('/alerts/run', { method: 'POST' }),
+    request<NotificationsRunSummaryDto>('/alerts/run', {
+      method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
+    }),
 };
 
 export const searchApi = {
@@ -3571,7 +3733,11 @@ export const cuentasAnualesApi = {
   firmar: (id: string, firmanteId: string, firmaData: string) =>
     request<SignatureRequestDto>(
       `/e-signature/requests/${id}/firmantes/${firmanteId}/firmar`,
-      { method: 'POST', body: JSON.stringify({ firmaData }) },
+      {
+        method: 'POST',
+        headers: idempotencyKey(nuevoUuid()),
+        body: JSON.stringify({ firmaData }),
+      },
     ),
 };
 export type PasoCuentas =
@@ -4064,6 +4230,7 @@ export const contabilidadApi = {
   inicializarPlan: () =>
     request<{ creadas: number }>('/contabilidad/cuentas/inicializar', {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
     }),
   asientos: (f: {
     desde?: string;
@@ -4085,7 +4252,7 @@ export const contabilidadApi = {
     request<AsientoDto>(`/contabilidad/asientos/${id}/anular`, {
       method: 'POST',
       body: JSON.stringify({ motivo }),
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
     }),
   contabilizarPendientes: () =>
     request<ResultadoInterfazDto>('/contabilidad/interfaz/contabilizar', {
@@ -4116,6 +4283,7 @@ export const contabilidadApi = {
       `/contabilidad/periodos/${ejercicio}/${mes}/${accion}`,
       {
         method: 'POST',
+        headers: idempotencyKey(nuevoUuid()),
         ...(bypass && { body: JSON.stringify(bypass) }),
       },
     ),
@@ -4383,13 +4551,13 @@ export const carteraApi = {
     request<AnticipoDto>(`/cartera/anticipos/${id}/desaplicar`, {
       method: 'POST',
       body: JSON.stringify({ motivo }),
-      headers: siVersion(version),
+      headers: { ...siVersion(version), ...idempotencyKey(nuevoUuid()) },
     }),
   anularAnticipo: (id: string, motivo: string, version: number) =>
     request<AnticipoDto>(`/cartera/anticipos/${id}/anular`, {
       method: 'POST',
       body: JSON.stringify({ motivo }),
-      headers: siVersion(version),
+      headers: { ...siVersion(version), ...idempotencyKey(nuevoUuid()) },
     }),
   compensaciones: () => request<CompensacionDto[]>('/cartera/compensaciones'),
   crearCompensacion: (input: CompensacionCreateInput, clave: string) =>
@@ -4402,7 +4570,7 @@ export const carteraApi = {
     request<CompensacionDto>(`/cartera/compensaciones/${id}/anular`, {
       method: 'POST',
       body: JSON.stringify({ motivo }),
-      headers: siVersion(version),
+      headers: { ...siVersion(version), ...idempotencyKey(nuevoUuid()) },
     }),
 };
 
@@ -4441,7 +4609,7 @@ export const comprasApi = {
     request<SolicitudCompraDto>(`/compras/solicitudes/${id}/${accion}`, {
       method: 'POST',
       body: JSON.stringify(accion === 'rechazar' ? { motivo } : {}),
-      headers: siVersion(version),
+      headers: { ...siVersion(version), ...idempotencyKey(nuevoUuid()) },
     }),
   aPedido: (
     id: string,
@@ -4469,6 +4637,7 @@ export const comprasApi = {
   registrarOferta: (id: string, input: OfertaRegistrarInput) =>
     request<PeticionOfertaDto>(`/compras/peticiones/${id}/ofertas`, {
       method: 'POST',
+      headers: idempotencyKey(nuevoUuid()),
       body: JSON.stringify(input),
     }),
   adjudicar: (
@@ -4553,7 +4722,7 @@ export const talonesApi = {
   anularTalonario: (id: string, version: number) =>
     request<TalonarioDto>(`/tesoreria/talonarios/${id}/anular`, {
       method: 'POST',
-      headers: siVersion(version),
+      headers: { ...siVersion(version), ...idempotencyKey(nuevoUuid()) },
     }),
   talones: (direccion?: string) =>
     request<TalonDto[]>(`/tesoreria/talones${qs({ direccion })}`),
@@ -4597,7 +4766,7 @@ export const eamApi = {
     request<EquipoEamDto>(`/eam/equipos/${id}/ficha`, {
       method: 'PATCH',
       body: JSON.stringify(input),
-      headers: siVersion(version),
+      headers: { ...siVersion(version), ...idempotencyKey(nuevoUuid()) },
     }),
   lecturas: (id: string) =>
     request<LecturaContadorDto[]>(`/eam/equipos/${id}/lecturas`),
@@ -4624,7 +4793,7 @@ export const eamApi = {
     request<AsignacionDto>(`/eam/asignaciones/${id}/cerrar`, {
       method: 'POST',
       body: JSON.stringify({ hasta }),
-      headers: siVersion(version),
+      headers: { ...siVersion(version), ...idempotencyKey(nuevoUuid()) },
     }),
   planes: (id: string) =>
     request<PlanMantenimientoDto[]>(`/eam/equipos/${id}/planes`),
@@ -4638,7 +4807,7 @@ export const eamApi = {
     request<PlanMantenimientoDto>(`/eam/planes/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(input),
-      headers: siVersion(version),
+      headers: { ...siVersion(version), ...idempotencyKey(nuevoUuid()) },
     }),
   generarOrdenes: (clave: string) =>
     request<OrdenTrabajoDto[]>('/eam/planes/generar-ordenes', {
@@ -4795,13 +4964,13 @@ export const fleetIotApi = {
     request<IotAlertaDto>(`/fleet-iot/alertas/${id}/reconocer`, {
       method: 'PATCH',
       body: JSON.stringify({}),
-      headers: siVersion(version),
+      headers: { ...siVersion(version), ...idempotencyKey(nuevoUuid()) },
     }),
   cerrar: (id: string, notas: string | null, version: number) =>
     request<IotAlertaDto>(`/fleet-iot/alertas/${id}/cerrar`, {
       method: 'PATCH',
       body: JSON.stringify({ notas }),
-      headers: siVersion(version),
+      headers: { ...siVersion(version), ...idempotencyKey(nuevoUuid()) },
     }),
 };
 
@@ -4922,7 +5091,7 @@ export const bancaApi = {
     request<LineaCreditoDto>(`/tesoreria/polizas/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(input),
-      headers: siVersion(version),
+      headers: { ...siVersion(version), ...idempotencyKey(nuevoUuid()) },
     }),
   configuracionLiquidez: () =>
     request<ConfiguracionLiquidezDto>('/tesoreria/liquidez/configuracion'),
@@ -4934,7 +5103,7 @@ export const bancaApi = {
     request<ConfiguracionLiquidezDto>('/tesoreria/liquidez/configuracion', {
       method: 'PUT',
       body: JSON.stringify(input),
-      headers: siVersion(version),
+      headers: { ...siVersion(version), ...idempotencyKey(nuevoUuid()) },
     }),
   /* ── Fase 25: camt.052/054, divisa, conciliación automática y pólizas ── */
   importarCamtIso: (input: ImportarCamtIsoInput, clave: string) =>
@@ -4964,7 +5133,7 @@ export const bancaApi = {
     request<ReglaConciliacionDto>(`/bank-reconciliation/reglas/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(input),
-      headers: siVersion(version),
+      headers: { ...siVersion(version), ...idempotencyKey(nuevoUuid()) },
     }),
   conciliacionAutomatica: (input: ConciliacionAutomaticaInput, clave: string) =>
     request<ResultadoConciliacionAutomaticaDto>(
@@ -5074,7 +5243,7 @@ export const projectSystemApi = {
       {
         method: 'POST',
         body: JSON.stringify({ motivo }),
-        headers: siVersion(version),
+        headers: { ...siVersion(version), ...idempotencyKey(nuevoUuid()) },
       },
     ),
   /** Fase 17: propuestas de liberación sujetas a aprobación multinivel. */
@@ -5164,7 +5333,7 @@ export const almacenApi = {
     request<AlmacenDto>(`/almacen/almacenes/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(input),
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
     }),
   articulos: (q?: string) =>
     request<ArticuloDto[]>(`/almacen/articulos${qs({ q })}`),
@@ -5184,7 +5353,7 @@ export const almacenApi = {
     request<ExistenciaDto>(`/almacen/existencias/${id}`, {
       method: 'PATCH',
       body: JSON.stringify({ stockMinimo }),
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
     }),
   movimientos: (f: {
     almacenId?: string;
@@ -5241,7 +5410,7 @@ export const aprobacionesApi = {
     request<ReglaAprobacionDto>(`/aprobaciones/reglas/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(input),
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
     }),
   solicitudes: (f: { estado?: string; operacion?: string; paraMi?: boolean }) =>
     request<SolicitudAprobacionDto[]>(
@@ -5355,7 +5524,7 @@ export const grcApi = {
   revocarDelegacion: (id: string, version: number) =>
     request<DelegacionDto>(`/grc/delegaciones/${id}/revocar`, {
       method: 'POST',
-      headers: siVersion(version),
+      headers: { ...siVersion(version), ...idempotencyKey(nuevoUuid()) },
     }),
 };
 
@@ -5378,7 +5547,7 @@ export const holdingApi = {
   revocar: (id: string) =>
     request<PermisoConsolidacionDto[]>(
       `/holding/permisos/${id}/revocar`,
-      postHolding({}),
+      postHolding({}, nuevoUuid()),
     ),
   grupos: () => request<GrupoDto[]>('/holding/grupos'),
   crearGrupo: (nombre: string, clave: string) =>
@@ -5397,7 +5566,7 @@ export const holdingApi = {
     request<GrupoDto>(`/holding/grupos/${grupoId}/miembros/${miembroId}`, {
       method: 'PATCH',
       body: JSON.stringify(input),
-      headers: siVersion(version),
+      headers: { ...siVersion(version), ...idempotencyKey(nuevoUuid()) },
     }),
   /* Fase 40.1: cadena de titulares y % directo/efectivo a una fecha. */
   participaciones: (grupoId: string, hasta: string) =>
@@ -5417,7 +5586,7 @@ export const holdingApi = {
     request<SociedadDto>(`/holding/sociedades/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(input),
-      headers: siVersion(version),
+      headers: { ...siVersion(version), ...idempotencyKey(nuevoUuid()) },
     }),
   tiposCambio: (grupoId: string) =>
     request<TipoCambioDto[]>(`/holding/grupos/${grupoId}/tipos-cambio`),
@@ -5441,7 +5610,7 @@ export const holdingApi = {
       {
         method: 'PATCH',
         body: JSON.stringify({ tasa }),
-        headers: siVersion(version),
+        headers: { ...siVersion(version), ...idempotencyKey(nuevoUuid()) },
       },
     ),
   estados: (grupoId: string, desde: string, hasta: string) =>
@@ -5663,7 +5832,7 @@ export const solicitudesMaterialApi = {
   reservar: (id: string, version: number) =>
     request<SolicitudMaterialDto>(`/almacen/solicitudes/${id}/reservar`, {
       method: 'POST',
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
     }),
   servir: (
     id: string,
@@ -5786,7 +5955,7 @@ export const avalesApi = {
     request<AvalDetalleDto>(`/avales/${id}`, {
       method: 'PATCH',
       body: JSON.stringify({ tasaComisionAnualPct, tasaVigenteDesde }),
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
     }),
   crear: (input: AvalCreateInput, clave: string) =>
     request<AvalDetalleDto>('/avales', {
@@ -5842,7 +6011,7 @@ export const avalesApi = {
     request<LineaAvalDto>(`/avales/lineas/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(input),
-      headers: ifMatch(version),
+      headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
     }),
 };
 
@@ -6012,7 +6181,7 @@ const postCo = (body: unknown, clave?: string, version?: number) => ({
 const patchCo = (body: unknown, version: number) => ({
   method: 'PATCH',
   body: JSON.stringify(body),
-  headers: siVersion(version),
+  headers: { ...siVersion(version), ...idempotencyKey(nuevoUuid()) },
 });
 
 export const coPaApi = {
@@ -6090,7 +6259,7 @@ export const controlAnaliticoApi = {
   escenariosPredeterminados: () =>
     request<EscenarioDto[]>(
       '/control-analitico/escenarios/predeterminados',
-      postCo({}),
+      postCo({}, nuevoUuid()),
     ),
   actualizarEscenario: (
     id: string,
@@ -6188,7 +6357,7 @@ export const cierreApi = {
     request<PoliticaCierreDto>('/cierre/politica', {
       method: 'PUT',
       body: JSON.stringify({ modo }),
-      headers: siVersion(version),
+      headers: { ...siVersion(version), ...idempotencyKey(nuevoUuid()) },
     }),
   resumen: (ejercicio: number) =>
     request<ResumenCierreEjercicioDto>(`/cierre/${ejercicio}`),
@@ -6205,7 +6374,7 @@ export const cierreApi = {
     request<CockpitCierreDto>(`/cierre/${ejercicio}/${mes}/tareas/${codigo}`, {
       method: 'PUT',
       body: JSON.stringify(input),
-      headers: siVersion(version),
+      headers: { ...siVersion(version), ...idempotencyKey(nuevoUuid()) },
     }),
   verificar: (ejercicio: number, mes: number, clave: string) =>
     request<CockpitCierreDto>(
@@ -6829,7 +6998,7 @@ export const controlObraApi = {
       {
         method: 'PUT',
         body: JSON.stringify(body),
-        headers: siVersion(version),
+        headers: { ...siVersion(version), ...idempotencyKey(nuevoUuid()) },
       },
     ),
   evaluar: (projectId: string, ejercicio: number, mes: number, clave: string) =>

@@ -92,6 +92,7 @@ export class ComprasController {
   }
 
   @Post('solicitudes/:id/enviar')
+  @Idempotente()
   @Roles(...ROLES_OBRA)
   @HttpCode(200)
   enviar(
@@ -102,6 +103,7 @@ export class ComprasController {
   }
 
   @Post('solicitudes/:id/aprobar')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(200)
   aprobar(
@@ -112,6 +114,7 @@ export class ComprasController {
   }
 
   @Post('solicitudes/:id/rechazar')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(200)
   rechazar(
@@ -159,6 +162,7 @@ export class ComprasController {
   }
 
   @Post('peticiones/:id/ofertas')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(200)
   registrarOferta(

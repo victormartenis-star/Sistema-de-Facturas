@@ -121,6 +121,7 @@ export class TreasuryController {
 
   /** Marca a mano el instrumento de cobro/pago (transferencia/confirming/pagaré…) de un vencimiento. */
   @Patch('milestones/:id/instrumento')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(204)
   async setPaymentInstrument(
@@ -182,6 +183,7 @@ export class TreasuryController {
   }
 
   @Patch('cuentas/:id')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   updateBankAccount(
     @Param('id', ParseUUIDPipe) id: string,

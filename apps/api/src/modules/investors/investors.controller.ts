@@ -46,6 +46,7 @@ export class InvestorsController {
   }
 
   @Post('investors')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   createInvestor(
     @Body(new ZodValidationPipe(investorCreateSchema))
@@ -55,6 +56,7 @@ export class InvestorsController {
   }
 
   @Patch('investors/:id')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   updateInvestor(
     @Param('id', ParseUUIDPipe) id: string,
@@ -77,6 +79,7 @@ export class InvestorsController {
   }
 
   @Post('investment-accounts')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   createAccount(
     @Body(new ZodValidationPipe(investmentAccountCreateSchema))
@@ -86,6 +89,7 @@ export class InvestorsController {
   }
 
   @Patch('investment-accounts/:id')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   updateAccount(
     @Param('id', ParseUUIDPipe) id: string,
@@ -96,6 +100,7 @@ export class InvestorsController {
   }
 
   @Delete('investment-accounts/:id')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(204)
   async removeAccount(@Param('id', ParseUUIDPipe) id: string) {
@@ -120,6 +125,7 @@ export class InvestorsController {
   }
 
   @Post('investment-accounts/:id/participations')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   createParticipation(
     @Param('id', ParseUUIDPipe) id: string,
@@ -130,6 +136,7 @@ export class InvestorsController {
   }
 
   @Patch('investment-accounts/:id/participations/:participationId')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   updateParticipation(
     @Param('id', ParseUUIDPipe) id: string,
@@ -141,6 +148,7 @@ export class InvestorsController {
   }
 
   @Delete('investment-accounts/:id/participations/:participationId')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(204)
   async removeParticipation(

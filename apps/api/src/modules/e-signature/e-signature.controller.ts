@@ -55,6 +55,7 @@ export class ESignatureController {
 
   /** Fase 21: If-Match obligatorio (versión de la solicitud). */
   @Patch('requests/:id/cancelar')
+  @Idempotente()
   @Roles(...ROLES_OBRA)
   cancelar(
     @Param('id', ParseUUIDPipe) id: string,
@@ -64,6 +65,7 @@ export class ESignatureController {
   }
 
   @Post('requests/:id/firmantes/:signerId/firmar')
+  @Idempotente()
   firmar(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('signerId', ParseUUIDPipe) signerId: string,
@@ -74,6 +76,7 @@ export class ESignatureController {
   }
 
   @Post('requests/:id/firmantes/:signerId/rechazar')
+  @Idempotente()
   rechazar(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('signerId', ParseUUIDPipe) signerId: string,

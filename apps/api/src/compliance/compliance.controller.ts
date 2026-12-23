@@ -22,6 +22,7 @@ import {
   ROLES_ADMINISTRACION,
   ROLES_DIRECCION,
 } from '@erp/shared';
+import { Idempotente } from '../common/idempotencia/idempotente.decorator';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { Roles } from '../auth/roles';
 import { ComplianceService } from './compliance.service';
@@ -52,6 +53,7 @@ export class ComplianceController {
   }
 
   @Post('contacts/:id/cumplimiento/documentos')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   addDoc(
     @Param('id', ParseUUIDPipe) id: string,
@@ -62,6 +64,7 @@ export class ComplianceController {
   }
 
   @Patch('cumplimiento/documentos/:docId')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   updateDoc(
     @Param('docId', ParseUUIDPipe) docId: string,
@@ -72,6 +75,7 @@ export class ComplianceController {
   }
 
   @Delete('cumplimiento/documentos/:docId')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(204)
   async removeDoc(@Param('docId', ParseUUIDPipe) docId: string) {
@@ -80,6 +84,7 @@ export class ComplianceController {
 
   /** Sujeta (o libera) al contacto del control documental de PRL. */
   @Post('contacts/:id/cumplimiento/exigir')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   setRequired(
     @Param('id', ParseUUIDPipe) id: string,
@@ -89,6 +94,7 @@ export class ComplianceController {
   }
 
   @Post('contacts/:id/cumplimiento/bloquear')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   block(
     @Param('id', ParseUUIDPipe) id: string,
@@ -99,12 +105,14 @@ export class ComplianceController {
   }
 
   @Post('contacts/:id/cumplimiento/desbloquear')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   unblock(@Param('id', ParseUUIDPipe) id: string) {
     return this.service.unblock(id);
   }
 
   @Post('contacts/:id/cumplimiento/exencion')
+  @Idempotente()
   @Roles(...ROLES_DIRECCION)
   grantWaiver(
     @Param('id', ParseUUIDPipe) id: string,
@@ -115,6 +123,7 @@ export class ComplianceController {
   }
 
   @Delete('contacts/:id/cumplimiento/exencion')
+  @Idempotente()
   @Roles(...ROLES_DIRECCION)
   @HttpCode(204)
   async revokeWaiver(@Param('id', ParseUUIDPipe) id: string) {

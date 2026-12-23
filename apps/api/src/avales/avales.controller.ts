@@ -163,6 +163,7 @@ export class AvalesController {
   }
 
   @Patch('lineas/:id')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   actualizarLinea(
     @Param('id', ParseUUIDPipe) id: string,
@@ -197,6 +198,7 @@ export class AvalesController {
   }
 
   @Patch(':id')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   actualizar(
     @Param('id', ParseUUIDPipe) id: string,

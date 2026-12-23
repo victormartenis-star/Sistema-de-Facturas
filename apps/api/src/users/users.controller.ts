@@ -21,6 +21,7 @@ import {
   ROLES_SOLO_ADMIN,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
+import { Idempotente } from '../common/idempotencia/idempotente.decorator';
 import { VersionEsperada } from '../common/version';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { UsersService } from './users.service';
@@ -51,6 +52,7 @@ export class UsersController {
 
   /** Crea un usuario nuevo (admin asigna contraseña inicial). */
   @Post()
+  @Idempotente()
   @Roles(...ROLES_SOLO_ADMIN)
   create(
     @Body(new ZodValidationPipe(userCreateSchema))
@@ -61,6 +63,7 @@ export class UsersController {
 
   /** Actualiza nombre, rol o estado activo de un usuario. */
   @Patch(':id')
+  @Idempotente()
   @Roles(...ROLES_SOLO_ADMIN)
   update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -72,6 +75,7 @@ export class UsersController {
 
   /** Borrado lógico del usuario. */
   @Delete(':id')
+  @Idempotente()
   @HttpCode(204)
   @Roles(...ROLES_SOLO_ADMIN)
   async remove(
@@ -83,6 +87,7 @@ export class UsersController {
 
   /** Resetea la contraseña de otro usuario (sin pedir la actual) y cierra sus sesiones abiertas. */
   @Patch(':id/password')
+  @Idempotente()
   @HttpCode(204)
   @Roles(...ROLES_SOLO_ADMIN)
   async resetPassword(
@@ -102,6 +107,7 @@ export class UsersController {
 
   /** Reemplaza el acceso a obras de un usuario (rol obra). */
   @Put(':id/acceso-obras')
+  @Idempotente()
   @HttpCode(204)
   @Roles(...ROLES_SOLO_ADMIN)
   async setAccess(

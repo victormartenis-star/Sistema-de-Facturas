@@ -28,6 +28,7 @@ import {
   ROLES_ADMINISTRACION,
 } from '@erp/shared';
 import { Roles } from '../../auth/roles';
+import { Idempotente } from '../../common/idempotencia/idempotente.decorator';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { EsgService } from './esg.service';
 
@@ -43,6 +44,7 @@ export class EsgController {
   }
 
   @Post('factores')
+  @Idempotente()
   @Roles(...ROLES_DIRECCION)
   createFactor(
     @Body(new ZodValidationPipe(esgFactorCreateSchema))
@@ -52,6 +54,7 @@ export class EsgController {
   }
 
   @Patch('factores/:id')
+  @Idempotente()
   @Roles(...ROLES_DIRECCION)
   updateFactor(
     @Param('id', ParseUUIDPipe) id: string,
@@ -71,6 +74,7 @@ export class EsgController {
   }
 
   @Post('registros')
+  @Idempotente()
   createRegistro(
     @Body(new ZodValidationPipe(esgRegistroCreateSchema))
     body: EsgRegistroCreateInput,
@@ -79,6 +83,7 @@ export class EsgController {
   }
 
   @Patch('registros/:id')
+  @Idempotente()
   updateRegistro(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(esgRegistroUpdateSchema))
@@ -88,6 +93,7 @@ export class EsgController {
   }
 
   @Delete('registros/:id')
+  @Idempotente()
   @HttpCode(204)
   async removeRegistro(@Param('id', ParseUUIDPipe) id: string) {
     await this.service.removeRegistro(id);
@@ -115,6 +121,7 @@ export class EsgController {
   }
 
   @Post('rcd/vales')
+  @Idempotente()
   @Roles(...ROLES_OBRA)
   createVale(
     @Body(new ZodValidationPipe(rcdValeCreateSchema))
@@ -124,6 +131,7 @@ export class EsgController {
   }
 
   @Patch('rcd/vales/:id')
+  @Idempotente()
   @Roles(...ROLES_OBRA)
   updateVale(
     @Param('id', ParseUUIDPipe) id: string,
@@ -134,6 +142,7 @@ export class EsgController {
   }
 
   @Delete('rcd/vales/:id')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(204)
   async removeVale(@Param('id', ParseUUIDPipe) id: string) {

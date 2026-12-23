@@ -60,6 +60,7 @@ export class ContratosObraController {
 
   /** Actualiza el contrato; pasar `estadoFirma: 'firmado'` valida PDF + fecha + CAE. */
   @Patch(':id')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -71,6 +72,7 @@ export class ContratosObraController {
   }
 
   @Delete(':id')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(204)
   remove(

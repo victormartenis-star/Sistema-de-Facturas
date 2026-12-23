@@ -51,6 +51,7 @@ export class PartesDiariosController {
 
   /** Fase 20: If-Match obligatorio (concurrencia optimista). */
   @Patch('personal/:id')
+  @Idempotente()
   updatePersonal(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(partePersonalUpdateSchema))
@@ -61,6 +62,7 @@ export class PartesDiariosController {
   }
 
   @Delete('personal/:id')
+  @Idempotente()
   @HttpCode(204)
   async removePersonal(
     @Param('id', ParseUUIDPipe) id: string,
@@ -99,6 +101,7 @@ export class PartesDiariosController {
   }
 
   @Patch('maquinaria/:id')
+  @Idempotente()
   updateMaquinaria(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(parteMaquinariaUpdateSchema))
@@ -109,6 +112,7 @@ export class PartesDiariosController {
   }
 
   @Delete('maquinaria/:id')
+  @Idempotente()
   @HttpCode(204)
   async removeMaquinaria(
     @Param('id', ParseUUIDPipe) id: string,

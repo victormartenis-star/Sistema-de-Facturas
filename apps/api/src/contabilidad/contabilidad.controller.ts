@@ -60,6 +60,7 @@ export class ContabilidadController {
   }
 
   @Post('cuentas/inicializar')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(200)
   inicializar() {
@@ -67,6 +68,7 @@ export class ContabilidadController {
   }
 
   @Post('cuentas')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   crearCuenta(
     @Body(new ZodValidationPipe(cuentaCreateSchema)) body: CuentaCreateInput,
@@ -75,6 +77,7 @@ export class ContabilidadController {
   }
 
   @Patch('cuentas/:id')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   actualizarCuenta(
     @Param('id', ParseUUIDPipe) id: string,
@@ -184,6 +187,7 @@ export class ContabilidadController {
    * admin; siempre queda auditado con su vía (`tecnico` / `excepcion`).
    */
   @Post('periodos/:ejercicio/:mes/cerrar')
+  @Idempotente()
   @Roles(...ROLES_DIRECCION)
   @HttpCode(200)
   cerrar(

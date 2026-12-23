@@ -50,6 +50,7 @@ export class ContactsController {
   }
 
   @Patch(':id')
+  @Idempotente()
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(contactUpdateSchema))
@@ -60,6 +61,7 @@ export class ContactsController {
   }
 
   @Delete(':id')
+  @Idempotente()
   @HttpCode(204)
   async remove(
     @Param('id', ParseUUIDPipe) id: string,

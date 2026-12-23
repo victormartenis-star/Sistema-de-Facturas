@@ -28,6 +28,7 @@ import {
   documentUpdateSchema,
   documentUploadMetaSchema,
 } from '@erp/shared';
+import { Idempotente } from '../common/idempotencia/idempotente.decorator';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { DocumentsService, UploadedDocumentFile } from './documents.service';
 
@@ -83,6 +84,7 @@ export class DocumentsController {
   }
 
   @Post()
+  @Idempotente()
   @UseInterceptors(
     FileInterceptor('file', {
       limits: { fileSize: DOCUMENT_MAX_SIZE_MB * 1024 * 1024 },
@@ -103,6 +105,7 @@ export class DocumentsController {
   }
 
   @Patch(':id')
+  @Idempotente()
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(documentUpdateSchema))
@@ -112,6 +115,7 @@ export class DocumentsController {
   }
 
   @Delete(':id')
+  @Idempotente()
   @HttpCode(204)
   async remove(@Param('id', ParseUUIDPipe) id: string) {
     await this.service.remove(id);

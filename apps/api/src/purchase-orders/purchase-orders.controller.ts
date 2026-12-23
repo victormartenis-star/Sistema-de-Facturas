@@ -73,6 +73,7 @@ export class PurchaseOrdersController {
   }
 
   @Patch(':id')
+  @Idempotente()
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(purchaseOrderUpdateSchema))
@@ -102,6 +103,7 @@ export class PurchaseOrdersController {
   }
 
   @Delete(':id')
+  @Idempotente()
   @HttpCode(204)
   async remove(
     @Param('id', ParseUUIDPipe) id: string,

@@ -5,6 +5,7 @@ import {
   informeEmailSchema,
   informeMensualQuerySchema,
 } from '@erp/shared';
+import { Idempotente } from '../../common/idempotencia/idempotente.decorator';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { EmailService } from '../../alerts/email.service';
 import { InformesService } from './informes.service';
@@ -35,6 +36,7 @@ export class InformesController {
    * generación solo por reenviar el mismo texto.
    */
   @Post('mensual/email')
+  @Idempotente()
   async enviarEmail(
     @Body(new ZodValidationPipe(informeEmailSchema)) body: InformeEmailInput,
   ) {

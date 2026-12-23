@@ -61,6 +61,7 @@ export class PermisosController {
   }
 
   @Patch(':id')
+  @Idempotente()
   @Roles(...ROLES_OBRA)
   update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -72,6 +73,7 @@ export class PermisosController {
   }
 
   @Delete(':id')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(204)
   remove(

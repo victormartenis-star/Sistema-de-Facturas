@@ -87,6 +87,7 @@ export class BankReconciliationController {
   }
 
   @Patch('reglas/:id')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   actualizarRegla(
     @Param('id', ParseUUIDPipe) id: string,
@@ -120,6 +121,7 @@ export class BankReconciliationController {
 
   /** Multipart: `file` (el extracto), `bankAccountId`, `format` (`csv`|`norma43`|`camt053`). */
   @Post('importar')
+  @Idempotente()
   @UseInterceptors(FileInterceptor('file'))
   @Roles(...ROLES_ADMINISTRACION)
   async importar(
@@ -172,6 +174,7 @@ export class BankReconciliationController {
   }
 
   @Post('transacciones/:id/conciliar')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(204)
   async reconcile(
@@ -183,6 +186,7 @@ export class BankReconciliationController {
   }
 
   @Post('transacciones/:id/desconciliar')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(204)
   async unreconcile(@Param('id', ParseUUIDPipe) id: string) {

@@ -88,6 +88,7 @@ export class CertificationsController {
   }
 
   @Delete(':id')
+  @Idempotente()
   @HttpCode(204)
   async remove(
     @Param('id', ParseUUIDPipe) id: string,

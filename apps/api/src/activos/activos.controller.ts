@@ -72,6 +72,7 @@ export class ActivosController {
   }
 
   @Patch(':id')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   actualizar(
     @Param('id', ParseUUIDPipe) id: string,

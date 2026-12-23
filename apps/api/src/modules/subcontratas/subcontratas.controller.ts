@@ -151,6 +151,7 @@ export class SubcontratasController {
   }
 
   @Patch('certificaciones/:id')
+  @Idempotente()
   @Roles(...ROLES_OBRA)
   update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -162,6 +163,7 @@ export class SubcontratasController {
   }
 
   @Delete('certificaciones/:id')
+  @Idempotente()
   @Roles(...ROLES_OBRA)
   @HttpCode(204)
   async remove(

@@ -72,6 +72,7 @@ export class DeliveryNotesController {
   }
 
   @Patch(':id')
+  @Idempotente()
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(deliveryNoteUpdateSchema))
@@ -83,6 +84,7 @@ export class DeliveryNotesController {
 
   /** Validación del jefe de obra (pendiente → validado). */
   @Post(':id/validar')
+  @Idempotente()
   validate(
     @Param('id', ParseUUIDPipe) id: string,
     @VersionEsperada() version?: number,
@@ -92,6 +94,7 @@ export class DeliveryNotesController {
 
   /** Devuelve un albarán validado (sin factura) a pendiente, con motivo. */
   @Post(':id/devolver')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   returnToPending(
     @Param('id', ParseUUIDPipe) id: string,
@@ -103,6 +106,7 @@ export class DeliveryNotesController {
   }
 
   @Delete(':id')
+  @Idempotente()
   @HttpCode(204)
   async remove(
     @Param('id', ParseUUIDPipe) id: string,

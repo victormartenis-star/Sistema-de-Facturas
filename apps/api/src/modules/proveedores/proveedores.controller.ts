@@ -23,6 +23,7 @@ import {
   proveedorUpdateSchema,
   ROLES_ADMINISTRACION,
 } from '@erp/shared';
+import { Idempotente } from '../../common/idempotencia/idempotente.decorator';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { Roles } from '../../auth/roles';
 import { ProveedoresService } from './proveedores.service';
@@ -47,6 +48,7 @@ export class ProveedoresController {
 
   /** Crea un nuevo proveedor o subcontrata. */
   @Post()
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   create(
     @Body(new ZodValidationPipe(proveedorCreateSchema))
@@ -57,6 +59,7 @@ export class ProveedoresController {
 
   /** Actualiza datos del proveedor. */
   @Patch(':id')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -68,6 +71,7 @@ export class ProveedoresController {
 
   /** Elimina lógicamente un proveedor (si no tiene contratos activos). */
   @Delete(':id')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(204)
   remove(@Param('id', ParseUUIDPipe) id: string) {
@@ -82,6 +86,7 @@ export class ProveedoresController {
 
   /** Crea un contrato de subcontrata para el proveedor. */
   @Post(':id/contratos')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   createContrato(
     @Param('id', ParseUUIDPipe) id: string,
@@ -93,6 +98,7 @@ export class ProveedoresController {
 
   /** Actualiza un contrato de subcontrata. */
   @Patch('contratos/:contratoId')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   updateContrato(
     @Param('contratoId', ParseUUIDPipe) contratoId: string,
@@ -110,6 +116,7 @@ export class ProveedoresController {
 
   /** Sube documentación PRL para un proveedor. */
   @Post(':id/documentos-prl')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   uploadDocumentoPRL(
     @Param('id', ParseUUIDPipe) id: string,

@@ -7,6 +7,7 @@ import {
   ROLES_OBRA,
 } from '@erp/shared';
 import { Roles } from '../../auth/roles';
+import { Idempotente } from '../../common/idempotencia/idempotente.decorator';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { OfflineFieldService } from './offline-field.service';
 
@@ -20,6 +21,7 @@ export class OfflineFieldController {
   }
 
   @Post('fichajes')
+  @Idempotente()
   @Roles(...ROLES_OBRA)
   createFichaje(
     @Body(new ZodValidationPipe(fichajeCreateSchema)) body: FichajeCreateInput,
@@ -33,6 +35,7 @@ export class OfflineFieldController {
   }
 
   @Post('checklist-prl')
+  @Idempotente()
   @Roles(...ROLES_OBRA)
   createChecklist(
     @Body(new ZodValidationPipe(prlChecklistCreateSchema))

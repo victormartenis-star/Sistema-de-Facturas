@@ -94,6 +94,7 @@ export class HoldingController {
   }
 
   @Patch('sociedades/:id')
+  @Idempotente()
   @Roles(...ROLES_SOLO_ADMIN)
   actualizarSociedad(
     @Param('id', ParseUUIDPipe) id: string,
@@ -121,6 +122,7 @@ export class HoldingController {
   }
 
   @Patch('grupos/:id/tipos-cambio/:tipoId')
+  @Idempotente()
   @Roles(...ROLES_DIRECCION)
   actualizarTipoCambio(
     @Param('id', ParseUUIDPipe) id: string,
@@ -149,6 +151,7 @@ export class HoldingController {
   }
 
   @Post('permisos/:id/revocar')
+  @Idempotente()
   @Roles(...ROLES_SOLO_ADMIN)
   @HttpCode(200)
   revocar(@Param('id', ParseUUIDPipe) id: string) {
@@ -175,6 +178,7 @@ export class HoldingController {
   }
 
   @Patch('grupos/:id')
+  @Idempotente()
   @Roles(...ROLES_DIRECCION)
   actualizarGrupo(
     @Param('id', ParseUUIDPipe) id: string,
@@ -195,6 +199,7 @@ export class HoldingController {
   }
 
   @Patch('grupos/:id/miembros/:miembroId')
+  @Idempotente()
   @Roles(...ROLES_DIRECCION)
   actualizarMiembro(
     @Param('id', ParseUUIDPipe) id: string,

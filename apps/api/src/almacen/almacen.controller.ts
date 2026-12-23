@@ -86,6 +86,7 @@ export class AlmacenController {
   }
 
   @Patch('almacenes/:id')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   actualizarAlmacen(
     @Param('id', ParseUUIDPipe) id: string,
@@ -116,6 +117,7 @@ export class AlmacenController {
   }
 
   @Patch('articulos/:id')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   actualizarArticulo(
     @Param('id', ParseUUIDPipe) id: string,
@@ -137,6 +139,7 @@ export class AlmacenController {
 
   /** Stock mínimo (alerta de reposición) de un saldo. */
   @Patch('existencias/:id')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   actualizarExistencia(
     @Param('id', ParseUUIDPipe) id: string,

@@ -21,6 +21,7 @@ import {
   mantenimientoUpdateSchema,
   ROLES_ADMINISTRACION,
 } from '@erp/shared';
+import { Idempotente } from '../../common/idempotencia/idempotente.decorator';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { Roles } from '../../auth/roles';
 import { EquiposService } from './equipos.service';
@@ -43,6 +44,7 @@ export class EquiposController {
   }
 
   @Post()
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   create(
     @Body(new ZodValidationPipe(equipoCreateSchema)) body: EquipoCreateInput,
@@ -51,6 +53,7 @@ export class EquiposController {
   }
 
   @Patch(':id')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -60,6 +63,7 @@ export class EquiposController {
   }
 
   @Delete(':id')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(204)
   async remove(@Param('id', ParseUUIDPipe) id: string) {
@@ -72,6 +76,7 @@ export class EquiposController {
   }
 
   @Post('mantenimientos')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   createMantenimiento(
     @Body(new ZodValidationPipe(mantenimientoCreateSchema))
@@ -81,6 +86,7 @@ export class EquiposController {
   }
 
   @Patch('mantenimientos/:id')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   updateMantenimiento(
     @Param('id', ParseUUIDPipe) id: string,
@@ -91,6 +97,7 @@ export class EquiposController {
   }
 
   @Delete('mantenimientos/:id')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(204)
   async removeMantenimiento(@Param('id', ParseUUIDPipe) id: string) {

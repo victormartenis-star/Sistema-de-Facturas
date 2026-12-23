@@ -188,6 +188,7 @@ export class BancaController {
   }
 
   @Put('liquidez/configuracion')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   guardarConfiguracion(
     @Body(new ZodValidationPipe(configuracionLiquidezSchema))
@@ -214,6 +215,7 @@ export class BancaController {
   }
 
   @Patch('polizas/:id')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   actualizarPoliza(
     @Param('id', ParseUUIDPipe) id: string,

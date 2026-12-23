@@ -45,6 +45,7 @@ export class CierreController {
   }
 
   @Put('politica')
+  @Idempotente()
   @Roles(...ROLES_SOLO_ADMIN)
   fijarPolitica(
     @Body(new ZodValidationPipe(politicaCierreSchema))
@@ -71,6 +72,7 @@ export class CierreController {
 
   /** Firma (o excepción justificada) de una tarea; `pendiente` la retira. */
   @Put(':ejercicio/:mes/tareas/:codigo')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   firmar(
     @Param('ejercicio', ParseIntPipe) ejercicio: number,

@@ -24,6 +24,7 @@ import {
   comparativoUpdateSchema,
   savingsResumenSchema,
 } from '@erp/shared';
+import { Idempotente } from '../../common/idempotencia/idempotente.decorator';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { ComparativosService } from './comparativos.service';
 
@@ -57,6 +58,7 @@ export class ComparativosController {
   }
 
   @Post()
+  @Idempotente()
   create(
     @Body(new ZodValidationPipe(comparativoCreateSchema))
     body: ComparativoCreateInput,
@@ -65,6 +67,7 @@ export class ComparativosController {
   }
 
   @Patch(':id')
+  @Idempotente()
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(comparativoUpdateSchema))
@@ -74,12 +77,14 @@ export class ComparativosController {
   }
 
   @Delete(':id')
+  @Idempotente()
   @HttpCode(204)
   async remove(@Param('id', ParseUUIDPipe) id: string) {
     await this.service.remove(id);
   }
 
   @Post(':id/ofertas')
+  @Idempotente()
   addOferta(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(comparativoOfertaCreateSchema))
@@ -89,6 +94,7 @@ export class ComparativosController {
   }
 
   @Patch(':id/ofertas/:ofertaId')
+  @Idempotente()
   updateOferta(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('ofertaId', ParseUUIDPipe) ofertaId: string,
@@ -99,6 +105,7 @@ export class ComparativosController {
   }
 
   @Delete(':id/ofertas/:ofertaId')
+  @Idempotente()
   @HttpCode(204)
   async removeOferta(
     @Param('id', ParseUUIDPipe) id: string,
@@ -109,6 +116,7 @@ export class ComparativosController {
 
   /** Formaliza la adjudicación y genera el borrador de subcontrata (pedido). */
   @Post(':id/adjudicar')
+  @Idempotente()
   adjudicar(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(comparativoAdjudicarSchema))

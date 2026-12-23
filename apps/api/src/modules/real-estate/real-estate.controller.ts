@@ -56,6 +56,7 @@ export class RealEstateController {
   }
 
   @Post('units')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   createUnit(
     @Body(new ZodValidationPipe(realEstateUnitCreateSchema))
@@ -65,6 +66,7 @@ export class RealEstateController {
   }
 
   @Patch('units/:id')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   updateUnit(
     @Param('id', ParseUUIDPipe) id: string,
@@ -75,6 +77,7 @@ export class RealEstateController {
   }
 
   @Delete('units/:id')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(204)
   async removeUnit(@Param('id', ParseUUIDPipe) id: string) {
@@ -94,6 +97,7 @@ export class RealEstateController {
   }
 
   @Post('reservations')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   createReservation(
     @Body(new ZodValidationPipe(realEstateReservationCreateSchema))
@@ -103,6 +107,7 @@ export class RealEstateController {
   }
 
   @Post('reservations/:id/cancelar')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   cancelReservation(
     @Param('id', ParseUUIDPipe) id: string,
@@ -113,6 +118,7 @@ export class RealEstateController {
   }
 
   @Post('reservations/:id/contrato')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   signContract(
     @Param('id', ParseUUIDPipe) id: string,
@@ -123,6 +129,7 @@ export class RealEstateController {
   }
 
   @Post('reservations/:id/escritura')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   signDeed(
     @Param('id', ParseUUIDPipe) id: string,
@@ -166,6 +173,7 @@ export class RealEstateController {
   }
 
   @Post('reservations/:id/entrega-llaves')
+  @Idempotente()
   @Roles(...ROLES_OBRA)
   createKeyHandover(
     @Param('id', ParseUUIDPipe) id: string,
@@ -183,6 +191,7 @@ export class RealEstateController {
   }
 
   @Post('postventa')
+  @Idempotente()
   @Roles(...ROLES_OBRA)
   createIncident(
     @Body(new ZodValidationPipe(postventaIncidentCreateSchema))
@@ -192,6 +201,7 @@ export class RealEstateController {
   }
 
   @Patch('postventa/:id/estado')
+  @Idempotente()
   @Roles(...ROLES_OBRA)
   updateIncidentStatus(
     @Param('id', ParseUUIDPipe) id: string,

@@ -88,6 +88,7 @@ export class GrcController {
   }
 
   @Post('delegaciones/:id/revocar')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(200)
   revocar(

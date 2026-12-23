@@ -78,6 +78,7 @@ export class BudgetsController {
    * Multipart: campo `file` (el .bc3) + campo `name` (nombre del presupuesto).
    */
   @Post('projects/:projectId/budgets/import/bc3')
+  @Idempotente()
   @UseInterceptors(FileInterceptor('file'))
   async importBc3(
     @Param('projectId', ParseUUIDPipe) projectId: string,
@@ -106,6 +107,7 @@ export class BudgetsController {
 
   /** PATCH /budgets/:id — actualizar nombre, estado o notas */
   @Patch('budgets/:id')
+  @Idempotente()
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: BudgetUpdateInput,
@@ -129,6 +131,7 @@ export class BudgetsController {
 
   /** DELETE /budgets/:id → 204 */
   @Delete('budgets/:id')
+  @Idempotente()
   @HttpCode(HttpStatus.NO_CONTENT)
   remove(
     @Param('id', ParseUUIDPipe) id: string,
@@ -151,6 +154,7 @@ export class BudgetsController {
 
   /** PATCH /budget-items/:id */
   @Patch('budget-items/:id')
+  @Idempotente()
   updateItem(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: BudgetItemUpdateInput,
@@ -161,6 +165,7 @@ export class BudgetsController {
 
   /** DELETE /budget-items/:id → 204 */
   @Delete('budget-items/:id')
+  @Idempotente()
   @HttpCode(HttpStatus.NO_CONTENT)
   removeItem(
     @Param('id', ParseUUIDPipe) id: string,

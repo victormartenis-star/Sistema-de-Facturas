@@ -12,13 +12,18 @@ export interface Escritura {
 /** Ha terminado bien la repetición de un envío que quedó sin confirmar. */
 export const EVENTO_REPETIDA = 'erp:operacion-repetida';
 
+/** Contraseñas de un cuerpo JSON: no se retienen; el servidor las distingue. */
+const CONTRASENAS = /("\w*password":)"(?:[^"\\]|\\.)*"/gi;
+
 const contenido = (cuerpo: Escritura['cuerpo']): unknown =>
   cuerpo instanceof FormData
     ? [...cuerpo].map(([k, v]) => [
         k,
         typeof v === 'string' ? v : [v.name, v.size, v.type, v.lastModified],
       ])
-    : (cuerpo ?? null);
+    : typeof cuerpo === 'string'
+      ? cuerpo.replace(CONTRASENAS, '$1null')
+      : (cuerpo ?? null);
 
 /** Respuestas que no aclaran si la operación llegó a guardarse. */
 const EN_DUDA = ['IDEMPOTENCY_IN_PROGRESS', 'IDEMPOTENCY_OUTCOME_UNKNOWN'];

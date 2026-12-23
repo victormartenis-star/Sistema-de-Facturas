@@ -19,6 +19,7 @@ import {
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { DbService } from '../db/db.service';
+import { Idempotente } from '../common/idempotencia/idempotente.decorator';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { AlertsService } from './alerts.service';
 
@@ -35,6 +36,7 @@ export class AlertsController {
   }
 
   @Patch('rules/:type')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   updateRule(
     @Param('type', new ParseEnumPipe(ALERT_RULE_TYPES))
@@ -56,12 +58,14 @@ export class AlertsController {
   }
 
   @Patch('notifications/:id/leer')
+  @Idempotente()
   @HttpCode(204)
   async markRead(@Param('id', ParseUUIDPipe) id: string) {
     await this.service.markRead(id);
   }
 
   @Post('notifications/marcar-todas-leidas')
+  @Idempotente()
   @HttpCode(204)
   async markAllRead() {
     await this.service.markAllRead();
@@ -69,6 +73,7 @@ export class AlertsController {
 
   /** Dispara la evaluación de la empresa actual sin esperar al cron diario — útil para probar reglas recién cambiadas. */
   @Post('run')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   run() {
     return this.service.runForCompany(this.dbs.getCompanyId());

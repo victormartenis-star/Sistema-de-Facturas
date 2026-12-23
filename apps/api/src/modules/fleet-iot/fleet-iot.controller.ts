@@ -56,6 +56,7 @@ export class FleetIotController {
   }
 
   @Patch('alertas/:id/reconocer')
+  @Idempotente()
   reconocer(
     @Param('id', ParseUUIDPipe) id: string,
     @VersionEsperada() version: number | undefined,
@@ -64,6 +65,7 @@ export class FleetIotController {
   }
 
   @Patch('alertas/:id/cerrar')
+  @Idempotente()
   cerrar(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(alertaCerrarSchema))

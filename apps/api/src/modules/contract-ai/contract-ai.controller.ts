@@ -14,6 +14,7 @@ import {
   ROLES_ADMINISTRACION,
 } from '@erp/shared';
 import { CurrentUser, Roles } from '../../auth/roles';
+import { Idempotente } from '../../common/idempotencia/idempotente.decorator';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { ContractAiService } from './contract-ai.service';
 
@@ -22,6 +23,7 @@ export class ContractAiController {
   constructor(private readonly service: ContractAiService) {}
 
   @Post('auditar')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   auditar(
     @Body(new ZodValidationPipe(contractAuditRequestSchema))

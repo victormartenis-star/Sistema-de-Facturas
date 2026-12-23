@@ -107,6 +107,7 @@ export class InvoicesController {
    * el alcance no verificado de la rama de envío.
    */
   @Post(':id/verifactu/enviar')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   enviarVerifactu(@Param('id', ParseUUIDPipe) id: string) {
     return this.verifactuService.send(id);
@@ -122,6 +123,7 @@ export class InvoicesController {
   }
 
   @Patch(':id')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -218,6 +220,7 @@ export class InvoicesController {
   }
 
   @Delete(':id')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(204)
   async remove(

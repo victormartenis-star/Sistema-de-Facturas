@@ -123,6 +123,7 @@ export class ControlAnaliticoController {
   }
 
   @Patch('centros/:id')
+  @Idempotente()
   @Roles(...ROLES_DIRECCION)
   actualizarCentro(
     @Param('id', ParseUUIDPipe) id: string,
@@ -156,6 +157,7 @@ export class ControlAnaliticoController {
   }
 
   @Patch('ciclos/:id')
+  @Idempotente()
   @Roles(...ROLES_DIRECCION)
   actualizarCiclo(
     @Param('id', ParseUUIDPipe) id: string,
@@ -212,6 +214,7 @@ export class ControlAnaliticoController {
   }
 
   @Patch('presupuestos/:id')
+  @Idempotente()
   @Roles(...ROLES_DIRECCION)
   actualizarPresupuesto(
     @Param('id', ParseUUIDPipe) id: string,
@@ -255,6 +258,7 @@ export class ControlAnaliticoController {
   }
 
   @Patch('presupuestos-clase/:id')
+  @Idempotente()
   @Roles(...ROLES_DIRECCION)
   actualizarPresupuestoClase(
     @Param('id', ParseUUIDPipe) id: string,
@@ -336,6 +340,7 @@ export class ControlAnaliticoController {
   }
 
   @Post('escenarios/predeterminados')
+  @Idempotente()
   @Roles(...ROLES_DIRECCION)
   @HttpCode(200)
   predeterminados() {
@@ -343,6 +348,7 @@ export class ControlAnaliticoController {
   }
 
   @Patch('escenarios/:id')
+  @Idempotente()
   @Roles(...ROLES_DIRECCION)
   actualizarEscenario(
     @Param('id', ParseUUIDPipe) id: string,

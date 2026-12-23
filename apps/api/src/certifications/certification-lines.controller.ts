@@ -40,6 +40,7 @@ export class CertificationLinesController {
   }
 
   @Patch(':lineId')
+  @Idempotente()
   update(
     @Param('certId', ParseUUIDPipe) certId: string,
     @Param('lineId', ParseUUIDPipe) lineId: string,
@@ -51,6 +52,7 @@ export class CertificationLinesController {
   }
 
   @Delete(':lineId')
+  @Idempotente()
   @HttpCode(204)
   remove(
     @Param('certId', ParseUUIDPipe) certId: string,

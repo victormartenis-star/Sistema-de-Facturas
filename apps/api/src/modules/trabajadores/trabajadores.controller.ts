@@ -18,6 +18,7 @@ import {
   ROLES_OBRA,
   ROLES_ADMINISTRACION,
 } from '@erp/shared';
+import { Idempotente } from '../../common/idempotencia/idempotente.decorator';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { Roles } from '../../auth/roles';
 import { TrabajadoresService } from './trabajadores.service';
@@ -40,6 +41,7 @@ export class TrabajadoresController {
   }
 
   @Post()
+  @Idempotente()
   @Roles(...ROLES_OBRA)
   create(
     @Body(new ZodValidationPipe(trabajadorCreateSchema))
@@ -49,6 +51,7 @@ export class TrabajadoresController {
   }
 
   @Patch(':id')
+  @Idempotente()
   @Roles(...ROLES_OBRA)
   update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -59,6 +62,7 @@ export class TrabajadoresController {
   }
 
   @Delete(':id')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(204)
   async remove(@Param('id', ParseUUIDPipe) id: string) {

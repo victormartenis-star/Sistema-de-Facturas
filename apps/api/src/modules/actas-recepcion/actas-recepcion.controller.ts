@@ -62,6 +62,7 @@ export class ActasRecepcionController {
   }
 
   @Patch(':id')
+  @Idempotente()
   @Roles(...ROLES_OBRA)
   update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -73,6 +74,7 @@ export class ActasRecepcionController {
   }
 
   @Delete(':id')
+  @Idempotente()
   @Roles(...ROLES_DIRECCION)
   @HttpCode(204)
   remove(
@@ -103,6 +105,7 @@ export class ActasRecepcionController {
   }
 
   @Patch('repasos/:repasoId')
+  @Idempotente()
   @Roles(...ROLES_OBRA)
   updateRepaso(
     @Param('repasoId', ParseUUIDPipe) repasoId: string,

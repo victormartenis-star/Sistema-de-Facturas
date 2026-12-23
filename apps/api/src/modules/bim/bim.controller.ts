@@ -25,6 +25,7 @@ import {
   ROLES_OBRA,
 } from '@erp/shared';
 import { Roles } from '../../auth/roles';
+import { Idempotente } from '../../common/idempotencia/idempotente.decorator';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { BimService, UploadedBimFile } from './bim.service';
 
@@ -70,6 +71,7 @@ export class BimController {
   }
 
   @Post()
+  @Idempotente()
   @Roles(...ROLES_OBRA)
   @UseInterceptors(
     FileInterceptor('file', {
@@ -91,6 +93,7 @@ export class BimController {
   }
 
   @Delete(':id')
+  @Idempotente()
   @Roles(...ROLES_OBRA)
   @HttpCode(204)
   async remove(@Param('id', ParseUUIDPipe) id: string) {
@@ -103,6 +106,7 @@ export class BimController {
   }
 
   @Put(':id/links/:globalId')
+  @Idempotente()
   @Roles(...ROLES_OBRA)
   upsertLink(
     @Param('id', ParseUUIDPipe) id: string,

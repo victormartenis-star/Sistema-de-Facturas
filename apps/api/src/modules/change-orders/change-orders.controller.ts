@@ -23,6 +23,7 @@ import {
   ROLES_ADMINISTRACION,
 } from '@erp/shared';
 import { Roles } from '../../auth/roles';
+import { Idempotente } from '../../common/idempotencia/idempotente.decorator';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { ChangeOrdersService } from './change-orders.service';
 
@@ -44,6 +45,7 @@ export class ChangeOrdersController {
   }
 
   @Post()
+  @Idempotente()
   @Roles(...ROLES_OBRA)
   create(
     @Body(new ZodValidationPipe(changeOrderCreateSchema))
@@ -53,6 +55,7 @@ export class ChangeOrdersController {
   }
 
   @Patch(':id')
+  @Idempotente()
   @Roles(...ROLES_OBRA)
   update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -63,6 +66,7 @@ export class ChangeOrdersController {
   }
 
   @Delete(':id')
+  @Idempotente()
   @Roles(...ROLES_OBRA)
   @HttpCode(204)
   async remove(@Param('id', ParseUUIDPipe) id: string) {
@@ -71,6 +75,7 @@ export class ChangeOrdersController {
 
   /** Envía el borrador a la Dirección Facultativa. */
   @Post(':id/enviar')
+  @Idempotente()
   @Roles(...ROLES_OBRA)
   enviar(
     @Param('id', ParseUUIDPipe) id: string,
@@ -82,6 +87,7 @@ export class ChangeOrdersController {
 
   /** Resolución de la Dirección Facultativa: aprueba o rechaza — la registra el staff interno, no la DF directamente. */
   @Post(':id/resolver')
+  @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   resolver(
     @Param('id', ParseUUIDPipe) id: string,

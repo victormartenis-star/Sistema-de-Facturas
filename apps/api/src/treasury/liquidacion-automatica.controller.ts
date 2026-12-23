@@ -51,6 +51,7 @@ export class LiquidacionAutomaticaController {
   }
 
   @Patch('reglas/:id')
+  @Idempotente()
   @Roles(...ROLES_DIRECCION)
   actualizarRegla(
     @Param('id', ParseUUIDPipe) id: string,
