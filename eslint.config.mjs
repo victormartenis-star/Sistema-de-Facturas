@@ -17,10 +17,12 @@ export default tseslint.config(
       '**/.next/**',
       '**/node_modules/**',
       '**/drizzle/**',
+      // Skills de terceros copiadas para Codex; no es código nuestro.
+      '.agents/**',
       // Salida de Playwright al correr la suite E2E en local: JS del visor
       // de trazas (bundle de terceros) y capturas/videos de fallos.
       'apps/e2e/playwright-report/**',
-      'apps/e2e/test-results/**',
+      '**/test-results/**',
       // Lo genera Next en cada arranque; no es código nuestro.
       'apps/web/next-env.d.ts',
       // Informes de cobertura (Fase 9): HTML/JS generados por

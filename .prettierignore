@@ -11,6 +11,9 @@ packages/db/drizzle
 # ninguna con la calidad del código del repo.
 .claude/
 
+# Skills de terceros copiadas para Codex: se actualizan desde su origen.
+.agents/
+
 # La documentación de diseño es el contrato de alcance: se edita a mano y no
 # la repagina una herramienta (Prettier ensancha las tablas y llena el diff
 # de cambios que nadie ha decidido).
