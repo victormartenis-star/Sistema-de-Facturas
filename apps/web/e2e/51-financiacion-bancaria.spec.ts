@@ -73,6 +73,34 @@ test.beforeAll(async ({ request }) => {
     });
   await asiento('2025-01-02', '5720', '1000', 50_000);
   await asiento('2025-12-10', '5720', '1700', 24_000);
+  // La spec 49 deja en la misma base un leasing de 60.000 € dado de alta sin su
+  // asiento: el pool lo suma, el mayor no, y ni el cuadre global ni el cierre
+  // (que exige todos los grupos cuadrados) podrían pasar. Aquí se contabiliza
+  // el alta que falta, para seguir comprobando el cuadre completo.
+  const pool = await request.get(`${api}/bancos/pool?fecha=2025-12-31`, {
+    headers,
+  });
+  expect(pool.ok(), await pool.text()).toBe(true);
+  const { cuadre } = (await pool.json()) as {
+    cuadre: { grupo: string; diferenciaCentimos: string }[];
+  };
+  const sinAsiento = -Number(
+    cuadre.find((g) => g.grupo === 'leasing')!.diferenciaCentimos,
+  );
+  // Solo altas enteras de la 49: cualquier otro descuadre es un fallo real.
+  expect(Math.abs(sinAsiento % 6_000_000)).toBe(0);
+  if (sinAsiento > 0) {
+    // La 1740 no viene en el plan básico; 409 si otra spec ya la creó.
+    const cuenta = await request.post(`${api}/contabilidad/cuentas`, {
+      headers,
+      data: {
+        codigo: '1740',
+        nombre: 'Arrendamiento financiero a largo plazo',
+      },
+    });
+    expect([201, 409]).toContain(cuenta.status());
+    await asiento('2025-12-10', '2130', '1740', sinAsiento / 100);
+  }
 });
 async function entrar(page: Page, tokens: AuthTokensDto) {
   page.setDefaultTimeout(20_000);
@@ -139,6 +167,9 @@ test('registra un préstamo, ve su cuadro y contabiliza el paso a corto plazo', 
   await expect(fila(page, 'Pool por entidad', banco)).toContainText(
     '24.000,00 €',
   );
+  await expect(
+    fila(page, 'Cuadre con el mayor', 'Préstamos').getByRole('cell').last(),
+  ).toHaveText('0,00 €');
   await expect(region(page, 'Cuadre con el mayor')).toContainText(
     'El pool cuadra con el mayor.',
   );
