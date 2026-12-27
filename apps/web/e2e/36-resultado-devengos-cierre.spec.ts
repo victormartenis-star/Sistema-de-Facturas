@@ -1,4 +1,4 @@
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import {
   ebitdaDtoSchema,
@@ -14,7 +14,10 @@ const origen = new URL(process.env.BASE_URL ?? 'http://localhost:3000').origin;
 
 const clave = randomUUID().slice(0, 6).toUpperCase();
 // Un ejercicio pasado por pasada: el mes ya ha terminado y debe avisar.
-const pasado = 2001 + randomInt(0, 19);
+// Se usa el primero sin asientos (uno cerrado siempre los tiene); la lista no
+// pisa los de las specs 37, 39 y 40, ni el anterior a los de la 40.
+const EJERCICIOS = [2019, 2016, 2013, 2010, 2007, 2004];
+let pasado = 0;
 // El cierre mensual solo ofrece tres ejercicios. El siguiente no lo usa otra spec.
 const siguiente = new Date().getFullYear() + 1;
 const MESES = [
@@ -71,6 +74,19 @@ test.beforeAll(async ({ request }) => {
     );
     return (await r.json()) as T;
   };
+  for (const a of EJERCICIOS) {
+    const r = await request.get(
+      `${api}/contabilidad/asientos?desde=${a}-01-01&hasta=${a}-12-31&limit=1`,
+      { headers: cabeceras(admin) },
+    );
+    expect(r.ok()).toBe(true);
+    if (((await r.json()) as { total: number }).total === 0) {
+      pasado = a;
+      break;
+    }
+  }
+  expect(pasado, 'Sin ejercicios libres: vacía la BD').toBeGreaterThan(0);
+
   await crear('/contabilidad/cuentas/inicializar', {});
   await crear('/contabilidad/pgc/inicializar', { plantilla: 'normal' });
   for (const [dia, debe, haber, importe] of [

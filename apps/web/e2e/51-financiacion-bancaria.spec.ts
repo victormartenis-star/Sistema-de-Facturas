@@ -71,36 +71,12 @@ test.beforeAll(async ({ request }) => {
         { cuenta: haber, debe: 0, haber: importe },
       ],
     });
-  await asiento('2025-01-02', '5720', '1000', 50_000);
-  await asiento('2025-12-10', '5720', '1700', 24_000);
-  // La spec 49 deja en la misma base un leasing de 60.000 € dado de alta sin su
-  // asiento: el pool lo suma, el mayor no, y ni el cuadre global ni el cierre
-  // (que exige todos los grupos cuadrados) podrían pasar. Aquí se contabiliza
-  // el alta que falta, para seguir comprobando el cuadre completo.
-  const pool = await request.get(`${api}/bancos/pool?fecha=2025-12-31`, {
-    headers,
-  });
-  expect(pool.ok(), await pool.text()).toBe(true);
-  const { cuadre } = (await pool.json()) as {
-    cuadre: { grupo: string; diferenciaCentimos: string }[];
-  };
-  const sinAsiento = -Number(
-    cuadre.find((g) => g.grupo === 'leasing')!.diferenciaCentimos,
-  );
-  // Solo altas enteras de la 49: cualquier otro descuadre es un fallo real.
-  expect(Math.abs(sinAsiento % 6_000_000)).toBe(0);
-  if (sinAsiento > 0) {
-    // La 1740 no viene en el plan básico; 409 si otra spec ya la creó.
-    const cuenta = await request.post(`${api}/contabilidad/cuentas`, {
-      headers,
-      data: {
-        codigo: '1740',
-        nombre: 'Arrendamiento financiero a largo plazo',
-      },
-    });
-    expect([201, 409]).toContain(cuenta.status());
-    await asiento('2025-12-10', '2130', '1740', sinAsiento / 100);
-  }
+  // Todo en 2000, el primer ejercicio admitido y que ninguna otra spec usa: sin
+  // un año anterior con asientos no hace falta apertura para evaluar el
+  // covenant, y el leasing que la 49 firma en 2025 sin asiento queda fuera del
+  // cuadre con el mayor y del cierre.
+  await asiento('2000-01-02', '5720', '1000', 50_000);
+  await asiento('2000-12-10', '5720', '1700', 24_000);
 });
 async function entrar(page: Page, tokens: AuthTokensDto) {
   page.setDefaultTimeout(20_000);
@@ -129,7 +105,7 @@ const fila = (page: Page, tabla: string, texto: string) =>
 const abrir = async (page: Page, tokens: AuthTokensDto) => {
   await entrar(page, tokens);
   await expect(cabecera(page)).toBeVisible({ timeout: 60_000 });
-  await page.getByLabel('Fecha de consulta').fill('2025-12-31');
+  await page.getByLabel('Fecha de consulta').fill('2000-12-31');
 };
 const pulsar = (page: Page, name: string) =>
   page.getByRole('button', { name, exact: true }).click();
@@ -152,12 +128,12 @@ test('registra un préstamo, ve su cuadro y contabiliza el paso a corto plazo', 
   await rellenar(page, {
     Referencia: prestamo,
     Entidad: banco,
-    'Fecha de inicio': '2025-12-10',
+    'Fecha de inicio': '2000-12-10',
     // Tres decimales: el formulario no deja enviar.
     'Principal (€)': '24000,555',
     'Tipo de interés (%)': '0',
     'Plazo (meses)': '24',
-    'Primera cuota (hasta el día 28)': '2026-01-10',
+    'Primera cuota (hasta el día 28)': '2001-01-10',
   });
   await expect(boton).toBeDisabled();
   await rellenar(page, { 'Principal (€)': '24.000,00' });
@@ -178,7 +154,7 @@ test('registra un préstamo, ve su cuadro y contabiliza el paso a corto plazo', 
     /corto plazo 12\.000,00 € · largo plazo 12\.000,00 €/,
   );
   await expect(
-    fila(page, 'Cuadro de amortización', '2026-01-10'),
+    fila(page, 'Cuadro de amortización', '2001-01-10'),
   ).toContainText('23.000,00 €');
   await x.getByRole('button', { name: 'Actualizar' }).click();
   await rellenar(page, { 'Comisión de apertura (%, opcional)': '1,5' });
@@ -188,12 +164,12 @@ test('registra un préstamo, ve su cuadro y contabiliza el paso a corto plazo', 
   );
 
   const cierre = region(page, 'Cierre financiero');
-  await cierre.getByLabel('Mes del cierre (AAAA-MM)').fill('2025-12');
+  await cierre.getByLabel('Mes del cierre (AAAA-MM)').fill('2000-12');
   await expect(
     fila(page, 'Apuntes pendientes del cierre', '5200'),
   ).toContainText('12.000,00 €');
   await cierre.getByRole('button', { name: 'Contabilizar cierre' }).click();
-  await expect(dialogo(page)).toContainText('2025-12-31');
+  await expect(dialogo(page)).toContainText('2000-12-31');
   await confirmar(page);
   await expect(cierre).toContainText(
     'Nada pendiente de contabilizar en este cierre.',
@@ -214,15 +190,15 @@ test('covenant incumplido y CIRBE descuadrada, con sus alertas', async ({
     .selectOption('fondos_propios');
   await rellenar(page, {
     'Umbral (€)': '100.000.000,00',
-    Desde: '2025-01-01',
+    Desde: '2000-01-01',
   });
   await confirmar(page);
   const c = fila(page, 'Covenants', covenant);
   await expect(c).toContainText('Sin evaluar');
   await pulsar(page, 'Evaluar un mes');
-  await rellenar(page, { 'Mes (AAAA-MM)': '2025-12' });
+  await rellenar(page, { 'Mes (AAAA-MM)': '2000-12' });
   await confirmar(page);
-  await expect(c).toContainText('Incumplido a 2025-12-31');
+  await expect(c).toContainText('Incumplido a 2000-12-31');
   await expect(c).toContainText('100.000.000,00 €');
   const alertas = region(page, 'Alertas bancarias').getByRole('listitem');
   await expect(
@@ -230,7 +206,7 @@ test('covenant incumplido y CIRBE descuadrada, con sus alertas', async ({
   ).toHaveCount(1);
 
   await pulsar(page, 'Importar CIRBE');
-  await rellenar(page, { 'Fecha del informe': '2025-12-31' });
+  await rellenar(page, { 'Fecha del informe': '2000-12-31' });
   const lineas = dialogo(page).getByLabel('Líneas del informe');
   await lineas.fill(`${banco};;otra;23.000,00;0`);
   await expect(
@@ -239,7 +215,7 @@ test('covenant incumplido y CIRBE descuadrada, con sus alertas', async ({
   await lineas.fill(`${banco};;financiero;23.000,00;0`);
   await confirmar(page);
   await expect(region(page, 'Conciliación con la CIRBE')).toContainText(
-    'La CIRBE de 2025-12-31 no cuadra con el pool.',
+    'La CIRBE de 2000-12-31 no cuadra con el pool.',
   );
   const l = fila(page, 'Conciliación con la CIRBE', banco);
   await expect(l).toContainText(/−1\.?000,00 €/);
@@ -255,8 +231,9 @@ test('propone una colocación que no puede decidir', async ({ page }) => {
     Entidad: banco,
     'Principal (€)': '40.000',
     'Tipo de interés (%)': '2,5',
-    'Fecha de inicio': '2025-02-01',
-    Vencimiento: '2025-08-01',
+    // 181 días, con el 29 de febrero.
+    'Fecha de inicio': '2000-02-02',
+    Vencimiento: '2000-08-01',
   });
   await confirmar(page);
   const d = fila(page, 'Colocaciones', deposito);
@@ -276,7 +253,7 @@ test('otra persona la aprueba y se liquida con su retención', async ({
   await expect(d).toContainText('vigente');
   await d.getByRole('button', { name: 'Liquidar' }).click();
   await rellenar(page, {
-    'Fecha de cobro': '2025-08-01',
+    'Fecha de cobro': '2000-08-01',
     'Intereses brutos (€)': '495,89',
     'Retención (€)': '94,22',
   });
