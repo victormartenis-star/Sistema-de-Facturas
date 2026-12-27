@@ -60,8 +60,10 @@ test.beforeAll(async ({ request }) => {
     );
   };
   for (const a of EJERCICIOS) {
+    // También el año anterior: con asientos y sin cerrar no deja cerrar este, y
+    // la spec 36 apunta en un año al azar.
     const { total } = await leer(
-      `/contabilidad/asientos?desde=${a}-01-01&hasta=${a}-12-31&limit=1`,
+      `/contabilidad/asientos?desde=${a - 1}-01-01&hasta=${a}-12-31&limit=1`,
     );
     const { ediciones } = await leer(`/cuentas-anuales/${a}`);
     if (!total && !ediciones.length) {
