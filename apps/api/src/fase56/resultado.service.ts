@@ -37,6 +37,7 @@ import {
   type Periodo56Query,
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
+import { cambiarEstado } from '../common/cambiar-estado';
 import { conflictoVersion, exigirIfMatchPositivo } from '../common/version';
 import { ContabilidadService } from '../contabilidad/contabilidad.service';
 import { DbService } from '../db/db.service';
@@ -555,16 +556,20 @@ export class ResultadoService {
             Number(anterior.fecha.slice(0, 4)),
             Number(anterior.fecha.slice(5, 7)),
           );
-        await tx
-          .update(ajustes)
-          .set({
-            status: d.estado,
+        await cambiarEstado(
+          tx,
+          ajustes,
+          'ebitda_adjustment',
+          id,
+          a.status as EstadoAjusteEbitda,
+          d.estado,
+          {
             reviewedBy: userId,
             reviewedAt: new Date(),
             reviewReason: d.motivo ?? null,
-            version: version + 1,
-          })
-          .where(and(eq(ajustes.companyId, companyId), eq(ajustes.id, id)));
+          },
+          version,
+        );
         const [respuesta] = await this.filas(tx, companyId, { id });
         return { respuesta, anterior, entidadId: id };
       },

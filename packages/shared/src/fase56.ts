@@ -4,6 +4,7 @@
  * saldos llegan como neto deudor (debe − haber) por cuenta.
  */
 import { z } from 'zod';
+import type { Transiciones } from './maquina-estados';
 import {
   addDays,
   esCuentaDeResultados,
@@ -600,6 +601,13 @@ export const ESTADOS_AJUSTE_EBITDA = [
   'revertida',
 ] as const;
 export type EstadoAjusteEbitda = (typeof ESTADOS_AJUSTE_EBITDA)[number];
+/** Una reversión conserva el original. */
+export const AJUSTE_EBITDA_TRANSITIONS: Transiciones<EstadoAjusteEbitda> = {
+  propuesta: ['aprobada', 'rechazada'],
+  aprobada: ['revertida'],
+  rechazada: [],
+  revertida: [],
+};
 
 export const ajustesEbitdaQuerySchema = z
   .object({
@@ -635,11 +643,10 @@ export type DecisionAjusteEbitdaInput = z.infer<
   typeof decisionAjusteEbitdaSchema
 >;
 
-/** Transiciones de un ajuste: una reversión conserva el original. */
 export const transicionAjusteValida = (
   actual: EstadoAjusteEbitda,
   nuevo: DecisionAjusteEbitdaInput['estado'],
-) => (nuevo === 'revertida' ? actual === 'aprobada' : actual === 'propuesta');
+) => AJUSTE_EBITDA_TRANSITIONS[actual].includes(nuevo);
 
 export const parametrosDevengoSchema = z
   .object({
@@ -687,3 +694,24 @@ export const decisionDevengoSchema = z
     message: 'Anular exige un motivo',
   });
 export type DecisionDevengoInput = z.infer<typeof decisionDevengoSchema>;
+
+/** Póliza de seguro: solo se anula. */
+export const ESTADOS_POLIZA_SEGURO = ['activa', 'anulada'] as const;
+export type EstadoPolizaSeguro = (typeof ESTADOS_POLIZA_SEGURO)[number];
+export const POLIZA_SEGURO_TRANSITIONS: Transiciones<EstadoPolizaSeguro> = {
+  activa: ['anulada'],
+  anulada: [],
+};
+
+/** Devengos del mes: el borrador se aprueba o se anula (también al recalcular). */
+export const ESTADOS_DEVENGO_MENSUAL = [
+  'borrador',
+  'aprobada',
+  'anulada',
+] as const;
+export type EstadoDevengoMensual = (typeof ESTADOS_DEVENGO_MENSUAL)[number];
+export const DEVENGO_MENSUAL_TRANSITIONS: Transiciones<EstadoDevengoMensual> = {
+  borrador: ['aprobada', 'anulada'],
+  aprobada: [],
+  anulada: [],
+};

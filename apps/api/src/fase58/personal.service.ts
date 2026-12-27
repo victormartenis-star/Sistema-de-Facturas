@@ -41,6 +41,7 @@ import {
   type TipoContrato,
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
+import { cambiarEstado, cambiarEstadoMasivo } from '../common/cambiar-estado';
 import { conflictoVersion, exigirIfMatchPositivo } from '../common/version';
 import {
   ContabilidadService,
@@ -652,39 +653,37 @@ export class PersonalService {
           n.accrualDate,
         );
         if (n.withholdingId)
-          await tx
-            .update(taxWithholdings)
-            .set({
-              status: 'anulada',
+          await cambiarEstadoMasivo(
+            tx,
+            taxWithholdings,
+            'tax_withholding',
+            and(
+              eq(taxWithholdings.companyId, companyId),
+              eq(taxWithholdings.id, n.withholdingId),
+            )!,
+            'activa',
+            'anulada',
+            {
               cancelledBy: userId,
               cancelledAt: new Date(),
               cancelReason: d.motivo,
-              version: sql`${taxWithholdings.version} + 1`,
-            })
-            .where(
-              and(
-                eq(taxWithholdings.companyId, companyId),
-                eq(taxWithholdings.id, n.withholdingId),
-                eq(taxWithholdings.status, 'activa'),
-              ),
-            );
-        const [nueva] = await tx
-          .update(payrollImports)
-          .set({
-            status: 'anulada',
+            },
+          );
+        const nueva = await cambiarEstado(
+          tx,
+          payrollImports,
+          'payroll_import',
+          id,
+          'registrada',
+          'anulada',
+          {
             cancelledBy: userId,
             cancelledAt: new Date(),
             cancelReason: d.motivo,
             cancelEntryId: contra,
-            version: n.version + 1,
-          })
-          .where(
-            and(
-              eq(payrollImports.companyId, companyId),
-              eq(payrollImports.id, id),
-            ),
-          )
-          .returning();
+          },
+          n.version,
+        );
         return {
           respuesta: dtoNomina(nueva),
           entidadId: id,

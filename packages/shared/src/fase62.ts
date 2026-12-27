@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Transiciones } from './maquina-estados';
 import { addDays, addMonths } from './calculo';
 import { mulDivRound, sumCents } from './dinero';
 import type { SEVERIDADES_ALERTA_CIERRE } from './fase56';
@@ -1210,6 +1211,12 @@ export const ESTADOS_DECLARACION = [
   'presentado',
 ] as const;
 export type EstadoDeclaracion = (typeof ESTADOS_DECLARACION)[number];
+/** Lo presentado se corrige con una rectificativa, no se reabre. */
+export const DECLARACION_TRANSITIONS: Transiciones<EstadoDeclaracion> = {
+  borrador: ['revisado'],
+  revisado: ['presentado', 'borrador'],
+  presentado: [],
+};
 
 const MAX = 99_999_999_999_999n;
 const centimos = z
@@ -1405,3 +1412,12 @@ export const retencionesQuerySchema = z
   .object({ ejercicio: ejercicio62Schema })
   .strict();
 export type RetencionesQuery = z.infer<typeof retencionesQuerySchema>;
+
+/** Retención soportada o practicada: solo se anula. */
+export const ESTADOS_RETENCION_FISCAL = ['activa', 'anulada'] as const;
+export type EstadoRetencionFiscal = (typeof ESTADOS_RETENCION_FISCAL)[number];
+export const RETENCION_FISCAL_TRANSITIONS: Transiciones<EstadoRetencionFiscal> =
+  {
+    activa: ['anulada'],
+    anulada: [],
+  };

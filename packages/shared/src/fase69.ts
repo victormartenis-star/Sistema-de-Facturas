@@ -12,6 +12,7 @@
  * movimientos que mueven la PyG y el resto del balance.
  */
 import { z } from 'zod';
+import type { Transiciones } from './maquina-estados';
 import { addMonths } from './calculo';
 import { mulDivRound } from './dinero';
 
@@ -24,6 +25,11 @@ export type TipoPlanFinanciero = (typeof TIPOS_PLAN_FINANCIERO)[number];
 /** borrador → aprobado → sustituido (al aprobar otro del mismo ejercicio). */
 export const ESTADOS_PLAN = ['borrador', 'aprobado', 'sustituido'] as const;
 export type EstadoPlan = (typeof ESTADOS_PLAN)[number];
+export const PLAN_FINANCIERO_TRANSITIONS: Transiciones<EstadoPlan> = {
+  borrador: ['aprobado'],
+  aprobado: ['sustituido'],
+  sustituido: [],
+};
 export const TIPOS_EJECUCION_PLAN = ['calculo', 'rolling'] as const;
 export type TipoEjecucionPlan = (typeof TIPOS_EJECUCION_PLAN)[number];
 

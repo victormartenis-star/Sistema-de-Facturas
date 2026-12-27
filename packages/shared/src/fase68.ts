@@ -516,3 +516,11 @@ export const indicadoresComercialQuerySchema = z
 export type IndicadoresComercialQuery = z.infer<
   typeof indicadoresComercialQuerySchema
 >;
+
+/** Licitación captada: abierta hasta que se descarta. */
+export const ESTADOS_LICITACION = ['abierta', 'descartada'] as const;
+export type EstadoLicitacion = (typeof ESTADOS_LICITACION)[number];
+export const LICITACION_TRANSITIONS: Transiciones<EstadoLicitacion> = {
+  abierta: ['descartada'],
+  descartada: [],
+};

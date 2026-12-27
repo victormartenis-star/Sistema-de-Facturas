@@ -17,7 +17,9 @@ import {
   type DecisionOfertaInput,
   type OfertaProntoPagoInput,
   type OfertasProntoPagoQuery,
+  type EstadoOfertaProntoPago,
 } from '@erp/shared';
+import { cambiarEstado } from '../common/cambiar-estado';
 import { conflictoVersion } from '../common/version';
 import { fraccionesFactura, identificar, type Ambito55 } from './ambito';
 
@@ -259,21 +261,15 @@ export async function decidirOferta(
     )
       throw noDisponible();
   }
-  const [nuevo] = await tx
-    .update(ofertas)
-    .set({
-      status: d.estado,
-      reviewedBy: userId,
-      reviewedAt: new Date(),
-      version: version + 1,
-    })
-    .where(
-      and(
-        eq(ofertas.companyId, companyId),
-        eq(ofertas.id, id),
-        eq(ofertas.version, version),
-      ),
-    )
-    .returning();
+  const nuevo = await cambiarEstado(
+    tx,
+    ofertas,
+    'early_payment_offer',
+    id,
+    o.status as EstadoOfertaProntoPago,
+    d.estado,
+    { reviewedBy: userId, reviewedAt: new Date() },
+    version,
+  );
   return { respuesta: dtoOferta(nuevo), anterior: dtoOferta(o) };
 }

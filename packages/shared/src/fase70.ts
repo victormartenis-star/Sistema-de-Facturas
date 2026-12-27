@@ -13,6 +13,7 @@
  * - Intereses de demora (Ley 3/2004) y la indemnización fija de 40 €.
  */
 import { z } from 'zod';
+import type { Transiciones } from './maquina-estados';
 import { addDays, addMonths, daysBetween } from './calculo';
 import { mulDivRound } from './dinero';
 
@@ -25,6 +26,12 @@ export const ESTADOS_LIMITE = [
   'sustituido',
 ] as const;
 export type EstadoLimite = (typeof ESTADOS_LIMITE)[number];
+export const LIMITE_CREDITO_TRANSITIONS: Transiciones<EstadoLimite> = {
+  propuesto: ['aprobado', 'rechazado'],
+  aprobado: ['sustituido'],
+  rechazado: [],
+  sustituido: [],
+};
 export const CLASES_SCORING = ['A', 'B', 'C', 'D', 'E'] as const;
 export type ClaseScoring = (typeof CLASES_SCORING)[number];
 export const PLANTILLAS_RECLAMACION = [

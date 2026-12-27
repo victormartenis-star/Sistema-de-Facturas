@@ -39,6 +39,7 @@ import {
   type VincularSeguroInput,
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
+import { cambiarEstado } from '../common/cambiar-estado';
 import { conflictoVersion, exigirIfMatchPositivo } from '../common/version';
 import { DbService } from '../db/db.service';
 import { ExplotacionService } from '../eam/explotacion.service';
@@ -636,18 +637,16 @@ export class EquiposLeasingService {
       async (tx, companyId, userId) => {
         const x = await this.paraDecidir(tx, companyId, userId, id, version);
         // Primero el estudio: el trigger del leasing exige que esté aprobado.
-        const [n] = await tx
-          .update(leaseStudies)
-          .set({
-            status: 'aprobado',
-            reviewedBy: userId,
-            reviewedAt: new Date(),
-            version: x.version + 1,
-          })
-          .where(
-            and(eq(leaseStudies.companyId, companyId), eq(leaseStudies.id, id)),
-          )
-          .returning();
+        const n = await cambiarEstado(
+          tx,
+          leaseStudies,
+          'lease_study',
+          id,
+          'propuesto',
+          'aprobado',
+          { reviewedBy: userId, reviewedAt: new Date() },
+          x.version,
+        );
         if (x.kind === 'cancelacion') {
           const l = await this.buscarLeasing(tx, companyId, x.leaseId!, true);
           if (l.version !== x.leaseVersion || l.status !== 'vigente')
@@ -659,21 +658,20 @@ export class EquiposLeasingService {
             const coste = BigInt(
               (x.result as { costeCancelar: string }).costeCancelar,
             );
-            await tx
-              .update(equipmentLeases)
-              .set({
-                status: 'cancelado',
+            await cambiarEstado(
+              tx,
+              equipmentLeases,
+              'equipment_lease',
+              l.id,
+              'vigente',
+              'cancelado',
+              {
                 cancelledOn: x.studyDate,
                 cancellationCostCents: coste,
                 cancellationStudyId: x.id,
-                version: l.version + 1,
-              })
-              .where(
-                and(
-                  eq(equipmentLeases.companyId, companyId),
-                  eq(equipmentLeases.id, l.id),
-                ),
-              );
+              },
+              l.version,
+            );
           }
         }
         return {
@@ -703,19 +701,20 @@ export class EquiposLeasingService {
       },
       async (tx, companyId, userId) => {
         const x = await this.paraDecidir(tx, companyId, userId, id, version);
-        const [n] = await tx
-          .update(leaseStudies)
-          .set({
-            status: 'rechazado',
+        const n = await cambiarEstado(
+          tx,
+          leaseStudies,
+          'lease_study',
+          id,
+          'propuesto',
+          'rechazado',
+          {
             reviewedBy: userId,
             reviewedAt: new Date(),
             reviewReason: d.motivo,
-            version: x.version + 1,
-          })
-          .where(
-            and(eq(leaseStudies.companyId, companyId), eq(leaseStudies.id, id)),
-          )
-          .returning();
+          },
+          x.version,
+        );
         return {
           respuesta: dtoEstudio(n!),
           entidadId: id,

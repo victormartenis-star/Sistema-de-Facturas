@@ -42,6 +42,7 @@ import {
   type TrimestreQuery,
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
+import { cambiarEstado } from '../common/cambiar-estado';
 import { conflictoVersion, exigirIfMatchPositivo } from '../common/version';
 import {
   ContabilidadService,
@@ -653,10 +654,14 @@ export class CalidadActivosService {
                 ),
               )
             : null;
-        const [n] = await tx
-          .update(impairmentFiles)
-          .set({
-            status: 'aprobado',
+        const n = await cambiarEstado(
+          tx,
+          impairmentFiles,
+          'impairment_file',
+          id,
+          'propuesto',
+          'aprobado',
+          {
             reviewedBy: userId,
             reviewedAt: new Date(),
             reclassCents: reclasificado,
@@ -664,15 +669,9 @@ export class CalidadActivosService {
             taxDeductible: req.deducible,
             taxRequirements: { cumplidos: req.cumplidos, faltan: req.faltan },
             taxAdjustmentId: ajuste,
-            version: x.version + 1,
-          })
-          .where(
-            and(
-              eq(impairmentFiles.companyId, companyId),
-              eq(impairmentFiles.id, id),
-            ),
-          )
-          .returning();
+          },
+          x.version,
+        );
         return {
           respuesta: dtoExpediente(n!),
           entidadId: id,
@@ -710,22 +709,20 @@ export class CalidadActivosService {
           throw sodConflicto(
             'Quien propuso el expediente no puede decidir sobre él: lo hace otra persona',
           );
-        const [n] = await tx
-          .update(impairmentFiles)
-          .set({
-            status: 'rechazado',
+        const n = await cambiarEstado(
+          tx,
+          impairmentFiles,
+          'impairment_file',
+          id,
+          'propuesto',
+          'rechazado',
+          {
             reviewedBy: userId,
             reviewedAt: new Date(),
             reviewReason: d.motivo,
-            version: x.version + 1,
-          })
-          .where(
-            and(
-              eq(impairmentFiles.companyId, companyId),
-              eq(impairmentFiles.id, id),
-            ),
-          )
-          .returning();
+          },
+          x.version,
+        );
         return {
           respuesta: dtoExpediente(n!),
           entidadId: id,
@@ -825,24 +822,36 @@ export class CalidadActivosService {
           );
         const revertido = x.reversedCents + importe;
         const recuperado = x.recoveredCents + cobrado;
-        const [n] = await tx
-          .update(impairmentFiles)
-          .set({
-            reversedCents: revertido,
-            recoveredCents: recuperado,
-            status:
-              revertido === x.amountCents && recuperado === x.reclassCents
-                ? 'revertido'
-                : 'aprobado',
-            version: x.version + 1,
-          })
-          .where(
-            and(
-              eq(impairmentFiles.companyId, companyId),
-              eq(impairmentFiles.id, id),
-            ),
-          )
-          .returning();
+        // Una reversión parcial no cambia el estado: solo mueve los contadores.
+        const cambios = {
+          reversedCents: revertido,
+          recoveredCents: recuperado,
+        };
+        const completa =
+          revertido === x.amountCents && recuperado === x.reclassCents;
+        const [n] = completa
+          ? [
+              await cambiarEstado(
+                tx,
+                impairmentFiles,
+                'impairment_file',
+                id,
+                'aprobado',
+                'revertido',
+                cambios,
+                x.version,
+              ),
+            ]
+          : await tx
+              .update(impairmentFiles)
+              .set({ ...cambios, version: x.version + 1 })
+              .where(
+                and(
+                  eq(impairmentFiles.companyId, companyId),
+                  eq(impairmentFiles.id, id),
+                ),
+              )
+              .returning();
         return {
           respuesta: { ...dtoExpediente(n!), asientoReversionId: entryId },
           entidadId: id,
@@ -920,21 +929,16 @@ export class CalidadActivosService {
               500,
             ),
           );
-        const [n] = await tx
-          .update(impairmentFiles)
-          .set({
-            status: 'baja',
-            writtenOffOn: d.fecha,
-            writeOffEntryId: entryId,
-            version: x.version + 1,
-          })
-          .where(
-            and(
-              eq(impairmentFiles.companyId, companyId),
-              eq(impairmentFiles.id, id),
-            ),
-          )
-          .returning();
+        const n = await cambiarEstado(
+          tx,
+          impairmentFiles,
+          'impairment_file',
+          id,
+          'aprobado',
+          'baja',
+          { writtenOffOn: d.fecha, writeOffEntryId: entryId },
+          x.version,
+        );
         return {
           respuesta: dtoExpediente(n!),
           entidadId: id,

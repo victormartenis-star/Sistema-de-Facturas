@@ -5,6 +5,7 @@
  * reloj: el mes y las fechas entran como parámetro.
  */
 import { z } from 'zod';
+import type { Transiciones } from './maquina-estados';
 import { daysBetween } from './calculo';
 import { mulDivRound } from './dinero';
 
@@ -25,6 +26,10 @@ export const NOMBRE_TIPO_CONTRATO: Record<TipoContrato, string> = {
 
 export const ESTADOS_NOMINA = ['registrada', 'anulada'] as const;
 export type EstadoNomina = (typeof ESTADOS_NOMINA)[number];
+export const NOMINA_TRANSITIONS: Transiciones<EstadoNomina> = {
+  registrada: ['anulada'],
+  anulada: [],
+};
 
 /** Cuentas del asiento de nómina (PGC). */
 export const CUENTAS_NOMINA = {

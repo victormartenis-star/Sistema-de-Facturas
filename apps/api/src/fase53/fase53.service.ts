@@ -48,6 +48,7 @@ import {
   type ResumenImportacionDto,
 } from '@erp/shared';
 import { AuditService, type EntradaAuditoria } from '../audit/audit.service';
+import { cambiarEstado } from '../common/cambiar-estado';
 import {
   completarIdempotenciaTx,
   reservarIdempotenciaTx,
@@ -971,22 +972,20 @@ export class Fase53Service {
         },
         auditoria,
       );
-      const [nueva] = await tx
-        .update(historicalImports)
-        .set({
-          status: 'confirmado',
+      const nueva = await cambiarEstado(
+        tx,
+        historicalImports,
+        'historical_import',
+        id,
+        'borrador',
+        'confirmado',
+        {
           confirmedBy: userId,
           confirmedAt: new Date(),
           journalEntryId: asiento.id,
-          version: version + 1,
-        })
-        .where(
-          and(
-            eq(historicalImports.companyId, companyId),
-            eq(historicalImports.id, id),
-          ),
-        )
-        .returning();
+        },
+        version,
+      );
       const respuesta = {
         id,
         estado: nueva.status,

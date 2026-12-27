@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Transiciones } from './maquina-estados';
 import { mulDivRound } from './dinero';
 
 // Contrato HTTP. Las cantidades monetarias viajan en céntimos como texto.
@@ -187,6 +188,13 @@ export type OfertasProntoPagoQuery = z.infer<
 export type EstadoOfertaProntoPago = z.infer<
   typeof estadoOfertaProntoPagoSchema
 >;
+export const OFERTA_PRONTO_PAGO_TRANSITIONS: Transiciones<EstadoOfertaProntoPago> =
+  {
+    propuesta: ['aceptada', 'rechazada', 'anulada'],
+    aceptada: ['anulada'],
+    rechazada: [],
+    anulada: [],
+  };
 export type SimulacionProntoPagoInput = z.infer<
   typeof simulacionProntoPagoSchema
 >;

@@ -51,6 +51,7 @@ import {
   type SimularPlanInput,
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
+import { cambiarEstado } from '../common/cambiar-estado';
 import { exigirIfMatchPositivo, verificarVersion } from '../common/version';
 import { DbService } from '../db/db.service';
 import { dto55 } from '../fase55/ambito';
@@ -1035,28 +1036,26 @@ export class PlanFinancieroService {
           .for('no key update');
         const ahora = new Date();
         for (const p of previos)
-          await tx
-            .update(financialPlans)
-            .set({
-              status: 'sustituido',
-              supersededBy: id,
-              supersededAt: ahora,
-              version: sql`${financialPlans.version} + 1`,
-              updatedAt: ahora,
-            })
-            .where(eq(financialPlans.id, p.id));
-        const [plan] = await tx
-          .update(financialPlans)
-          .set({
-            status: 'aprobado',
-            approvedBy: userId,
-            approvedAt: ahora,
-            approvedRunId: run.id,
-            version: sql`${financialPlans.version} + 1`,
-            updatedAt: ahora,
-          })
-          .where(eq(financialPlans.id, id))
-          .returning();
+          await cambiarEstado(
+            tx,
+            financialPlans,
+            'financial_plan',
+            p.id,
+            'aprobado',
+            'sustituido',
+            { supersededBy: id, supersededAt: ahora },
+            p.version,
+          );
+        const plan = await cambiarEstado(
+          tx,
+          financialPlans,
+          'financial_plan',
+          id,
+          'borrador',
+          'aprobado',
+          { approvedBy: userId, approvedAt: ahora, approvedRunId: run.id },
+          version,
+        );
         for (const p of previos)
           await this.audit.registrar(tx, {
             entityType: 'financial_plan',

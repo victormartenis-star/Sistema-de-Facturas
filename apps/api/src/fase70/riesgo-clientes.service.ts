@@ -35,6 +35,7 @@ import {
   type SeguroCreditoInput,
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
+import { cambiarEstado } from '../common/cambiar-estado';
 import { conflictoVersion, exigirIfMatchPositivo } from '../common/version';
 import { liquidacionEnVigorA } from '../contabilidad/conciliacion-cierre.service';
 import { DbService } from '../db/db.service';
@@ -1105,34 +1106,26 @@ export class RiesgoClientesService {
           l.contactId,
         );
         if (anterior)
-          await tx
-            .update(customerCreditLimits)
-            .set({
-              status: 'sustituido',
-              supersededAt: ahora,
-              version: anterior.version + 1,
-            })
-            .where(
-              and(
-                eq(customerCreditLimits.companyId, companyId),
-                eq(customerCreditLimits.id, anterior.id),
-              ),
-            );
-        const [n] = await tx
-          .update(customerCreditLimits)
-          .set({
-            status: 'aprobado',
-            reviewedBy: userId,
-            reviewedAt: ahora,
-            version: l.version + 1,
-          })
-          .where(
-            and(
-              eq(customerCreditLimits.companyId, companyId),
-              eq(customerCreditLimits.id, id),
-            ),
-          )
-          .returning();
+          await cambiarEstado(
+            tx,
+            customerCreditLimits,
+            'customer_credit_limit',
+            anterior.id,
+            'aprobado',
+            'sustituido',
+            { supersededAt: ahora },
+            anterior.version,
+          );
+        const n = await cambiarEstado(
+          tx,
+          customerCreditLimits,
+          'customer_credit_limit',
+          id,
+          'propuesto',
+          'aprobado',
+          { reviewedBy: userId, reviewedAt: ahora },
+          l.version,
+        );
         return {
           respuesta: dtoLimite(n!),
           entidadId: id,
@@ -1180,22 +1173,20 @@ export class RiesgoClientesService {
       },
       async (tx, companyId, userId) => {
         const l = await this.paraDecidir(tx, companyId, userId, id, version);
-        const [n] = await tx
-          .update(customerCreditLimits)
-          .set({
-            status: 'rechazado',
+        const n = await cambiarEstado(
+          tx,
+          customerCreditLimits,
+          'customer_credit_limit',
+          id,
+          'propuesto',
+          'rechazado',
+          {
             reviewedBy: userId,
             reviewedAt: new Date(),
             reviewReason: d.motivo,
-            version: l.version + 1,
-          })
-          .where(
-            and(
-              eq(customerCreditLimits.companyId, companyId),
-              eq(customerCreditLimits.id, id),
-            ),
-          )
-          .returning();
+          },
+          l.version,
+        );
         return {
           respuesta: dtoLimite(n!),
           entidadId: id,

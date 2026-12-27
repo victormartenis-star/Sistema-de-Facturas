@@ -55,6 +55,7 @@ import {
   type TratamientoIva,
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
+import { cambiarEstado } from '../common/cambiar-estado';
 import { conflictoVersion, exigirIfMatchPositivo } from '../common/version';
 import {
   ContabilidadService,
@@ -779,19 +780,20 @@ export class FiscalService {
           r.accrualDate,
           r.invoiceId,
         );
-        const [nueva] = await tx
-          .update(retenciones)
-          .set({
-            status: 'anulada',
+        const nueva = await cambiarEstado(
+          tx,
+          retenciones,
+          'tax_withholding',
+          id,
+          'activa',
+          'anulada',
+          {
             cancelledBy: userId,
             cancelledAt: new Date(),
             cancelReason: d.motivo,
-            version: r.version + 1,
-          })
-          .where(
-            and(eq(retenciones.companyId, companyId), eq(retenciones.id, id)),
-          )
-          .returning();
+          },
+          r.version,
+        );
         return {
           respuesta: dtoRetencion(nueva),
           entidadId: id,
@@ -948,7 +950,6 @@ export class FiscalService {
         }
         const anterior = previa ? this.importe(previa) : 0n;
         const valores = {
-          status: 'revisado',
           content: c.contenido,
           sha256: c.huella,
           dueCents: c.importe - anterior,
@@ -958,16 +959,18 @@ export class FiscalService {
           settlementEntryId,
         };
         const [nueva] = actual
-          ? await tx
-              .update(taxReturns)
-              .set({ ...valores, version: actual.version + 1 })
-              .where(
-                and(
-                  eq(taxReturns.companyId, companyId),
-                  eq(taxReturns.id, actual.id),
-                ),
-              )
-              .returning()
+          ? [
+              await cambiarEstado(
+                tx,
+                taxReturns,
+                'tax_return',
+                actual.id,
+                'borrador',
+                'revisado',
+                valores,
+                actual.version,
+              ),
+            ]
           : await tx
               .insert(taxReturns)
               .values({
@@ -978,6 +981,7 @@ export class FiscalService {
                 period: periodo,
                 startDate: p.desde,
                 endDate: p.hasta,
+                status: 'revisado',
                 ...valores,
               })
               .returning();
@@ -1119,22 +1123,16 @@ export class FiscalService {
               { huellaActual: c.huella },
             );
         }
-        const [nueva] = await tx
-          .update(taxReturns)
-          .set({
-            status: 'presentado',
-            filedBy: userId,
-            filedDate: d.fecha,
-            receipt: d.justificante,
-            version: actual.version + 1,
-          })
-          .where(
-            and(
-              eq(taxReturns.companyId, companyId),
-              eq(taxReturns.id, actual.id),
-            ),
-          )
-          .returning();
+        const nueva = await cambiarEstado(
+          tx,
+          taxReturns,
+          'tax_return',
+          actual.id,
+          'revisado',
+          'presentado',
+          { filedBy: userId, filedDate: d.fecha, receipt: d.justificante },
+          actual.version,
+        );
         return {
           respuesta: dtoDeclaracion(nueva),
           entidadId: nueva.id,
@@ -1232,10 +1230,14 @@ export class FiscalService {
             d.motivo,
             undefined,
           );
-        const [nueva] = await tx
-          .update(taxReturns)
-          .set({
-            status: 'borrador',
+        const nueva = await cambiarEstado(
+          tx,
+          taxReturns,
+          'tax_return',
+          actual.id,
+          'revisado',
+          'borrador',
+          {
             reopenReason: d.motivo,
             content: null,
             sha256: null,
@@ -1244,15 +1246,9 @@ export class FiscalService {
             closedBy: null,
             closedAt: null,
             settlementEntryId: null,
-            version: actual.version + 1,
-          })
-          .where(
-            and(
-              eq(taxReturns.companyId, companyId),
-              eq(taxReturns.id, actual.id),
-            ),
-          )
-          .returning();
+          },
+          actual.version,
+        );
         return {
           respuesta: dtoDeclaracion(nueva),
           entidadId: nueva.id,

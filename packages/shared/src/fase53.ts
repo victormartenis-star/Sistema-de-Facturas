@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Transiciones } from './maquina-estados';
 import type { CuentaPlan, TipoCuenta } from './contabilidad';
 
 /** Anexo D del plan, sin subcuentas de reservas aún pendientes de asesoría. */
@@ -412,3 +413,16 @@ export function pesoCuentaCajon(
     ? 0n
     : (cajonCentimos * 10_000n) / grupo62Centimos;
 }
+
+/** Importación histórica: el borrador se confirma una vez. */
+export const ESTADOS_IMPORTACION_HISTORICA = [
+  'borrador',
+  'confirmado',
+] as const;
+export type EstadoImportacionHistorica =
+  (typeof ESTADOS_IMPORTACION_HISTORICA)[number];
+export const IMPORTACION_HISTORICA_TRANSITIONS: Transiciones<EstadoImportacionHistorica> =
+  {
+    borrador: ['confirmado'],
+    confirmado: [],
+  };

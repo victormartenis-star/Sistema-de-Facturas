@@ -27,6 +27,8 @@ import {
   OPORTUNIDAD_TRANSITIONS,
   type EstadoOferta,
   type EtapaOportunidad,
+  LICITACION_TRANSITIONS,
+  type EstadoLicitacion,
 } from './fase68';
 import { BUDGET_TRANSITIONS } from './budgets';
 import type { CertStatus } from './certifications';
@@ -187,6 +189,38 @@ import {
   LIBRO_OFICIAL_TRANSITIONS,
   type EstadoLibroOficial,
 } from './libro-mayor';
+import {
+  ESTUDIO_LEASING_TRANSITIONS,
+  LEASING_TRANSITIONS,
+  type EstadoEstudioLeasing,
+  type EstadoLeasing,
+} from './fase42';
+import {
+  IMPORTACION_HISTORICA_TRANSITIONS,
+  type EstadoImportacionHistorica,
+} from './fase53';
+import {
+  OFERTA_PRONTO_PAGO_TRANSITIONS,
+  type EstadoOfertaProntoPago,
+} from './fase55';
+import {
+  POLIZA_SEGURO_TRANSITIONS,
+  DEVENGO_MENSUAL_TRANSITIONS,
+  AJUSTE_EBITDA_TRANSITIONS,
+  type EstadoPolizaSeguro,
+  type EstadoDevengoMensual,
+  type EstadoAjusteEbitda,
+} from './fase56';
+import { NOMINA_TRANSITIONS, type EstadoNomina } from './fase58';
+import { DETERIORO_TRANSITIONS, type EstadoDeterioro } from './fase59';
+import {
+  DECLARACION_TRANSITIONS,
+  RETENCION_FISCAL_TRANSITIONS,
+  type EstadoDeclaracion,
+  type EstadoRetencionFiscal,
+} from './fase62';
+import { PLAN_FINANCIERO_TRANSITIONS, type EstadoPlan } from './fase69';
+import { LIMITE_CREDITO_TRANSITIONS, type EstadoLimite } from './fase70';
 import type { MilestoneStatus, SettlementStatus } from './treasury';
 import { MILESTONE_TRANSITIONS, SETTLEMENT_TRANSITIONS } from './treasury';
 
@@ -348,6 +382,34 @@ export interface EstadoPorEntidad {
   opportunity: EtapaOportunidad;
   /** Versión de una oferta: borrador → presentada → adjudicada | perdida, o sustituida. */
   bid: EstadoOferta;
+  /** Estudio de leasing (Fase 42): propuesto → aprobado | rechazado. */
+  lease_study: EstadoEstudioLeasing;
+  /** Contrato de leasing: vigente → cancelado. */
+  equipment_lease: EstadoLeasing;
+  /** Importación histórica (Fase 53): borrador → confirmado. */
+  historical_import: EstadoImportacionHistorica;
+  /** Oferta de pronto pago (Fase 55): propuesta → aceptada | rechazada; anulable. */
+  early_payment_offer: EstadoOfertaProntoPago;
+  /** Póliza de seguro (Fase 56): activa → anulada. */
+  insurance_policy: EstadoPolizaSeguro;
+  /** Devengos del mes: borrador → aprobada | anulada. */
+  monthly_accrual: EstadoDevengoMensual;
+  /** Ajuste de EBITDA: propuesta → aprobada → revertida, o rechazada. */
+  ebitda_adjustment: EstadoAjusteEbitda;
+  /** Nómina importada (Fase 58): registrada → anulada. */
+  payroll_import: EstadoNomina;
+  /** Expediente de deterioro (Fase 59): propuesto → aprobado → revertido | baja, o rechazado. */
+  impairment_file: EstadoDeterioro;
+  /** Declaración fiscal (Fase 62): borrador ↔ revisado → presentado. */
+  tax_return: EstadoDeclaracion;
+  /** Retención fiscal: activa → anulada. */
+  tax_withholding: EstadoRetencionFiscal;
+  /** Licitación captada (Fase 68): abierta → descartada. */
+  tender: EstadoLicitacion;
+  /** Plan financiero (Fase 69): borrador → aprobado → sustituido. */
+  financial_plan: EstadoPlan;
+  /** Límite de riesgo de cliente (Fase 70): propuesto → aprobado → sustituido, o rechazado. */
+  customer_credit_limit: EstadoLimite;
 }
 
 export type EntidadConEstado = keyof EstadoPorEntidad;
@@ -536,6 +598,34 @@ function tablaDe(entidad: EntidadConEstado): Record<string, readonly string[]> {
       return OPORTUNIDAD_TRANSITIONS;
     case 'bid':
       return OFERTA_TRANSITIONS;
+    case 'lease_study':
+      return ESTUDIO_LEASING_TRANSITIONS;
+    case 'equipment_lease':
+      return LEASING_TRANSITIONS;
+    case 'historical_import':
+      return IMPORTACION_HISTORICA_TRANSITIONS;
+    case 'early_payment_offer':
+      return OFERTA_PRONTO_PAGO_TRANSITIONS;
+    case 'insurance_policy':
+      return POLIZA_SEGURO_TRANSITIONS;
+    case 'monthly_accrual':
+      return DEVENGO_MENSUAL_TRANSITIONS;
+    case 'ebitda_adjustment':
+      return AJUSTE_EBITDA_TRANSITIONS;
+    case 'payroll_import':
+      return NOMINA_TRANSITIONS;
+    case 'impairment_file':
+      return DETERIORO_TRANSITIONS;
+    case 'tax_return':
+      return DECLARACION_TRANSITIONS;
+    case 'tax_withholding':
+      return RETENCION_FISCAL_TRANSITIONS;
+    case 'tender':
+      return LICITACION_TRANSITIONS;
+    case 'financial_plan':
+      return PLAN_FINANCIERO_TRANSITIONS;
+    case 'customer_credit_limit':
+      return LIMITE_CREDITO_TRANSITIONS;
   }
 }
 

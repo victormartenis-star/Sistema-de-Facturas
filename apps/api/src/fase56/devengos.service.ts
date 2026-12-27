@@ -32,6 +32,7 @@ import {
 } from '@erp/shared';
 import { ActivosService } from '../activos/activos.service';
 import { AuditService } from '../audit/audit.service';
+import { cambiarEstado, cambiarEstadoMasivo } from '../common/cambiar-estado';
 import { conflictoVersion, exigirIfMatchPositivo } from '../common/version';
 import {
   ContabilidadService,
@@ -372,17 +373,20 @@ export class DevengosService {
             code: 'INSURANCE_POLICY_STATE',
             message: 'La póliza ya está anulada',
           });
-        const [nueva] = await tx
-          .update(polizas)
-          .set({
-            status: 'anulada',
+        const nueva = await cambiarEstado(
+          tx,
+          polizas,
+          'insurance_policy',
+          id,
+          'activa',
+          'anulada',
+          {
             reviewedBy: userId,
             reviewedAt: new Date(),
             reviewReason: d.motivo,
-            version: version + 1,
-          })
-          .where(and(eq(polizas.companyId, companyId), eq(polizas.id, id)))
-          .returning();
+          },
+          version,
+        );
         return {
           respuesta: dtoPoliza(nueva),
           anterior: dtoPoliza(p),
@@ -506,24 +510,23 @@ export class DevengosService {
           tx,
         );
         await this.bloquearPeriodo(tx, companyId, ejercicio, mes);
-        const [previo] = await tx
-          .update(devengos)
-          .set({
-            status: 'anulada',
+        const [previo] = await cambiarEstadoMasivo(
+          tx,
+          devengos,
+          'monthly_accrual',
+          and(
+            eq(devengos.companyId, companyId),
+            eq(devengos.year, ejercicio),
+            eq(devengos.month, mes),
+          )!,
+          'borrador',
+          'anulada',
+          {
             reviewedBy: userId,
             reviewedAt: new Date(),
             reviewReason: 'Sustituido por un nuevo cálculo',
-            version: sql`${devengos.version} + 1`,
-          })
-          .where(
-            and(
-              eq(devengos.companyId, companyId),
-              eq(devengos.year, ejercicio),
-              eq(devengos.month, mes),
-              eq(devengos.status, 'borrador'),
-            ),
-          )
-          .returning();
+          },
+        );
         if (previo)
           await this.audit.registrar(tx, {
             entityType: 'monthly_accrual',
@@ -668,17 +671,20 @@ export class DevengosService {
         const [anterior] = await this.documentos(tx, [a]);
         if (d.estado === 'aprobada')
           await this.aprobar(tx, a, anterior.lineas, userId);
-        const [nuevo] = await tx
-          .update(devengos)
-          .set({
-            status: d.estado,
+        const nuevo = await cambiarEstado(
+          tx,
+          devengos,
+          'monthly_accrual',
+          id,
+          'borrador',
+          d.estado,
+          {
             reviewedBy: userId,
             reviewedAt: new Date(),
             reviewReason: d.motivo ?? null,
-            version: version + 1,
-          })
-          .where(and(eq(devengos.companyId, companyId), eq(devengos.id, id)))
-          .returning();
+          },
+          version,
+        );
         const [respuesta] = await this.documentos(tx, [nuevo]);
         return { respuesta, anterior, entidadId: id };
       },

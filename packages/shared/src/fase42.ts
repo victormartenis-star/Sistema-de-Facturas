@@ -12,11 +12,16 @@
  * - Previsión de la próxima revisión por el ritmo de uso de los contadores.
  */
 import { z } from 'zod';
+import type { Transiciones } from './maquina-estados';
 import { daysBetween } from './calculo';
 import { mulDivRound } from './dinero';
 
 export const ESTADOS_LEASING = ['vigente', 'cancelado'] as const;
 export type EstadoLeasing = (typeof ESTADOS_LEASING)[number];
+export const LEASING_TRANSITIONS: Transiciones<EstadoLeasing> = {
+  vigente: ['cancelado'],
+  cancelado: [],
+};
 export const TIPOS_ESTUDIO_LEASING = ['compra_leasing', 'cancelacion'] as const;
 export type TipoEstudioLeasing = (typeof TIPOS_ESTUDIO_LEASING)[number];
 export const ESTADOS_ESTUDIO_LEASING = [
@@ -25,6 +30,11 @@ export const ESTADOS_ESTUDIO_LEASING = [
   'rechazado',
 ] as const;
 export type EstadoEstudioLeasing = (typeof ESTADOS_ESTUDIO_LEASING)[number];
+export const ESTUDIO_LEASING_TRANSITIONS: Transiciones<EstadoEstudioLeasing> = {
+  propuesto: ['aprobado', 'rechazado'],
+  aprobado: [],
+  rechazado: [],
+};
 export const RECOMENDACIONES_LEASING = [
   'comprar',
   'leasing',

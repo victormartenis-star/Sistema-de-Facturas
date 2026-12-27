@@ -1345,19 +1345,21 @@ export class ComercialService {
             E.LICITACION_CERRADA,
             'Descarta antes la oportunidad abierta de esta licitación',
           );
-        const [t] = await tx
-          .update(tenders)
-          .set({
-            status: 'descartada',
+        const t = await cambiarEstado(
+          tx,
+          tenders,
+          'tender',
+          id,
+          'abierta',
+          'descartada',
+          {
             discardedBy: userId,
             discardedAt: new Date(),
             discardReason: d.motivo,
             updatedBy: userId,
-            version: sql`${tenders.version} + 1`,
-            updatedAt: new Date(),
-          })
-          .where(eq(tenders.id, id))
-          .returning();
+          },
+          version,
+        );
         return { respuesta: t!, entidadId: id, anterior: antes };
       },
     );

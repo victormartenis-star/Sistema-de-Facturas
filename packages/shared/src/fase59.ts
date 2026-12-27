@@ -4,6 +4,7 @@
  * fecha de referencia entra como parámetro.
  */
 import { z } from 'zod';
+import type { Transiciones } from './maquina-estados';
 import { daysBetween } from './calculo';
 
 export const TIPOS_DETERIORO = ['existencias', 'credito'] as const;
@@ -20,6 +21,14 @@ export const ESTADOS_DETERIORO = [
   'baja',
 ] as const;
 export type EstadoDeterioro = (typeof ESTADOS_DETERIORO)[number];
+/** Una reversión parcial no cambia el estado. Igual que el trigger de la base. */
+export const DETERIORO_TRANSITIONS: Transiciones<EstadoDeterioro> = {
+  propuesto: ['aprobado', 'rechazado'],
+  aprobado: ['revertido', 'baja'],
+  rechazado: [],
+  revertido: [],
+  baja: [],
+};
 export const TIPOS_GESTION_COBRO = [
   'llamada',
   'correo',
