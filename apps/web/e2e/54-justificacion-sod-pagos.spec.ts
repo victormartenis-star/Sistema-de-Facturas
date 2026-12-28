@@ -11,6 +11,7 @@ const origen = new URL(process.env.BASE_URL ?? 'http://localhost:3000').origin;
 const marca = randomUUID().slice(0, 8);
 const motivo = 'Única persona disponible hoy';
 let admin: AuthTokensDto;
+let remesa: string;
 let restaurar: (() => Promise<void>) | undefined;
 
 test.beforeAll(async ({ playwright }) => {
@@ -97,8 +98,10 @@ test.beforeAll(async ({ playwright }) => {
   const proveedor = await pedir('post', '/contacts', {
     kind: 'proveedor',
     legalName: `Suministros ${marca} SL`,
+    iban: 'ES7921000813610123456789',
   });
-  for (const n of [1, 2, 3]) {
+  let facturaRemesa = '';
+  for (const n of [1, 2, 3, 4]) {
     const pedido = await pedir('post', '/purchase-orders', {
       projectId: obra.id,
       contactId: proveedor.id,
@@ -147,7 +150,34 @@ test.beforeAll(async ({ playwright }) => {
       {},
     );
     await pedir('post', `/invoices/${factura.id}/aprobar`);
+    facturaRemesa = factura.id;
   }
+
+  // La cuarta factura se paga por remesa SEPA, ya con el fichero generado.
+  const cuenta = await pedir('post', '/treasury/cuentas', {
+    name: `Banco ${marca}`,
+    iban: 'ES9121000418450200051332',
+    bic: 'CAIXESBBXXX',
+  });
+  const vencimiento = (await pedir('get', '/treasury/milestones')).find(
+    (m: { invoiceId: string }) => m.invoiceId === facturaRemesa,
+  );
+  const creada = await pedir('post', '/tesoreria/remesas', {
+    bankAccountId: cuenta.id,
+    tipo: 'transferencia',
+    fechaEjecucion: new Date(Date.now() + 86_400_000)
+      .toISOString()
+      .slice(0, 10),
+    vencimientoIds: [vencimiento.id],
+  });
+  remesa = creada.numero;
+  await pedir(
+    'post',
+    `/tesoreria/remesas/${creada.id}/generar`,
+    undefined,
+    undefined,
+    creada.version,
+  );
 });
 
 test.afterAll(async () => {
@@ -251,6 +281,23 @@ test('tesorería: el pago parcial pide la justificación y conserva If-Match', a
   await expect(page.getByText(/Registrado\. Pendiente/)).toBeVisible();
   await expect(dialogo.getByLabel(/^Justificación/)).not.toBeVisible();
   await comprobar(envios, 201);
+  const versiones = envios.map((r) => r.headers()['if-match']);
+  expect(versiones[0]).toBeTruthy();
+  expect(versiones[1]).toBe(versiones[0]);
+});
+
+test('remesas: remitir pide la justificación y conserva If-Match', async ({
+  page,
+}) => {
+  const envios = espiar(page, /\/tesoreria\/remesas\/[^/]+\/remitir$/);
+  await entrar(page, '/tesoreria/remesas');
+  const tarjeta = page
+    .locator('div.rounded-xl')
+    .filter({ has: page.getByRole('button', { name: remesa }) });
+  await tarjeta.getByRole('button', { name: 'Marcar remitida' }).click();
+  await justificar(page);
+  await expect(page.getByText(/Remesa remitida/)).toBeVisible();
+  await comprobar(envios, 200);
   const versiones = envios.map((r) => r.headers()['if-match']);
   expect(versiones[0]).toBeTruthy();
   expect(versiones[1]).toBe(versiones[0]);

@@ -16,11 +16,12 @@ import {
   formatEur,
   treasuryApi,
 } from '@/lib/api';
-import { nuevoUuid } from '@/lib/api-error';
+import { nuevoUuid, pideJustificacionSod } from '@/lib/api-error';
 import { crearGuardaEnvio } from '@/lib/envio-unico';
 import { usePermisos } from '@/lib/permisos';
 import { AprobacionDocumento } from '@/components/aprobacion-documento';
 import { Autorizado } from '@/components/autorizado';
+import { JustificacionSodDialog } from '@/components/justificacion-sod-dialog';
 import { useAvisarError, useToast } from '@/components/toast';
 import {
   ErrorBanner,
@@ -259,10 +260,20 @@ function Remesa({ r }: { r: RemesaDto }) {
     onSuccess: hecho('Fichero SEPA generado'),
     onError: fallo,
   });
+  const [justificando, setJustificando] = useState(false);
   const remitir = useMutation({
-    mutationFn: () => bancaApi.remitir(r.id, fecha, r.version, clave.current),
-    onSuccess: hecho('Remesa remitida: vencimientos liquidados'),
-    onError: fallo,
+    mutationFn: (justificacionSod?: string) =>
+      bancaApi.remitir(r.id, fecha, r.version, clave.current, justificacionSod),
+    onSuccess: () => {
+      setJustificando(false);
+      hecho('Remesa remitida: vencimientos liquidados')();
+    },
+    onError: (e) => {
+      if (!pideJustificacionSod(e)) return fallo(e);
+      // Con justificación es otro contenido: lleva su propia clave.
+      clave.current = nuevoUuid();
+      setJustificando(true);
+    },
   });
   const anular = useMutation({
     mutationFn: () =>
@@ -390,7 +401,9 @@ function Remesa({ r }: { r: RemesaDto }) {
                 type="button"
                 className={btnPrimaryCls}
                 disabled={ocupado}
-                onClick={() => lanzar(() => remitir.mutate(), 'cambiarEstado')}
+                onClick={() =>
+                  lanzar(() => remitir.mutate(undefined), 'cambiarEstado')
+                }
               >
                 Marcar remitida
               </button>
@@ -398,6 +411,12 @@ function Remesa({ r }: { r: RemesaDto }) {
           )}
         </div>
       </div>
+      <JustificacionSodDialog
+        open={justificando}
+        loading={remitir.isPending}
+        onConfirm={(j) => lanzar(() => remitir.mutate(j), 'cambiarEstado')}
+        onCancel={() => setJustificando(false)}
+      />
       {r.motivo && (
         <p className="mt-1 text-xs text-gray-500">Motivo: {r.motivo}</p>
       )}

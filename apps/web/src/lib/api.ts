@@ -4995,10 +4995,16 @@ export const bancaApi = {
       method: 'POST',
       headers: { ...idempotencyKey(clave), ...siVersion(version) },
     }),
-  remitir: (id: string, fecha: string, version: number, clave: string) =>
+  remitir: (
+    id: string,
+    fecha: string,
+    version: number,
+    clave: string,
+    justificacionSod?: string,
+  ) =>
     request<RemesaDto>(`/tesoreria/remesas/${id}/remitir`, {
       method: 'POST',
-      body: JSON.stringify({ fecha }),
+      body: JSON.stringify({ fecha, justificacionSod }),
       headers: { ...idempotencyKey(clave), ...siVersion(version) },
     }),
   anularRemesa: (id: string, motivo: string, version: number, clave: string) =>
