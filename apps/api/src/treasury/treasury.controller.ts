@@ -16,6 +16,8 @@ import {
   CashflowGrouping,
   ESTADOS_LIQUIDACION,
   EstadoLiquidacion,
+  FechaOperacionInput,
+  fechaOperacionSchema,
   SettlementCancelInput,
   SettlementCreateInput,
   settlementCancelSchema,
@@ -101,20 +103,22 @@ export class TreasuryController {
     return this.service.cancelSettlement(id, body, version);
   }
 
-  /** Liquida todo el saldo vivo con fecha de hoy. */
+  /** Liquida todo el saldo vivo a `fecha` (opcional; por defecto, hoy en Madrid). */
   @Post('milestones/:id/pagar')
   @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(204)
   async pay(
     @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(fechaOperacionSchema))
+    body: FechaOperacionInput,
     @Body(
       'justificacionSod',
       new ZodValidationPipe(settlementCreateSchema.shape.justificacionSod),
     )
     justificacionSod?: string | null,
   ) {
-    await this.service.setStatus(id, 'pagado', justificacionSod);
+    await this.service.setStatus(id, 'pagado', body?.fecha, justificacionSod);
   }
 
   /** Anula todas las liquidaciones vigentes del vencimiento. */

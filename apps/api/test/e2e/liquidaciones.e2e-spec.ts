@@ -1,5 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
+import { hoyMadrid } from '@erp/shared';
 import {
   authed,
   createContact,
@@ -238,6 +239,66 @@ describe('Tesorería (integración) — cobros y pagos parciales', () => {
       .expect(200);
     // 2 altas + 2 anulaciones.
     expect(audit.body).toHaveLength(4);
+  });
+
+  it('pagar sin fecha usa el día de Madrid', async () => {
+    const a = await vencimientoDeCobro();
+    await authed(app, token)
+      .post(`/treasury/milestones/${a.milestoneId}/pagar`)
+      .expect(204);
+    const da = (
+      await authed(app, token).get(`/treasury/milestones/${a.milestoneId}`)
+    ).body;
+    expect(da.settlements[0].settledOn).toBe(hoyMadrid());
+  });
+
+  it('pagar con fecha la respeta', async () => {
+    // Un vencimiento por test: `vencimientoDeCobro` toma el primero de la lista.
+    const b = await vencimientoDeCobro();
+    await authed(app, token)
+      .post(`/treasury/milestones/${b.milestoneId}/pagar`)
+      .send({ fecha: '2026-09-20' })
+      .expect(204);
+    const db = (
+      await authed(app, token).get(`/treasury/milestones/${b.milestoneId}`)
+    ).body;
+    expect(db.settlements[0].settledOn).toBe('2026-09-20');
+  });
+
+  it('pagar (vencimiento, parcial o factura) en un período cerrado: 409 FISCAL_PERIOD_CLOSED y nada liquidado', async () => {
+    const { invoiceId, milestoneId } = await vencimientoDeCobro();
+    await authed(app, token)
+      .post('/contabilidad/periodos/2026/8/cerrar')
+      .expect(200);
+    const r = await authed(app, token)
+      .post(`/treasury/milestones/${milestoneId}/pagar`)
+      .send({ fecha: '2026-08-20' })
+      .expect(409);
+    expect(r.body.errorCode).toBe('FISCAL_PERIOD_CLOSED');
+    const p = await authed(app, token)
+      .post(`/treasury/milestones/${milestoneId}/liquidaciones`)
+      .send({ importe: 100, fecha: '2026-08-20' })
+      .expect(409);
+    expect(p.body.errorCode).toBe('FISCAL_PERIOD_CLOSED');
+    const f = await authed(app, token)
+      .post(`/invoices/${invoiceId}/pagar`)
+      .send({ fecha: '2026-08-20' })
+      .expect(409);
+    expect(f.body.errorCode).toBe('FISCAL_PERIOD_CLOSED');
+    const d = (
+      await authed(app, token).get(`/treasury/milestones/${milestoneId}`)
+    ).body;
+    expect(d.settledAmount).toBe(0);
+    expect(d.settlements).toHaveLength(0);
+  });
+
+  it('pagar con fecha mal formada o imposible: 400', async () => {
+    const { milestoneId } = await vencimientoDeCobro();
+    for (const fecha of ['20-08-2026', '2026-02-30'])
+      await authed(app, token)
+        .post(`/treasury/milestones/${milestoneId}/pagar`)
+        .send({ fecha })
+        .expect(400);
   });
 
   it('la previsión de caja solo cuenta el saldo vivo', async () => {

@@ -93,7 +93,7 @@ import {
   planVencimientosRectificacion,
   sumarImportes,
   sumCents,
-  todayIso,
+  hoyMadrid,
   CUENTAS_INTERFAZ,
   toCents,
 } from '@erp/shared';
@@ -107,6 +107,7 @@ import {
   cambiarEstadoMasivo,
   MENSAJE_ESTADO_CAMBIADO,
 } from '../common/cambiar-estado';
+import { fechaOperacion } from '../common/fecha-operacion';
 import { getRequestContext } from '../common/request-context';
 import {
   completarIdempotenciaTx,
@@ -1050,7 +1051,7 @@ export class InvoicesService {
             m.id,
             'previsto',
             'pagado',
-            { amount: p.importeFinal, paidAt: todayIso() },
+            { amount: p.importeFinal, paidAt: hoyMadrid() },
             m.version,
           );
           cerrados.push({
@@ -1467,10 +1468,14 @@ export class InvoicesService {
     return `${prefijo}${String(max + 1).padStart(4, '0')}`;
   }
 
-  /** Marca la factura como pagada/cobrada y liquida sus vencimientos. */
+  /**
+   * Marca la factura como pagada/cobrada y liquida sus vencimientos a `fecha`
+   * (por defecto, hoy en Madrid) en un período abierto.
+   */
   async markPaid(
     id: string,
     versionEsperada?: number,
+    fecha?: string,
     justificacionSod?: string | null,
   ): Promise<InvoiceDto> {
     const { invoice } = await this.findWithContact(id);
@@ -1505,6 +1510,13 @@ export class InvoicesService {
           justificacionSod,
         );
       }
+      // Período antes que factura, el mismo orden que al pagar en tesorería.
+      const dia = fechaOperacion(fecha, `pagar factura ${id}`);
+      await this.contabilidad.exigirPeriodoAbiertoEnTx(
+        tx,
+        this.dbs.getCompanyId(),
+        dia,
+      );
       // Bloqueo y revalidación: si una anulación concurrente ganó, 409.
       const [actual] = await tx
         .select({ status: invoices.status, version: invoices.version })
@@ -1537,7 +1549,7 @@ export class InvoicesService {
         userId: getRequestContext()?.userId ?? null,
       };
       for (const v of vivos) {
-        await liquidarPendiente(ctx, v.id, { fecha: todayIso() });
+        await liquidarPendiente(ctx, v.id, { fecha: dia });
       }
     });
     return this.get(id);
@@ -1749,7 +1761,7 @@ export class InvoicesService {
           message: 'Hay talones o remesas vinculados a los vencimientos',
         });
     }
-    const fecha = todayIso();
+    const fecha = hoyMadrid();
     const asientoReversionId = await this.contabilidad.anularDeOrigenEnTx(
       tx,
       companyId,

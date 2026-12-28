@@ -68,6 +68,8 @@ import {
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
 import { ComplianceService } from '../compliance/compliance.service';
+import { fechaOperacion } from '../common/fecha-operacion';
+import { ContabilidadService } from '../contabilidad/contabilidad.service';
 import { getRequestContext } from '../common/request-context';
 import { DbService } from '../db/db.service';
 import { GrcService } from '../grc/grc.service';
@@ -151,6 +153,7 @@ export class TreasuryService {
     private readonly compliance: ComplianceService,
     private readonly audit: AuditService,
     private readonly grc: GrcService,
+    private readonly contabilidad: ContabilidadService,
   ) {}
 
   /* ─────────────────────── cuentas bancarias y caja ─────────────────────── */
@@ -518,6 +521,11 @@ export class TreasuryService {
     await this.comprobarAcceso(id, true);
     await this.dbs.db.transaction(async (tx) => {
       await this.verificarSodPago(tx, id, data.justificacionSod);
+      await this.contabilidad.exigirPeriodoAbiertoEnTx(
+        tx,
+        this.dbs.getCompanyId(),
+        data.fecha,
+      );
       await registrarLiquidacion(
         this.contexto(tx),
         id,
@@ -580,6 +588,11 @@ export class TreasuryService {
     datos: DatosLiquidacion,
   ): Promise<void> {
     await this.comprobarAcceso(milestoneId, true);
+    await this.contabilidad.exigirPeriodoAbiertoEnTx(
+      tx,
+      this.dbs.getCompanyId(),
+      datos.fecha,
+    );
     await registrarLiquidacion(this.contexto(tx), milestoneId, datos);
   }
 
@@ -657,13 +670,15 @@ export class TreasuryService {
 
   /**
    * Acciones de siempre, ahora sobre liquidaciones:
-   *  - `pagado`: liquida TODO el saldo vivo con fecha de hoy (una liquidación).
+   *  - `pagado`: liquida TODO el saldo vivo a `fecha` (por defecto, hoy en
+   *    Madrid) en un período abierto (409 `FISCAL_PERIOD_CLOSED`).
    *  - `previsto` (reabrir): anula todas las liquidaciones vigentes.
    * 409 `DUE_ALREADY_IN_STATE` si ya está liquidado del todo o sin nada liquidado.
    */
   async setStatus(
     id: string,
     status: MilestoneStatus,
+    fecha?: string,
     justificacionSod?: string | null,
   ): Promise<void> {
     const row = await this.comprobarAcceso(id, status === 'pagado');
@@ -681,7 +696,13 @@ export class TreasuryService {
       const ctx = this.contexto(tx);
       if (status === 'pagado') {
         await this.verificarSodPago(tx, id, justificacionSod);
-        await liquidarPendiente(ctx, id, { fecha: todayIso() });
+        const dia = fechaOperacion(fecha, `pagar vencimiento ${id}`);
+        await this.contabilidad.exigirPeriodoAbiertoEnTx(
+          tx,
+          ctx.companyId,
+          dia,
+        );
+        await liquidarPendiente(ctx, id, { fecha: dia });
       } else {
         await anularTodas(ctx, id, 'Reapertura del vencimiento');
       }

@@ -33,6 +33,8 @@ import {
   type PaginacionQuery,
   type ReimputarCentrosFacturaInput,
   ROLES_ADMINISTRACION,
+  FechaOperacionInput,
+  fechaOperacionSchema,
   ROLES_INTERNOS,
   settlementCreateSchema,
 } from '@erp/shared';
@@ -186,6 +188,8 @@ export class InvoicesController {
   @Roles(...ROLES_ADMINISTRACION)
   markPaid(
     @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(fechaOperacionSchema))
+    body: FechaOperacionInput,
     @VersionEsperada() version?: number,
     @Body(
       'justificacionSod',
@@ -193,7 +197,7 @@ export class InvoicesController {
     )
     justificacionSod?: string | null,
   ) {
-    return this.service.markPaid(id, version, justificacionSod);
+    return this.service.markPaid(id, version, body?.fecha, justificacionSod);
   }
 
   /**

@@ -436,6 +436,17 @@ export const asientoAnularSchema = z.object({
 });
 export type AsientoAnularInput = z.input<typeof asientoAnularSchema>;
 
+/**
+ * Fecha opcional de una operación que antes tomaba "hoy" del servidor (pagar
+ * un vencimiento o una factura, interfaz contable). Sin ella, la API usa el
+ * día de Madrid (`hoyMadrid`) y lo deja en el log; con o sin ella, la fecha se
+ * valida contra el período cerrado.
+ */
+export const fechaOperacionSchema = z
+  .object({ fecha: z.string().date().optional() })
+  .optional();
+export type FechaOperacionInput = z.input<typeof fechaOperacionSchema>;
+
 /* ──────────────────────────────── cuadre ──────────────────────────────── */
 
 export interface LineaImporte {

@@ -78,7 +78,6 @@ import {
   sumCents,
   tipoCuentaPorCodigo,
   toCents,
-  todayIso,
   MOTIVO_MINIMO_BYPASS_CIERRE,
   cierreTecnicoSchema,
   politicaCierreSchema,
@@ -95,6 +94,7 @@ import {
   usuarioPersistible,
 } from '../common/request-context';
 import { cambiarEstado } from '../common/cambiar-estado';
+import { fechaOperacion } from '../common/fecha-operacion';
 import { exigirVersionActivo, verificarVersion } from '../common/version';
 import { DbService } from '../db/db.service';
 import {
@@ -1723,8 +1723,10 @@ export class ContabilidadService {
    *  4. Anula los asientos de liquidaciones anuladas.
    * Cada documento va en su propia transacción: un período cerrado omite
    * ese documento (se informa) sin bloquear el resto.
+   * `fecha` es la de los contra-asientos que no tienen fecha propia (2 y 4
+   * sin liquidación); por defecto, hoy en Madrid.
    */
-  async contabilizarPendientes(): Promise<ResultadoInterfazDto> {
+  async contabilizarPendientes(fecha?: string): Promise<ResultadoInterfazDto> {
     const companyId = this.dbs.getCompanyId();
     const res: ResultadoInterfazDto = {
       contabilizados: 0,
@@ -1790,7 +1792,7 @@ export class ContabilidadService {
             companyId,
             e.id,
             'factura anulada',
-            todayIso(),
+            fechaOperacion(fecha, 'interfaz contable: factura anulada'),
           );
           res.anulados++;
         },
@@ -1868,9 +1870,11 @@ export class ContabilidadService {
           // (nunca antes de la propia liquidación): así el mayor a una fecha
           // de corte coincide con el auxiliar, que cuenta la liquidación hasta
           // el día de su anulación. Sin liquidación (vencimiento borrado), hoy.
+          // El día UTC de `reversed_at` es deliberado: es el mismo criterio que
+          // la conciliación de cierre (`conciliacion-cierre.service.ts`).
           const anulada = e.anuladaEn
             ? e.anuladaEn.toISOString().slice(0, 10)
-            : todayIso();
+            : fechaOperacion(fecha, 'interfaz contable: vencimiento borrado');
           await this.anularEnTx(
             tx,
             companyId,

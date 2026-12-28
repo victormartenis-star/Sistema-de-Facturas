@@ -14,6 +14,8 @@ import {
   ORIGENES_ASIENTO,
   OrigenAsiento,
   asientoAnularSchema,
+  fechaOperacionSchema,
+  type FechaOperacionInput,
   asientoCreateSchema,
   cuentaCreateSchema,
   cuentaUpdateSchema,
@@ -140,8 +142,11 @@ export class ContabilidadController {
   @Idempotente()
   @Roles(...ROLES_ADMINISTRACION)
   @HttpCode(200)
-  contabilizarPendientes() {
-    return this.service.contabilizarPendientes();
+  contabilizarPendientes(
+    @Body(new ZodValidationPipe(fechaOperacionSchema))
+    body: FechaOperacionInput,
+  ) {
+    return this.service.contabilizarPendientes(body?.fecha);
   }
 
   /* informes */
