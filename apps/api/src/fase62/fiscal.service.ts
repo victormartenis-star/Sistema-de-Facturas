@@ -36,7 +36,7 @@ import {
   plazoSii,
   regimenPorVolumen,
   toCents,
-  todayIso,
+  hoyMadrid,
   type AlertasFiscalesQuery,
   type ApunteFiscal,
   type AsientoLibroIva,
@@ -851,13 +851,13 @@ export class FiscalService {
     clave?: string,
   ) {
     const p = periodoFiscal(periodo);
-    if (p.hasta >= todayIso())
+    if (p.hasta >= hoyMadrid())
       throw noValido(
         'TAX_PERIOD_NOT_ENDED',
         `El periodo ${periodo} todavía no ha terminado`,
       );
     const fecha = d.fechaAsiento ?? p.hasta;
-    if (fecha < p.hasta || fecha > todayIso())
+    if (fecha < p.hasta || fecha > hoyMadrid())
       throw noValido(
         'TAX_ENTRY_DATE_INVALID',
         'El asiento se fecha entre el fin del periodo y hoy',
@@ -1076,7 +1076,7 @@ export class FiscalService {
   ) {
     const version = exigirIfMatchPositivo(ifMatch, 'la declaración');
     const p = periodoFiscal(periodo);
-    if (d.fecha <= p.hasta || d.fecha > todayIso())
+    if (d.fecha <= p.hasta || d.fecha > hoyMadrid())
       throw noValido(
         'TAX_FILING_DATE_INVALID',
         'La presentación es posterior al periodo y no puede ser futura',
@@ -1267,7 +1267,7 @@ export class FiscalService {
     clave?: string,
   ) {
     const version = exigirIfMatchPositivo(ifMatch, 'la declaración');
-    if (d.fecha <= periodoFiscal(periodo).hasta || d.fecha > todayIso())
+    if (d.fecha <= periodoFiscal(periodo).hasta || d.fecha > hoyMadrid())
       throw noValido(
         'TAX_ENTRY_DATE_INVALID',
         'El pago es posterior al periodo y no puede ser futuro',
@@ -1386,7 +1386,7 @@ export class FiscalService {
       companyId,
       libro.map((f) => f.facturaId),
     );
-    const hoy = todayIso();
+    const hoy = hoyMadrid();
     const par = () => ({
       libro: { baseCentimos: 0n, cuotaCentimos: 0n },
       sii: { baseCentimos: 0n, cuotaCentimos: 0n },
@@ -1499,7 +1499,7 @@ export class FiscalService {
         periodicidadIva(periodicidades(r)),
       )) {
         const p = periodoFiscal(codigo);
-        if (p.hasta >= todayIso() || explicados.has(codigo)) continue;
+        if (p.hasta >= hoyMadrid() || explicados.has(codigo)) continue;
         const { contable } = borrador303({
           libro: libro.filter(
             (f) => f.fechaIva >= p.desde && f.fechaIva <= p.hasta,
@@ -1556,7 +1556,7 @@ export class FiscalService {
     );
     // Lo ya preparado avisa aunque no tenga plazo cargado.
     for (const k of ultimas.keys()) if (!plazos.has(k)) plazos.set(k, '');
-    const hoy = todayIso();
+    const hoy = hoyMadrid();
     return [...plazos]
       .map(([k, v]) => {
         const [modelo, periodo] = k.split('|');

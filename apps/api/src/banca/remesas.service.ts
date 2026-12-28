@@ -41,7 +41,7 @@ import {
   remesaSujetaAprobacion,
   remesaCreateSchema,
   secuenciaAdeudo,
-  todayIso,
+  hoyMadrid,
   toCents,
   type EstadoBancoPartida,
   type EstadoPartidaRemesa,
@@ -264,7 +264,7 @@ export class RemesasService {
   async crear(input: RemesaCreateInput): Promise<RemesaDto> {
     const d = remesaCreateSchema.parse(input);
     const companyId = this.dbs.getCompanyId();
-    const hoy = todayIso();
+    const hoy = hoyMadrid();
     if (d.fechaEjecucion < hoy) {
       throw errorBanca(
         'SEPA_DATE_INVALID',
@@ -516,7 +516,7 @@ export class RemesasService {
             secuencia: (p.sequenceType as SecuenciaAdeudo | null) ?? undefined,
           })),
         },
-        todayIso(),
+        hoyMadrid(),
       ),
     );
     const xmlHash = createHash('sha256').update(xml, 'utf8').digest('hex');
@@ -575,7 +575,7 @@ export class RemesasService {
         );
       }
       if (
-        fecha > todayIso() ||
+        fecha > hoyMadrid() ||
         (r.generatedAt && fecha < r.generatedAt.toISOString().slice(0, 10))
       ) {
         throw errorBanca(
@@ -758,7 +758,7 @@ export class RemesasService {
           'Solo se devuelve una partida incluida de una remesa remitida',
         );
       }
-      if (fecha > todayIso() || (r.sentOn && fecha < r.sentOn)) {
+      if (fecha > hoyMadrid() || (r.sentOn && fecha < r.sentOn)) {
         throw errorBanca(
           'SEPA_DATE_INVALID',
           'La devolución no puede ser futura ni anterior al envío',
@@ -934,7 +934,7 @@ export class RemesasService {
     const companyId = this.dbs.getCompanyId();
     const informe = reglaBanca(() => parsePain002(d.xml));
     const huella = createHash('sha256').update(d.xml, 'utf8').digest('hex');
-    const hoy = todayIso();
+    const hoy = hoyMadrid();
     return this.dbs.db.transaction(async (tx) => {
       const r = await this.bloquear(tx, id);
       const [previo] = await tx

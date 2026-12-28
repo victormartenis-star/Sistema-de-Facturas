@@ -6,7 +6,7 @@ import { useRef, useState } from 'react';
 import {
   HORIZONTE_MAX_LIQ_AUTO,
   PAYMENT_INSTRUMENTS,
-  todayIso,
+  hoyMadrid,
   type PaymentInstrument,
   type ReglaLiquidacionAutoCreateInput,
   type ReglaLiquidacionAutoDto,
@@ -52,7 +52,7 @@ export default function LiquidacionAutomaticaPage() {
 
   const [nueva, setNueva] = useState<ReglaLiquidacionAutoCreateInput>(VACIA);
   const [importeMax, setImporteMax] = useState('');
-  const [fecha, setFecha] = useState(todayIso());
+  const [fecha, setFecha] = useState(hoyMadrid());
   const [simulando, setSimulando] = useState<string | null>(null);
   const clave = useRef(nuevoUuid());
   const refrescar = () =>
@@ -134,7 +134,7 @@ export default function LiquidacionAutomaticaPage() {
   };
   const lanzarEjecucion = (r: ReglaLiquidacionAutoDto) => {
     if (!puedeEjecutar || ocupado) return;
-    if (!fecha || fecha > todayIso()) {
+    if (!fecha || fecha > hoyMadrid()) {
       toast('La fecha de ejecución no puede ser futura');
       return;
     }
@@ -289,7 +289,7 @@ export default function LiquidacionAutomaticaPage() {
                   type="date"
                   className={fieldCls}
                   value={fecha}
-                  max={todayIso()}
+                  max={hoyMadrid()}
                   onChange={(ev) => setFecha(ev.target.value)}
                 />
               </label>

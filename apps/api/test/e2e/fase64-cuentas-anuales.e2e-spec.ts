@@ -1109,7 +1109,11 @@ describe('Fase 64 · Cuentas anuales y auditoría externa', () => {
       ejercicio: EJ,
       hasta: '2031-01-15',
     }).expect(201);
-    const leerA = async (instante: string) => {
+    const enInstante = async <T>(
+      instante: string,
+      email: string,
+      accion: (token: string) => Promise<T>,
+    ) => {
       jest.useFakeTimers({
         now: new Date(instante),
         doNotFake: [
@@ -1127,22 +1131,41 @@ describe('Fase 64 · Cuentas anuales y auditoría externa', () => {
       });
       try {
         // Sesión nueva: el token también caduca con el reloj simulado.
-        const { accessToken } = await loginUser(
-          app,
-          con.user.email,
-          'Test1234!',
-        );
-        return await leer(
-          `/auditoria-externa/solicitudes?ejercicio=${EJ}`,
-          accessToken,
-        );
+        const { accessToken } = await loginUser(app, email, 'Test1234!');
+        return await accion(accessToken);
       } finally {
         jest.useRealTimers();
       }
     };
-    expect((await leerA('2031-01-15T22:59:00Z')).status).toBe(200);
+    const consultar = (instante: string) =>
+      enInstante(instante, con.user.email, async (t) => ({
+        lectura: await leer(
+          `/auditoria-externa/solicitudes?ejercicio=${EJ}`,
+          t,
+        ),
+        lista: (await leer('/auditoria-externa/ejercicios', t).expect(200)).body
+          .ejercicios as unknown[],
+      }));
+    const antes = await consultar('2031-01-15T22:59:00Z');
+    expect(antes.lectura.status).toBe(200);
+    expect(antes.lista).toHaveLength(1);
     // 00:01 del 16 en Madrid; en UTC todavía es día 15.
-    problema(await leerA('2031-01-15T23:01:00Z'), 403, 'AUDIT_YEAR_FORBIDDEN');
+    const despues = await consultar('2031-01-15T23:01:00Z');
+    problema(despues.lectura, 403, 'AUDIT_YEAR_FORBIDDEN');
+    expect(despues.lista).toEqual([]);
+    const direccion = await createUserWithRole(app, admin, 'gerente');
+    const alta = await enInstante(
+      '2031-01-15T23:01:00Z',
+      direccion.user.email,
+      async (token) =>
+        await auditoria(
+          'post',
+          'accesos',
+          { usuarioId: con.user.id, ejercicio: EJ - 1, hasta: '2031-01-15' },
+          { token },
+        ),
+    );
+    problema(alta, 422, 'AUDIT_ACCESS_DATE_INVALID');
   });
 
   it('el auditor abre sesión y descarga solo los documentos de sus ejercicios', async () => {

@@ -26,7 +26,7 @@ import {
   liquidacionInteresesPoliza,
   movimientoPolizaSchema,
   toCents,
-  todayIso,
+  hoyMadrid,
   validarConfiguracionLiquidez,
   type AnularMovimientoPolizaInput,
   type ConfiguracionLiquidezDto,
@@ -453,7 +453,7 @@ export class CreditoService {
     tipo: TipoMovimientoPoliza,
     fecha: string,
   ) {
-    if (fecha > todayIso()) {
+    if (fecha > hoyMadrid()) {
       throw errorBanca(
         'CREDIT_MOVEMENT_DATE_INVALID',
         'La fecha del movimiento no puede ser futura',
@@ -681,7 +681,7 @@ export class CreditoService {
         );
       }
       const fecha = d.fecha ?? mov.movementDate;
-      if (fecha < mov.movementDate || fecha > todayIso()) {
+      if (fecha < mov.movementDate || fecha > hoyMadrid()) {
         throw errorBanca(
           'CREDIT_MOVEMENT_DATE_INVALID',
           'La anulación va entre la fecha del movimiento y hoy',

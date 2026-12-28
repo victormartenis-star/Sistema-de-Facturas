@@ -18,6 +18,7 @@ import {
   PAYMENT_INSTRUMENTS,
   PAYMENT_INSTRUMENT_LABELS,
   SETTLEMENT_STATE_LABELS,
+  hoyMadrid,
   type CashflowGrouping,
   type MilestoneDto,
   type PaymentInstrument,
@@ -65,10 +66,6 @@ function CashflowTooltip({
 
 const errText = (e: unknown) =>
   e instanceof Error ? e.message : 'Error inesperado';
-
-function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}
 
 export default function TesoreriaPage() {
   const qc = useQueryClient();
@@ -144,7 +141,7 @@ export default function TesoreriaPage() {
   const report = cashflowQuery.data;
   const milestones = milestonesQuery.data ?? [];
   const overdue = milestones.filter(
-    (m) => m.status === 'previsto' && m.dueDate < todayIso(),
+    (m) => m.status === 'previsto' && m.dueDate < hoyMadrid(),
   );
 
   return (
@@ -395,7 +392,7 @@ export default function TesoreriaPage() {
               <tbody>
                 {milestones.map((m: MilestoneDto) => {
                   const vencido =
-                    m.status === 'previsto' && m.dueDate < todayIso();
+                    m.status === 'previsto' && m.dueDate < hoyMadrid();
                   return (
                     <tr
                       key={m.id}

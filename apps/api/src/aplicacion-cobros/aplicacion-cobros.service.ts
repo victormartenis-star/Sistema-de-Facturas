@@ -31,6 +31,7 @@ import {
   cobroRecibidoDtoSchema,
   proponerAplicacionCobro,
   toCents,
+  hoyMadrid,
   todayIso,
   validarAplicacionCobro,
   type CobroRecibidoCreate,
@@ -453,7 +454,7 @@ export class AplicacionCobrosService {
     clave?: string,
   ): Promise<CobroRecibidoDto> {
     const companyId = this.dbs.getCompanyId();
-    if (d.fecha > todayIso())
+    if (d.fecha > hoyMadrid())
       throw errorCobro(
         'CASH_APP_DATE_IN_FUTURE',
         'La fecha del cobro no puede ser futura',
@@ -928,6 +929,8 @@ export class AplicacionCobrosService {
             'Solo se revierte un cobro aplicado',
           );
         const companyId = c.companyId;
+        // Día UTC, como `reversed_at` en la conciliación de cierre: con el de
+        // Madrid, el mayor y el auxiliar diferirían a fin de mes de madrugada.
         const hoy = todayIso();
         const fecha = hoy < c.receivedOn ? c.receivedOn : hoy;
         const texto = `Reversión de cobro: ${motivo}`.slice(0, 240);

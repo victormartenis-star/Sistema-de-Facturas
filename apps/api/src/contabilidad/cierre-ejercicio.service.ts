@@ -22,7 +22,7 @@ import {
   fromCents,
   toCents,
   centsToNumeric,
-  todayIso,
+  hoyMadrid,
   type AsientoCierrePropuestoDto,
   type AsientosCierreEjercicio,
   type CierreEjercicioDto,
@@ -146,7 +146,7 @@ export class CierreEjercicioService {
     calculo: Calculo,
   ): Promise<{ code: string; message: string }[]> {
     const out: { code: string; message: string }[] = [];
-    if (todayIso() <= `${ejercicio}-12-31`) {
+    if (hoyMadrid() <= `${ejercicio}-12-31`) {
       out.push({
         code: 'FISCAL_YEAR_NOT_ENDED',
         message: `El ejercicio ${ejercicio} aún no ha terminado (31-12-${ejercicio})`,

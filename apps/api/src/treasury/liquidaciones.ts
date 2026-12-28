@@ -18,7 +18,7 @@ import {
   invoiceStatusFromMilestones,
   motivoLiquidacionInvalida,
   toCents,
-  todayIso,
+  hoyMadrid,
   type InvoiceStatus,
   type PaymentInstrument,
 } from '@erp/shared';
@@ -229,7 +229,7 @@ export async function registrarLiquidacion(
     liquidado: vencimiento.settledAmount,
     cantidad: datos.cantidad,
     fecha: datos.fecha,
-    hoy: todayIso(),
+    hoy: hoyMadrid(),
   });
   if (rechazo) {
     throw rechazo.code === 'DUE_ALREADY_SETTLED'

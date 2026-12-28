@@ -21,7 +21,7 @@ import {
   errorAjusteAuditoria,
   jsonCanonico,
   seleccionMuestra,
-  todayIso,
+  hoyMadrid,
   type AvanzarConfirmacionInput,
   type CrearAccesoAuditorInput,
   type CrearAjusteAuditoriaInput,
@@ -657,7 +657,7 @@ export class AuditoriaExternaService {
     extra: Partial<typeof confirmaciones.$inferInsert>;
   }> {
     const fechaEntre = (fecha: string, minima: string) => {
-      if (fecha < minima || fecha > todayIso())
+      if (fecha < minima || fecha > hoyMadrid())
         throw noValido(
           'CONFIRMATION_DATE_INVALID',
           `La fecha debe estar entre ${minima} y hoy`,
@@ -896,7 +896,7 @@ export class AuditoriaExternaService {
             eq(accesos.companyId, companyId),
             eq(accesos.userId, this.dbs.getContext().userId),
             isNull(accesos.revokedAt),
-            gte(accesos.validUntil, todayIso()),
+            gte(accesos.validUntil, hoyMadrid()),
           ),
         )
         .orderBy(asc(accesos.year)),
@@ -916,7 +916,7 @@ export class AuditoriaExternaService {
   }
 
   darAcceso(d: CrearAccesoAuditorInput, clave?: string) {
-    if (d.hasta < todayIso())
+    if (d.hasta < hoyMadrid())
       throw noValido('AUDIT_ACCESS_DATE_INVALID', 'La fecha ya ha pasado');
     return this.escribir(
       'auditor_year_access',

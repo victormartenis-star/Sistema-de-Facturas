@@ -8,6 +8,7 @@ import {
   TIPO_REMESA_LABELS,
   type RemesaDto,
   type TipoRemesa,
+  hoyMadrid,
 } from '@erp/shared';
 import {
   bancaApi,
@@ -32,7 +33,7 @@ import {
   selectCls,
 } from '@/components/ui';
 
-const hoy = () => new Date().toISOString().slice(0, 10);
+const hoy = () => hoyMadrid();
 
 function useRefrescar() {
   const qc = useQueryClient();

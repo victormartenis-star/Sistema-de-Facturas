@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
   crearAccesoAuditorSchema,
-  todayIso,
+  hoyMadrid,
   type AccesoAuditorDto,
   type CrearAccesoAuditorInput,
 } from '@erp/shared';
@@ -57,7 +57,7 @@ export function Accesos({ ejercicio, usuario }: Props64) {
   const situacion = (a: AccesoAuditorDto) =>
     a.revocado
       ? `Revocado: ${a.revocado.motivo}`
-      : a.hasta < todayIso()
+      : a.hasta < hoyMadrid()
         ? 'Caducado'
         : 'Vigente';
   return (

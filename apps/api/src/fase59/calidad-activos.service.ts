@@ -27,7 +27,7 @@ import {
   previsionLiberacion,
   requisitosDeducibilidadDeterioro,
   toCents,
-  todayIso,
+  hoyMadrid,
   type BajaDeterioroInput,
   type DeterioroInput,
   type DeteriorosQuery,
@@ -179,7 +179,7 @@ export class CalidadActivosService {
   }
 
   private exigirFecha(fecha: string, minima?: string) {
-    if (fecha > todayIso())
+    if (fecha > hoyMadrid())
       throw noValido(E.IMPORTE, 'La fecha no puede ser futura');
     if (minima && fecha < minima)
       throw noValido(
@@ -951,7 +951,7 @@ export class CalidadActivosService {
   /* ─────────────────────────── dudoso cobro ─────────────────────────── */
 
   dudosoCobro(q: DudosoCobroQuery) {
-    const fecha = q.fecha ?? todayIso();
+    const fecha = q.fecha ?? hoyMadrid();
     return this.leer(async (tx, companyId) => {
       const r = await tx.execute(sql`
         select f.id, i.invoice_number as factura, c.legal_name as cliente
@@ -1076,7 +1076,7 @@ export class CalidadActivosService {
    * Respeta las obras accesibles del usuario.
    */
   retencionesObra(q: RetencionesObraQuery) {
-    const fecha = q.fecha ?? todayIso();
+    const fecha = q.fecha ?? hoyMadrid();
     return this.leer(async (tx, companyId) => {
       const accesibles = await this.dbs.getObrasAccesibles(tx);
       return this.calcularRetenciones(
@@ -1461,7 +1461,7 @@ export class CalidadActivosService {
       },
       async (tx, companyId, userId) => {
         const { hasta } = limitesTrimestre(d.trimestre);
-        if (hasta > todayIso())
+        if (hasta > hoyMadrid())
           throw noValido(E.IMPORTE, 'El trimestre aún no ha terminado');
         const [ya] = await tx
           .select({ id: assetReviews.id })

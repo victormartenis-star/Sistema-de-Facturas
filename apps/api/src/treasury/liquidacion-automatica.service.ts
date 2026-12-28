@@ -28,7 +28,7 @@ import {
   reglaLiquidacionAutoUpdateSchema,
   seleccionarVencimientosAuto,
   toCents,
-  todayIso,
+  hoyMadrid,
   type EjecucionLiquidacionAutoDto,
   type EjecucionLiquidacionAutoInput,
   type EstadoEjecucionLiqAuto,
@@ -463,7 +463,7 @@ export class LiquidacionAutomaticaService {
   }
 
   private exigirFecha(fecha: string): void {
-    const invalida = fechaEjecucionInvalida(fecha, todayIso());
+    const invalida = fechaEjecucionInvalida(fecha, hoyMadrid());
     if (invalida) {
       throw new UnprocessableEntityException({
         code: invalida.codigo,
