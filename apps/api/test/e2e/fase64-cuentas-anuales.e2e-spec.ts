@@ -26,6 +26,7 @@ import {
   createProject,
   createTestApp,
   createUserWithRole,
+  loginUser,
   registerUser,
 } from './helpers';
 import { resetTestDb, seedCompany } from './reset-db';
@@ -1098,6 +1099,50 @@ describe('Fase 64 · Cuentas anuales y auditoría externa', () => {
       { version: a.version },
     ).expect(201);
     problema(await leer(rutas[0], con.token), 403, 'AUDIT_YEAR_FORBIDDEN');
+  });
+
+  it('el acceso del auditor caduca a medianoche de Madrid, no de UTC', async () => {
+    const con = await createUserWithRole(app, admin, 'auditor');
+    // Enero: Madrid es UTC+1. Solo se simula `Date`; la BD y los timers son reales.
+    await auditoria('post', 'accesos', {
+      usuarioId: con.user.id,
+      ejercicio: EJ,
+      hasta: '2031-01-15',
+    }).expect(201);
+    const leerA = async (instante: string) => {
+      jest.useFakeTimers({
+        now: new Date(instante),
+        doNotFake: [
+          'hrtime',
+          'nextTick',
+          'performance',
+          'queueMicrotask',
+          'setImmediate',
+          'clearImmediate',
+          'setInterval',
+          'clearInterval',
+          'setTimeout',
+          'clearTimeout',
+        ],
+      });
+      try {
+        // Sesión nueva: el token también caduca con el reloj simulado.
+        const { accessToken } = await loginUser(
+          app,
+          con.user.email,
+          'Test1234!',
+        );
+        return await leer(
+          `/auditoria-externa/solicitudes?ejercicio=${EJ}`,
+          accessToken,
+        );
+      } finally {
+        jest.useRealTimers();
+      }
+    };
+    expect((await leerA('2031-01-15T22:59:00Z')).status).toBe(200);
+    // 00:01 del 16 en Madrid; en UTC todavía es día 15.
+    problema(await leerA('2031-01-15T23:01:00Z'), 403, 'AUDIT_YEAR_FORBIDDEN');
   });
 
   it('el auditor abre sesión y descarga solo los documentos de sus ejercicios', async () => {

@@ -34,6 +34,7 @@ import {
   type ReimputarCentrosFacturaInput,
   ROLES_ADMINISTRACION,
   ROLES_INTERNOS,
+  settlementCreateSchema,
 } from '@erp/shared';
 import { Roles } from '../auth/roles';
 import { Idempotente } from '../common/idempotencia/idempotente.decorator';
@@ -186,8 +187,13 @@ export class InvoicesController {
   markPaid(
     @Param('id', ParseUUIDPipe) id: string,
     @VersionEsperada() version?: number,
+    @Body(
+      'justificacionSod',
+      new ZodValidationPipe(settlementCreateSchema.shape.justificacionSod),
+    )
+    justificacionSod?: string | null,
   ) {
-    return this.service.markPaid(id, version);
+    return this.service.markPaid(id, version, justificacionSod);
   }
 
   /**

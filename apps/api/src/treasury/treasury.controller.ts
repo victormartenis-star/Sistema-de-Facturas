@@ -106,8 +106,15 @@ export class TreasuryController {
   @Roles(...ROLES_ADMINISTRACION)
   @Idempotente()
   @HttpCode(204)
-  async pay(@Param('id', ParseUUIDPipe) id: string) {
-    await this.service.setStatus(id, 'pagado');
+  async pay(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(
+      'justificacionSod',
+      new ZodValidationPipe(settlementCreateSchema.shape.justificacionSod),
+    )
+    justificacionSod?: string | null,
+  ) {
+    await this.service.setStatus(id, 'pagado', justificacionSod);
   }
 
   /** Anula todas las liquidaciones vigentes del vencimiento. */

@@ -368,6 +368,38 @@ export class TreasuryService {
   }
 
   /**
+   * Segregación de funciones: quien aprobó la factura de compra no la paga
+   * sin que lo permita la política (bloquear, justificar o auditar).
+   */
+  private async verificarSodPago(
+    tx: Tx,
+    id: string,
+    justificacion?: string | null,
+  ): Promise<void> {
+    const [v] = await tx
+      .select({
+        invoiceId: paymentMilestones.invoiceId,
+        direction: paymentMilestones.direction,
+        numero: invoices.invoiceNumber,
+      })
+      .from(paymentMilestones)
+      .innerJoin(invoices, eq(invoices.id, paymentMilestones.invoiceId))
+      .where(
+        and(
+          eq(paymentMilestones.id, id),
+          eq(paymentMilestones.companyId, this.dbs.getCompanyId()),
+        ),
+      );
+    if (v?.direction !== 'pago') return;
+    await this.grc.verificarAprobadorPaga(
+      tx,
+      [v.invoiceId],
+      { operacion: 'pago_factura', entidadId: id, referencia: v.numero },
+      justificacion,
+    );
+  }
+
+  /**
    * Comprobaciones previas comunes: el vencimiento existe en la empresa, el
    * rol obra solo ve los de sus obras y, para pagar a un proveedor, la
    * homologación PRL lo permite (deshacer siempre se permite).
@@ -483,30 +515,7 @@ export class TreasuryService {
     const data = settlementCreateSchema.parse(input);
     await this.comprobarAcceso(id, true);
     await this.dbs.db.transaction(async (tx) => {
-      // Segregación de funciones: quien aprobó la factura de compra no la
-      // paga sin que lo permita la política (bloquear, justificar o auditar).
-      const [v] = await tx
-        .select({
-          invoiceId: paymentMilestones.invoiceId,
-          direction: paymentMilestones.direction,
-          numero: invoices.invoiceNumber,
-        })
-        .from(paymentMilestones)
-        .innerJoin(invoices, eq(invoices.id, paymentMilestones.invoiceId))
-        .where(
-          and(
-            eq(paymentMilestones.id, id),
-            eq(paymentMilestones.companyId, this.dbs.getCompanyId()),
-          ),
-        );
-      if (v?.direction === 'pago') {
-        await this.grc.verificarAprobadorPaga(
-          tx,
-          [v.invoiceId],
-          { operacion: 'pago_factura', entidadId: id, referencia: v.numero },
-          data.justificacionSod,
-        );
-      }
+      await this.verificarSodPago(tx, id, data.justificacionSod);
       await registrarLiquidacion(
         this.contexto(tx),
         id,
@@ -650,7 +659,11 @@ export class TreasuryService {
    *  - `previsto` (reabrir): anula todas las liquidaciones vigentes.
    * 409 `DUE_ALREADY_IN_STATE` si ya está liquidado del todo o sin nada liquidado.
    */
-  async setStatus(id: string, status: MilestoneStatus): Promise<void> {
+  async setStatus(
+    id: string,
+    status: MilestoneStatus,
+    justificacionSod?: string | null,
+  ): Promise<void> {
     const row = await this.comprobarAcceso(id, status === 'pagado');
     const sinLiquidar = toCents(row.settledAmount) === 0n;
     if (
@@ -665,6 +678,7 @@ export class TreasuryService {
     await this.dbs.db.transaction(async (tx) => {
       const ctx = this.contexto(tx);
       if (status === 'pagado') {
+        await this.verificarSodPago(tx, id, justificacionSod);
         await liquidarPendiente(ctx, id, { fecha: todayIso() });
       } else {
         await anularTodas(ctx, id, 'Reapertura del vencimiento');

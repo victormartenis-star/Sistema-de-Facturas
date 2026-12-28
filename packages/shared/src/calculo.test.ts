@@ -11,6 +11,7 @@ import {
   computeRetention,
   computeVatBreakdown,
   daysBetween,
+  hoyMadrid,
   payableAmount,
   planMilestones,
   planRectificationMilestones,
@@ -282,6 +283,23 @@ describe('fechas', () => {
 
   it('startOfMonth devuelve el día 1', () => {
     expect(startOfMonth('2026-03-31')).toBe('2026-03-01');
+  });
+
+  it('hoyMadrid usa el día de Madrid, no el de UTC (invierno, UTC+1)', () => {
+    // 23:30 UTC del 31-dic = 00:30 del 1-ene en Madrid: cambia hasta el ejercicio.
+    expect(hoyMadrid(new Date('2026-12-31T23:30:00Z'))).toBe('2027-01-01');
+    expect(hoyMadrid(new Date('2026-12-31T22:30:00Z'))).toBe('2026-12-31');
+  });
+
+  it('hoyMadrid usa el día de Madrid, no el de UTC (verano, UTC+2)', () => {
+    expect(hoyMadrid(new Date('2026-06-30T22:30:00Z'))).toBe('2026-07-01');
+    expect(hoyMadrid(new Date('2026-06-30T21:30:00Z'))).toBe('2026-06-30');
+  });
+
+  it('hoyMadrid no depende de la TZ del proceso', () => {
+    const t = new Date('2026-03-29T00:30:00Z'); // día del cambio de hora
+    expect(hoyMadrid(t)).toBe('2026-03-29');
+    expect(hoyMadrid(t)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 });
 

@@ -8,6 +8,7 @@ import { EFacturaService } from './efactura.service';
 import { FacturacionElectronicaController } from './facturacion-electronica.controller';
 import { FacturaeSigningService } from './facturae-signing.service';
 import { FacturaeService } from './facturae.service';
+import { GrcModule } from '../grc/grc.module';
 import { InvoicesController } from './invoices.controller';
 import { InvoicesService } from './invoices.service';
 import { RegistrosFiscalesService } from './registros-fiscales.service';
@@ -18,6 +19,7 @@ import { VerifactuSubmissionService } from './verifactu-submission.service';
     ComplianceModule,
     ProveedoresModule,
     AprobacionesModule,
+    GrcModule,
     ContabilidadModule,
     PlanCostesModule,
   ],

@@ -79,16 +79,24 @@ export function registrarTesoreria(server: McpServer) {
       title: 'Marcar vencimiento como pagado',
       description:
         'Liquida TODO el saldo pendiente de un vencimiento con fecha de hoy. ' +
-        'Para cobros o pagos parciales usa registrar_cobro_pago.',
-      inputSchema: { id: z.string().uuid().describe('Identificador') },
+        'Para cobros o pagos parciales usa registrar_cobro_pago. Si quien ' +
+        'paga aprobó la factura de compra puede responder SOD_CONFLICT o ' +
+        'SOD_JUSTIFICATION_REQUIRED (envía justificacionSod).',
+      inputSchema: {
+        id: z.string().uuid().describe('Identificador'),
+        justificacionSod: settlementCreateSchema.shape.justificacionSod,
+      },
       annotations: { readOnlyHint: false, idempotentHint: true },
     },
-    async ({ id }) =>
+    async ({ id, justificacionSod }) =>
       ejecutar(async () => {
         // Responde 204 sin cuerpo; se devuelve una confirmacion explicita para
         // que el modelo no interprete el vacio como un fallo.
         await pedir<void>(`/treasury/milestones/${id}/pagar`, {
           method: 'POST',
+          ...(justificacionSod && {
+            body: JSON.stringify({ justificacionSod }),
+          }),
         });
         return { ok: true, id, estado: 'pagado' };
       }),

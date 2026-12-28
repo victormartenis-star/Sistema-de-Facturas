@@ -13,7 +13,7 @@ import {
   type DbOrTx,
   type Tx,
 } from '@erp/db';
-import { todayIso } from '@erp/shared';
+import { hoyMadrid, todayIso } from '@erp/shared';
 import type { AuditService } from '../audit/audit.service';
 import { claveBloqueoEjercicio } from '../contabilidad/contabilidad.service';
 import type { DbService } from '../db/db.service';
@@ -52,7 +52,7 @@ export async function exigirEjercicio(
         eq(accesos.userId, userId),
         eq(accesos.year, ejercicio),
         isNull(accesos.revokedAt),
-        gte(accesos.validUntil, todayIso()),
+        gte(accesos.validUntil, hoyMadrid()),
       ),
     );
   if (!a)

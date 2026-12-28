@@ -114,6 +114,7 @@ import {
 } from '../common/idempotencia/idempotencia-transaccional';
 import { PlanCostesService } from '../plan-costes/plan-costes.service';
 import { DbService } from '../db/db.service';
+import { GrcService } from '../grc/grc.service';
 import { liquidarPendiente } from '../treasury/liquidaciones';
 import {
   cuadreDeFactura,
@@ -171,6 +172,7 @@ export class InvoicesService {
     private readonly aprobaciones: AprobacionesService,
     private readonly contabilidad: ContabilidadService,
     private readonly planCostes: PlanCostesService,
+    private readonly grc: GrcService,
   ) {}
 
   async list(
@@ -1466,7 +1468,11 @@ export class InvoicesService {
   }
 
   /** Marca la factura como pagada/cobrada y liquida sus vencimientos. */
-  async markPaid(id: string, versionEsperada?: number): Promise<InvoiceDto> {
+  async markPaid(
+    id: string,
+    versionEsperada?: number,
+    justificacionSod?: string | null,
+  ): Promise<InvoiceDto> {
     const { invoice } = await this.findWithContact(id);
     verificarVersion(invoice.version, versionEsperada);
     if (invoice.status !== 'aprobada') {
@@ -1484,6 +1490,21 @@ export class InvoicesService {
       );
     }
     await this.dbs.db.transaction(async (tx) => {
+      // Segregación de funciones, como al liquidar desde tesorería. Va antes
+      // de bloquear nada: el rechazo se audita en otra transacción, y así las
+      // dos vías de pago toman los bloqueos en el mismo orden.
+      if (invoice.kind === 'compra') {
+        await this.grc.verificarAprobadorPaga(
+          tx,
+          [id],
+          {
+            operacion: 'pago_factura',
+            entidadId: id,
+            referencia: invoice.invoiceNumber,
+          },
+          justificacionSod,
+        );
+      }
       // Bloqueo y revalidación: si una anulación concurrente ganó, 409.
       const [actual] = await tx
         .select({ status: invoices.status, version: invoices.version })
