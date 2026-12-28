@@ -41,7 +41,9 @@ import { useAvisarError, useToast } from '@/components/toast';
 import { useClaveIntento } from '@/lib/clave-intento';
 import { InvoiceFormModal } from '@/components/invoice-form-modal';
 import { InvoiceRectifyModal } from '@/components/invoice-rectify-modal';
+import { JustificacionSodDialog } from '@/components/justificacion-sod-dialog';
 import { ReasonDialog } from '@/components/reason-dialog';
+import { pideJustificacionSod } from '@/lib/api-error';
 import { TrazabilidadFiscal } from '@/components/trazabilidad-fiscal';
 import {
   IconCheck,
@@ -531,13 +533,20 @@ export default function FacturasPage() {
     onError: (e) => toast(errText(e), 'error'),
   });
 
+  /** Factura o vencimiento cuyo pago pide justificación (SoD). */
+  const [porJustificar, setPorJustificar] = useState<string | null>(null);
   const payMutation = useMutation({
-    mutationFn: (id: string) => invoicesApi.markPaid(id),
+    mutationFn: (p: { id: string; justificacionSod?: string }) =>
+      invoicesApi.markPaid(p.id, p.justificacionSod),
     onSuccess: () => {
       toast('Factura liquidada');
+      setPorJustificar(null);
       invalidate();
     },
-    onError: (e) => toast(errText(e), 'error'),
+    onError: (e, p) =>
+      pideJustificacionSod(e)
+        ? setPorJustificar(p.id)
+        : toast(errText(e), 'error'),
   });
 
   const cancelMutation = useMutation({
@@ -816,7 +825,7 @@ export default function FacturasPage() {
               <>
                 {can('cambiarEstado', 'factura') && (
                   <button
-                    onClick={() => payMutation.mutate(inv.id)}
+                    onClick={() => payMutation.mutate({ id: inv.id })}
                     className="rounded-md px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50"
                   >
                     {kind === 'compra' ? 'Pagar' : 'Cobrar'}
@@ -885,6 +894,15 @@ export default function FacturasPage() {
           cancelTarget && cancelMutation.mutate({ id: cancelTarget.id, motivo })
         }
         onCancel={() => setCancelTarget(null)}
+      />
+      <JustificacionSodDialog
+        open={porJustificar !== null}
+        loading={payMutation.isPending}
+        onConfirm={(justificacionSod) =>
+          porJustificar &&
+          payMutation.mutate({ id: porJustificar, justificacionSod })
+        }
+        onCancel={() => setPorJustificar(null)}
       />
       <InvoiceRectifyModal
         open={rectifyTarget !== null}

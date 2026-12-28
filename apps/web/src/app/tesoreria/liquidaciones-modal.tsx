@@ -12,8 +12,9 @@ import {
   type SettlementDto,
 } from '@erp/shared';
 import { formatDate, formatEur, treasuryApi } from '@/lib/api';
-import { nuevoUuid } from '@/lib/api-error';
+import { nuevoUuid, pideJustificacionSod } from '@/lib/api-error';
 import { Autorizado } from '@/components/autorizado';
+import { MOTIVO_MAX, MOTIVO_MIN } from '@/components/reason-dialog';
 import { useAvisarError, useToast } from '@/components/toast';
 import {
   ErrorBanner,
@@ -57,6 +58,8 @@ export function LiquidacionesModal({
   const [referencia, setReferencia] = useState('');
   const [anulando, setAnulando] = useState<SettlementDto | null>(null);
   const [motivo, setMotivo] = useState('');
+  /** Justificación SoD; `null` mientras la API no la pida. */
+  const [justificacion, setJustificacion] = useState<string | null>(null);
   const clave = useRef<string>(nuevoUuid());
 
   const detalle = useQuery({
@@ -80,6 +83,7 @@ export function LiquidacionesModal({
   if (firma !== null && firma !== firmaPropuesta) {
     setFirmaPropuesta(firma);
     setImporte(Math.abs(d!.pendingAmount).toFixed(2));
+    setJustificacion(null);
   }
 
   const refrescar = () => {
@@ -100,6 +104,7 @@ export function LiquidacionesModal({
           bankAccountId: cuenta || null,
           paymentInstrument: instrumento || undefined,
           referencia: referencia.trim() || null,
+          justificacionSod: justificacion?.trim(),
         },
         d!.version,
         clave.current,
@@ -114,7 +119,12 @@ export function LiquidacionesModal({
       );
       refrescar();
     },
-    onError: (e) => avisarError(e, refrescar),
+    onError: (e) => {
+      if (!pideJustificacionSod(e)) return avisarError(e, refrescar);
+      // Con justificación es otro contenido: lleva su propia clave.
+      clave.current = nuevoUuid();
+      setJustificacion('');
+    },
   });
 
   const anular = useMutation({
@@ -401,6 +411,24 @@ export function LiquidacionesModal({
                       placeholder="Nº de transferencia, pagaré…"
                     />
                   </div>
+                  {justificacion !== null && (
+                    <div className="sm:col-span-2">
+                      <label className={labelCls} htmlFor="liq-justificacion">
+                        Justificación: aprobaste esta factura y también la pagas
+                      </label>
+                      <input
+                        id="liq-justificacion"
+                        className={fieldCls}
+                        value={justificacion}
+                        minLength={MOTIVO_MIN}
+                        maxLength={MOTIVO_MAX}
+                        onChange={(e) => setJustificacion(e.target.value)}
+                        placeholder="Queda en la auditoría"
+                        autoFocus
+                        required
+                      />
+                    </div>
+                  )}
                 </div>
                 {error && (
                   <p className="mt-2 text-xs text-red-700">{error.message}</p>

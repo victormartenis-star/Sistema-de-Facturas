@@ -1773,9 +1773,12 @@ export const invoicesApi = {
       method: 'POST',
       headers: idempotencyKey(nuevoUuid()),
     }),
-  markPaid: (id: string) =>
+  markPaid: (id: string, justificacionSod?: string) =>
     request<InvoiceDto>(`/invoices/${id}/pagar`, {
       method: 'POST',
+      ...(justificacionSod && {
+        body: JSON.stringify({ justificacionSod }),
+      }),
       headers: idempotencyKey(nuevoUuid()),
     }),
   /**
@@ -2341,9 +2344,12 @@ export const treasuryApi = {
         headers: { ...ifMatch(version), ...idempotencyKey(nuevoUuid()) },
       },
     ),
-  pay: (id: string) =>
+  pay: (id: string, justificacionSod?: string) =>
     request<void>(`/treasury/milestones/${id}/pagar`, {
       method: 'POST',
+      ...(justificacionSod && {
+        body: JSON.stringify({ justificacionSod }),
+      }),
       headers: idempotencyKey(nuevoUuid()),
     }),
   reopen: (id: string) =>

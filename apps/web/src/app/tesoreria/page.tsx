@@ -23,7 +23,9 @@ import {
   type PaymentInstrument,
 } from '@erp/shared';
 import { formatDate, formatEur, treasuryApi } from '@/lib/api';
+import { JustificacionSodDialog } from '@/components/justificacion-sod-dialog';
 import { useToast } from '@/components/toast';
+import { pideJustificacionSod } from '@/lib/api-error';
 import { Autorizado } from '@/components/autorizado';
 import {
   IconAlertTriangle,
@@ -102,13 +104,20 @@ export default function TesoreriaPage() {
     qc.invalidateQueries({ queryKey: ['crossed-maturities'] });
   };
 
+  /** Factura o vencimiento cuyo pago pide justificación (SoD). */
+  const [porJustificar, setPorJustificar] = useState<string | null>(null);
   const payMutation = useMutation({
-    mutationFn: (id: string) => treasuryApi.pay(id),
+    mutationFn: (p: { id: string; justificacionSod?: string }) =>
+      treasuryApi.pay(p.id, p.justificacionSod),
     onSuccess: () => {
       toast('Vencimiento liquidado');
+      setPorJustificar(null);
       invalidate();
     },
-    onError: (e) => toast(errText(e), 'error'),
+    onError: (e, p) =>
+      pideJustificacionSod(e)
+        ? setPorJustificar(p.id)
+        : toast(errText(e), 'error'),
   });
 
   const reopenMutation = useMutation({
@@ -478,7 +487,7 @@ export default function TesoreriaPage() {
                         <Autorizado accion="cambiarEstado">
                           {m.status === 'previsto' ? (
                             <button
-                              onClick={() => payMutation.mutate(m.id)}
+                              onClick={() => payMutation.mutate({ id: m.id })}
                               disabled={payMutation.isPending}
                               title="Liquida todo el saldo pendiente con fecha de hoy"
                               className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-emerald-600 hover:bg-emerald-50 disabled:opacity-50"
@@ -508,6 +517,15 @@ export default function TesoreriaPage() {
           </div>
         )}
       </section>
+      <JustificacionSodDialog
+        open={porJustificar !== null}
+        loading={payMutation.isPending}
+        onConfirm={(justificacionSod) =>
+          porJustificar &&
+          payMutation.mutate({ id: porJustificar, justificacionSod })
+        }
+        onCancel={() => setPorJustificar(null)}
+      />
       <LiquidacionesModal
         vencimiento={detalle}
         onClose={() => setDetalle(null)}

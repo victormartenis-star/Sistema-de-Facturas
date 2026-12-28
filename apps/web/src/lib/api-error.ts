@@ -143,3 +143,9 @@ export function ifMatch(version?: number | null): Record<string, string> {
     ? { 'If-Match': `"${version}"` }
     : {};
 }
+
+/** La política SoD deja pagar a quien aprobó la factura solo si lo justifica. */
+export const pideJustificacionSod = (e: unknown): boolean =>
+  e instanceof ApiError &&
+  e.status === 422 &&
+  e.code === 'SOD_JUSTIFICATION_REQUIRED';

@@ -9,6 +9,7 @@ import {
   idempotencyKey,
   ifMatch,
   nuevoUuid,
+  pideJustificacionSod,
   refSoporte,
 } from './api-error';
 
@@ -202,5 +203,20 @@ describe('errorDeRespuesta con códigos de dominio (RFC 7807)', () => {
     });
     expect(e.message).toBe('La obra no tiene importe de contrato');
     expect(e.message).not.toBe(MENSAJE_CONFLICTO_VERSION);
+  });
+});
+
+describe('pideJustificacionSod', () => {
+  it('solo el 422 de la política «justificar» abre la petición de motivo', () => {
+    const e = (status: number, code: string) =>
+      new ApiError('x', status, [], code);
+    expect(pideJustificacionSod(e(422, 'SOD_JUSTIFICATION_REQUIRED'))).toBe(
+      true,
+    );
+    expect(pideJustificacionSod(e(403, 'SOD_CONFLICT'))).toBe(false);
+    expect(pideJustificacionSod(e(422, 'SETTLEMENT_AMOUNT_INVALID'))).toBe(
+      false,
+    );
+    expect(pideJustificacionSod(new Error('red'))).toBe(false);
   });
 });
