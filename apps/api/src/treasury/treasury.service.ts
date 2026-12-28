@@ -58,7 +58,9 @@ import {
   bankAccountCreateSchema,
   bankAccountUpdateSchema,
   hasAllowedProject,
-  round2,
+  fromCents,
+  sumCents,
+  sumarImportes,
   setPaymentInstrumentSchema,
   startOfMonth,
   startOfWeek,
@@ -624,7 +626,7 @@ export class TreasuryService {
     });
 
     const group = (rows: MilestoneDto[]): MaturityGroupDto => ({
-      total: round2(rows.reduce((s, r) => s + r.pendingAmount, 0)),
+      total: sumarImportes(rows.map((r) => r.pendingAmount)),
       items: rows,
     });
 
@@ -711,38 +713,38 @@ export class TreasuryService {
         : (iso: string) => addDays(iso, 7);
 
     // Construye todos los periodos del horizonte, aunque estén vacíos
-    const totals = new Map<string, { cobros: number; pagos: number }>();
+    // En céntimos: el saldo acumulado no arrastra error de coma flotante.
+    const totals = new Map<string, { cobros: bigint; pagos: bigint }>();
     for (let cursor = keyOf(start); cursor <= end; cursor = step(cursor)) {
-      totals.set(cursor, { cobros: 0, pagos: 0 });
+      totals.set(cursor, { cobros: 0n, pagos: 0n });
     }
     for (const item of items) {
       const key = keyOf(item.dueDate);
-      const bucket = totals.get(key) ?? { cobros: 0, pagos: 0 };
+      const bucket = totals.get(key) ?? { cobros: 0n, pagos: 0n };
       // Solo el saldo vivo: lo ya cobrado o pagado en parte no vuelve a contar.
-      if (item.direction === 'cobro') bucket.cobros += item.pendingAmount;
-      else bucket.pagos += item.pendingAmount;
+      if (item.direction === 'cobro')
+        bucket.cobros += toCents(item.pendingAmount);
+      else bucket.pagos += toCents(item.pendingAmount);
       totals.set(key, bucket);
     }
 
     const saldoInicial = await this.bankBalance();
-    let saldo = saldoInicial;
+    let saldo = toCents(saldoInicial);
     let alertas = 0;
     const buckets: CashflowBucketDto[] = [...totals.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([periodStart, t]) => {
-        const cobros = round2(t.cobros);
-        const pagos = round2(t.pagos);
-        const neto = round2(cobros - pagos);
-        saldo = round2(saldo + neto);
-        const tension = saldo < 0;
+        const neto = t.cobros - t.pagos;
+        saldo += neto;
+        const tension = saldo < 0n;
         if (tension) alertas += 1;
         return {
           periodStart,
           label: bucketLabel(periodStart, groupBy),
-          cobros,
-          pagos,
-          neto,
-          saldoAcumulado: saldo,
+          cobros: fromCents(t.cobros),
+          pagos: fromCents(t.pagos),
+          neto: fromCents(neto),
+          saldoAcumulado: fromCents(saldo),
           tension,
         };
       });
@@ -752,10 +754,10 @@ export class TreasuryService {
       to: end,
       groupBy,
       buckets,
-      totalCobros: round2(buckets.reduce((s, b) => s + b.cobros, 0)),
-      totalPagos: round2(buckets.reduce((s, b) => s + b.pagos, 0)),
+      totalCobros: sumarImportes(buckets.map((b) => b.cobros)),
+      totalPagos: sumarImportes(buckets.map((b) => b.pagos)),
       saldoInicial,
-      saldoFinal: saldo,
+      saldoFinal: fromCents(saldo),
       alertas,
     };
   }
@@ -799,7 +801,7 @@ export class TreasuryService {
           isNull(bankAccounts.deletedAt),
         ),
       );
-    return round2(rows.reduce((sum, r) => sum + Number(r.currentBalance), 0));
+    return fromCents(sumCents(rows.map((r) => toCents(r.currentBalance))));
   }
 
   /** IDs de factura con al menos una línea imputada a una de las obras dadas. */

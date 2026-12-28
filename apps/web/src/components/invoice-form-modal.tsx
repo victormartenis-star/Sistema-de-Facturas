@@ -5,6 +5,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { crearGuardaEnvio } from '@/lib/envio-unico';
 import {
   ISP_LEGEND,
+  computeInvoiceAmounts,
+  payableAmount,
+  sumarImportes,
   type CategoryDto,
   type CentroCosteDto,
   type InvoiceCreateInput,
@@ -50,7 +53,19 @@ const EMPTY_LINE: LineState = {
 };
 
 const num = (s: string) => Number(s.replace(',', '.')) || 0;
-const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Totales de la vista previa; un importe fuera de rango deja la vista a cero en lugar de romper el formulario. */
+function importesPrevios(
+  lines: { baseAmount: number; vatPct: number }[],
+  isp: boolean,
+  retentionPct: number,
+) {
+  try {
+    return computeInvoiceAmounts(lines, isp, retentionPct);
+  } catch {
+    return { baseAmount: 0, vatAmount: 0, totalAmount: 0, retentionAmount: 0 };
+  }
+}
 
 function LineRow({
   line,
@@ -400,22 +415,26 @@ export function InvoiceFormModal({
     }
   }, [open, invoice]);
 
-  const base = round2(lines.reduce((s, l) => s + num(l.baseAmount), 0));
-  const vat = isp
-    ? 0
-    : round2(
-        lines.reduce(
-          (s, l) => s + (num(l.baseAmount) * num(l.vatPct)) / 100,
-          0,
-        ),
-      );
-  const total = round2(base + vat);
-  const retention = round2((base * num(retentionPct)) / 100);
+  // Mismo cálculo que la API (céntimos, cuota por tipo de IVA): la vista
+  // previa no puede descuadrar 0,01 € con lo que se guarda.
+  const {
+    baseAmount: base,
+    vatAmount: vat,
+    totalAmount: total,
+    retentionAmount: retention,
+  } = importesPrevios(
+    lines.map((l) => ({
+      baseAmount: num(l.baseAmount),
+      vatPct: num(l.vatPct),
+    })),
+    isp,
+    num(retentionPct),
+  );
 
-  const notesTotal = round2(
+  const notesTotal = sumarImportes(
     availableNotes
       .filter((n) => selectedNotes.includes(n.id))
-      .reduce((s, n) => s + n.amount, 0),
+      .map((n) => n.amount),
   );
   const matched = Math.abs(notesTotal - base) <= 0.01;
 
@@ -666,7 +685,7 @@ export function InvoiceFormModal({
                   {formatEur(base)}
                   {matched
                     ? ' — cuadra'
-                    : ` — descuadre de ${formatEur(round2(notesTotal - base))}`}
+                    : ` — descuadre de ${formatEur(sumarImportes([notesTotal, -base]))}`}
                 </div>
               </>
             )}
@@ -706,7 +725,7 @@ export function InvoiceFormModal({
           <div>
             <p className="text-xs text-gray-500">Líquido vencimiento</p>
             <p className="font-semibold tabular-nums">
-              {formatEur(round2(total - retention))}
+              {formatEur(payableAmount(total, retention))}
             </p>
           </div>
         </div>

@@ -79,3 +79,15 @@ describe('canEditChangeOrder / canResolveChangeOrder', () => {
     expect(canResolveChangeOrder('aprobado')).toBe(false);
   });
 });
+
+describe('importes de orden de cambio en céntimos', () => {
+  it('cantidad × precio redondea half-up (1,15 × 3,5 = 4,025 → 4,03)', () => {
+    expect(computeLineaImporte(3.5, 1.15)).toBe(4.03);
+  });
+
+  it('el total suma sin ruido de coma flotante', () => {
+    expect(computeChangeOrderTotal([{ importe: 0.1 }, { importe: 0.2 }])).toBe(
+      0.3,
+    );
+  });
+});

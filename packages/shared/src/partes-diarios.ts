@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { round2 } from './calculo';
+import { fromCents, lineAmountCents, mulDivRound, toScaled } from './dinero';
 
 /**
  * Partes de trabajo diario: personal y maquinaria (Fase 10).
@@ -176,10 +176,11 @@ export function computePartePersonalCost(input: {
   ordinaryRate: number;
   overtimeRate: number;
 }): number {
-  return round2(
-    input.ordinaryHours * input.ordinaryRate +
-      input.overtimeHours * input.overtimeRate,
-  );
+  // Productos exactos a escala 8 y un solo redondeo half-up al céntimo.
+  const exacto =
+    toScaled(input.ordinaryHours, 4) * toScaled(input.ordinaryRate, 4) +
+    toScaled(input.overtimeHours, 4) * toScaled(input.overtimeRate, 4);
+  return fromCents(mulDivRound(exacto, 1n, 1_000_000n));
 }
 
 /** Coste de un parte de maquinaria: horas de uso × tarifa horaria. */
@@ -187,5 +188,5 @@ export function computeParteMaquinariaCost(input: {
   hoursUsed: number;
   hourlyRate: number;
 }): number {
-  return round2(input.hoursUsed * input.hourlyRate);
+  return fromCents(lineAmountCents(input.hourlyRate, input.hoursUsed));
 }

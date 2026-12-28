@@ -41,7 +41,7 @@ import {
   pendingToDeliver,
   purchaseOrderCreateSchema,
   purchaseOrderUpdateSchema,
-  round2,
+  sumarImportes,
   toCents,
   todayIso,
   traceabilityReading,
@@ -469,9 +469,10 @@ export class PurchaseOrdersService {
         });
       }
       const delivered = (await this.deliveredByOrder([id], tx)).get(id);
-      const pending = round2(
-        (delivered?.deliveredAmount ?? 0) - (delivered?.invoicedAmount ?? 0),
-      );
+      const pending = sumarImportes([
+        delivered?.deliveredAmount ?? 0,
+        -(delivered?.invoicedAmount ?? 0),
+      ]);
       if (pending > 0) {
         throw new ConflictException({
           code: 'PURCHASE_ORDER_NOT_CLOSABLE',
@@ -654,7 +655,10 @@ export class PurchaseOrdersService {
     const rows: TraceabilityRowDto[] = orders
       .filter((o) => o.status !== 'anulado')
       .map((o) => {
-        const accrualAmount = round2(o.deliveredAmount - o.invoicedAmount);
+        const accrualAmount = sumarImportes([
+          o.deliveredAmount,
+          -o.invoicedAmount,
+        ]);
         const base = {
           // Una hoja de servicios aceptada es la «entrega» de un servicio.
           hasDeliveryNote:
@@ -677,7 +681,7 @@ export class PurchaseOrdersService {
       });
 
     const sum = (pick: (r: TraceabilityRowDto) => number) =>
-      round2(rows.reduce((s, r) => s + pick(r), 0));
+      sumarImportes(rows.map(pick));
 
     const project = orders[0];
     return {
@@ -813,7 +817,7 @@ export class PurchaseOrdersService {
       servicePendingAmount: delivered?.servicePendingAmount ?? 0,
       invoicedAmount,
       pendingToDeliver: pendingToDeliver(amount, deliveredAmount),
-      pendingToInvoice: round2(deliveredAmount - invoicedAmount),
+      pendingToInvoice: sumarImportes([deliveredAmount, -invoicedAmount]),
       deliveryNoteCount: delivered?.count ?? 0,
       notes: order.notes,
       createdAt: order.createdAt.toISOString(),

@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { round2 } from './calculo';
+import { round2, sumarImportes } from './calculo';
+import { fromCents, lineAmountCents, toCents } from './dinero';
 
 /**
  * Comparativos de ofertas y adjudicación de subcontratas (Fase 10).
@@ -184,12 +185,12 @@ export interface ComparativoMatrizDto {
 
 /** Importe de una línea de oferta: precio unitario × medición. */
 export function computeLineTotal(unitPrice: number, quantity: number): number {
-  return round2(unitPrice * quantity);
+  return fromCents(lineAmountCents(unitPrice, quantity));
 }
 
 /** Importe total de una oferta: suma de sus líneas. */
 export function computeOfertaTotal(lineTotals: number[]): number {
-  return round2(lineTotals.reduce((sum, v) => sum + v, 0));
+  return sumarImportes(lineTotals);
 }
 
 /** Desviación de una oferta frente al precio objetivo (presupuesto de la fase). */
@@ -197,7 +198,7 @@ export function computeDeviationVsTarget(
   offerTotal: number,
   targetTotal: number,
 ): { deviation: number; deviationPct: number | null } {
-  const deviation = round2(offerTotal - targetTotal);
+  const deviation = fromCents(toCents(offerTotal) - toCents(targetTotal));
   return {
     deviation,
     deviationPct:
@@ -340,8 +341,8 @@ export function computeSavingsOpportunities(
         minContactId: cheapest.contactId,
         minContactName: cheapest.contactName,
         overpayPct,
-        potentialSavingsAmount: round2(
-          (paid.unitPrice - cheapest.unitPrice) * paid.quantity,
+        potentialSavingsAmount: fromCents(
+          lineAmountCents(paid.unitPrice - cheapest.unitPrice, paid.quantity),
         ),
       });
     }

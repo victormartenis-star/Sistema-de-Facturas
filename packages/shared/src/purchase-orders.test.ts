@@ -199,3 +199,23 @@ describe('lectura del cuadro de trazabilidad', () => {
     ).toContain('riesgo de plazo');
   });
 });
+
+describe('importes de pedido en céntimos', () => {
+  const nota = (noteAmount: number) => ({
+    orderNumber: 'OBR-001-PED-0001',
+    orderStatus: 'emitido' as const,
+    orderAmount: 0.3,
+    alreadyDelivered: 0.1,
+    noteAmount,
+  });
+
+  it('el exceso tolera un céntimo exacto y bloquea desde dos', () => {
+    expect(deliveryNoteBlockReason(nota(0.21))).toBeNull();
+    expect(deliveryNoteBlockReason(nota(0.22))).toContain('exceso 0.02 €');
+  });
+
+  it('pendingToDeliver resta en céntimos y nunca es negativo', () => {
+    expect(pendingToDeliver(0.3, 0.1)).toBe(0.2);
+    expect(pendingToDeliver(100, 100.01)).toBe(0);
+  });
+});

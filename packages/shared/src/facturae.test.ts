@@ -14,6 +14,7 @@ import {
   type FacturaeInvoiceInput,
   type FacturaeReasonCode,
 } from './facturae';
+import { computeVatBreakdown } from './calculo';
 import { ISP_LEGEND } from './invoices';
 import {
   FACTURAE_XSD_FILE,
@@ -137,6 +138,63 @@ describe('buildFacturaeXml', () => {
     // Base agregada del 21%: 500 + 300 = 800
     expect(xml).toContain(
       '<TaxableBase><TotalAmount>800.00</TotalAmount></TaxableBase>',
+    );
+  });
+
+  it('la cuota por tipo cuadra al céntimo con computeVatBreakdown (medio céntimo)', () => {
+    const lines = [
+      { description: 'A', baseAmount: 10.05, vatPct: 10 },
+      { description: 'B', baseAmount: 2.5, vatPct: 21 },
+    ];
+    const vb = computeVatBreakdown(lines, false);
+    const xml = buildFacturaeXml(
+      baseInput({
+        lines,
+        baseAmount: vb.baseAmount,
+        vatAmount: vb.vatAmount,
+        totalAmount: vb.totalAmount,
+        retentionAmount: 0,
+        retentionPct: 0,
+      }),
+    );
+    // 10,05 × 10 % = 1,005 → 1,01 (con coma flotante salía 1,00).
+    expect(vb.groups.find((g) => g.vatPct === 10)?.vatAmount).toBe(1.01);
+    expect(xml).toContain(
+      '<TaxRate>10.00</TaxRate>\n          <TaxableBase><TotalAmount>10.05</TotalAmount></TaxableBase>\n          <TaxAmount><TotalAmount>1.01</TotalAmount></TaxAmount>',
+    );
+    // La suma de cuotas de cabecera es la cuota total guardada.
+    const cuotas = [
+      ...xml
+        .split('<Items>')[0]
+        .matchAll(/<TaxAmount><TotalAmount>(-?\d+\.\d\d)<\/TotalAmount>/g),
+    ].map((m) => Math.round(Number(m[1]) * 100));
+    expect(cuotas.reduce((s, c) => s + c, 0)).toBe(
+      Math.round(vb.vatAmount * 100),
+    );
+  });
+
+  it('rectificativa: la cuota negativa redondea simétrica (−2,50 × 21 % = −0,53)', () => {
+    const lines = [{ description: 'Abono', baseAmount: -2.5, vatPct: 21 }];
+    const xml = buildFacturaeXml(
+      baseInput({
+        lines,
+        baseAmount: -2.5,
+        vatAmount: -0.53,
+        totalAmount: -3.03,
+        retentionAmount: 0,
+        retentionPct: 0,
+      }),
+    );
+    expect(xml).toContain('<TaxAmount><TotalAmount>-0.53</TotalAmount>');
+    expect(xml).not.toContain('-0.52');
+  });
+
+  it('pendiente = total − retención en céntimos', () => {
+    const xml = buildFacturaeXml(
+      baseInput({ totalAmount: 24.32, retentionAmount: 1.01 }),
+    );
+    expect(xml).toContain(
+      '<TotalOutstandingAmount>23.31</TotalOutstandingAmount>',
     );
   });
 

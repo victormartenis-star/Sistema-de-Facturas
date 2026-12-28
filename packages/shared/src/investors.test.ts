@@ -111,3 +111,17 @@ function round2Sum(amounts: number[]): number {
   const cents = amounts.reduce((s, a) => s + Math.round(a * 100), 0);
   return Math.round(cents) / 100;
 }
+
+describe('reparto de dividendos en céntimos', () => {
+  it('un total con medio céntimo se toma half-up y el reparto suma exacto', () => {
+    // 1,005 → 1,01 € (con coma flotante se quedaba en 1,00).
+    const r = distributeDividend(
+      [
+        { investorId: 'a', participationPct: 50 },
+        { investorId: 'b', participationPct: 50 },
+      ],
+      1.005,
+    );
+    expect(r.reduce((s, x) => s + Math.round(x.amount * 100), 0)).toBe(101);
+  });
+});

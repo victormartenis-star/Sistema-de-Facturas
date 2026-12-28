@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { type Transiciones } from './maquina-estados';
-import { amountsMatch, round2 } from './calculo';
+import { amountsMatch } from './calculo';
+import { fromCents, toCents } from './dinero';
 
 /**
  * Pedidos de compra.
@@ -117,9 +118,13 @@ export function deliveryNoteBlockReason(note: {
     note.alreadyDelivered != null &&
     note.noteAmount != null
   ) {
-    const total = round2(note.alreadyDelivered + note.noteAmount);
-    const excess = round2(total - note.orderAmount);
-    if (excess > 0.01) {
+    // En céntimos: el exceso tolera un céntimo de redondeo (> 0,01 €).
+    const totalCents =
+      toCents(note.alreadyDelivered) + toCents(note.noteAmount);
+    const excessCents = totalCents - toCents(note.orderAmount);
+    if (excessCents > 1n) {
+      const total = fromCents(totalCents);
+      const excess = fromCents(excessCents);
       return (
         `El albarán excede el importe del pedido ${note.orderNumber}: ` +
         `acumulado ${total.toFixed(2)} € > pedido ${note.orderAmount.toFixed(2)} € ` +
@@ -163,7 +168,8 @@ export function pendingToDeliver(
   orderAmount: number,
   deliveredAmount: number,
 ): number {
-  return round2(Math.max(0, orderAmount - deliveredAmount));
+  const pendiente = toCents(orderAmount) - toCents(deliveredAmount);
+  return pendiente > 0n ? fromCents(pendiente) : 0;
 }
 
 /* ────────────────────── esquemas de entrada ────────────────────── */

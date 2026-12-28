@@ -1,4 +1,5 @@
-import { round2, sumarImportes } from './calculo';
+import { computeVatBreakdown, payableAmount, sumarImportes } from './calculo';
+import { applyPct, fromCents, toCents } from './dinero';
 import { ISP_LEGEND, type RectificationType } from './invoices';
 import {
   FACTURAE_REASON_CODES,
@@ -210,27 +211,6 @@ function partyXml(
     </${tag}>`;
 }
 
-interface VatGroup {
-  vatPct: number;
-  base: number;
-  amount: number;
-}
-
-/** Agrupa las líneas por tipo de IVA: un `<Tax>` por cada tipo distinto. */
-function groupByVat(lines: FacturaeLineInput[]): VatGroup[] {
-  const bases = new Map<number, number>();
-  for (const l of lines) {
-    bases.set(l.vatPct, round2((bases.get(l.vatPct) ?? 0) + l.baseAmount));
-  }
-  return [...bases.entries()]
-    .sort(([a], [b]) => a - b)
-    .map(([vatPct, base]) => ({
-      vatPct,
-      base,
-      amount: round2((base * vatPct) / 100),
-    }));
-}
-
 function taxXml(vatPct: number, base: number, amount: number): string {
   return `
         <Tax>
@@ -252,8 +232,10 @@ function taxesOutputsXml(lines: FacturaeLineInput[], isp: boolean): string {
     return `<TaxesOutputs>${taxXml(0, base, 0)}
       </TaxesOutputs>`;
   }
-  const taxes = groupByVat(lines)
-    .map((g) => taxXml(g.vatPct, g.base, g.amount))
+  // Un `<Tax>` por tipo, con la cuota redondeada por grupo en céntimos: la
+  // misma regla que fija los importes guardados de la factura.
+  const taxes = computeVatBreakdown(lines, false)
+    .groups.map((g) => taxXml(g.vatPct, g.baseAmount, g.vatAmount))
     .join('');
   return `<TaxesOutputs>${taxes}
       </TaxesOutputs>`;
@@ -279,7 +261,9 @@ function taxesWithheldXml(
 /** El sistema no modela cantidad/precio unitario por línea, solo un importe: se asume 1 unidad. */
 function lineXml(line: FacturaeLineInput, isp: boolean): string {
   const rate = isp ? 0 : line.vatPct;
-  const taxAmount = isp ? 0 : round2((line.baseAmount * line.vatPct) / 100);
+  const taxAmount = isp
+    ? 0
+    : fromCents(applyPct(toCents(line.baseAmount), line.vatPct));
   return `
         <InvoiceLine>
           <ItemDescription>${escapeXml(line.description)}</ItemDescription>
@@ -377,7 +361,7 @@ export function buildFacturaeXml(input: FacturaeInvoiceInput): string {
       </LegalLiterals>`
     : '';
   const corrective = input.corrective ? correctiveXml(input.corrective) : '';
-  const outstanding = round2(input.totalAmount - input.retentionAmount);
+  const outstanding = payableAmount(input.totalAmount, input.retentionAmount);
   // Rastro interno de la huella VeriFactu: `Extensions` solo admite
   // contenido de otro namespace (xs:any ##other), así que va en texto libre.
   const additionalInformation = `Huella VeriFactu (preliminar): ${input.verifactu.hash}; huella anterior: ${input.verifactu.previousHash || '(primera de la cadena)'}; generada: ${input.verifactu.generatedAt}`;

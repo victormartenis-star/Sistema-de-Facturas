@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { round2 } from './calculo';
+import { sumarImportes } from './calculo';
+import { fromCents, lineAmountCents } from './dinero';
 
 /**
  * Contradictorios y modificados (Fase 14).
@@ -168,11 +169,11 @@ export function computeLineaImporte(
   cantidad: number,
   precioUnitario: number,
 ): number {
-  return round2(cantidad * precioUnitario);
+  return fromCents(lineAmountCents(precioUnitario, cantidad));
 }
 
 export function computeChangeOrderTotal(lineas: { importe: number }[]): number {
-  return round2(lineas.reduce((sum, l) => sum + l.importe, 0));
+  return sumarImportes(lineas.map((l) => l.importe));
 }
 
 /** Solo un borrador se puede editar o enviar; un enviado solo se resuelve. */

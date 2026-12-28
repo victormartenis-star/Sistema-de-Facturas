@@ -208,3 +208,14 @@ describe('computeSavingsOpportunities', () => {
     expect(computeSavingsOpportunities([])).toEqual([]);
   });
 });
+
+describe('importes de comparativo en céntimos', () => {
+  it('precio × medición redondea half-up (1,15 × 3,5 → 4,03)', () => {
+    expect(computeLineTotal(1.15, 3.5)).toBe(4.03);
+  });
+
+  it('total y desviación sin ruido de coma flotante', () => {
+    expect(computeOfertaTotal([0.1, 0.2])).toBe(0.3);
+    expect(computeDeviationVsTarget(100.1, 100.2).deviation).toBe(-0.1);
+  });
+});

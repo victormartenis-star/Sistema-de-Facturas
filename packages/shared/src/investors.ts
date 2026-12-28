@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { round2 } from './calculo';
+import { toCents } from './dinero';
 
 /**
  * Inversores y cuentas en participación (real estate): una cuenta agrupa a
@@ -221,7 +221,7 @@ export function distributeDividend(
 ): { investorId: string; amount: number }[] {
   if (participations.length === 0) return [];
 
-  const totalCents = Math.round(round2(totalAmount) * 100);
+  const totalCents = Number(toCents(totalAmount));
   const totalPct = participations.reduce(
     (sum, p) => sum + p.participationPct,
     0,
@@ -231,13 +231,13 @@ export function distributeDividend(
   const result = participations.map((p, index) => {
     if (index === participations.length - 1) {
       const amountCents = totalCents - assignedCents;
-      return { investorId: p.investorId, amount: round2(amountCents / 100) };
+      return { investorId: p.investorId, amount: amountCents / 100 };
     }
     const share =
       totalPct > 0 ? p.participationPct / totalPct : 1 / participations.length;
     const amountCents = Math.round(totalCents * share);
     assignedCents += amountCents;
-    return { investorId: p.investorId, amount: round2(amountCents / 100) };
+    return { investorId: p.investorId, amount: amountCents / 100 };
   });
 
   return result;
