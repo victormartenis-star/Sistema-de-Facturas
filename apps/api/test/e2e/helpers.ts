@@ -377,3 +377,37 @@ export async function devengoSinImpuesto(
     })
     .expect(200);
 }
+
+/**
+ * Inicia sesión y ejecuta `accion` con el reloj de la API en `instante`. Solo
+ * se simula `Date`: la base de datos y los temporizadores son reales.
+ */
+export async function enInstante<T>(
+  app: INestApplication,
+  instante: string,
+  email: string,
+  accion: (token: string) => Promise<T>,
+): Promise<T> {
+  jest.useFakeTimers({
+    now: new Date(instante),
+    doNotFake: [
+      'hrtime',
+      'nextTick',
+      'performance',
+      'queueMicrotask',
+      'setImmediate',
+      'clearImmediate',
+      'setInterval',
+      'clearInterval',
+      'setTimeout',
+      'clearTimeout',
+    ],
+  });
+  try {
+    // Sesión nueva: el token también caduca con el reloj simulado.
+    const { accessToken } = await loginUser(app, email, 'Test1234!');
+    return await accion(accessToken);
+  } finally {
+    jest.useRealTimers();
+  }
+}

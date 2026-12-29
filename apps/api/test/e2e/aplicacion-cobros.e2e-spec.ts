@@ -20,7 +20,7 @@ import {
   cobroRecibidoDtoSchema,
   facturaB2bDtoSchema,
   propuestaAplicacionDtoSchema,
-  todayIso,
+  hoyMadrid,
   toCents,
   type CobroRecibidoDto,
   type UserRole,
@@ -62,7 +62,7 @@ describe('Opción 1 · aplicación de cobros a vencimientos y facturas por obra'
   let obraB: string;
   let serie: string;
   let cuenta: string;
-  const hoy = todayIso();
+  const hoy = hoyMadrid();
   const u = () => randomUUID().slice(0, 8);
   const api = (token = admin) => authed(app, token);
 

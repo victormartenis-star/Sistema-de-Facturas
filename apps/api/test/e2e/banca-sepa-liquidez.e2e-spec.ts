@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
+import { hoyMadrid } from '@erp/shared';
 import {
   authed,
   createContact,
@@ -35,7 +36,7 @@ describe('Banca: remesas SEPA, conciliación asistida y liquidez (integración)'
     token = (await registerUser(app)).accessToken;
   });
 
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = hoyMadrid();
   const IBAN_EMPRESA = 'ES9121000418450200051332';
   const IBAN_TERCERO = 'ES7921000813610123456789';
   const api = () => authed(app, token);

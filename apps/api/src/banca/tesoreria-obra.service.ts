@@ -50,7 +50,7 @@ import {
   remesaObraDtoSchema,
   repartirPorObra,
   toCents,
-  todayIso,
+  hoyMadrid,
   validarVencimientosRemesaObra,
   verificarPain001,
   type CandidatoConciliacionObra,
@@ -330,7 +330,7 @@ export class TesoreriaObraService {
   ): Promise<RemesaObraDto> {
     const d = remesaObraCreateSchema.parse(input);
     const companyId = this.dbs.getCompanyId();
-    const hoy = todayIso();
+    const hoy = hoyMadrid();
     if (d.fechaEjecucion < hoy)
       throw errorBanca(
         'SEPA_DATE_INVALID',
@@ -375,7 +375,7 @@ export class TesoreriaObraService {
     meta: Record<string, unknown> = {},
   ): Promise<RemesaObraDto> {
     const companyId = this.dbs.getCompanyId();
-    const hoy = todayIso();
+    const hoy = hoyMadrid();
     const [cuenta] = await tx
       .select()
       .from(bankAccounts)
@@ -1024,8 +1024,8 @@ export class TesoreriaObraService {
           sql`not exists (select 1 from ${bankTransactions} where ${bankTransactions.reconciledRemittanceId} = ${sepaRemittances.id})`,
         ),
       );
-    const desde = addDays(e.fromDate ?? todayIso(), -VENTANA_CANDIDATOS);
-    const hasta = addDays(e.toDate ?? todayIso(), VENTANA_CANDIDATOS);
+    const desde = addDays(e.fromDate ?? hoyMadrid(), -VENTANA_CANDIDATOS);
+    const hasta = addDays(e.toDate ?? hoyMadrid(), VENTANA_CANDIDATOS);
     const vencimientos = await tx
       .select({
         id: paymentMilestones.id,

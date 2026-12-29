@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import {
   addDays,
-  todayIso,
+  hoyMadrid,
   type AuthTokensDto,
   type PropuestaPagoDto,
 } from '@erp/shared';
@@ -72,7 +72,7 @@ test('bloquea, propone, revisa, aprueba con segregación y remesa pagos de obra'
     ).json()) as PropuestaPagoDto[];
 
   const id = randomUUID().slice(0, 6).toUpperCase();
-  const hoy = todayIso();
+  const hoy = hoyMadrid();
   const obra = await llamar<{ id: string; code: string; name: string }>(
     '/projects',
     { code: `PP-${id}`, name: `Obra pagos ${id}` },

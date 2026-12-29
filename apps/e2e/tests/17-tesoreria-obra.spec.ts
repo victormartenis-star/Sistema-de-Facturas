@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import {
   addDays,
-  todayIso,
+  hoyMadrid,
   type AuthTokensDto,
   type RemesaObraDto,
 } from '@erp/shared';
@@ -17,7 +17,7 @@ function norma43(movimientos: { importe: bigint; concepto: string }[]) {
   const aammdd = (iso: string) => iso.slice(2).replaceAll('-', '');
   const imp = (c: bigint) => (c < 0n ? -c : c).toString().padStart(14, '0');
   const dh = (c: bigint) => (c < 0n ? '1' : '2');
-  const hoy = todayIso();
+  const hoy = hoyMadrid();
   const id = '210004180200051332';
   const inicial = 90_000_000n;
   const lineas = [
@@ -110,7 +110,7 @@ test('prevé la tesorería de la obra, emite su remesa pain.001 y concilia Norma
   };
 
   const id = randomUUID().slice(0, 8);
-  const hoy = todayIso();
+  const hoy = hoyMadrid();
   const obra = await llamar<{ id: string }>('/projects', {
     code: `F36-${id}`,
     name: `Obra F36 ${id}`,

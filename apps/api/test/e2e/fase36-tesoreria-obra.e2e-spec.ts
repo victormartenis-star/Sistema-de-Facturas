@@ -19,7 +19,7 @@ import {
   remesaObraDtoSchema,
   repartirPorObra,
   toCents,
-  todayIso,
+  hoyMadrid,
   verificarPain001,
   type UserRole,
 } from '@erp/shared';
@@ -31,6 +31,7 @@ import {
   createProject,
   createTestApp,
   createUserWithRole,
+  enInstante,
   registerUser,
 } from './helpers';
 import { resetTestDb, seedCompany } from './reset-db';
@@ -55,7 +56,7 @@ function norma43(
   const imp = (c: bigint) => (c < 0n ? -c : c).toString().padStart(14, '0');
   const dh = (c: bigint) => (c < 0n ? '1' : '2');
   const id = ajustes.cuenta ?? '210004180200051332';
-  const hoy = todayIso();
+  const hoy = hoyMadrid();
   const saldoInicial = 50_000_000n;
   const lineas = [
     `11${id}${aammdd(addDays(hoy, -1))}${aammdd(hoy)}2${imp(saldoInicial)}9783${'DINTEL'.padEnd(26)}   `,
@@ -97,7 +98,7 @@ describe('Fase 36 · tesorería por obra, remesas pain.001 y conciliación Norma
   let obraA: string;
   let obraB: string;
   let obraC: string;
-  const hoy = todayIso();
+  const hoy = hoyMadrid();
   const u = () => randomUUID().slice(0, 8);
   const api = (token = admin) => authed(app, token);
 
@@ -519,6 +520,29 @@ describe('Fase 36 · tesorería por obra, remesas pain.001 y conciliación Norma
       segunda.lineas.filter((l) => l.estado === 'ya_conciliado'),
     ).toHaveLength(2);
     expect(segunda.resumen.conciliadoCentimos).toBe('0');
+  });
+
+  it('a las 00:30 de Madrid ya no admite ejecutar el día anterior, aún hoy en UTC', async () => {
+    const f = await factura('compra', [{ obraId: obraB, base: 12.34 }]);
+    const g = await createUserWithRole(app, admin, 'gerente');
+    const [ayer, mismoDia] = await enInstante(
+      app,
+      '2031-01-14T23:30:00Z',
+      g.user.email,
+      async (t) => {
+        const crear = (fechaEjecucion: string) =>
+          api(t)
+            .post(`/tesoreria/obras/${obraB}/remesas`)
+            .send({
+              bankAccountId: cuentaId,
+              fechaEjecucion,
+              vencimientoIds: [f.ordinario.id],
+            });
+        return [await crear('2031-01-14'), await crear('2031-01-15')];
+      },
+    );
+    problema(ayer, 'SEPA_DATE_INVALID', 422);
+    expect(mismoDia.status).toBe(201);
   });
 
   it('(d) serializa aprobaciones concurrentes y aísla empresa, obra y rol', async () => {

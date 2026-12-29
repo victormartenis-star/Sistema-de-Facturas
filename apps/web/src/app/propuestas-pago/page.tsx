@@ -11,6 +11,8 @@ import {
   type CriterioPropuestaPago,
   type PropuestaPagoDto,
   type TipoBloqueoPago,
+  addDays,
+  hoyMadrid,
 } from '@erp/shared';
 import {
   contactsApi,
@@ -52,9 +54,8 @@ import {
   selectCls,
 } from '@/components/ui';
 
-const hoy = () => new Date().toISOString().slice(0, 10);
-const masDias = (dias: number) =>
-  new Date(Date.now() + dias * 86_400_000).toISOString().slice(0, 10);
+const hoy = () => hoyMadrid();
+const masDias = (dias: number) => addDays(hoy(), dias);
 const eur = (centimos: string | bigint) =>
   formatEur(euros(centimos.toString()));
 const seccionCls = 'space-y-3 rounded-xl border bg-white p-3 text-sm shadow-sm';

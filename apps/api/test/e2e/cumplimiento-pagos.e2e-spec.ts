@@ -22,7 +22,7 @@ import {
   propuestaPagoDtoSchema,
   sincronizacionCumplimientoDtoSchema,
   toCents,
-  todayIso,
+  hoyMadrid,
   type BloqueoCumplimientoDto,
   type UserRole,
 } from '@erp/shared';
@@ -56,7 +56,7 @@ describe('Opción 1 · bloqueo automático de pagos por PRL/CAE caducada', () =>
   let lector: string;
   let empresaId: string;
   let cuentaId: string;
-  const hoy = todayIso();
+  const hoy = hoyMadrid();
   const u = () => randomUUID().slice(0, 8);
   const api = (token = admin) => authed(app, token);
 

@@ -29,7 +29,7 @@ import {
   sincronizacionCumplimientoDtoSchema,
   textoMotivosCumplimiento,
   toCents,
-  todayIso,
+  hoyMadrid,
   type AmbitoIncumplido,
   type BloqueoCumplimientoDto,
   type ComplianceDocType,
@@ -274,7 +274,7 @@ export class CumplimientoPagosService {
     },
   ): Promise<{ run: ComplianceHoldRun | null; cambios: Cambio[] }> {
     const companyId = this.dbs.getCompanyId();
-    const hoy = todayIso();
+    const hoy = hoyMadrid();
     const ids = [
       ...new Set(opciones.contactIds ?? (await this.contactosSujetos(tx))),
     ].sort();
@@ -643,7 +643,7 @@ export class CumplimientoPagosService {
       if (contactId) await this.contactoVisible(tx, contactId);
       const allowed = await this.dbs.getObrasAccesibles(tx);
       const ids = contactId ? [contactId] : await this.contactosSujetos(tx);
-      const datos = await this.evaluar(tx, ids, todayIso());
+      const datos = await this.evaluar(tx, ids, hoyMadrid());
       const pendientes = (await this.pendientes(tx, ids)).filter(
         (v) => allowed === null || v.obras.some((o) => allowed.includes(o)),
       );

@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { hoyMadrid } from '@erp/shared';
 import {
   authed,
   createContact,
@@ -48,7 +49,7 @@ describe('Fase 17: SoD en pedidos y aprobación multinivel de remesas y retencio
 
   const como = (p: Persona) => authed(app, p.token);
   const u = () => `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = hoyMadrid();
   const avisos = async (p: Persona) =>
     (
       (await como(p).get('/alerts/notifications').expect(200)).body as {

@@ -26,7 +26,7 @@ import {
   createProject,
   createTestApp,
   createUserWithRole,
-  loginUser,
+  enInstante,
   registerUser,
 } from './helpers';
 import { resetTestDb, seedCompany } from './reset-db';
@@ -1103,42 +1103,14 @@ describe('Fase 64 · Cuentas anuales y auditoría externa', () => {
 
   it('el acceso del auditor caduca a medianoche de Madrid, no de UTC', async () => {
     const con = await createUserWithRole(app, admin, 'auditor');
-    // Enero: Madrid es UTC+1. Solo se simula `Date`; la BD y los timers son reales.
+    // Enero: Madrid es UTC+1.
     await auditoria('post', 'accesos', {
       usuarioId: con.user.id,
       ejercicio: EJ,
       hasta: '2031-01-15',
     }).expect(201);
-    const enInstante = async <T>(
-      instante: string,
-      email: string,
-      accion: (token: string) => Promise<T>,
-    ) => {
-      jest.useFakeTimers({
-        now: new Date(instante),
-        doNotFake: [
-          'hrtime',
-          'nextTick',
-          'performance',
-          'queueMicrotask',
-          'setImmediate',
-          'clearImmediate',
-          'setInterval',
-          'clearInterval',
-          'setTimeout',
-          'clearTimeout',
-        ],
-      });
-      try {
-        // Sesión nueva: el token también caduca con el reloj simulado.
-        const { accessToken } = await loginUser(app, email, 'Test1234!');
-        return await accion(accessToken);
-      } finally {
-        jest.useRealTimers();
-      }
-    };
     const consultar = (instante: string) =>
-      enInstante(instante, con.user.email, async (t) => ({
+      enInstante(app, instante, con.user.email, async (t) => ({
         lectura: await leer(
           `/auditoria-externa/solicitudes?ejercicio=${EJ}`,
           t,
@@ -1155,6 +1127,7 @@ describe('Fase 64 · Cuentas anuales y auditoría externa', () => {
     expect(despues.lista).toEqual([]);
     const direccion = await createUserWithRole(app, admin, 'gerente');
     const alta = await enInstante(
+      app,
       '2031-01-15T23:01:00Z',
       direccion.user.email,
       async (token) =>

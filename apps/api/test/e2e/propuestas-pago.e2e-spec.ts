@@ -17,7 +17,7 @@ import {
   addDays,
   bloqueoPagoDtoSchema,
   propuestaPagoDtoSchema,
-  todayIso,
+  hoyMadrid,
   type PropuestaPagoDto,
   type UserRole,
 } from '@erp/shared';
@@ -29,6 +29,7 @@ import {
   createProject,
   createTestApp,
   createUserWithRole,
+  enInstante,
   registerUser,
 } from './helpers';
 import { resetTestDb, seedCompany } from './reset-db';
@@ -54,7 +55,7 @@ describe('Opción 1 · propuestas y remesas de pagos automatizadas por obra', ()
   let cuentaId: string;
   let proveedorId: string;
   let sinIbanId: string;
-  const hoy = todayIso();
+  const hoy = hoyMadrid();
   const u = () => randomUUID().slice(0, 8);
   const api = (token = admin) => authed(app, token);
 
@@ -396,6 +397,23 @@ describe('Opción 1 · propuestas y remesas de pagos automatizadas por obra', ()
       propuestaId: p.id,
       obraId: obra,
     });
+  });
+
+  it('a las 00:30 de Madrid ya no admite ejecutar el día anterior, aún hoy en UTC', async () => {
+    const obra = (await createProject(app, admin)).id;
+    await compra([{ obraId: obra, base: 75 }], 1);
+    const g = await createUserWithRole(app, admin, 'gerente');
+    const [ayer, mismoDia] = await enInstante(
+      app,
+      '2031-01-14T23:30:00Z',
+      g.user.email,
+      async (t) => [
+        await generar({ obraId: obra, fechaEjecucion: '2031-01-14' }, t),
+        await generar({ obraId: obra, fechaEjecucion: '2031-01-15' }, t),
+      ],
+    );
+    problema(ayer, 'PAY_PROP_DATE_INVALID', 422);
+    expect(mismoDia.status).toBe(201);
   });
 
   it('(c) exige If-Match, serializa la concurrencia y es idempotente', async () => {

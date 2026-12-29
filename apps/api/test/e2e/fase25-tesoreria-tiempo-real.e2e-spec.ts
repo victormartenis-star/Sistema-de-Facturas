@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { hoyMadrid } from '@erp/shared';
 import {
   authed,
   createContact,
@@ -35,7 +36,7 @@ describe('Fase 25: tesorería y banca en tiempo real (integración)', () => {
     token = (await registerUser(app)).accessToken;
   });
 
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = hoyMadrid();
   const enDias = (n: number) =>
     new Date(Date.parse(`${hoy}T00:00:00Z`) + n * 86_400_000)
       .toISOString()

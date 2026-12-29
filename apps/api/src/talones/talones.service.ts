@@ -36,7 +36,7 @@ import {
   talonAccionSchema,
   talonCreateSchema,
   talonarioCreateSchema,
-  todayIso,
+  hoyMadrid,
   toCents,
   validarFechaTalon,
   validarTalonario,
@@ -396,7 +396,7 @@ export class TalonesService {
     const companyId = this.dbs.getCompanyId();
     regla(() =>
       validarFechaTalon({
-        hoy: todayIso(),
+        hoy: hoyMadrid(),
         emision: d.fechaEmision,
         fecha: d.fechaEmision,
         operacion: 'emitir',
@@ -638,7 +638,7 @@ export class TalonesService {
       const efectos = regla(() => efectosTransicionTalon(de, a));
       regla(() =>
         validarFechaTalon({
-          hoy: todayIso(),
+          hoy: hoyMadrid(),
           emision: c.issueDate,
           vencimiento: c.dueDate,
           fecha: d.fecha,

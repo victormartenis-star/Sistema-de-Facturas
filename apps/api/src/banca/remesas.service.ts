@@ -576,7 +576,7 @@ export class RemesasService {
       }
       if (
         fecha > hoyMadrid() ||
-        (r.generatedAt && fecha < r.generatedAt.toISOString().slice(0, 10))
+        (r.generatedAt && fecha < hoyMadrid(r.generatedAt))
       ) {
         throw errorBanca(
           'SEPA_DATE_INVALID',

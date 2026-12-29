@@ -40,7 +40,7 @@ import {
   ibanValido,
   propuestaPagoDtoSchema,
   revisarPropuestaPago,
-  todayIso,
+  hoyMadrid,
   toCents,
   validarMaterializacionPago,
   type BloqueoPagoDto,
@@ -351,7 +351,7 @@ export class PropuestasPagoService {
     clave?: string,
   ): Promise<PropuestaPagoDto> {
     const companyId = this.dbs.getCompanyId();
-    const hoy = todayIso();
+    const hoy = hoyMadrid();
     if (d.fechaEjecucion < hoy)
       throw errorPropuesta(
         'PAY_PROP_DATE_INVALID',
@@ -684,7 +684,7 @@ export class PropuestasPagoService {
           'PAY_PROP_NOT_APPROVED',
           'Solo se remesa una propuesta aprobada',
         );
-      if (p.executionDate < todayIso())
+      if (p.executionDate < hoyMadrid())
         throw errorPropuesta(
           'PAY_PROP_DATE_INVALID',
           'La fecha de ejecución ya ha pasado: anula y regenera la propuesta',

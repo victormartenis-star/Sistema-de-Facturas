@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import { getDb, invoices, registrosFiscales } from '@erp/db';
-import { huellaRegistroAlta, toCents } from '@erp/shared';
+import { addDays, hoyMadrid, huellaRegistroAlta, toCents } from '@erp/shared';
 import {
   authed,
   createContact,
@@ -38,12 +38,8 @@ describe('Fase 28 (integración) — e-factura, SII/VeriFactu y liquidación aut
   });
 
   type Api = () => ReturnType<typeof authed>;
-  const dia = (n: number) => {
-    const d = new Date();
-    d.setUTCDate(d.getUTCDate() + n);
-    return d.toISOString().slice(0, 10);
-  };
-  const HOY = dia(0);
+  const HOY = hoyMadrid();
+  const dia = (n: number) => addDays(HOY, n);
 
   async function inicio() {
     const admin = await registerUser(app);
@@ -564,7 +560,7 @@ describe('Fase 28 (integración) — e-factura, SII/VeriFactu y liquidación aut
     expect(inactiva.body.errorCode).toBe('LIQ_AUTO_REGLA_INACTIVA');
 
     // Período cerrado: no se reserva la ejecución ni se liquida nada.
-    const cerrada = new Date();
+    const cerrada = new Date(HOY);
     cerrada.setUTCDate(1);
     cerrada.setUTCMonth(cerrada.getUTCMonth() - 2);
     const fechaCerrada = cerrada.toISOString().slice(0, 10);

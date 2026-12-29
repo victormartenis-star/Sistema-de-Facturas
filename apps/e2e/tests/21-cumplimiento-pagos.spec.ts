@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import {
   addDays,
-  todayIso,
+  hoyMadrid,
   type AuthTokensDto,
   type BloqueoCumplimientoDto,
   type EvaluacionCumplimientoPagoDto,
@@ -67,7 +67,7 @@ test('semáforo PRL/CAE: bloquea los pagos con documentación caducada y los lib
   const propuestas = () => leer<PropuestaPagoDto[]>('/propuestas-pago');
 
   const id = randomUUID().slice(0, 6).toUpperCase();
-  const hoy = todayIso();
+  const hoy = hoyMadrid();
   const obra = await llamar<{ id: string; code: string; name: string }>(
     '/projects',
     { code: `CP-${id}`, name: `Obra cumplimiento ${id}` },

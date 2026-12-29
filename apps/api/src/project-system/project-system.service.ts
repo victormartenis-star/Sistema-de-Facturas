@@ -46,7 +46,7 @@ import {
   planLiberacionRetenciones,
   resumenRetencionesObra,
   reunirVencimientoRetencion,
-  todayIso,
+  hoyMadrid,
   toCents,
   type AnularLiberacionInput,
   type CertSubcontrataStatus,
@@ -90,7 +90,7 @@ interface PlanPropuesta {
 }
 
 function fechaNoFutura(fecha: string) {
-  if (fecha > todayIso()) {
+  if (fecha > hoyMadrid()) {
     throw new UnprocessableEntityException({
       code: 'PS_RETENTION_NOT_OPEN',
       message: 'La fecha de liberación no puede ser futura',
@@ -248,7 +248,7 @@ export class ProjectSystemService {
     projectId: string,
     fecha?: string,
   ): Promise<RetencionesProyectoDto> {
-    const corte = fecha ?? todayIso();
+    const corte = fecha ?? hoyMadrid();
     await this.obra(this.dbs.db, projectId);
     const filas = await this.retencionesDe(this.dbs.db, projectId);
     const lib = await this.liberacionesVigentes(
@@ -1063,7 +1063,7 @@ export class ProjectSystemService {
           m.id,
           'previsto',
           'pagado',
-          { amount: '0.00', paidAt: todayIso() },
+          { amount: '0.00', paidAt: hoyMadrid() },
           m.version,
         );
         auditoria.push(

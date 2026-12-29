@@ -7,6 +7,7 @@ import {
   type ConciliacionNorma43Dto,
   type ExtractoNorma43Dto,
   type RemesaObraDto,
+  hoyMadrid,
 } from '@erp/shared';
 import {
   descargarRemesaXml,
@@ -33,7 +34,7 @@ import {
   selectCls,
 } from '@/components/ui';
 
-const hoy = () => new Date().toISOString().slice(0, 10);
+const hoy = () => hoyMadrid();
 const eur = (centimos: string) => formatEur(euros(centimos));
 
 const ESTADO_N43: Record<string, string> = {

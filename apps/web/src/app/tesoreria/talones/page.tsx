@@ -14,6 +14,7 @@ import {
   type SoporteTalonesDto,
   type TalonAccionInput,
   type TalonDto,
+  hoyMadrid,
 } from '@erp/shared';
 import { formatDate, formatEur, talonesApi, treasuryApi } from '@/lib/api';
 import { nuevoUuid } from '@/lib/api-error';
@@ -30,7 +31,7 @@ import {
   selectCls,
 } from '@/components/ui';
 
-const hoy = () => new Date().toISOString().slice(0, 10);
+const hoy = () => hoyMadrid();
 const num = (s: string) => Number(s.trim().replace(',', '.'));
 
 type Accion = TalonAccionInput['accion'];
