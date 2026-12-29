@@ -1,5 +1,51 @@
 import { describe, expect, it } from 'vitest';
-import { eurosATextoCentimos, eurosCentimos, pctBps } from './importes';
+import {
+  eurosATextoCentimos,
+  eurosCentimos,
+  pctBps,
+  totalesPrevios,
+} from './importes';
+
+describe('vista previa de factura', () => {
+  const previa = (baseAmount: number, retencion = 5) =>
+    totalesPrevios([{ baseAmount, vatPct: 21 }], false, retencion);
+
+  it('calcula como la API e incluye el líquido', () => {
+    expect(previa(1000)).toEqual({
+      baseAmount: 1000,
+      vatAmount: 210,
+      totalAmount: 1210,
+      retentionAmount: 50,
+      liquido: 1160,
+    });
+    expect(previa(-1000)?.liquido).toBe(-1160);
+  });
+
+  it('avisa en lugar de lanzar cuando un importe se sale de rango', () => {
+    // 9e20 cabe en `toCents`, pero su total con IVA (1,089e21) ya no.
+    for (const base of [9e20, -9e20, 1e21, Infinity, 1e12, 999_999_999_999.99])
+      expect(previa(base)).toBeNull();
+    expect(previa(1000, 1e21)).toBeNull();
+    // Líneas enormes que se compensan: la API rechaza cada una.
+    expect(
+      totalesPrevios(
+        [
+          { baseAmount: 1e13, vatPct: 0 },
+          { baseAmount: -1e13, vatPct: 0 },
+        ],
+        false,
+        0,
+      ),
+    ).toBeNull();
+  });
+
+  it('admite el máximo de la API', () => {
+    expect(
+      totalesPrevios([{ baseAmount: 999_999_999_999.99, vatPct: 21 }], true, 0)
+        ?.liquido,
+    ).toBe(999_999_999_999.99);
+  });
+});
 
 it('formatea los céntimos conservados por la Curva S fuera del rango seguro de Number', () => {
   expect(eurosCentimos('9007199254740993')).toBe('90.071.992.547.409,93 €');

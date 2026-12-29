@@ -4,6 +4,7 @@ import {
   companies,
   contacts,
   getDb,
+  invoices,
   projectPhases,
   projects,
 } from '@erp/db';
@@ -361,6 +362,24 @@ describe('Facturas: endurecimiento (integración)', () => {
           })
           .expect(201);
       }
+    });
+  });
+
+  describe('importes fuera de rango', () => {
+    it('línea enorme: 400; total que no cabe en la base de datos: 422; nada se guarda', async () => {
+      const { token, project, cliente } = await entorno();
+      const crear = (baseAmount: number) =>
+        authed(app, token)
+          .post('/invoices')
+          .send(cuerpoVenta(cliente.id, { projectId: project.id, baseAmount }));
+      expect((await crear(9e20)).status).toBe(400);
+      // La base cabe en numeric(14,2); con el IVA, el total ya no.
+      const r = await crear(999_999_999_999.99);
+      expect(r.status).toBe(422);
+      expect(r.headers['content-type']).toContain('application/problem+json');
+      expect(r.body.errorCode).toBe('AMOUNT_OUT_OF_RANGE');
+      const lista = await getDb().select({ id: invoices.id }).from(invoices);
+      expect(lista).toHaveLength(0);
     });
   });
 });

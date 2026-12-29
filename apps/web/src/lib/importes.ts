@@ -1,4 +1,34 @@
-import { centsToNumeric } from '@erp/shared';
+import {
+  centsToNumeric,
+  computeInvoiceAmounts,
+  payableAmount,
+} from '@erp/shared';
+
+/** Mayor importe que admite la API (`numeric(14,2)`). */
+const IMPORTE_MAXIMO = 999_999_999_999.99;
+
+/**
+ * Totales de la vista previa de una factura, con el mismo cálculo que la API.
+ * `null` si algún importe se sale de rango: el formulario avisa y no se rompe.
+ */
+export function totalesPrevios(
+  lineas: { baseAmount: number; vatPct: number }[],
+  isp: boolean,
+  retentionPct: number,
+) {
+  try {
+    const t = computeInvoiceAmounts(lineas, isp, retentionPct);
+    const liquido = payableAmount(t.totalAmount, t.retentionAmount);
+    const importes = [...lineas.map((l) => l.baseAmount), t.baseAmount];
+    return [...importes, t.vatAmount, t.totalAmount, t.retentionAmount].every(
+      (i) => Math.abs(i) <= IMPORTE_MAXIMO,
+    )
+      ? { ...t, liquido }
+      : null;
+  } catch {
+    return null;
+  }
+}
 
 const formatoEntero = new Intl.NumberFormat('es-ES');
 

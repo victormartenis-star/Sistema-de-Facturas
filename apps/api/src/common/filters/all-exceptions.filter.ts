@@ -49,7 +49,7 @@ function esZodError(
 }
 
 function codigoPostgres(exception: unknown): string | undefined {
-  const codigos = new Set(['55P03', '57014', '40P01', '40001']);
+  const codigos = new Set(['55P03', '57014', '40P01', '40001', '22003']);
   for (
     let causa = exception, nivel = 0;
     causa instanceof Error && nivel < 5;
@@ -161,6 +161,17 @@ function normalizar(exception: unknown): Normalizado {
     };
   }
   const dbCode = codigoPostgres(exception);
+  // Un importe calculado (p. ej. base + IVA) no cabe en su columna `numeric`.
+  if (dbCode === '22003') {
+    return {
+      status: 422,
+      errorCode: 'AMOUNT_OUT_OF_RANGE',
+      detail: 'Algún importe o cantidad supera el máximo admitido',
+      errors: [],
+      extras: {},
+      interno: false,
+    };
+  }
   if (dbCode) {
     const espera = dbCode === '57014';
     return {

@@ -5,8 +5,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { crearGuardaEnvio } from '@/lib/envio-unico';
 import {
   ISP_LEGEND,
-  computeInvoiceAmounts,
-  payableAmount,
   sumarImportes,
   type CategoryDto,
   type CentroCosteDto,
@@ -24,6 +22,7 @@ import {
   phasesApi,
 } from '@/lib/api';
 import { esConflictoVersion } from '@/lib/api-error';
+import { totalesPrevios } from '@/lib/importes';
 import { AvisoConflicto } from '@/components/aviso-conflicto';
 import { IconCheck, IconPlus, IconTrash, IconX } from './icons';
 import { Modal, btnPrimaryCls, fieldCls, labelCls } from './ui';
@@ -54,18 +53,8 @@ const EMPTY_LINE: LineState = {
 
 const num = (s: string) => Number(s.replace(',', '.')) || 0;
 
-/** Totales de la vista previa; un importe fuera de rango deja la vista a cero en lugar de romper el formulario. */
-function importesPrevios(
-  lines: { baseAmount: number; vatPct: number }[],
-  isp: boolean,
-  retentionPct: number,
-) {
-  try {
-    return computeInvoiceAmounts(lines, isp, retentionPct);
-  } catch {
-    return { baseAmount: 0, vatAmount: 0, totalAmount: 0, retentionAmount: 0 };
-  }
-}
+const importe = (v: number | undefined) =>
+  v === undefined ? '—' : formatEur(v);
 
 function LineRow({
   line,
@@ -417,12 +406,7 @@ export function InvoiceFormModal({
 
   // Mismo cálculo que la API (céntimos, cuota por tipo de IVA): la vista
   // previa no puede descuadrar 0,01 € con lo que se guarda.
-  const {
-    baseAmount: base,
-    vatAmount: vat,
-    totalAmount: total,
-    retentionAmount: retention,
-  } = importesPrevios(
+  const previa = totalesPrevios(
     lines.map((l) => ({
       baseAmount: num(l.baseAmount),
       vatPct: num(l.vatPct),
@@ -436,7 +420,8 @@ export function InvoiceFormModal({
       .filter((n) => selectedNotes.includes(n.id))
       .map((n) => n.amount),
   );
-  const matched = Math.abs(notesTotal - base) <= 0.01;
+  const descuadre = previa && sumarImportes([notesTotal, -previa.baseAmount]);
+  const matched = descuadre !== null && Math.abs(descuadre) <= 0.01;
 
   const toggleNote = (id: string) =>
     setSelectedNotes((prev) =>
@@ -682,10 +667,11 @@ export function InvoiceFormModal({
                 >
                   {matched ? <IconCheck size={14} /> : <IconX size={14} />}
                   Albaranes: {formatEur(notesTotal)} · Base factura:{' '}
-                  {formatEur(base)}
+                  {importe(previa?.baseAmount)}
                   {matched
                     ? ' — cuadra'
-                    : ` — descuadre de ${formatEur(sumarImportes([notesTotal, -base]))}`}
+                    : descuadre !== null &&
+                      ` — descuadre de ${formatEur(descuadre)}`}
                 </div>
               </>
             )}
@@ -703,29 +689,41 @@ export function InvoiceFormModal({
         </div>
 
         {/* Totales */}
+        {previa === null && (
+          <p role="alert" className="text-sm text-red-600">
+            Algún importe supera el máximo admitido (999.999.999.999,99 €).
+          </p>
+        )}
         <div className="grid grid-cols-2 gap-2 rounded-xl bg-gray-50 px-4 py-3 text-sm sm:grid-cols-5">
           <div>
             <p className="text-xs text-gray-500">Base</p>
-            <p className="font-semibold tabular-nums">{formatEur(base)}</p>
+            <p className="font-semibold tabular-nums">
+              {importe(previa?.baseAmount)}
+            </p>
           </div>
           <div>
             <p className="text-xs text-gray-500">IVA {isp ? '(ISP)' : ''}</p>
-            <p className="font-semibold tabular-nums">{formatEur(vat)}</p>
+            <p className="font-semibold tabular-nums">
+              {importe(previa?.vatAmount)}
+            </p>
           </div>
           <div>
             <p className="text-xs text-gray-500">Total</p>
-            <p className="font-semibold tabular-nums">{formatEur(total)}</p>
+            <p className="font-semibold tabular-nums">
+              {importe(previa?.totalAmount)}
+            </p>
           </div>
           <div>
             <p className="text-xs text-gray-500">Retención</p>
             <p className="font-semibold text-amber-700 tabular-nums">
-              −{formatEur(retention)}
+              {previa && '−'}
+              {importe(previa?.retentionAmount)}
             </p>
           </div>
           <div>
             <p className="text-xs text-gray-500">Líquido vencimiento</p>
             <p className="font-semibold tabular-nums">
-              {formatEur(payableAmount(total, retention))}
+              {importe(previa?.liquido)}
             </p>
           </div>
         </div>
