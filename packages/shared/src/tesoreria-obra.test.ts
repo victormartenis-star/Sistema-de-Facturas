@@ -286,6 +286,33 @@ describe('conciliación Norma 43 por obra', () => {
     'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
     'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
   ];
+  it('no enlaza un movimiento anterior a la emisión de la factura', () => {
+    const estado = (fecha: string) =>
+      conciliarMovimientosObra(
+        [
+          {
+            id: 'm1',
+            fecha,
+            importeCentimos: 500n,
+            texto: 'COBRO FRA-9',
+            conciliado: false,
+          },
+        ],
+        [
+          {
+            tipo: 'vencimiento',
+            id: ids[0],
+            importeCentimos: 500n,
+            fecha: '2026-12-10',
+            desde: '2026-12-10',
+            referencias: ['FRA-9'],
+            obraId: null,
+          },
+        ],
+      )[0].estado;
+    expect(estado('2026-12-09')).toBe('sin_candidato');
+    expect(estado('2026-12-10')).toBe('exacta');
+  });
   it('enlaza por referencia o importe y separa diferencias y ambigüedades', () => {
     const lineas = conciliarMovimientosObra(
       [

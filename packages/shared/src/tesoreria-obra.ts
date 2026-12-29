@@ -718,6 +718,8 @@ export interface CandidatoConciliacionObra {
   /** Importe esperado en el extracto, con signo (pago negativo). */
   importeCentimos: bigint;
   fecha: string;
+  /** Emisión de la factura: un movimiento anterior no puede liquidarla. */
+  desde?: string;
   /** Textos que identifican el documento (número de remesa, factura…). */
   referencias: readonly string[];
   obraId: string | null;
@@ -781,6 +783,7 @@ export function conciliarMovimientosObra(
     const mismoSigno = cand.filter(
       (c) =>
         !usados.has(c.id) &&
+        (!c.desde || m.fecha >= c.desde) &&
         c.importeCentimos !== 0n &&
         c.importeCentimos < 0n === m.importeCentimos < 0n,
     );

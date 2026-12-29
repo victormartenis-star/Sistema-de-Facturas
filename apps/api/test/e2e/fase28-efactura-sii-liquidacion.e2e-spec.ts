@@ -483,6 +483,14 @@ describe('Fase 28 (integración) — e-factura, SII/VeriFactu y liquidación aut
         codigo: 'IMPORTE_SUPERA_MAXIMO',
       }),
     ]);
+    // Tres días antes, las facturas (emitidas hace dos) aún no existían.
+    const previa = await ad()
+      .get(
+        `/treasury/liquidacion-automatica/reglas/${r.id}/simulacion?fecha=${dia(-3)}`,
+      )
+      .expect(200);
+    expect(previa.body.seleccionados).toEqual([]);
+    expect(previa.body.omitidos).toEqual([]);
     const futura = await ad()
       .get(
         `/treasury/liquidacion-automatica/reglas/${r.id}/simulacion?fecha=${dia(1)}`,

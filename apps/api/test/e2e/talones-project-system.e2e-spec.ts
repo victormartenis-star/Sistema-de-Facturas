@@ -400,12 +400,12 @@ describe('Talones bancarios y Project System (integración)', () => {
     expect(await saldo('4300')).toBe(1210);
 
     // Período cerrado: la emisión se rechaza y no deja nada.
-    await api().post('/contabilidad/periodos/2026/10/cerrar').expect(200);
+    await api().post('/contabilidad/periodos/2026/11/cerrar').expect(200);
     const cerrado = await api().post('/tesoreria/talones').send({
       direccion: 'recibido',
       vencimientoId: v,
       importe: 100,
-      fechaEmision: '2026-10-30',
+      fechaEmision: '2026-11-30',
       bankAccountId: cuenta.id,
       numero: 'CH-900',
     });

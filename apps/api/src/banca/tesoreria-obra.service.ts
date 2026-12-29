@@ -1034,6 +1034,7 @@ export class TesoreriaObraService {
         importe: paymentMilestones.amount,
         liquidado: paymentMilestones.settledAmount,
         fecha: paymentMilestones.dueDate,
+        emision: invoices.issueDate,
         direccion: paymentMilestones.direction,
       })
       .from(paymentMilestones)
@@ -1069,6 +1070,7 @@ export class TesoreriaObraService {
         id: v.id,
         importeCentimos: v.direccion === 'cobro' ? magnitud : -magnitud,
         fecha: v.fecha,
+        desde: v.emision,
         referencias: [v.numero],
         obraId: this.obraExclusiva(lineas.get(v.facturaId)),
       });

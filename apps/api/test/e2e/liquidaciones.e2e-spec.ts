@@ -8,6 +8,7 @@ import {
   createTestApp,
   registerUser,
 } from './helpers';
+import { conClientePg } from './audit-test-utils';
 import { resetTestDb, seedCompany } from './reset-db';
 
 /**
@@ -64,7 +65,9 @@ describe('Tesorería (integración) — cobros y pagos parciales', () => {
       })
       .expect(201);
     await authed(app, token).post(`/invoices/${f.body.id}/aprobar`).expect(201);
-    const [m] = (await authed(app, token).get('/treasury/milestones')).body;
+    const m = (await authed(app, token).get('/treasury/milestones')).body.find(
+      (x: { invoiceId: string }) => x.invoiceId === f.body.id,
+    );
     return { invoiceId: f.body.id, milestoneId: m.id, version: m.version };
   }
 
@@ -253,7 +256,6 @@ describe('Tesorería (integración) — cobros y pagos parciales', () => {
   });
 
   it('pagar con fecha la respeta', async () => {
-    // Un vencimiento por test: `vencimientoDeCobro` toma el primero de la lista.
     const b = await vencimientoDeCobro();
     await authed(app, token)
       .post(`/treasury/milestones/${b.milestoneId}/pagar`)
@@ -299,6 +301,110 @@ describe('Tesorería (integración) — cobros y pagos parciales', () => {
         .post(`/treasury/milestones/${milestoneId}/pagar`)
         .send({ fecha })
         .expect(400);
+  });
+
+  it('pagar (vencimiento, parcial o factura) antes de la fecha de la factura: 422 y nada liquidado', async () => {
+    const { invoiceId, milestoneId } = await vencimientoDeCobro();
+    const vencimiento = `/treasury/milestones/${milestoneId}`;
+    for (const [ruta, cuerpo] of [
+      [`${vencimiento}/pagar`, {}],
+      [`${vencimiento}/liquidaciones`, { importe: 100 }],
+      [`/invoices/${invoiceId}/pagar`, {}],
+    ] as const) {
+      const r = await authed(app, token)
+        .post(ruta)
+        .send({ ...cuerpo, fecha: '2026-09-13' })
+        .expect(422);
+      expect(r.body.errorCode).toBe('SETTLEMENT_BEFORE_INVOICE_DATE');
+    }
+    const d = (await authed(app, token).get(vencimiento)).body;
+    expect(d.settlements).toHaveLength(0);
+    // El mismo día de la emisión sí vale.
+    await authed(app, token)
+      .post(`/invoices/${invoiceId}/pagar`)
+      .send({ fecha: '2026-09-14' })
+      .expect(201);
+  });
+
+  it('pagar el resto con fecha anterior al parcial: la fecha de pago es la del parcial', async () => {
+    const { milestoneId } = await vencimientoDeCobro();
+    const vencimiento = `/treasury/milestones/${milestoneId}`;
+    const leer = async () => (await authed(app, token).get(vencimiento)).body;
+    await liquidar(milestoneId, 210, { fecha: '2026-09-25' }).expect(201);
+    await authed(app, token)
+      .post(`${vencimiento}/pagar`)
+      .send({ fecha: '2026-09-20' })
+      .expect(204);
+    let d = await leer();
+    expect(d.settlementState).toBe('liquidado');
+    expect(d.paidAt).toBe('2026-09-25');
+    // Una liquidación anulada ya no cuenta para la fecha.
+    await authed(app, token).post(`${vencimiento}/reabrir`).expect(204);
+    expect((await leer()).paidAt).toBeNull();
+    await authed(app, token)
+      .post(`${vencimiento}/pagar`)
+      .send({ fecha: '2026-09-20' })
+      .expect(204);
+    d = await leer();
+    expect(d.paidAt).toBe('2026-09-20');
+  });
+
+  it('pagar una factura espera al período sin retener la factura (orden de bloqueos)', async () => {
+    const { invoiceId } = await vencimientoDeCobro();
+    await conClientePg(async (c) => {
+      const {
+        rows: [{ company_id: empresa }],
+      } = await c.query('select company_id from invoices where id = $1', [
+        invoiceId,
+      ]);
+      await c.query('begin');
+      await c.query('select pg_advisory_xact_lock(hashtext($1))', [
+        `periodo:${empresa}:2026:9`,
+      ]);
+      const pago = authed(app, token)
+        .post(`/invoices/${invoiceId}/pagar`)
+        .send({ fecha: '2026-09-20' })
+        .then((r) => r);
+      try {
+        let esperando = 0;
+        for (let i = 0; i < 100 && !esperando; i++) {
+          await new Promise((r) => setTimeout(r, 50));
+          const r = await c.query(
+            'select 1 from pg_stat_activity where pg_backend_pid() = any(pg_blocking_pids(pid))',
+          );
+          esperando = r.rowCount ?? 0;
+        }
+        expect(esperando).toBe(1);
+        // Con el orden inverso, aquí fallaría con 55P03 (factura bloqueada).
+        await c.query(
+          'select 1 from invoices where id = $1 for update nowait',
+          [invoiceId],
+        );
+      } finally {
+        await c.query('rollback');
+      }
+      expect((await pago).status).toBe(201);
+    });
+  });
+
+  it('pagar a la vez la factura y su vencimiento: solo se cobra una vez y sin interbloqueos', async () => {
+    for (let ronda = 0; ronda < 5; ronda++) {
+      const { invoiceId, milestoneId } = await vencimientoDeCobro();
+      const r = await Promise.all([
+        authed(app, token)
+          .post(`/invoices/${invoiceId}/pagar`)
+          .send({ fecha: '2026-09-20' }),
+        authed(app, token)
+          .post(`/treasury/milestones/${milestoneId}/pagar`)
+          .send({ fecha: '2026-09-20' }),
+      ]);
+      expect(r.every((x) => x.status < 500)).toBe(true);
+      const d = (
+        await authed(app, token).get(`/treasury/milestones/${milestoneId}`)
+      ).body;
+      expect(d.settlements).toHaveLength(1);
+      expect(d.settledAmount).toBe(1210);
+    }
   });
 
   it('la previsión de caja solo cuenta el saldo vivo', async () => {

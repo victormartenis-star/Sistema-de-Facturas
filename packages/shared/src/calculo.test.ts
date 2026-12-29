@@ -669,6 +669,7 @@ describe('liquidaciones parciales', () => {
     importe: '100.00',
     liquidado: '60.00',
     fecha: '2026-11-20',
+    fechaFactura: '2026-11-20',
     hoy: '2026-11-22',
   };
 
@@ -694,6 +695,14 @@ describe('liquidaciones parciales', () => {
       motivoLiquidacionInvalida({ ...base, liquidado: '100.00', cantidad: 1 })
         ?.code,
     ).toBe('DUE_ALREADY_SETTLED');
+  });
+
+  it('admite el día de emisión de la factura y rechaza el anterior', () => {
+    expect(motivoLiquidacionInvalida({ ...base, cantidad: 1 })).toBeNull();
+    expect(
+      motivoLiquidacionInvalida({ ...base, cantidad: 1, fecha: '2026-11-19' })
+        ?.code,
+    ).toBe('SETTLEMENT_BEFORE_INVOICE_DATE');
   });
 
   it('en rectificativas el pendiente se mide en magnitud y el signo lo pone el vencimiento', () => {

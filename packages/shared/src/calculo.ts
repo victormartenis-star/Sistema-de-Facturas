@@ -681,6 +681,7 @@ export interface RechazoLiquidacion {
     | 'SETTLEMENT_AMOUNT_INVALID'
     | 'SETTLEMENT_EXCEEDS_OUTSTANDING'
     | 'SETTLEMENT_DATE_IN_FUTURE'
+    | 'SETTLEMENT_BEFORE_INVOICE_DATE'
     | 'DUE_ALREADY_SETTLED';
   message: string;
 }
@@ -690,12 +691,16 @@ export interface RechazoLiquidacion {
  * vivo del vencimiento. `cantidad` es la magnitud positiva que se cobra o
  * paga; el signo lo pone el vencimiento (`importeLiquidacionConSigno`).
  * No se admite sobrepago: el exceso es otra operación (anticipo, compensación).
+ * Tampoco una fecha anterior a la de emisión: el cobro o pago entraría en el
+ * mayor antes que su factura y la conciliación de cierre no cuadraría.
  */
 export function motivoLiquidacionInvalida(p: {
   importe: string | number;
   liquidado: string | number;
   cantidad: string | number;
   fecha: string;
+  /** Fecha de emisión; la API la pasa siempre (la web puede no tenerla). */
+  fechaFactura?: string;
   hoy: string;
 }): RechazoLiquidacion | null {
   const cantidad = toCents(p.cantidad);
@@ -723,6 +728,12 @@ export function motivoLiquidacionInvalida(p: {
     return {
       code: 'SETTLEMENT_DATE_IN_FUTURE',
       message: 'La fecha de la liquidación no puede ser posterior a hoy',
+    };
+  }
+  if (p.fechaFactura && p.fecha < p.fechaFactura) {
+    return {
+      code: 'SETTLEMENT_BEFORE_INVOICE_DATE',
+      message: `La fecha de la liquidación (${p.fecha}) es anterior a la de la factura (${p.fechaFactura}): regístrala como anticipo`,
     };
   }
   return null;

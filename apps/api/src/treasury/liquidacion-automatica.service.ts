@@ -422,6 +422,7 @@ export class LiquidacionAutomaticaService {
           ),
           eq(paymentMilestones.status, 'previsto'),
           lte(paymentMilestones.dueDate, addDays(fecha, regla.horizonteDias)),
+          lte(invoices.issueDate, fecha),
           isNull(invoices.deletedAt),
         ),
       );

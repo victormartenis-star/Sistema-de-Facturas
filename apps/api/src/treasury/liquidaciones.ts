@@ -3,7 +3,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, max, sql } from 'drizzle-orm';
 import {
   bankAccounts,
   invoices,
@@ -107,7 +107,11 @@ export async function bloquearVencimiento(
     .limit(1);
   if (!ref) throw vencimientoNoEncontrado();
   const [factura] = await tx
-    .select({ id: invoices.id, status: invoices.status })
+    .select({
+      id: invoices.id,
+      status: invoices.status,
+      issueDate: invoices.issueDate,
+    })
     .from(invoices)
     .where(eq(invoices.id, ref.invoiceId))
     .for('update');
@@ -151,12 +155,15 @@ async function sincronizarFactura(
   }
 }
 
-/** Escribe el nuevo liquidado del vencimiento y, si cambia, su estado. */
+/**
+ * Escribe el nuevo liquidado del vencimiento y, si cambia, su estado. Al
+ * completarse, la fecha de pago es la de la última liquidación vigente, que
+ * puede no ser la que se acaba de registrar.
+ */
 async function aplicarLiquidado(
   tx: Tx,
   vencimiento: typeof paymentMilestones.$inferSelect,
   nuevoLiquidado: bigint,
-  fechaCierre: string | null,
 ): Promise<void> {
   const completo = nuevoLiquidado === toCents(vencimiento.amount);
   const estado = vencimiento.status;
@@ -164,6 +171,16 @@ async function aplicarLiquidado(
     settledAmount: centsToNumeric(nuevoLiquidado),
   };
   if (completo && estado === 'previsto') {
+    const [ultima] = await tx
+      .select({ fecha: max(paymentSettlements.settledOn) })
+      .from(paymentSettlements)
+      .where(
+        and(
+          eq(paymentSettlements.milestoneId, vencimiento.id),
+          eq(paymentSettlements.companyId, vencimiento.companyId),
+          eq(paymentSettlements.status, 'vigente'),
+        ),
+      );
     await cambiarEstado(
       tx,
       paymentMilestones,
@@ -171,7 +188,7 @@ async function aplicarLiquidado(
       vencimiento.id,
       'previsto',
       'pagado',
-      { ...extra, paidAt: fechaCierre },
+      { ...extra, paidAt: ultima?.fecha ?? null },
       vencimiento.version,
     );
   } else if (!completo && estado === 'pagado') {
@@ -207,6 +224,7 @@ async function aplicarLiquidado(
  * Rechazos: 404 `DUE_NOT_FOUND`, 409 `DUE_INVOICE_NOT_PAYABLE`,
  * 409 `DUE_ALREADY_SETTLED`, 422 `SETTLEMENT_EXCEEDS_OUTSTANDING`,
  * 422 `SETTLEMENT_AMOUNT_INVALID`, 422 `SETTLEMENT_DATE_IN_FUTURE`,
+ * 422 `SETTLEMENT_BEFORE_INVOICE_DATE`,
  * 422 `ACCOUNT_NOT_FOUND`, 409 `VERSION_CONFLICT`.
  */
 export async function registrarLiquidacion(
@@ -229,6 +247,7 @@ export async function registrarLiquidacion(
     liquidado: vencimiento.settledAmount,
     cantidad: datos.cantidad,
     fecha: datos.fecha,
+    fechaFactura: factura.issueDate,
     hoy: hoyMadrid(),
   });
   if (rechazo) {
@@ -284,7 +303,7 @@ export async function registrarLiquidacion(
     })
     .returning();
   const nuevoLiquidado = toCents(vencimiento.settledAmount) + importe;
-  await aplicarLiquidado(tx, vencimiento, nuevoLiquidado, datos.fecha);
+  await aplicarLiquidado(tx, vencimiento, nuevoLiquidado);
   await sincronizarFactura(tx, factura);
   await ctx.audit.registrar(tx, [
     {
@@ -412,7 +431,7 @@ export async function anularLiquidacion(
   );
   const nuevoLiquidado =
     toCents(vencimiento.settledAmount) - toCents(actual.amount);
-  await aplicarLiquidado(tx, vencimiento, nuevoLiquidado, null);
+  await aplicarLiquidado(tx, vencimiento, nuevoLiquidado);
   await sincronizarFactura(tx, factura);
   await ctx.audit.registrar(tx, [
     {

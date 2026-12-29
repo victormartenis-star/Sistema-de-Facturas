@@ -6,6 +6,7 @@ import {
   createProject,
   createTestApp,
   createUserWithRole,
+  reabrirPeriodo,
   registerUser,
 } from './helpers';
 import { resetTestDb, seedCompany } from './reset-db';
@@ -515,14 +516,14 @@ describe('Fase 14: retenciones parciales y talones multi-vencimiento (integraci√
     expect(await pendiente(v1)).toBe(1210);
 
     // Per√≠odo cerrado: at√≥mico, no deja nada.
-    await api().post('/contabilidad/periodos/2026/10/cerrar').expect(200);
+    await api().post('/contabilidad/periodos/2026/11/cerrar').expect(200);
     const cerrado = await emitir(
       [
         { vencimientoId: v1, importe: 1210 },
         { vencimientoId: v2, importe: 100 },
       ],
       1310,
-      '2026-10-30',
+      '2026-11-30',
     );
     expect(cerrado.body.errorCode).toBe('FISCAL_PERIOD_CLOSED');
     expect(await pendiente(v1)).toBe(1210);
@@ -530,6 +531,8 @@ describe('Fase 14: retenciones parciales y talones multi-vencimiento (integraci√
     expect((await api().get('/tesoreria/talones').expect(200)).body).toEqual(
       [],
     );
+
+    expect((await reabrirPeriodo(app, token, 2026, 11)).status).toBe(200);
 
     // Tal√≥n de 1.310: liquida entero v1 y 100 de v2. Idempotente.
     const clave = `t-${u()}`;
