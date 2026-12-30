@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 import {
   annualAccounts as cuentas,
   annualNotes as notas,
@@ -108,6 +108,12 @@ const dtoNota = (n: Nota) => ({
 });
 
 /** Cuentas anuales: borrador con notas, formulación, aprobación y depósito. */
+const modeloNoPermitido = () =>
+  noValido(
+    'ANNUAL_MODEL_NOT_ALLOWED',
+    'Los umbrales legales no permiten el modelo abreviado',
+  );
+
 @Injectable()
 export class CuentasAnualesService {
   constructor(
@@ -398,10 +404,7 @@ export class CuentasAnualesService {
           );
         const propuesto = await this.modeloPropuesto(tx, companyId, ejercicio);
         if (d.modelo === 'abreviado' && propuesto === 'normal')
-          throw noValido(
-            'ANNUAL_MODEL_NOT_ALLOWED',
-            'Los umbrales legales no permiten el modelo abreviado',
-          );
+          throw modeloNoPermitido();
         if (d.modelo !== propuesto && !d.motivo)
           throw noValido(
             'ANNUAL_MODEL_REASON_REQUIRED',
@@ -411,6 +414,9 @@ export class CuentasAnualesService {
           .select({ nombre: companies.name })
           .from(companies)
           .where(eq(companies.id, companyId));
+        // La versión sigue desde las ediciones anteriores: quien aún tenga
+        // abierta una de ellas no puede escribir en esta.
+        const version = Math.max(0, ...filas.map((x) => x.version)) + 1;
         const [c] = await tx
           .insert(cuentas)
           .values({
@@ -420,6 +426,7 @@ export class CuentasAnualesService {
             edition: (filas.at(-1)?.edition ?? 0) + 1,
             model: d.modelo,
             modelReason: d.motivo ?? null,
+            version,
           })
           .returning();
         // Se parte de los textos de la última edición formulada.
@@ -434,6 +441,7 @@ export class CuentasAnualesService {
             companyId,
             accountId: c.id,
             code,
+            version,
             body:
               textos.get(code) ??
               textoInicialNota(code, {
@@ -562,6 +570,12 @@ export class CuentasAnualesService {
           );
         const textos = await this.leerNotas(tx, b);
         const modelo = b.model as ModeloCuentas;
+        // Los umbrales pudieron cambiar con el borrador abierto.
+        if (
+          modelo === 'abreviado' &&
+          (await this.modeloPropuesto(tx, b.companyId, ejercicio)) === 'normal'
+        )
+          throw modeloNoPermitido();
         const { impedimentos } = this.revisar(modelo, c, textos);
         if (impedimentos.length)
           throw conflicto(
@@ -647,7 +661,8 @@ export class CuentasAnualesService {
           c.formulatedDate!,
           'La aprobación no puede ser anterior a la formulación ni futura',
         );
-        // La firma es de esta edición: una edición nueva exige firmar otra vez.
+        // La firma es de esta edición y de lo formulado: pedida sobre el
+        // borrador, las notas pudieron cambiar después.
         const [firma] = await tx
           .select({ id: signatureRequests.id })
           .from(signatureRequests)
@@ -658,6 +673,7 @@ export class CuentasAnualesService {
               eq(signatureRequests.entityTipo, 'cuentas_anuales'),
               eq(signatureRequests.entityId, c.id),
               eq(signatureRequests.estado, 'completada'),
+              gte(signatureRequests.createdAt, c.formulatedAt!),
               isNull(signatureRequests.deletedAt),
             ),
           )
@@ -665,7 +681,7 @@ export class CuentasAnualesService {
         if (!firma)
           throw conflicto(
             'ANNUAL_SIGNATURE_REQUIRED',
-            'Falta la firma completa de los administradores en esta edición',
+            'Falta la firma completa de los administradores, pedida después de formular esta edición',
           );
         return {
           approvedDate: d.fecha,

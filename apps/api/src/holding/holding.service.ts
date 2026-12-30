@@ -273,7 +273,7 @@ export class HoldingService {
   }
 
   /** 403 si alguna sociedad no es la propia ni está autorizada. */
-  private async exigirAcceso(ids: readonly string[]): Promise<void> {
+  async exigirAcceso(ids: readonly string[]): Promise<void> {
     const accesibles = new Set(
       (await this.sociedadesAccesibles()).map((s) => s.companyId),
     );
@@ -1281,7 +1281,11 @@ export class HoldingService {
    * cada una: lo que toma de cada par la eliminación de operaciones (Fase 60).
    */
   async operacionesIntragrupo(groupId: string, p: PeriodoConsolidacion) {
-    const ms = await this.perimetro(await this.cargarGrupo(groupId), p);
+    const todos = await this.perimetro(await this.cargarGrupo(groupId), p);
+    // Una sociedad que sale y vuelve en el periodo tiene dos altas.
+    const ms = [
+      ...new Map(todos.map((x) => [x.m.memberCompanyId, x])).values(),
+    ];
     return {
       sociedades: ms.map(({ m, nombre, nif }) => ({
         id: m.memberCompanyId,

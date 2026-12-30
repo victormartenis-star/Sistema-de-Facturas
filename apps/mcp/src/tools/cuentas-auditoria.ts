@@ -84,7 +84,7 @@ const consultas: Consulta[] = [
     entrada: { ejercicio },
     ruta: (q) => `/cuentas-anuales/${soloEjercicio(q)}`,
     dto: cuentasFormuladasDtoSchema,
-    descripcion: `Ediciones de las cuentas anuales, borrador con sus notas, qué impide formular (impedimentos), avisos y lo formulado con su huella. integra indica que el contenido no ha cambiado; vigente, que su cierre sigue en vigor. El auditor solo ve lo formulado. ${AUDITOR}`,
+    descripcion: `Ediciones de las cuentas anuales, borrador con sus notas, qué impide formular (impedimentos), avisos y lo formulado con su huella. integra indica que el contenido no ha cambiado; vigente, que su cierre sigue en vigor. El auditor solo ve lo formulado. Excepción de unidades: los estados contables (estados) y la nota aplicacion_resultado van en euros, como número. ${AUDITOR}`,
   },
   {
     nombre: 'deposito_cuentas_anuales',

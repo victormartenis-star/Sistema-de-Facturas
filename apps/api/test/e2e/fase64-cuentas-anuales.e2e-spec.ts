@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import type { Response } from 'supertest';
 import {
+  actasRecepcion,
   auditLog,
   bankAccounts,
   bankStatements,
@@ -328,7 +329,20 @@ describe('Fase 64 · Cuentas anuales y auditoría externa', () => {
     }).expect(200);
     expect((await situacion()).modeloPropuesto).toBe('abreviado');
     // Coincide con lo propuesto: no hace falta motivo.
-    await cuentas('', { modelo: 'abreviado' }).expect(201);
+    const b = await cuentas('', { modelo: 'abreviado' }).expect(201);
+    // Los umbrales cambian con el borrador abierto: al formular se comprueban.
+    await escribir('put', url, limites('100'), {
+      version: u.body.version + 1,
+    }).expect(200);
+    problema(
+      await cuentas(
+        '/formular',
+        { fecha: `${EJ + 1}-03-31` },
+        { version: b.body.version },
+      ),
+      422,
+      'ANNUAL_MODEL_NOT_ALLOWED',
+    );
   });
 
   it('notas: versión propia, y editar una invalida la versión del borrador', async () => {
@@ -613,6 +627,32 @@ describe('Fase 64 · Cuentas anuales y auditoría externa', () => {
     );
   });
 
+  it('no vale una firma pedida antes de formular', async () => {
+    await libro();
+    await cerrar();
+    await cuentas('', { modelo: 'normal', motivo }).expect(201);
+    const b = await rellenarNotas();
+    const firmaId = await firma(b.id);
+    const f = await cuentas(
+      '/formular',
+      { fecha: `${EJ + 1}-03-31` },
+      { version: b.version },
+    ).expect(201);
+    problema(
+      await cuentas(
+        '/aprobar',
+        {
+          fecha: `${EJ + 1}-06-30`,
+          documentoId: (await documento()).id,
+          firmaId,
+        },
+        { version: f.body.version, token: gerente },
+      ),
+      409,
+      'ANNUAL_SIGNATURE_REQUIRED',
+    );
+  });
+
   it('reabrir el ejercicio obliga a formular otra edición, que sustituye a la anterior', async () => {
     await libro();
     const cierre = await cerrar();
@@ -680,10 +720,24 @@ describe('Fase 64 · Cuentas anuales y auditoría externa', () => {
       { version: c.body.version },
     ).expect(201);
     expect(r.body).toMatchObject({ estado: 'descartada', motivo });
-    expect(
-      (await cuentas('', { modelo: 'normal', motivo }).expect(201)).body
-        .edicion,
-    ).toBe(2);
+    const otra = await cuentas('', { modelo: 'normal', motivo }).expect(201);
+    expect(otra.body.edicion).toBe(2);
+    // Quien seguía en el borrador descartado no pisa ni descarta el nuevo.
+    problema(
+      await escribir(
+        'put',
+        `/cuentas-anuales/${EJ}/notas/existencias`,
+        { texto: 'Texto del borrador descartado' },
+        { version: 1 },
+      ),
+      409,
+      'VERSION_CONFLICT',
+    );
+    problema(
+      await cuentas('/descartar', { motivo }, { version: c.body.version }),
+      409,
+      'VERSION_CONFLICT',
+    );
   });
 
   it('checklist de transición: dice qué falta para el corte', async () => {
@@ -736,6 +790,32 @@ describe('Fase 64 · Cuentas anuales y auditoría externa', () => {
         { version: s.version },
       ).expect(201);
     }
+    // Las actas son las del ejercicio pedido, no las anteriores.
+    const obra = await createProject(app, admin);
+    await getDb()
+      .insert(actasRecepcion)
+      .values(
+        [`${EJ - 1}-12-31`, `${EJ}-01-01`].map((fecha) => ({
+          companyId,
+          projectId: obra.id,
+          tipo: 'provisional' as const,
+          fecha,
+        })),
+      );
+    const actas = await pedir('actas_recepcion');
+    await auditoria(
+      'post',
+      `solicitudes/${actas.id}/entregar`,
+      {},
+      { version: actas.version },
+    ).expect(201);
+    expect(
+      (
+        await leer(`/auditoria-externa/solicitudes/${actas.id}/entrega`).expect(
+          200,
+        )
+      ).body.contenido.datos,
+    ).toMatchObject([{ fecha: `${EJ}-01-01` }]);
     const s = await pedir('sumas_saldos');
     problema(
       await leer(`/auditoria-externa/solicitudes/${s.id}/entrega`),

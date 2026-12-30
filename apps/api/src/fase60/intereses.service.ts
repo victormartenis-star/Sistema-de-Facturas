@@ -134,6 +134,17 @@ export class InteresesVinculadosService {
     };
   }
 
+  private exigirVigencia(parte: Parte, desde: string, hasta: string) {
+    if (
+      desde < parte.validFrom ||
+      (parte.validTo !== null && hasta > parte.validTo)
+    )
+      throw noValido(
+        'RELATED_PARTY_NOT_IN_FORCE',
+        'El periodo se sale de las fechas en que es parte vinculada',
+      );
+  }
+
   private async calcular(
     tx: Tx,
     companyId: string,
@@ -180,14 +191,7 @@ export class InteresesVinculadosService {
       async (tx, companyId, userId) => {
         exigirPasada(d.hasta);
         const c = await this.cuentaDe(tx, companyId, d.cuentaVinculadaId);
-        if (
-          d.desde < c.parte.validFrom ||
-          (c.parte.validTo !== null && d.hasta > c.parte.validTo)
-        )
-          throw noValido(
-            'RELATED_PARTY_NOT_IN_FORCE',
-            'El periodo se sale de las fechas en que es parte vinculada',
-          );
+        this.exigirVigencia(c.parte, d.desde, d.hasta);
         const [solapado] = await tx
           .select({ id: intereses.id })
           .from(intereses)
@@ -328,6 +332,8 @@ export class InteresesVinculadosService {
     i: Interes,
     c: { accountId: string; codigo: string; parte: Parte },
   ) {
+    // La vinculación pudo cerrarse después de proponerlos.
+    this.exigirVigencia(c.parte, i.periodFrom, i.periodTo);
     const concepto = `Intereses de la cuenta ${c.codigo} del ${i.periodFrom} al ${i.periodTo}`;
     const asiento = await this.contabilidad.contabilizarEnTx(tx, {
       companyId,

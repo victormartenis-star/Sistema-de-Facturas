@@ -98,6 +98,10 @@ export class CuadreVinculadasService {
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
     );
+    // Una eliminación aplicada puede ser de sociedades ya fuera del perímetro.
+    await this.holding.exigirAcceso(
+      [...filas.values()].flatMap((f) => [f.vendedorId, f.compradorId]),
+    );
     const salida = [...filas].sort(([a], [b]) => (a < b ? -1 : 1));
     const resultado = salida.map(([, f]) => ({
       vendedorId: f.vendedorId,

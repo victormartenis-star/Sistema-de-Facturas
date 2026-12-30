@@ -5,11 +5,13 @@ import type { Response } from 'supertest';
 import {
   auditLog,
   companies,
+  corporateGroupMembers,
   documents,
   getDb,
   invoices,
   journalEntries,
   relatedPartyInterests,
+  userCompanyGrants,
   users,
 } from '@erp/db';
 import { signJwt } from '../../src/auth/jwt';
@@ -759,6 +761,33 @@ describe('Fase 60 · Operaciones vinculadas y socio único', () => {
     ).expect(200);
   });
 
+  it('no contabiliza intereses de después de dejar de ser parte vinculada', async () => {
+    const { p, cuenta } = await cuentaCorriente();
+    const i = await crear('intereses', propuesta(cuenta.id));
+    await escribir(
+      'patch',
+      `partes/${p.id}`,
+      { hasta: `${EJ}-06-30`, motivo },
+      { version: p.version },
+    ).expect(200);
+    problema(
+      await escribir(
+        'patch',
+        `intereses/${i.id}`,
+        { estado: 'contabilizado' },
+        { version: 1, token: gerente },
+      ),
+      422,
+      'RELATED_PARTY_NOT_IN_FORCE',
+    );
+    expect(
+      await getDb()
+        .select()
+        .from(journalEntries)
+        .where(eq(journalEntries.source, 'interes_vinculado')),
+    ).toEqual([]);
+  });
+
   it('el cierre y la apertura no cambian el saldo ni los intereses', async () => {
     const { cuenta } = await cuentaCorriente();
     await authed(app, admin)
@@ -894,6 +923,37 @@ describe('Fase 60 · Operaciones vinculadas y socio único', () => {
       ],
     });
     expect((await resumen()).partes[0].totalCentimos).toBe('150025');
+    // Sale del grupo y vuelve en el mismo año: sus facturas cuentan una vez.
+    const db = getDb();
+    const miembro = eq(corporateGroupMembers.memberCompanyId, filial);
+    const [alta] = await db
+      .update(corporateGroupMembers)
+      .set({ endDate: `${EJ}-03-31` })
+      .where(miembro)
+      .returning();
+    await db.insert(corporateGroupMembers).values({
+      ...alta,
+      id: randomUUID(),
+      startDate: `${EJ}-09-01`,
+      endDate: null,
+    });
+    const doble = await cuadre();
+    expect(doble.sociedades).toHaveLength(2);
+    expect(doble.pares).toEqual(r.pares);
+    // Fuera del perímetro y sin permiso, su eliminación aplicada no se ve.
+    await db
+      .update(corporateGroupMembers)
+      .set({ startDate: '2023-01-01', endDate: '2023-12-31' })
+      .where(miembro);
+    await db
+      .update(userCompanyGrants)
+      .set({ revokedAt: new Date() })
+      .where(eq(userCompanyGrants.companyId, filial));
+    problema(
+      await leer(`cuadre?ejercicio=${EJ}&grupoId=${g.body.id}`),
+      403,
+      'HOLDING_COMPANY_ACCESS_DENIED',
+    );
     // El grupo es de la dominante: la filial no lo ve.
     expect(
       (await leer(`cuadre?ejercicio=${EJ}&grupoId=${g.body.id}`, b.token))

@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, lte, ne, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gte, isNull, lte, ne, sql, type SQL } from 'drizzle-orm';
 import {
   actasRecepcion,
   corporateTaxReturns,
@@ -168,6 +168,7 @@ export async function extraer(
         .where(
           and(
             eq(actasRecepcion.companyId, companyId),
+            gte(actasRecepcion.fecha, `${ejercicio}-01-01`),
             lte(actasRecepcion.fecha, corte),
             isNull(actasRecepcion.deletedAt),
           ),
