@@ -4,7 +4,7 @@ import {
   relatedPartyAccounts as cuentas,
   type Tx,
 } from '@erp/db';
-import { todayIso } from '@erp/shared';
+import { hoyMadrid } from '@erp/shared';
 import type { AuditService } from '../audit/audit.service';
 import type { DbService } from '../db/db.service';
 import { escribir56 } from '../fase56/escritura';
@@ -33,7 +33,7 @@ export function escribir60<T>(
 }
 
 export const exigirPasada = (fecha: string) => {
-  if (fecha > todayIso())
+  if (fecha > hoyMadrid())
     throw noValido('RELATED_DATE_INVALID', 'La fecha no puede ser futura');
 };
 

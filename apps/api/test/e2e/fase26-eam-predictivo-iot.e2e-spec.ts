@@ -1,5 +1,5 @@
 import { INestApplication } from '@nestjs/common';
-import { todayIso } from '@erp/shared';
+import { hoyMadrid } from '@erp/shared';
 import {
   authed,
   createObraUser,
@@ -331,7 +331,7 @@ describe('Fase 26: EAM predictivo, IoT y preventivo automático (integración)',
     });
 
     // Cerrar la orden (avisada hoy) resetea el plan con el contador vigente.
-    const hoy = todayIso();
+    const hoy = hoyMadrid();
     await api()
       .post(`/eam/ordenes/${otId}/acciones`)
       .send({ accion: 'iniciar', fecha: hoy })

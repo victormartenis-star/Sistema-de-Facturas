@@ -16,7 +16,7 @@ import {
   type Tx,
 } from '@erp/db';
 import {
-  todayIso,
+  hoyMadrid,
   type CerrarParteVinculadaInput,
   type ClasificacionVinculada,
   type ClasificarOperacionVinculadaInput,
@@ -993,7 +993,7 @@ export class Fase60Service {
       ultimo?.fecha && ultimo.fecha > c.contractDate
         ? ultimo.fecha
         : c.contractDate;
-    if (fecha < minima || fecha > todayIso())
+    if (fecha < minima || fecha > hoyMadrid())
       throw noValido(
         'RELATED_DATE_INVALID',
         `El libro sigue el orden de inscripción: la fecha debe estar entre ${minima} y hoy`,

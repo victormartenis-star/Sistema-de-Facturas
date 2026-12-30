@@ -10,7 +10,7 @@ import {
   costeOperativoCreateSchema,
   costesOperativosQuerySchema,
   precioLitro,
-  todayIso,
+  hoyMadrid,
   type CosteOperativoAnularInput,
   type CosteOperativoCreateInput,
   type CosteOperativoDto,
@@ -95,7 +95,7 @@ export class CostesOperativosService {
     input: CosteOperativoCreateInput,
   ): Promise<CosteOperativoDto> {
     const d = costeOperativoCreateSchema.parse(input);
-    if (d.fecha > todayIso()) {
+    if (d.fecha > hoyMadrid()) {
       throw errorEam('EAM_COST_INVALID', 'La fecha no puede ser futura');
     }
     const companyId = this.dbs.getCompanyId();

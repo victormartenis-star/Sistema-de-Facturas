@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { addDays, todayIso, type AuthTokensDto } from '@erp/shared';
+import { addDays, hoyMadrid, type AuthTokensDto } from '@erp/shared';
 
 // Datos sintéticos (ninguno de DINTEL ni de FIX); cada motor usa los suyos.
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -12,7 +12,7 @@ const riesgo = `RG72-${clave}`;
 const control = `CT72-${clave}`;
 const numeroPoliza = `POL72-${clave}`;
 const sistema = `Sistema sintético ${clave}`;
-const hoy = todayIso();
+const hoy = hoyMadrid();
 let admin: AuthTokensDto,
   gerente: AuthTokensDto,
   lector: AuthTokensDto,

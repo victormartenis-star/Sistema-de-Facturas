@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import type { Response } from 'supertest';
 import { getDb } from '@erp/db';
-import { addDays, todayIso } from '@erp/shared';
+import { addDays, hoyMadrid } from '@erp/shared';
 import { crearEmpresa, limpiarEmpresasExtra } from './audit-test-utils';
 import {
   authed,
@@ -36,7 +36,7 @@ const sub = (token: string) =>
       sub: string;
     }
   ).sub;
-const HOY = todayIso();
+const HOY = hoyMadrid();
 const dia = (n: number) => addDays(HOY, n);
 const MOTIVO = 'Motivo sintético suficiente';
 

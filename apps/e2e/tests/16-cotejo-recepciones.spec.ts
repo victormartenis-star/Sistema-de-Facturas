@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import {
-  todayIso,
+  hoyMadrid,
   type AuthTokensDto,
   type PedidoCompraDetalleDto,
 } from '@erp/shared';
@@ -56,7 +56,7 @@ test('recibe material en obra, muestra el kárdex y coteja facturas antes de apr
   }
 
   const id = randomUUID().slice(0, 8);
-  const fecha = todayIso();
+  const fecha = hoyMadrid();
   const obra = await escribir<{ id: string }>('/projects', {
     code: `F35-${id}`,
     name: 'Obra F35 E2E',

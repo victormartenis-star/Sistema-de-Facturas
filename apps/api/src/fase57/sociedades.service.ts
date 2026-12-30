@@ -26,7 +26,7 @@ import {
   daysBetween,
   limitesPeriodo,
   provisionImpuesto,
-  todayIso,
+  hoyMadrid,
   type AjusteFiscalInput,
   type ApunteIs,
   type Cerrar200Input,
@@ -746,7 +746,7 @@ export class SociedadesService {
         const m = vivos.find((x) => x.period === periodo);
         periodos.push({
           periodo,
-          terminado: finDe({ modelo: '202', ejercicio, periodo }) < todayIso(),
+          terminado: finDe({ modelo: '202', ejercicio, periodo }) < hoyMadrid(),
           huella: m?.sha256 ?? c.huella,
           borrador: m ? (JSON.parse(m.content) as unknown) : c.borrador,
           declaracion: m
@@ -767,7 +767,7 @@ export class SociedadesService {
       const p = await buscarParametros(tx, companyId, ejercicio);
       const lista: EstadoModeloIs[] = [];
       if (p) {
-        const hoy = todayIso();
+        const hoy = hoyMadrid();
         const vivos = [
           ...(await modelosVivos(tx, companyId, '202', ejercicio)),
           ...(await modelosVivos(tx, companyId, '200', ejercicio)),
@@ -922,7 +922,7 @@ export class SociedadesService {
   }
 
   private exigirTerminado(c: Clave) {
-    if (finDe(c) >= todayIso())
+    if (finDe(c) >= hoyMadrid())
       throw noValido(
         'TAX_PERIOD_NOT_ENDED',
         `El periodo de ${nombre(c).replace('El', 'el')} todavía no ha terminado`,
@@ -1079,7 +1079,7 @@ export class SociedadesService {
     clave?: string,
   ) {
     const version = exigirIfMatchPositivo(ifMatch, 'el modelo');
-    if (d.fecha <= finDe(c) || d.fecha > todayIso())
+    if (d.fecha <= finDe(c) || d.fecha > hoyMadrid())
       throw noValido(
         'TAX_FILING_DATE_INVALID',
         'La presentación es posterior al periodo y no puede ser futura',
@@ -1239,7 +1239,7 @@ export class SociedadesService {
   /** Ingreso o devolución de un modelo presentado. */
   pagar(c: Clave, d: PagoModeloInput, ifMatch?: string, clave?: string) {
     const version = exigirIfMatchPositivo(ifMatch, 'el modelo');
-    if (d.fecha <= finDe(c) || d.fecha > todayIso())
+    if (d.fecha <= finDe(c) || d.fecha > hoyMadrid())
       throw noValido(
         'TAX_ENTRY_DATE_INVALID',
         'El pago es posterior al periodo y no puede ser futuro',

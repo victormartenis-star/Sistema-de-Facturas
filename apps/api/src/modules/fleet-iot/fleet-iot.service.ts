@@ -21,7 +21,7 @@ import {
   isMantenimientoVencido,
   lecturasContadorDesdeIot,
   telemetriaIngestSchema,
-  todayIso,
+  hoyMadrid,
 } from '@erp/shared';
 import { AuditService, EntradaAuditoria } from '../../audit/audit.service';
 import { verificarVersion } from '../../common/version';
@@ -364,7 +364,7 @@ export class FleetIotService {
    */
   async revisarVencimientos(): Promise<IotAlertaDto[]> {
     const companyId = this.dbs.getCompanyId();
-    const hoy = todayIso();
+    const hoy = hoyMadrid();
     const equiposActivos = await this.dbs.db
       .select()
       .from(equipos)

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ROLES_ADMINISTRACION, tieneRol, todayIso } from '@erp/shared';
+import { ROLES_ADMINISTRACION, tieneRol, hoyMadrid } from '@erp/shared';
 import { bancosApi as api } from '@/lib/api';
 import { finDeMes, mesAnterior } from '@/lib/bancos';
 import { importe68 } from '@/lib/comercial';
@@ -14,7 +14,7 @@ import { Tabla } from '../riesgo-clientes/comunes';
 import { clave71, type Props71 } from './comunes';
 
 export function Cierre({ usuario, operar }: Props71) {
-  const [mes, setMes] = useState(() => mesAnterior(todayIso()));
+  const [mes, setMes] = useState(() => mesAnterior(hoyMadrid()));
   const fecha = finDeMes(mes);
   const prevision = useQuery({
     queryKey: clave71(usuario, 'cierre', fecha),

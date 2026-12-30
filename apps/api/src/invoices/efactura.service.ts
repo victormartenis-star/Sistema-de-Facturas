@@ -23,7 +23,7 @@ import {
   efacturasQuerySchema,
   puedeTransitarEFactura,
   sha256Hex,
-  todayIso,
+  hoyMadrid,
   validacionEFacturaDto,
   validarEFactura,
   type CanalEFactura,
@@ -141,7 +141,7 @@ export class EFacturaService {
       status: invoice.status,
       invoiceNumber: invoice.invoiceNumber,
       issueDate: invoice.issueDate,
-      hoy: todayIso(),
+      hoy: hoyMadrid(),
       emisor: { nif: company?.taxId ?? null, nombre: company?.name ?? '' },
       receptor: {
         nif: contact?.taxId ?? null,

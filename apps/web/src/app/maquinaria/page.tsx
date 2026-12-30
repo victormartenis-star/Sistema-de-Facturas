@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import {
+  hoyMadrid,
   ESTADOS_ORDEN_CONSUMO,
   ESTADO_ORDEN_TRABAJO_LABELS,
   TIPO_ORDEN_TRABAJO_LABELS,
@@ -35,7 +36,7 @@ import {
   selectCls,
 } from '@/components/ui';
 
-const hoy = () => new Date().toISOString().slice(0, 10);
+const hoy = () => hoyMadrid();
 const num = (s: string) => Number(s.trim().replace(',', '.'));
 const PREVENTIVO_CLS: Record<EstadoVencimiento, string> = {
   al_dia: 'bg-emerald-50 text-emerald-700',

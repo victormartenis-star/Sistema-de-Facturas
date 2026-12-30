@@ -8,7 +8,7 @@ import {
   aprobarCuentasSchema,
   depositarCuentasSchema,
   formularCuentasSchema,
-  todayIso,
+  hoyMadrid,
   type AbrirCuentasInput,
   type CuentaAnualDto,
   type CuentasFormuladasDto,
@@ -359,7 +359,7 @@ function Formular({ ejercicio, ocupado, onCerrar, onEnviar }: PasoModal) {
       <Campo
         etiqueta="Fecha de formulación"
         type="date"
-        max={todayIso()}
+        max={hoyMadrid()}
         valor={fecha}
         onCambio={setFecha}
       />
@@ -406,7 +406,7 @@ function Aprobar({
       <Campo
         etiqueta="Fecha de aprobación"
         type="date"
-        max={todayIso()}
+        max={hoyMadrid()}
         valor={fecha}
         onCambio={setFecha}
       />
@@ -440,7 +440,7 @@ function Depositar({ usuario, ocupado, onCerrar, onEnviar }: PasoModal) {
       <Campo
         etiqueta="Fecha del depósito"
         type="date"
-        max={todayIso()}
+        max={hoyMadrid()}
         valor={fecha}
         onCambio={setFecha}
       />

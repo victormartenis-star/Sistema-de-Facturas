@@ -3,7 +3,12 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState, useEffect } from 'react';
 import { crearGuardaEnvio } from '@/lib/envio-unico';
-import type { ContactDto, ProjectDto, PurchaseOrderDto } from '@erp/shared';
+import {
+  hoyMadrid,
+  type ContactDto,
+  type ProjectDto,
+  type PurchaseOrderDto,
+} from '@erp/shared';
 import { ApiError, purchaseOrdersApi } from '@/lib/api';
 import { useAvisarError, useToast } from '@/components/toast';
 import {
@@ -46,7 +51,7 @@ function initialState(order: PurchaseOrderDto | null): FormState {
   return {
     projectId: order?.projectId ?? '',
     contactId: order?.contactId ?? '',
-    orderDate: order?.orderDate ?? new Date().toISOString().slice(0, 10),
+    orderDate: order?.orderDate ?? hoyMadrid(),
     description: order?.description ?? '',
     amount: order ? String(order.amount) : '',
     expectedDate: order?.expectedDate ?? '',

@@ -35,7 +35,7 @@ import {
   precioReferencia,
   rappelDevengado,
   sumarAhorros,
-  todayIso,
+  hoyMadrid,
   type AcuerdosMarcoQuery,
   type BancoPreciosQuery,
   type ExcepcionesCompraQuery,
@@ -224,7 +224,7 @@ export class ComprasEstrategicasService {
       .innerJoin(contacts, eq(contacts.id, t.contactId))
       .where(and(...filtros))
       .orderBy(asc(t.code));
-    const hoy = todayIso();
+    const hoy = hoyMadrid();
     const r = [];
     for (const f of filas)
       r.push(await this.conRappel(this.dbs.db, f.a, f.proveedor, hoy));
@@ -245,7 +245,7 @@ export class ComprasEstrategicasService {
       );
     if (!f) throw acuerdoNoEncontrado();
     return dto55(
-      await this.conRappel(this.dbs.db, f.a, f.proveedor, todayIso()),
+      await this.conRappel(this.dbs.db, f.a, f.proveedor, hoyMadrid()),
     );
   }
 
@@ -434,7 +434,7 @@ export class ComprasEstrategicasService {
   async alertas() {
     const companyId = this.dbs.getCompanyId();
     const ex = this.dbs.db;
-    const hoy = todayIso();
+    const hoy = hoyMadrid();
     const desdePedidos = addDays(hoy, -UMBRALES_COMPRAS.diasAlertasPedidos);
     const alertas: Record<string, unknown>[] = [];
 

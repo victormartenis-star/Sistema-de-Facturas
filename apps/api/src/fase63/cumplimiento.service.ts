@@ -26,7 +26,7 @@ import {
   evaluarLimites,
   mesesDespues,
   semaforoObligacion,
-  todayIso,
+  hoyMadrid,
   type AlertasCumplimientoQuery,
   type CalendarioSocietarioQuery,
   type CodigoUmbral,
@@ -167,7 +167,7 @@ export class CumplimientoService {
   /* ───────────────────────────── umbrales ───────────────────────────── */
 
   situacion(ejercicio: number) {
-    const hoy = todayIso();
+    const hoy = hoyMadrid();
     return this.leer(async (tx, companyId) => {
       const s = await situacionUmbrales(tx, companyId, ejercicio, hoy);
       return {
@@ -195,7 +195,7 @@ export class CumplimientoService {
 
   /** Umbrales del ejercicio y obligaciones pendientes de cualquiera. */
   alertas(q: AlertasCumplimientoQuery) {
-    const hoy = todayIso();
+    const hoy = hoyMadrid();
     return this.leer(async (tx, companyId) => {
       const s = await situacionUmbrales(tx, companyId, q.ejercicio, hoy);
       const filas = await tx
@@ -390,7 +390,7 @@ export class CumplimientoService {
 
   /** Congela las cifras de un ejercicio terminado para que otra persona las apruebe. */
   proponerEvaluacion(d: EvaluacionUmbralesInput, clave?: string) {
-    const hoy = todayIso();
+    const hoy = hoyMadrid();
     if (d.ejercicio >= Number(hoy.slice(0, 4)))
       throw noValido(
         'THRESHOLD_YEAR_NOT_FINISHED',
@@ -544,7 +544,7 @@ export class CumplimientoService {
               tx,
               companyId,
               [e.year],
-              todayIso(),
+              hoyMadrid(),
             );
             this.exigirHuella(e.contentHash, m.huella);
             // Los límites también pueden haber cambiado desde la propuesta.
@@ -589,7 +589,7 @@ export class CumplimientoService {
   /* ───────────────────────────── calendario ───────────────────────────── */
 
   calendario(q: CalendarioSocietarioQuery) {
-    const hoy = todayIso();
+    const hoy = hoyMadrid();
     return this.leer(async (tx, companyId) => {
       const filas = await tx
         .select({ o: obligaciones, responsable: users.fullName })
@@ -692,7 +692,7 @@ export class CumplimientoService {
     d: GenerarCalendarioInput,
     clave?: string,
   ) {
-    const hoy = todayIso();
+    const hoy = hoyMadrid();
     return this.escribir(
       {
         entidad: 'corporate_obligation',
@@ -926,7 +926,7 @@ export class CumplimientoService {
     clave?: string,
   ) {
     const version = exigirIfMatchPositivo(ifMatch, 'la obligación');
-    if (d.fecha > todayIso())
+    if (d.fecha > hoyMadrid())
       throw noValido('OBLIGATION_DATE_INVALID', 'La fecha no puede ser futura');
     return this.escribir(
       {

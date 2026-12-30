@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { hoyMadrid } from '@erp/shared';
 import {
   authed,
   createContact,
@@ -667,7 +668,7 @@ describe('Compras avanzadas: hojas de servicio y anulación de recepciones (inte
       await api()
         .post(`/compras/pedidos/${po.id}/recepciones`)
         .send({
-          fecha: todayIso(),
+          fecha: hoyMadrid(),
           albaranNumero: albR1,
           almacenId: almacen.id,
           lineas: [{ lineaId: lAre.id, cantidad: 10 }],
@@ -683,7 +684,7 @@ describe('Compras avanzadas: hojas de servicio y anulación de recepciones (inte
       .send({
         almacenId: almacen.id,
         projectId: obra.id,
-        fecha: todayIso(),
+        fecha: hoyMadrid(),
         lineas: [{ articuloId: are.id, cantidad: 5 }],
       })
       .expect(201);
@@ -720,7 +721,3 @@ describe('Compras avanzadas: hojas de servicio y anulación de recepciones (inte
     expect(integridad.body.integra).toBe(true);
   });
 });
-
-function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}

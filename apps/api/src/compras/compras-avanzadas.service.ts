@@ -29,7 +29,7 @@ import {
   hojaServicioCreateSchema,
   rechazoSchema,
   sumCents,
-  todayIso,
+  hoyMadrid,
   validarAnulacionRecepcion,
   validarHojaServicioLinea,
   type AnulacionRecepcionInput,
@@ -159,7 +159,7 @@ export class ComprasAvanzadasService {
     input: HojaServicioCreateInput,
   ): Promise<HojaServicioDto> {
     const d = hojaServicioCreateSchema.parse(input);
-    if (d.fecha > todayIso()) {
+    if (d.fecha > hoyMadrid()) {
       throw new UnprocessableEntityException({
         code: 'P2P_SES_INVALID',
         message: 'La fecha de la hoja de servicios no puede ser futura',
@@ -409,7 +409,7 @@ export class ComprasAvanzadasService {
     version: number | undefined,
   ): Promise<PedidoCompraDetalleDto> {
     const d = anulacionRecepcionSchema.parse(input);
-    const fecha = d.fecha ?? todayIso();
+    const fecha = d.fecha ?? hoyMadrid();
     const companyId = this.dbs.getCompanyId();
     const noEncontrada = () =>
       new NotFoundException({
@@ -450,7 +450,7 @@ export class ComprasAvanzadasService {
           message: 'La recepción ya está anulada',
         });
       }
-      if (fecha < gr.receiptDate || fecha > todayIso()) {
+      if (fecha < gr.receiptDate || fecha > hoyMadrid()) {
         throw new UnprocessableEntityException({
           code: 'P2P_RECEIPT_INVALID',
           message: `La fecha de anulación debe estar entre la de la recepción (${gr.receiptDate}) y hoy`,

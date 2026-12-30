@@ -11,7 +11,7 @@ import {
   MANTENIMIENTO_TIPO_LABELS,
   MANTENIMIENTO_TIPOS,
   MAQUINARIA_OWNERSHIP_LABELS,
-  todayIso,
+  hoyMadrid,
   type EquipoEstado,
   type EquipoTipo,
   type MaquinariaOwnership,
@@ -56,7 +56,7 @@ function EquipoQuickForm() {
         matricula: matricula.trim() || null,
         tipo,
         ownership,
-        fechaAlta: todayIso(),
+        fechaAlta: hoyMadrid(),
       }),
     onSuccess: () => {
       toast('Equipo dado de alta');
@@ -127,7 +127,7 @@ function MantenimientoQuickForm({ equipoId }: { equipoId: string }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [tipo, setTipo] = useState<MantenimientoTipo>('preventivo');
-  const [fecha, setFecha] = useState(todayIso());
+  const [fecha, setFecha] = useState(hoyMadrid());
   const [coste, setCoste] = useState('');
   const [proximaRevisionFecha, setProximaRevisionFecha] = useState('');
   const [descripcion, setDescripcion] = useState('');

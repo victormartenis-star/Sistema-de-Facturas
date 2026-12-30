@@ -30,7 +30,7 @@ import {
   centsToNumeric,
   evidenciaAutofacturaSchema,
   MedicionSubcontrataError,
-  todayIso,
+  hoyMadrid,
   toCents,
   unidadesMedicion,
   unidadesMedicionTexto,
@@ -188,7 +188,7 @@ export class SubcontratasMedicionService {
   }
 
   async registrarAcopio(tx: Tx, c: Contrato, d: AcopioSubcontrataInput) {
-    if (d.fecha < c.fechaInicio || d.fecha > todayIso()) {
+    if (d.fecha < c.fechaInicio || d.fecha > hoyMadrid()) {
       datoNoValido(
         'SUB_STOCK_DATE_INVALID',
         'Fecha del acopio fuera de la vigencia operativa',

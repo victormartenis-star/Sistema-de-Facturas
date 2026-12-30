@@ -7,7 +7,7 @@ import {
   acopioSubcontrataSchema,
   medicionSubcontrataSchema,
   motivoFase31Schema,
-  todayIso,
+  hoyMadrid,
   toCents,
   type AcopioSubcontrataDto,
   type AcopioSubcontrataInput,
@@ -275,7 +275,7 @@ export function PanelMediciones({
                   name="fecha"
                   className={fieldCls}
                   type="date"
-                  defaultValue={todayIso()}
+                  defaultValue={hoyMadrid()}
                   required
                 />
               </label>
@@ -355,7 +355,7 @@ export function PanelMediciones({
                   name="desde"
                   className={fieldCls}
                   type="date"
-                  defaultValue={todayIso().slice(0, 7) + '-01'}
+                  defaultValue={hoyMadrid().slice(0, 7) + '-01'}
                   required
                 />
               </label>
@@ -365,7 +365,7 @@ export function PanelMediciones({
                   name="hasta"
                   className={fieldCls}
                   type="date"
-                  defaultValue={todayIso()}
+                  defaultValue={hoyMadrid()}
                   required
                 />
               </label>
@@ -375,7 +375,7 @@ export function PanelMediciones({
                   name="fecha"
                   className={fieldCls}
                   type="date"
-                  defaultValue={todayIso()}
+                  defaultValue={hoyMadrid()}
                   required
                 />
               </label>

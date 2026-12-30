@@ -28,7 +28,7 @@ import {
   planUpdateSchema,
   scaledToNumeric,
   toScaled,
-  todayIso,
+  hoyMadrid,
   validarAsignacion,
   validarJerarquia,
   validarLectura,
@@ -187,7 +187,7 @@ export class EquiposEamService {
         km: e.contadorKm,
         ciclos: e.contadorCiclos,
       },
-      hoy: hoy ?? todayIso(),
+      hoy: hoy ?? hoyMadrid(),
     });
     return {
       ...estado,
@@ -215,7 +215,7 @@ export class EquiposEamService {
   }
 
   async dto(ex: DbOrTx, e: Equipo): Promise<EquipoEamDto> {
-    const hoy = todayIso();
+    const hoy = hoyMadrid();
     const [padre] = e.padreId
       ? await ex
           .select({ nombre: equipos.nombre })
@@ -504,7 +504,7 @@ export class EquiposEamService {
         fechaAnterior: ultima?.fecha ?? null,
         valor: d.valor,
         fecha: d.fecha,
-        hoy: todayIso(),
+        hoy: hoyMadrid(),
         correccion: d.correccion,
         motivo: d.motivo,
       }),
@@ -677,7 +677,7 @@ export class EquiposEamService {
           )
       : [];
     const lineas = planIngestaTelemetria({
-      hoy: todayIso(),
+      hoy: hoyMadrid(),
       estado,
       lecturas,
       referenciasPrevias: new Set(
@@ -811,7 +811,7 @@ export class EquiposEamService {
       verificarVersion(e.version, version);
       if (e.estado === 'baja')
         throw errorEam('EAM_EQUIPMENT_RETIRED', 'El equipo está dado de baja');
-      if (d.desde > todayIso()) {
+      if (d.desde > hoyMadrid()) {
         throw errorEam(
           'EAM_RATE_INVALID',
           'La tarifa no puede regir desde una fecha futura',

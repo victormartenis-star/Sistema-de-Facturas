@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import {
+  hoyMadrid,
   FACTURAE_REASON_CODES,
   RECTIFICATION_MOTIVES,
   TIPOS_IVA_B2B_BP,
@@ -40,7 +41,7 @@ import {
   selectCls,
 } from '@/components/ui';
 
-const hoy = () => new Date().toISOString().slice(0, 10);
+const hoy = () => hoyMadrid();
 const eur = (centimos: string) => formatEur(euros(centimos));
 const seccionCls = 'space-y-3 rounded-xl border bg-white p-3 text-sm shadow-sm';
 

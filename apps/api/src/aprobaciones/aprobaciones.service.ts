@@ -70,7 +70,7 @@ import {
   rolMaximo,
   solicitudAprobacionCreateSchema,
   toCents,
-  todayIso,
+  hoyMadrid,
   validarNiveles,
   type ConflictoSod,
   type DecisionAprobarInput,
@@ -668,7 +668,7 @@ export class AprobacionesService {
           [p.decidedBy, p.onBehalfOf].filter((x): x is string => Boolean(x)),
         ),
       delegaciones: c.delegaciones,
-      hoy: todayIso(),
+      hoy: hoyMadrid(),
       politica: c.politica,
       justificacion,
     });
@@ -774,7 +774,7 @@ export class AprobacionesService {
       },
       usuarios: await this.grc.usuariosActivos(ex),
       delegaciones: await this.grc.delegacionesVigentes(ex),
-      hoy: todayIso(),
+      hoy: hoyMadrid(),
       excluir,
     });
   }

@@ -5,7 +5,7 @@ import {
   CODIGOS_ERROR_FASE72 as E,
   ROLES_EXTERNOS,
   tieneRol,
-  todayIso,
+  hoyMadrid,
 } from '@erp/shared';
 import type { DbService } from '../db/db.service';
 import { dto55 } from '../fase55/ambito';
@@ -37,7 +37,7 @@ export function exigirEmpresa72(obras: string[] | null) {
 }
 
 export function exigirNoFutura72(fecha: string) {
-  if (fecha > todayIso())
+  if (fecha > hoyMadrid())
     throw noValido(E.FECHA, 'La fecha no puede ser futura');
 }
 

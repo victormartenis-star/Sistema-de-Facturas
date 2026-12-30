@@ -16,7 +16,7 @@ import {
   ROLES_INTERNOS,
   riesgoInherente,
   riesgoResidual,
-  todayIso,
+  hoyMadrid,
   type AccionRiesgoInput,
   type ActualizarControlInput,
   type ActualizarRiesgoInput,
@@ -108,14 +108,14 @@ export class RiesgosService {
     }));
   }
 
-  listar(fecha = todayIso()) {
+  listar(fecha = hoyMadrid()) {
     return leer72(this.dbs, async (tx, companyId, obras) => ({
       fecha,
       riesgos: await leerRiesgos(tx, companyId, fecha, { obras }),
     }));
   }
 
-  ficha(id: string, fecha = todayIso()) {
+  ficha(id: string, fecha = hoyMadrid()) {
     return leer72(this.dbs, async (tx, companyId, obras) => {
       const [r] = await leerRiesgos(tx, companyId, fecha, { obras, id });
       if (!r) throw noEncontrado(E.RIESGO, 'Riesgo no encontrado');
@@ -144,7 +144,7 @@ export class RiesgosService {
   }
 
   /** Controles de la empresa y matriz de segregación de funciones (GRC). */
-  async controles(fecha = todayIso()) {
+  async controles(fecha = hoyMadrid()) {
     const segregacion = await this.grc.politicas();
     return leer72(this.dbs, async (tx, companyId, obras) => {
       exigirEmpresa72(obras);
@@ -156,7 +156,7 @@ export class RiesgosService {
     });
   }
 
-  pruebas(id: string, fecha = todayIso()) {
+  pruebas(id: string, fecha = hoyMadrid()) {
     return leer72(this.dbs, async (tx, companyId, obras) => {
       exigirEmpresa72(obras);
       const c = await this.control(tx, companyId, id);
@@ -311,7 +311,7 @@ export class RiesgosService {
               frequency: p.control.frecuencia,
               ownerId: d.responsableControlesId,
               mitigationBp: p.control.mitigacionPb,
-              startDate: todayIso(),
+              startDate: hoyMadrid(),
             })
             .onConflictDoNothing()
             .returning();
@@ -433,7 +433,7 @@ export class RiesgosService {
           id,
           'abierto',
           'cerrado',
-          { closedOn: todayIso(), closeReason: d.motivo },
+          { closedOn: hoyMadrid(), closeReason: d.motivo },
           version,
         );
         return {
@@ -558,7 +558,7 @@ export class RiesgosService {
           id,
           'pendiente',
           d.estado,
-          { closedOn: todayIso(), closeReason: d.resultado },
+          { closedOn: hoyMadrid(), closeReason: d.resultado },
           version,
         );
         return {
@@ -708,7 +708,7 @@ export class RiesgosService {
           id,
           'activo',
           'baja',
-          { closedOn: todayIso(), closeReason: d.motivo },
+          { closedOn: hoyMadrid(), closeReason: d.motivo },
           version,
         );
         return {

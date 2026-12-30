@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
   acuerdoMarcoSchema,
-  todayIso,
+  hoyMadrid,
   type AcuerdoMarcoConRappelDto,
   type AcuerdoMarcoInput,
 } from '@erp/shared';
@@ -173,7 +173,7 @@ function FormAcuerdo({
     codigo: acuerdo?.codigo ?? '',
     proveedorId: acuerdo?.proveedorId ?? '',
     familia: acuerdo?.familia ?? '',
-    desde: acuerdo?.desde ?? todayIso(),
+    desde: acuerdo?.desde ?? hoyMadrid(),
     hasta: acuerdo?.hasta ?? '',
     plazo: String(acuerdo?.plazoPagoDias ?? 60),
     tramos:

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { tieneRol, todayIso, type UserDto } from '@erp/shared';
+import { tieneRol, hoyMadrid, type UserDto } from '@erp/shared';
 import { ApiError, projectsApi, riesgosApi as api } from '@/lib/api';
 import {
   cuerpoDe,
@@ -34,7 +34,7 @@ export function FormularioRiesgos({
         .filter((x) => x.tipo === 'lista')
         .map((x) => [x.n, x.opciones![0]![0]]),
     ),
-    ...(f.campos.some((x) => x.n === 'fecha') && { fecha: todayIso() }),
+    ...(f.campos.some((x) => x.n === 'fecha') && { fecha: hoyMadrid() }),
     ...o.inicial,
   }));
   const pide = (tipo: CampoFormulario['tipo']) =>

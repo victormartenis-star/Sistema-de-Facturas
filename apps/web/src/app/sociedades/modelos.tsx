@@ -5,7 +5,7 @@ import { useState } from 'react';
 import {
   pagoModeloSchema,
   presentarModeloSchema,
-  todayIso,
+  hoyMadrid,
   type DeclaracionSociedadesDto,
   type PagosFraccionadosDto,
   type PeriodoFraccionado,
@@ -63,7 +63,7 @@ function Ciclo({
   const [accion, setAccion] = useState<Accion | null>(null);
   const titulo = periodo === null ? `200 · ${ejercicio}` : `202 · ${periodo}`;
   const fin = finModelo(ejercicio, periodo);
-  const terminado = fin < todayIso();
+  const terminado = fin < hoyMadrid();
   const refrescar = () => qc.invalidateQueries({ queryKey: ['sociedades'] });
   const ejecutar = useMutation({
     mutationFn: ({

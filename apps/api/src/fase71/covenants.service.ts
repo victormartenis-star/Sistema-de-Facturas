@@ -14,7 +14,7 @@ import {
   ebitdaRecurrente,
   evaluarCovenant,
   fraccionCovenant,
-  todayIso,
+  hoyMadrid,
   limitesPeriodo,
   partidaPyg,
   type CovenantInput,
@@ -125,7 +125,7 @@ export class CovenantsService implements OnModuleInit {
    * Covenants con su última prueba hasta una fecha y los meses cerrados sin
    * probar: los cerrados después de darlo de alta y, siempre, el último.
    */
-  async situacion(tx: Tx, companyId: string, fecha = todayIso()) {
+  async situacion(tx: Tx, companyId: string, fecha = hoyMadrid()) {
     const filas = await tx
       .select()
       .from(covenants)

@@ -1,4 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
+import { hoyMadrid } from '@erp/shared';
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import type { Response } from 'supertest';
@@ -32,7 +33,7 @@ function problema(r: Response, status: number, errorCode: string) {
 // Cifras sintéticas. La petición se adjudica en un mes ya cerrado; el
 // comparativo, hoy.
 const MES_PASADO = '2026-11';
-const MES_ACTUAL = new Date().toISOString().slice(0, 7);
+const MES_ACTUAL = hoyMadrid().slice(0, 7);
 type Op = { token?: string; version?: number; clave?: string };
 
 describe('Fase 66 · Compra estratégica', () => {

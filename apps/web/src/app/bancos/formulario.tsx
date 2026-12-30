@@ -18,7 +18,7 @@ import {
   motivoBancosSchema,
   posicionBancariaSchema,
   tieneRol,
-  todayIso,
+  hoyMadrid,
   type ColocacionDto,
   type CovenantListaDto,
   type MetricaCovenant,
@@ -106,8 +106,8 @@ export function FormularioBancos({
 }) {
   const { can } = usePermisos();
   const [v, setV] = useState<Record<string, string>>(() => ({
-    fecha: todayIso(),
-    mes: mesAnterior(todayIso()),
+    fecha: hoyMadrid(),
+    mes: mesAnterior(hoyMadrid()),
     tipo: o.accion === 'colocacion' ? 'deposito' : 'prestamo',
     metrica: 'dfn_ebitda',
     ...(o.accion === 'enlazar' && { referencia: o.posicion.referencia }),

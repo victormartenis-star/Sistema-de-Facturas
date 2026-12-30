@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import {
+  hoyMadrid,
   ESTADO_HOJA_SERVICIO_LABELS,
   ESTADO_PETICION_OFERTA_LABELS,
   ESTADO_SOLICITUD_COMPRA_LABELS,
@@ -45,7 +46,7 @@ import {
   selectCls,
 } from '@/components/ui';
 
-const hoy = () => new Date().toISOString().slice(0, 10);
+const hoy = () => hoyMadrid();
 const num = (s: string) => Number(s.trim().replace(',', '.'));
 type Pestana = 'solicitudes' | 'peticiones' | 'pedidos';
 

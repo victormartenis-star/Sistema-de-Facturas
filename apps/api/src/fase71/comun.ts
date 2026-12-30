@@ -4,7 +4,7 @@ import {
   CODIGOS_ERROR_FASE71 as E,
   ErrorFase42,
   ErrorFase71,
-  todayIso,
+  hoyMadrid,
 } from '@erp/shared';
 import type { DbService } from '../db/db.service';
 import { dto55 } from '../fase55/ambito';
@@ -46,6 +46,6 @@ export function regla71<T>(fn: () => T): T {
 }
 
 export function exigirNoFutura(fecha: string) {
-  if (fecha > todayIso())
+  if (fecha > hoyMadrid())
     throw noValido(E.FECHA, 'La fecha no puede ser futura');
 }

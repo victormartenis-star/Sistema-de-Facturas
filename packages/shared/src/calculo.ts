@@ -199,19 +199,22 @@ export function todayIso(): string {
 /** Zona horaria de la empresa para fechas contables, fiscales y de tesorería. */
 export const ZONA_HORARIA_EMPRESA = 'Europe/Madrid';
 
+// Se crea una vez: construirlo en cada llamada es caro en listados largos.
+// en-CA da AAAA-MM-DD.
+const FORMATO_DIA_MADRID = new Intl.DateTimeFormat('en-CA', {
+  timeZone: ZONA_HORARIA_EMPRESA,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
 /**
  * Día natural (`YYYY-MM-DD`) de un instante en Madrid. Usar en lugar de
  * `todayIso()` en flujos contables, de tesorería y de auditoría: entre las
  * 00:00 y la 01:00/02:00 de Madrid `todayIso()` aún devuelve el día anterior.
  */
 export function hoyMadrid(ahora: Date = new Date()): string {
-  // en-CA da AAAA-MM-DD.
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: ZONA_HORARIA_EMPRESA,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(ahora);
+  return FORMATO_DIA_MADRID.format(ahora);
 }
 
 /** Suma días naturales a una fecha ISO y devuelve otra fecha ISO. */

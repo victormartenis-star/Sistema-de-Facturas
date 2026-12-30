@@ -43,7 +43,7 @@ import {
   purchaseOrderUpdateSchema,
   sumarImportes,
   toCents,
-  todayIso,
+  hoyMadrid,
   traceabilityReading,
   trazaRecepcionPedido,
 } from '@erp/shared';
@@ -788,7 +788,7 @@ export class PurchaseOrdersService {
     const late =
       order.expectedDate &&
       (order.status === 'emitido' || order.status === 'servido_parcial')
-        ? -daysBetween(todayIso(), order.expectedDate)
+        ? -daysBetween(hoyMadrid(), order.expectedDate)
         : 0;
 
     return {

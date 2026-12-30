@@ -27,7 +27,7 @@ import {
   delegacionCreateSchema,
   evaluarSod,
   tieneRol,
-  todayIso,
+  hoyMadrid,
   validarDelegacion,
   validarPoliticaSod,
   type ConflictoSod,
@@ -440,7 +440,7 @@ export class GrcService {
         message: 'Solo admin o gerente delegan en nombre de otro',
       });
     }
-    if (d.hasta < todayIso()) {
+    if (d.hasta < hoyMadrid()) {
       throw new UnprocessableEntityException({
         code: 'APPROVAL_DELEGATION_INVALID',
         message: 'La delegación ya habría terminado',

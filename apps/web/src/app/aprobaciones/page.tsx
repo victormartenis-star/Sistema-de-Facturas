@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import {
+  hoyMadrid,
   ESTADOS_SOLICITUD_APROBACION,
   ESTADO_SOLICITUD_LABELS,
   OPERACIONES_APROBACION,
@@ -752,7 +753,7 @@ function NuevaReglaModal({
 
 /** Mis delegaciones de aprobación (suplencias) y alta de una nueva. */
 function Delegaciones() {
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = hoyMadrid();
   const [f, setF] = useState({
     delegadoId: '',
     desde: hoy,

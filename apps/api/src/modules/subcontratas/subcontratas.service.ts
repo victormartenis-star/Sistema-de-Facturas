@@ -47,7 +47,7 @@ import {
   type MedicionSubcontrataInput,
   medicionSubcontrataSchema,
   facturarCertificacionMedidaSchema,
-  todayIso,
+  hoyMadrid,
   type CertSubcontrataDto,
   type CertSubcontrataPagarInput,
   type CertSubcontrataStatus,
@@ -482,7 +482,7 @@ export class SubcontratasService {
         .at(-1);
       if (
         data.periodoDesde < contrato.fechaInicio ||
-        data.fecha > todayIso() ||
+        data.fecha > hoyMadrid() ||
         (previa && data.periodoDesde <= previa.periodoHasta)
       ) {
         throw new UnprocessableEntityException({
@@ -1101,7 +1101,7 @@ export class SubcontratasService {
     if (
       medida &&
       (data.issueDate < previa.fecha ||
-        data.issueDate > todayIso() ||
+        data.issueDate > hoyMadrid() ||
         (data.autofactura &&
           data.autofactura.fechaAcuerdo >= previa.periodoDesde))
     ) {

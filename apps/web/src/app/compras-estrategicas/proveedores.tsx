@@ -6,7 +6,7 @@ import {
   CRITERIOS_EVALUACION,
   PESOS_EVALUACION,
   evaluacionProveedorSchema,
-  todayIso,
+  hoyMadrid,
   type CriterioEvaluacion,
   type EvaluacionProveedorInput,
 } from '@erp/shared';
@@ -138,7 +138,7 @@ function Evaluar({
     incidencias: '',
     postventa: '',
   });
-  const [fecha, setFecha] = useState(todayIso());
+  const [fecha, setFecha] = useState(hoyMadrid());
   const [familia, setFamilia] = useState('');
   const [facturacion, setFacturacion] = useState('');
   const r = evaluacionProveedorSchema.safeParse({
@@ -174,7 +174,7 @@ function Evaluar({
       <Campo
         etiqueta="Fecha"
         type="date"
-        max={todayIso()}
+        max={hoyMadrid()}
         valor={fecha}
         onCambio={setFecha}
       />

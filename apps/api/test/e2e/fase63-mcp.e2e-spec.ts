@@ -6,11 +6,12 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import request from 'supertest';
 import { documents, getDb, users } from '@erp/db';
-import type {
-  EvaluacionUmbralesDto,
-  ObligacionCalendarioDto,
-  ObligacionDto,
-  SituacionUmbralesDto,
+import {
+  hoyMadrid,
+  type EvaluacionUmbralesDto,
+  type ObligacionCalendarioDto,
+  type ObligacionDto,
+  type SituacionUmbralesDto,
 } from '@erp/shared';
 import { hashPassword } from '../../src/auth/password';
 import { CopilotoService } from '../../src/copiloto/copiloto.service';
@@ -28,7 +29,7 @@ import { resetTestDb, seedCompany } from './reset-db';
 
 const mcp = resolve(__dirname, '../../../mcp');
 const motivo = 'Motivo sintético de prueba';
-const ANIO = new Date().getUTCFullYear();
+const ANIO = Number(hoyMadrid().slice(0, 4));
 // Límites y plazos sintéticos: ninguno es un valor legal.
 const norma = 'Norma sintética de prueba';
 const umbral = {

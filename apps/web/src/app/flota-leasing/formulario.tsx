@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 import {
+  hoyMadrid,
   ROLES_APROBADOR,
   estudioCancelacionSchema,
   estudioCompraSchema,
@@ -63,7 +64,7 @@ export function FormularioFlota({
     o.accion === 'vincular' ? (o.poliza ?? null) : null,
   );
   const [valores, setValores] = useState<Record<string, string>>({
-    fecha: new Date().toISOString().slice(0, 10),
+    fecha: hoyMadrid(),
   });
   const equipos = useQuery({
     queryKey: ['fase42', usuario.companyId, usuario.id, 'equipos'],

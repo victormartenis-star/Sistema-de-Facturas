@@ -18,7 +18,7 @@ import {
   jsonCanonico,
   revisarFormulacion,
   textoInicialNota,
-  todayIso,
+  hoyMadrid,
   type AbrirCuentasInput,
   type AprobarCuentasInput,
   type CodigoNota,
@@ -187,7 +187,7 @@ export class CuentasAnualesService {
       tx,
       companyId,
       ejercicio,
-      todayIso(),
+      hoyMadrid(),
     );
     const u = umbrales.find((x) => x.codigo === 'cuentas_abreviadas');
     if (u?.vigente == null) return null;
@@ -359,7 +359,7 @@ export class CuentasAnualesService {
     }));
     const corte = `${anterior}-12-31`;
     const conciliacion =
-      corte <= todayIso() ? await this.conciliacion.consultar(corte) : null;
+      corte <= hoyMadrid() ? await this.conciliacion.consultar(corte) : null;
     return {
       ejercicio,
       ...checklistTransicion({

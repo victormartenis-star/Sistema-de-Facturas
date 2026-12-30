@@ -22,7 +22,7 @@ import {
   probabilidadCobro,
   scoringCliente,
   toCents,
-  todayIso,
+  hoyMadrid,
   type ClaseScoring,
   type EjecutarReclamacionesInput,
   type Exposicion,
@@ -574,7 +574,7 @@ export class RiesgoClientesService {
   /* ─────────────────────────── consultas ─────────────────────────── */
 
   /** Ficha de riesgo de un cliente; con `importe`, evalúa esa operación nueva. */
-  riesgo(id: string, fecha = todayIso(), importe?: string) {
+  riesgo(id: string, fecha = hoyMadrid(), importe?: string) {
     // Postgres devuelve los UUID en minúsculas y los mapas por cliente comparan texto.
     const contactId = id.toLowerCase();
     return this.leer(async (tx, companyId) => {
@@ -695,7 +695,7 @@ export class RiesgoClientesService {
   }
 
   /** Riesgo de todos los clientes con actividad: la bandeja de gerencia. */
-  riesgos(fecha = todayIso()) {
+  riesgos(fecha = hoyMadrid()) {
     return this.leer(async (tx, companyId) => {
       const ds = await this.datos(tx, companyId, fecha);
       const lims = await this.limitesPorCliente(tx, companyId);
@@ -763,7 +763,7 @@ export class RiesgoClientesService {
    * fecha esperada por el historial del cliente, agrupado por mes y cliente.
    */
   prevision(q: PrevisionCobrosQuery) {
-    const fecha = q.fecha ?? todayIso();
+    const fecha = q.fecha ?? hoyMadrid();
     const meses = Number(q.meses ?? 3);
     return this.leer(async (tx, companyId) => {
       const ds = await this.datos(tx, companyId, fecha);
@@ -831,7 +831,7 @@ export class RiesgoClientesService {
    * Alertas: límite superado, revisión del límite vencida, cliente que
    * empeora su clase de scoring y cobro previsto no producido.
    */
-  alertas(fecha = todayIso()) {
+  alertas(fecha = hoyMadrid()) {
     return this.leer(async (tx, companyId) => {
       const ds = await this.datos(tx, companyId, fecha);
       const lims = await this.limitesPorCliente(tx, companyId);
@@ -1216,7 +1216,7 @@ export class RiesgoClientesService {
     const l = await this.limiteAprobado(tx, companyId, contactId);
     if (!l) return null;
     // Una fecha de emisión anterior no deja fuera lo facturado después.
-    const hoy = todayIso();
+    const hoy = hoyMadrid();
     const corte = fecha > hoy ? fecha : hoy;
     const [d] = await this.datos(tx, companyId, corte, {
       contactId,
@@ -1251,7 +1251,7 @@ export class RiesgoClientesService {
         cerrojo: 'reclamaciones',
       },
       async (tx, companyId, userId) => {
-        if (d.fecha > todayIso())
+        if (d.fecha > hoyMadrid())
           throw noValido(E.DATOS, 'No se reclama a una fecha futura');
         const x = await this.ejecutarEnTx(
           tx,

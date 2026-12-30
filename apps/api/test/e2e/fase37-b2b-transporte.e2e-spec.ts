@@ -18,7 +18,7 @@ import {
   calcularFacturaB2b,
   facturaB2bDtoSchema,
   toCents,
-  todayIso,
+  hoyMadrid,
   transporteDtoSchema,
   type FacturaB2bDto,
   type TransporteDto,
@@ -56,7 +56,7 @@ describe('Fase 37 · facturación B2B y transporte fiscal', () => {
   let obraB: string;
   let serieFb: string;
   let serieRb: string;
-  const hoy = todayIso();
+  const hoy = hoyMadrid();
   const anio = hoy.slice(0, 4);
   const u = () => randomUUID().slice(0, 8);
   const api = (token = admin) => authed(app, token);

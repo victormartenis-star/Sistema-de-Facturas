@@ -6,12 +6,13 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import request from 'supertest';
 import { getDb, users } from '@erp/db';
-import type {
-  AcuerdoMarcoDto,
-  AlertaCompraDto,
-  BancoPreciosDto,
-  ExcepcionCompraDto,
-  IndicadoresComprasDto,
+import {
+  hoyMadrid,
+  type AcuerdoMarcoDto,
+  type AlertaCompraDto,
+  type BancoPreciosDto,
+  type ExcepcionCompraDto,
+  type IndicadoresComprasDto,
 } from '@erp/shared';
 import { hashPassword } from '../../src/auth/password';
 import { CopilotoService } from '../../src/copiloto/copiloto.service';
@@ -33,8 +34,8 @@ import { resetTestDb, seedCompany } from './reset-db';
 
 const mcp = resolve(__dirname, '../../../mcp');
 // Cifras sintéticas. El comparativo se adjudica hoy.
-const MES = new Date().toISOString().slice(0, 7);
-const HOY = new Date().toISOString().slice(0, 10);
+const MES = hoyMadrid().slice(0, 7);
+const HOY = hoyMadrid();
 const problema = (status: number, errorCode: string) => ({
   isError: true,
   structuredContent: {

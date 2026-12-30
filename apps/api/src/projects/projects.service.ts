@@ -11,7 +11,7 @@ import {
   projectCreateSchema,
   ProjectStatus,
   ProjectUpdateInput,
-  todayIso,
+  hoyMadrid,
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
 import {
@@ -151,7 +151,7 @@ export class ProjectsService {
         if (!actual) throw obraNoEncontrada();
         verificarVersion(actual.version, versionEsperada);
         if (input.status === 'en_curso' && actual.status !== 'en_curso')
-          await exigirCoberturaObra(tx, companyId, actual.id, todayIso());
+          await exigirCoberturaObra(tx, companyId, actual.id, hoyMadrid());
         const [actualizada] = await tx
           .update(projects)
           .set({

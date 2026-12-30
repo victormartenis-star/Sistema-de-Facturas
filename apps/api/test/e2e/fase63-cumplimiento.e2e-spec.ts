@@ -1,4 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
+import { hoyMadrid } from '@erp/shared';
 import { createHash, randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import type { Response } from 'supertest';
@@ -35,8 +36,8 @@ function problema(r: Response, status: number, errorCode: string) {
   expect(r.headers['x-request-id']).toBeTruthy();
 }
 const motivo = 'Motivo sintético de prueba';
-const ANIO = new Date().getUTCFullYear();
-const hoy = new Date().toISOString().slice(0, 10);
+const ANIO = Number(hoyMadrid().slice(0, 4));
+const hoy = hoyMadrid();
 
 // Límites, plazos y cifras sintéticos: ninguno es un valor legal.
 const comun = {

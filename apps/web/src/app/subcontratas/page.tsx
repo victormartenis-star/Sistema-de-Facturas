@@ -12,6 +12,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  hoyMadrid,
   CERT_SUBCONTRATA_STATUS_LABELS,
   computeCertSubcontrata,
   type CertSubcontrataDto,
@@ -52,7 +53,7 @@ import {
   labelCls,
 } from '@/components/ui';
 
-const hoy = () => new Date().toISOString().slice(0, 10);
+const hoy = () => hoyMadrid();
 
 function Estado({ status }: { status: CertSubcontrataDto['status'] }) {
   return (

@@ -39,7 +39,7 @@ import {
   computeOfertaTotal,
   computeSavingsOpportunities,
   findCheapestOfertaId,
-  todayIso,
+  hoyMadrid,
 } from '@erp/shared';
 import { AuditService } from '../../audit/audit.service';
 import { DbService } from '../../db/db.service';
@@ -461,7 +461,7 @@ export class ComparativosService {
       lineas.map((l) => Number(l.totalAmount)),
     );
     const project = await this.findProject(comparativo.projectId);
-    const orderDate = data.orderDate ?? todayIso();
+    const orderDate = data.orderDate ?? hoyMadrid();
 
     const updated = await this.dbs.db.transaction(async (tx) => {
       await tx

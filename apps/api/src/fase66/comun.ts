@@ -5,7 +5,7 @@ import {
   CODIGOS_ERROR_FASE66,
   mesDeFechaIso,
   periodoComprasSchema,
-  todayIso,
+  hoyMadrid,
   type AuditEntityType,
 } from '@erp/shared';
 import type { AuditService } from '../audit/audit.service';
@@ -26,7 +26,7 @@ export const FACTURA_COMPRA_FIRME = sql`kind = 'compra' AND status IN ('aprobada
 
 /** Mes pedido (o el actual), su primer y último día; un mes futuro es 400. */
 export function mesDe(periodo?: string) {
-  const hoy = todayIso();
+  const hoy = hoyMadrid();
   const actual = mesDeFechaIso(hoy);
   const p = periodo ?? actual;
   if (!periodoComprasSchema.safeParse(p).success)

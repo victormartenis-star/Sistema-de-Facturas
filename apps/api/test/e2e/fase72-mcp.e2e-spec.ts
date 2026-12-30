@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { getDb, users } from '@erp/db';
-import { addDays, todayIso } from '@erp/shared';
+import { addDays, hoyMadrid } from '@erp/shared';
 import { hashPassword } from '../../src/auth/password';
 import { resolve } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
@@ -125,7 +125,7 @@ describe('Fase 72 · MCP real y copiloto de riesgos y seguros', () => {
       await conectar(lector),
     ];
     const [adminId, gerenteId] = [await cuenta(admin), await cuenta(gerente)];
-    const hoy = todayIso();
+    const hoy = hoyMadrid();
     const motivo = 'Motivo sintético suficiente';
     const obra = await createProject(app, admin, { status: 'adjudicada' });
     const ajenaAlJefe = await createProject(app, admin);

@@ -6,7 +6,7 @@ import {
   TIPOS_CONFIRMACION,
   avanzarConfirmacionSchema,
   crearConfirmacionSchema,
-  todayIso,
+  hoyMadrid,
   type AvanzarConfirmacionInput,
   type ConfirmacionSaldoDto,
   type CrearConfirmacionInput,
@@ -362,7 +362,7 @@ function Enviar({ c, ...modal }: Paso) {
       <Campo
         etiqueta="Fecha de envío"
         type="date"
-        max={todayIso()}
+        max={hoyMadrid()}
         valor={fecha}
         onCambio={setFecha}
       />
@@ -402,7 +402,7 @@ function Responder({ c, usuarioId, ...modal }: Paso & { usuarioId: string }) {
       <Campo
         etiqueta="Fecha de la respuesta"
         type="date"
-        max={todayIso()}
+        max={hoyMadrid()}
         valor={fecha}
         onCambio={setFecha}
       />

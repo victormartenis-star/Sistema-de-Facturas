@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { addDays, hoyMadrid } from '@erp/shared';
 import {
   authed,
   createContact,
@@ -250,10 +251,8 @@ describe('GRC: aprobaciones multinivel, SoD y notificaciones dirigidas (integrac
     ).toBe(false);
 
     // Delegación de G1 en D1: el delegado decide con el rol del delegante, pero D1 ya firmó el nivel 1.
-    const hoy = new Date().toISOString().slice(0, 10);
-    const enCinco = new Date(Date.now() + 5 * 86_400_000)
-      .toISOString()
-      .slice(0, 10);
+    const hoy = hoyMadrid();
+    const enCinco = addDays(hoy, 5);
     const autodelegacion = await como(G1).post('/grc/delegaciones').send({
       delegadoId: G1.id,
       desde: hoy,

@@ -10,7 +10,7 @@ import {
   conciliar,
   saldoTerceroAFecha,
   toCents,
-  todayIso,
+  hoyMadrid,
   type ConciliacionCierreDto,
   type PartidaConciliacion,
   type SaldoTerceroAFecha,
@@ -77,7 +77,7 @@ export class ConciliacionCierreService {
   ) {}
 
   private fechaCorte(fecha: string | undefined): string {
-    const hoy = todayIso();
+    const hoy = hoyMadrid();
     const f = fecha ?? hoy;
     if (f > hoy) {
       throw new UnprocessableEntityException({

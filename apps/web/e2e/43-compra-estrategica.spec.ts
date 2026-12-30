@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import type { AuthTokensDto } from '@erp/shared';
+import { hoyMadrid, type AuthTokensDto } from '@erp/shared';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 test.describe.configure({ mode: 'serial', timeout: 180_000 });
@@ -15,7 +15,7 @@ const concepto = `Tabiquería sintética ${clave}`;
 const ganador = `Tabiques Y ${clave}`;
 const serie = `s66-${clave.toLowerCase()}`;
 const motivo = `Plazo de entrega sintético ${clave}`;
-const MES = new Date().toISOString().slice(0, 7);
+const MES = hoyMadrid().slice(0, 7);
 let admin: AuthTokensDto;
 let gerente: AuthTokensDto;
 let administracion: AuthTokensDto;

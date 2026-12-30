@@ -13,7 +13,7 @@ import {
   type DbOrTx,
   type Tx,
 } from '@erp/db';
-import { hoyMadrid, todayIso } from '@erp/shared';
+import { hoyMadrid } from '@erp/shared';
 import type { AuditService } from '../audit/audit.service';
 import { claveBloqueoEjercicio } from '../contabilidad/contabilidad.service';
 import type { DbService } from '../db/db.service';
@@ -149,13 +149,13 @@ export async function exigirDocumento(tx: Tx, companyId: string, id: string) {
 }
 
 export function exigirFecha(fecha: string, minima: string, message: string) {
-  if (fecha < minima || fecha > todayIso())
+  if (fecha < minima || fecha > hoyMadrid())
     throw noValido('ANNUAL_DATE_INVALID', message);
 }
 
 /** Corte de las cifras de un ejercicio: su cierre, o hoy si sigue abierto. */
 export function corteDe(ejercicio: number) {
-  const hoy = todayIso();
+  const hoy = hoyMadrid();
   if (`${ejercicio}-01-01` > hoy)
     throw noValido(
       'ANNUAL_YEAR_NOT_STARTED',
@@ -166,7 +166,7 @@ export function corteDe(ejercicio: number) {
 }
 
 export function exigirTerminado(ejercicio: number) {
-  if (`${ejercicio}-12-31` > todayIso())
+  if (`${ejercicio}-12-31` > hoyMadrid())
     throw noValido(
       'ANNUAL_YEAR_NOT_ENDED',
       `El ejercicio ${ejercicio} no ha terminado`,

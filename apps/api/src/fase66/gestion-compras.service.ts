@@ -17,7 +17,7 @@ import {
   jsonCanonico,
   normalizarConcepto,
   puntuacionProveedor,
-  todayIso,
+  hoyMadrid,
   type AcuerdoMarcoInput,
   type AnularPrecioInput,
   type DecidirExcepcionInput,
@@ -789,6 +789,6 @@ function datosAcuerdo(d: AcuerdoMarcoInput) {
 }
 
 function noFutura(fecha: string) {
-  if (fecha > todayIso())
+  if (fecha > hoyMadrid())
     throw noValido('VALIDATION_ERROR', 'La fecha no puede ser futura');
 }

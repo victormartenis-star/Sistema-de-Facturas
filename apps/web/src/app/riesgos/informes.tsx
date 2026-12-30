@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { todayIso } from '@erp/shared';
+import { hoyMadrid } from '@erp/shared';
 import { riesgosApi as api } from '@/lib/api';
 import { importe68 } from '@/lib/comercial';
 import { TIPO_DEPENDENCIA, puntuacion } from '@/lib/riesgos';
@@ -35,7 +35,7 @@ export function Informes({ usuario, operar }: Props72) {
           <Boton
             principal
             onClick={() => {
-              const hoy = todayIso();
+              const hoy = hoyMadrid();
               operar({
                 accion: 'informe',
                 ruta: '/riesgos/informes',

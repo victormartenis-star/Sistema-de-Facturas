@@ -18,7 +18,7 @@ import {
 import {
   cotejoRecepcionesDtoSchema,
   recepcionObraDtoSchema,
-  todayIso,
+  hoyMadrid,
   type UserRole,
 } from '@erp/shared';
 import { AuditIntegrityService } from '../../src/audit/audit-integrity.service';
@@ -71,7 +71,7 @@ describe('Compras · recepción en obra, kárdex y cotejo a tres bandas', () => 
   let app: INestApplication;
   let companyId: string;
   let admin: string;
-  const fecha = todayIso();
+  const fecha = hoyMadrid();
   const recibo = (id: string) => `/compras/pedidos/${id}/recepciones-obra`;
   const cotejo = (id: string) => `/invoices/${id}/cotejo-recepciones`;
   const aprobarCotejo = (id: string) =>

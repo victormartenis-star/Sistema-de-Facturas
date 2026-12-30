@@ -28,7 +28,7 @@ import {
   ritmoUso,
   situacionLeasing,
   toCents,
-  todayIso,
+  hoyMadrid,
   type CondicionesLeasing,
   type CosteEquipoQuery,
   type EstudioCancelacionInput,
@@ -265,13 +265,13 @@ export class EquiposLeasingService {
   }
 
   private exigirFecha(fecha: string) {
-    if (fecha > todayIso())
+    if (fecha > hoyMadrid())
       throw noValido(E.DATOS, 'La fecha del estudio no puede ser futura');
   }
 
   /* ─────────────────────────── leasing ─────────────────────────── */
 
-  leasings(fecha = todayIso()) {
+  leasings(fecha = hoyMadrid()) {
     return this.leer(async (tx, companyId) => {
       const filas = await tx
         .select()
@@ -282,7 +282,7 @@ export class EquiposLeasingService {
     });
   }
 
-  leasing(id: string, fecha = todayIso()) {
+  leasing(id: string, fecha = hoyMadrid()) {
     return this.leer(async (tx, companyId) => {
       const l = await this.buscarLeasing(tx, companyId, id);
       const k = cuadroVigente(l);
@@ -358,7 +358,7 @@ export class EquiposLeasingService {
             notes: d.notas ?? null,
           })
           .returning();
-        return { respuesta: dtoLeasing(l!, todayIso()), entidadId: l!.id };
+        return { respuesta: dtoLeasing(l!, hoyMadrid()), entidadId: l!.id };
       },
     );
   }
@@ -385,7 +385,7 @@ export class EquiposLeasingService {
    * plazo (1740), frente al mayor; e intereses del ejercicio según los
    * cuadros frente a la 6623 (que también recoge otras deudas bancarias).
    */
-  resumen(fecha = todayIso()) {
+  resumen(fecha = hoyMadrid()) {
     return this.leer(async (tx, companyId) => {
       const filas = await tx
         .select()
@@ -853,7 +853,7 @@ export class EquiposLeasingService {
    * Seguros de flota a una fecha: equipos en servicio (no de baja) con sus
    * pólizas vigentes y los que no tienen ninguna (alerta).
    */
-  segurosFlota(fecha = todayIso()) {
+  segurosFlota(fecha = hoyMadrid()) {
     return this.leer(async (tx, companyId) => {
       const lista = await tx
         .select({
@@ -957,7 +957,7 @@ export class EquiposLeasingService {
    * uso de las lecturas de los últimos 90 días y, por calendario, la última
    * revisión más la periodicidad.
    */
-  prevision(equipoId: string, fecha = todayIso()) {
+  prevision(equipoId: string, fecha = hoyMadrid()) {
     return this.leer(async (tx, companyId) => {
       const e = await this.equipo(tx, companyId, equipoId);
       const lecturas = await tx

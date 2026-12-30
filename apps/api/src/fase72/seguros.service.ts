@@ -19,7 +19,7 @@ import {
   alertasRiesgos,
   jsonCanonico,
   periodificarPoliza,
-  todayIso,
+  hoyMadrid,
   type ActualizarDependenciaInput,
   type AuditEntityType,
   type CoberturaSeguroInput,
@@ -122,7 +122,7 @@ export class SegurosService {
   /* ─────────────────────────── lectura ─────────────────────────── */
 
   /** Inventario: pólizas de la Fase 56 con lo que cubren y sus siniestros. */
-  listar(fecha = todayIso()) {
+  listar(fecha = hoyMadrid()) {
     return leer72(this.dbs, async (tx, companyId, obras) => {
       exigirEmpresa72(obras);
       return { fecha, polizas: await this.polizas(tx, companyId, fecha) };
@@ -188,7 +188,7 @@ export class SegurosService {
   }
 
   /** Lo que exige el contrato de una obra y lo que hay contratado. */
-  async obra(obraId: string, fecha = todayIso()) {
+  async obra(obraId: string, fecha = hoyMadrid()) {
     await exigirObraAccesible(this.dbs, obraId);
     return leer72(this.dbs, async (tx, companyId) => {
       const datos = await leerCoberturas(tx, companyId, [obraId], fecha);
@@ -202,7 +202,7 @@ export class SegurosService {
     });
   }
 
-  alertas(fecha = todayIso()) {
+  alertas(fecha = hoyMadrid()) {
     return leer72(this.dbs, (tx, companyId, obras) =>
       this.calcularAlertas(tx, companyId, fecha, obras),
     );
@@ -400,7 +400,7 @@ export class SegurosService {
           id,
           'activa',
           'baja',
-          { closedOn: todayIso(), closeReason: d.motivo },
+          { closedOn: hoyMadrid(), closeReason: d.motivo },
           version,
         );
         return {
@@ -452,9 +452,9 @@ export class SegurosService {
             'La obra ya exige ese seguro; da de baja el requisito para cambiarlo',
           );
         const situacion = evaluarObra(
-          await leerCoberturas(tx, companyId, [obraId], todayIso()),
+          await leerCoberturas(tx, companyId, [obraId], hoyMadrid()),
           obraId,
-          todayIso(),
+          hoyMadrid(),
         );
         return {
           respuesta: { ...dtoRequisito(r), cobertura: situacion },
@@ -501,7 +501,7 @@ export class SegurosService {
           id,
           'vigente',
           'baja',
-          { closedOn: todayIso(), closeReason: d.motivo },
+          { closedOn: hoyMadrid(), closeReason: d.motivo },
           version,
         );
         return {
@@ -638,7 +638,7 @@ export class SegurosService {
                 {
                   lastNote: d.nota,
                   indemnityCents: indemnizacion,
-                  closedOn: d.estado === 'en_tramite' ? null : todayIso(),
+                  closedOn: d.estado === 'en_tramite' ? null : hoyMadrid(),
                 },
                 version,
               );
@@ -782,7 +782,7 @@ export class SegurosService {
           id,
           'activa',
           'baja',
-          { closedOn: todayIso(), closeReason: d.motivo },
+          { closedOn: hoyMadrid(), closeReason: d.motivo },
           version,
         );
         return {
@@ -846,7 +846,7 @@ export class SegurosService {
         await tx.execute(
           sql`select pg_advisory_xact_lock(hashtext(${`fase72:${companyId}:riesgos`}))`,
         );
-        const hoy = todayIso();
+        const hoy = hoyMadrid();
         const mapa = await leerRiesgos(tx, companyId, hoy, { obras: null });
         const central = await this.calcularAlertas(
           tx,

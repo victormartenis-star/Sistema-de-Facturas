@@ -64,7 +64,7 @@ import {
   type ReservaRepuestosInput,
   ordenAccionSchema,
   ordenCreateSchema,
-  todayIso,
+  hoyMadrid,
   validarCierreOrden,
   type EstadoOrdenTrabajo,
   type OrdenAccionInput,
@@ -528,7 +528,7 @@ export class OrdenesService {
     await this.dbs.db.transaction(async (tx) => {
       const o = await this.ordenBloqueada(tx, id, version);
       this.exigirViva(o, 'devuelven repuestos');
-      if (d.fecha > todayIso() || d.fecha < o.fechaAviso) {
+      if (d.fecha > hoyMadrid() || d.fecha < o.fechaAviso) {
         throw errorEam(
           'EAM_WO_DATES_INVALID',
           'La devolución no puede ser futura ni anterior al aviso',
@@ -576,7 +576,7 @@ export class OrdenesService {
     await this.dbs.db.transaction(async (tx) => {
       const o = await this.ordenBloqueada(tx, id, version);
       this.exigirViva(o, 'consumen repuestos');
-      if (d.fecha > todayIso() || d.fecha < o.fechaAviso) {
+      if (d.fecha > hoyMadrid() || d.fecha < o.fechaAviso) {
         throw errorEam(
           'EAM_WO_DATES_INVALID',
           'El consumo no puede ser futuro ni anterior al aviso',
@@ -718,7 +718,7 @@ export class OrdenesService {
   ): Promise<OrdenTrabajo> {
     if (e.estado === 'baja')
       throw errorEam('EAM_EQUIPMENT_RETIRED', 'El equipo está dado de baja');
-    if (d.fechaAviso > todayIso())
+    if (d.fechaAviso > hoyMadrid())
       throw errorEam('EAM_WO_DATES_INVALID', 'El aviso no puede ser futuro');
     if (d.fechaPlanificada && d.fechaPlanificada < d.fechaAviso) {
       throw errorEam(
@@ -806,7 +806,7 @@ export class OrdenesService {
    * que no tienen orden viva (idempotente: el índice único lo garantiza).
    */
   async generarDesdePlanes(fecha?: string): Promise<OrdenTrabajoDto[]> {
-    const hoy = fecha ?? todayIso();
+    const hoy = fecha ?? hoyMadrid();
     const companyId = this.dbs.getCompanyId();
     const creadas = await this.dbs.db.transaction(async (tx) => {
       const planes = await tx
@@ -977,7 +977,7 @@ export class OrdenesService {
         ),
       )
       .orderBy(asc(planesMantenimiento.id));
-    const hoy = todayIso();
+    const hoy = hoyMadrid();
     const ids: string[] = [];
     for (const p of planes) {
       const l = await this.evaluarPlanEnTx(tx, p.id, e, hoy, evento, {
@@ -1000,8 +1000,8 @@ export class OrdenesService {
     input: EvaluarPreventivoInput,
   ): Promise<EvaluacionPreventivoDto> {
     const d = evaluarPreventivoSchema.parse(input);
-    const hoy = d.fecha ?? todayIso();
-    if (hoy > todayIso()) {
+    const hoy = d.fecha ?? hoyMadrid();
+    if (hoy > hoyMadrid()) {
       throw errorEam(
         'EAM_WO_DATES_INVALID',
         'La evaluación no puede hacerse a una fecha futura',
@@ -1119,7 +1119,7 @@ export class OrdenesService {
     version: number | undefined,
   ): Promise<OrdenTrabajoDto> {
     const d = ordenAccionSchema.parse(input);
-    const hoy = todayIso();
+    const hoy = hoyMadrid();
     await this.dbs.db.transaction(async (tx) => {
       const [o] = await tx
         .select()

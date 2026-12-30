@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import {
+  hoyMadrid,
   IOT_ALERTA_ESTADO_LABELS,
   IOT_ALERTA_GRAVEDAD_LABELS,
   IOT_ALERTA_TIPO_LABELS,
@@ -35,7 +36,7 @@ import {
   selectCls,
 } from '@/components/ui';
 
-const hoy = () => new Date().toISOString().slice(0, 10);
+const hoy = () => hoyMadrid();
 const num = (s: string) => Number(s.trim().replace(',', '.'));
 const VIVAS = ['abierta', 'planificada', 'en_curso'];
 

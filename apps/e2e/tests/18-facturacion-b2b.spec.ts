@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import {
   calcularFacturaB2b,
-  todayIso,
+  hoyMadrid,
   type AuthTokensDto,
   type FacturaB2bDto,
   type TransporteDto,
@@ -70,7 +70,7 @@ test('crea series, emite y rectifica una factura B2B y factura su transporte fis
     ).json()) as FacturaB2bDto[];
 
   const id = randomUUID().slice(0, 5).toUpperCase();
-  const anio = todayIso().slice(0, 4);
+  const anio = hoyMadrid().slice(0, 4);
   const obra = await crear<{ id: string; code: string; name: string }>(
     '/projects',
     { code: `F37-${id}`, name: `Obra F37 ${id}` },
@@ -184,7 +184,7 @@ test('crea series, emite y rectifica una factura B2B y factura su transporte fis
       origenCp: '48001',
       destinoDireccion: `Obra F37 ${id}`,
       destinoCp: '28001',
-      fechaCarga: todayIso(),
+      fechaCarga: hoyMadrid(),
       lineas: [
         {
           descripcion: 'Perfiles HEB',

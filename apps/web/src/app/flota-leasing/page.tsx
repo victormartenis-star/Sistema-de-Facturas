@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
+  hoyMadrid,
   ROLES_ADMINISTRACION,
   ROLES_APROBADOR,
   ROLES_LECTURA_ADMINISTRACION,
@@ -32,7 +33,7 @@ const euros = (texto: string | null) => {
 /** Puntos básicos a porcentaje con dos decimales. */
 const porcentaje = (pb: number) =>
   `${Math.trunc(pb / 100)},${String(pb % 100).padStart(2, '0')} %`;
-const hoy = () => new Date().toISOString().slice(0, 10);
+const hoy = () => hoyMadrid();
 const esFecha = (f: string) => /^\d{4}-\d{2}-\d{2}$/.test(f);
 const Tabla = ({
   columnas,

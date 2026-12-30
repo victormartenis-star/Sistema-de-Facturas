@@ -11,7 +11,7 @@ import {
   rechazarLimiteSchema,
   seguroCreditoSchema,
   tieneRol,
-  todayIso,
+  hoyMadrid,
   type LimiteRiesgoListaDto,
   type UserDto,
 } from '@erp/shared';
@@ -64,7 +64,7 @@ export function FormularioRiesgo({
     conCliente ? (o.clienteId ?? '') : '',
   );
   const [v, setV] = useState<Record<string, string>>({
-    fecha: todayIso(),
+    fecha: hoyMadrid(),
     modo: 'aviso',
   });
   const clientes = useQuery({

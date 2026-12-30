@@ -6,7 +6,7 @@ import {
   ROLES_LECTURA_ADMINISTRACION,
   fechaBancosQuerySchema,
   tieneRol,
-  todayIso,
+  hoyMadrid,
   type UserDto,
 } from '@erp/shared';
 import { useAuth } from '@/lib/auth';
@@ -33,7 +33,7 @@ export default function BancosPage() {
 }
 
 function Panel({ usuario }: { usuario: UserDto }) {
-  const [fecha, setFecha] = useState(todayIso);
+  const [fecha, setFecha] = useState(hoyMadrid);
   const [operacion, operar] = useState<OperacionBancos | null>(null);
   const valida = !!fecha && fechaBancosQuerySchema.safeParse({ fecha }).success;
   const props = { usuario, fecha, operar };

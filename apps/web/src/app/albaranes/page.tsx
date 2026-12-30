@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { crearGuardaEnvio } from '@/lib/envio-unico';
 import {
+  hoyMadrid,
   DELIVERY_NOTE_STATUSES,
   DELIVERY_NOTE_STATUS_LABELS,
   canDeleteDeliveryNote,
@@ -107,7 +108,7 @@ function NoteFormModal({
     setContactId(note?.contactId ?? '');
     setProjectId(note?.projectId ?? '');
     setNumber(note?.noteNumber ?? '');
-    setNoteDate(note?.noteDate ?? new Date().toISOString().slice(0, 10));
+    setNoteDate(note?.noteDate ?? hoyMadrid());
     setAmount(note?.amount.toString() ?? '');
     setDescription(note?.description ?? '');
   }, [open, note]);

@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { companies } from '@erp/db';
-import { todayIso } from '@erp/shared';
+import { hoyMadrid } from '@erp/shared';
 import {
   USUARIO_SISTEMA,
   runWithRequestContext,
@@ -26,7 +26,7 @@ export class ReclamacionesSchedulerService {
 
   /** `fecha` solo para reprocesos y pruebas deterministas. */
   @Cron('0 0 7 * * 1-5')
-  async handleCron(fecha = todayIso()): Promise<void> {
+  async handleCron(fecha = hoyMadrid()): Promise<void> {
     const empresas = await this.dbs.db
       .select({ id: companies.id })
       .from(companies);

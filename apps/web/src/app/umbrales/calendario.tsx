@@ -11,7 +11,7 @@ import {
   ejercicio63Schema,
   evidenciaObligacionSchema,
   tieneRol,
-  todayIso,
+  hoyMadrid,
   type EditarObligacionInput,
   type EvidenciaObligacionInput,
   type GenerarCalendarioInput,
@@ -524,7 +524,7 @@ function Evidencia({
           <span className={labelCls}>Fecha del hecho</span>
           <input
             type="date"
-            max={todayIso()}
+            max={hoyMadrid()}
             className={fieldCls}
             value={fecha}
             onChange={(e) => setFecha(e.target.value)}

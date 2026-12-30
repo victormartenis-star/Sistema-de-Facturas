@@ -63,7 +63,7 @@ import {
   rechazoSchema,
   solicitudCompraCreateSchema,
   sumCents,
-  todayIso,
+  hoyMadrid,
   toCents,
   toScaled,
   validarLineasCompra,
@@ -805,7 +805,7 @@ export class ComprasService {
         condiciones: s.terms,
       })),
       comparativa: comparativaOfertas({
-        fecha: todayIso(),
+        fecha: hoyMadrid(),
         lineas: lineas.map((l) => ({
           id: l.id,
           descripcion: l.description,
@@ -1580,7 +1580,7 @@ export class ComprasService {
     d: RecepcionCreateInput,
     exacta: boolean,
   ) {
-    if (d.fecha > todayIso()) {
+    if (d.fecha > hoyMadrid()) {
       throw new UnprocessableEntityException({
         code: 'P2P_RECEIPT_INVALID',
         message: 'La fecha de recepción no puede ser futura',

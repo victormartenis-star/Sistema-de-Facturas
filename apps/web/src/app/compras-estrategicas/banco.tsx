@@ -13,7 +13,7 @@ import {
   type IndicePrecioDto,
   type IndicePrecioInput,
   type PrecioManualInput,
-  todayIso,
+  hoyMadrid,
 } from '@erp/shared';
 import { btnGhostCls, btnPrimaryCls, TableSkeleton } from '@/components/ui';
 import { compraEstrategicaApi } from '@/lib/api';
@@ -195,7 +195,7 @@ function AltaPrecio({ onCerrar }: { onCerrar: () => void }) {
     concepto: '',
     unidad: '',
     euros: '',
-    fecha: todayIso(),
+    fecha: hoyMadrid(),
     familia: '',
     proveedorId: '',
   });
@@ -238,7 +238,7 @@ function AltaPrecio({ onCerrar }: { onCerrar: () => void }) {
       <Campo
         etiqueta="Fecha"
         type="date"
-        max={todayIso()}
+        max={hoyMadrid()}
         valor={f.fecha}
         onCambio={campo('fecha')}
       />

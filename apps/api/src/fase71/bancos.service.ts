@@ -26,7 +26,7 @@ import {
   costeEfectivoCuadro,
   cuadroPrestamo,
   cuentaColocacion,
-  todayIso,
+  hoyMadrid,
   interesesDevengadosCuadro,
   reclasificacionCortoPlazo,
   rendimientoColocacion,
@@ -126,7 +126,7 @@ const dtoFacilidad = (f: Facilidad) => ({
   version: f.version,
 });
 
-const dtoColocacion = (c: Colocacion, fecha = todayIso()) => {
+const dtoColocacion = (c: Colocacion, fecha = hoyMadrid()) => {
   const r = rendimientoColocacion(
     {
       principal: c.principalCents,
@@ -212,7 +212,7 @@ export class BancosService {
 
   /* ─────────────────────────── pool ─────────────────────────── */
 
-  pool(fecha = todayIso()) {
+  pool(fecha = hoyMadrid()) {
     return leer71(this.dbs, (tx, companyId) =>
       this.leerPool(tx, companyId, fecha),
     );
@@ -286,7 +286,7 @@ export class BancosService {
     };
   }
 
-  posicion(id: string, fecha = todayIso()) {
+  posicion(id: string, fecha = hoyMadrid()) {
     return leer71(this.dbs, async (tx, companyId) => {
       const f = await this.buscarPosicion(tx, companyId, id);
       if (f.kind !== 'prestamo') return { ...dtoFacilidad(f), prestamo: null };
@@ -1357,7 +1357,7 @@ export class BancosService {
    * vivas frente a los descuentos por pronto pago propuestos (Fase 55).
    */
   excedentes(q: ExcedentesQuery) {
-    const fecha = q.fecha ?? todayIso();
+    const fecha = q.fecha ?? hoyMadrid();
     return leer71(this.dbs, async (tx, companyId) => {
       const caja = -(await leerMayor(tx, companyId, fecha))('572');
       const colchon = BigInt(q.colchonCentimos ?? '0');
@@ -1399,7 +1399,7 @@ export class BancosService {
 
   /* ─────────────────────────── alertas ─────────────────────────── */
 
-  alertas(fecha = todayIso()) {
+  alertas(fecha = hoyMadrid()) {
     return leer71(this.dbs, async (tx, companyId) => ({
       fecha,
       alertas: await this.calcularAlertas(
@@ -1480,7 +1480,7 @@ export class BancosService {
    * Datos del informe para bancos en una sola foto: balance y ratios de la 55,
    * pool, covenants, CIRBE y cartera de obra. El documento lo montará la 73.
    */
-  pack(fecha = todayIso()) {
+  pack(fecha = hoyMadrid()) {
     return leer71(this.dbs, async (tx, companyId) => {
       const [empresa] = await tx
         .select({

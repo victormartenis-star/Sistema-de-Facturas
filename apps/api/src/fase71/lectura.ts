@@ -15,7 +15,7 @@ import {
   costeEfectivoCuadro,
   costeEfectivoLinea,
   cuadroLeasing,
-  todayIso,
+  hoyMadrid,
   repartoPlazos,
   sumarMeses42,
   toCents,
@@ -509,7 +509,7 @@ export async function cuadrePool(
     ['factoring', pool('factoring'), mayor('5209')],
     ['colocaciones', colocado, -mayor('541', '548')],
   ];
-  if (fecha === todayIso())
+  if (fecha === hoyMadrid())
     grupos.push([
       'cuentas',
       posiciones.reduce((s, p) => s + (p.saldo ?? 0n), 0n),

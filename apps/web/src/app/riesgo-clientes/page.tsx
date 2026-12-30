@@ -8,7 +8,7 @@ import {
   ROLES_LECTURA_ADMINISTRACION,
   fechaRiesgoQuerySchema,
   tieneRol,
-  todayIso,
+  hoyMadrid,
   type UserDto,
 } from '@erp/shared';
 import { useAuth } from '@/lib/auth';
@@ -45,7 +45,7 @@ export default function RiesgoClientesPage() {
 }
 
 function Panel({ usuario }: { usuario: UserDto }) {
-  const [fecha, setFecha] = useState(todayIso);
+  const [fecha, setFecha] = useState(hoyMadrid);
   const [meses, setMeses] = useState(3);
   const [clienteId, seleccionar] = useState('');
   const [operacion, operar] = useState<OperacionRiesgo | null>(null);

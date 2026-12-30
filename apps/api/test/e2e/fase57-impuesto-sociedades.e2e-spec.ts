@@ -1,4 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
+import { addDays, hoyMadrid } from '@erp/shared';
 import { createHash, randomUUID } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import type { Response } from 'supertest';
@@ -754,8 +755,7 @@ describe('Fase 57 · Impuesto sobre Sociedades', () => {
     for (const q of ['?diasAviso=61', '?otra=1'])
       expect((await leer(`2025/sociedades${q}`)).status).toBe(400);
 
-    const enDias = (n: number) =>
-      new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+    const enDias = (n: number) => addDays(hoyMadrid(), n);
     await parametros({
       fraccionadoOpcionBase: true,
       calendario: [
