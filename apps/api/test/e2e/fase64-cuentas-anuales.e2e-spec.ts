@@ -14,6 +14,7 @@ import {
 } from '@erp/db';
 import { CODIGOS_NOTA } from '@erp/shared';
 import { signJwt } from '../../src/auth/jwt';
+import { extraer } from '../../src/fase64/extractos';
 import {
   conClientePg,
   crearEmpresa,
@@ -1052,6 +1053,32 @@ describe('Fase 64 · Cuentas anuales y auditoría externa', () => {
     expect(c.body.librosCentimos).toBe('5005');
   });
 
+  it('sumas y saldos no pasa del día del corte', async () => {
+    await libro();
+    const banco = async (corte: string) =>
+      (
+        (await getDb().transaction((tx) =>
+          extraer(
+            tx,
+            { companyId, moneda: 'EUR', restringido: false },
+            'sumas_saldos',
+            EJ,
+            corte,
+          ),
+        )) as { cuenta: string; debeCentimos: string; saldoCentimos: string }[]
+      ).find((f) => f.cuenta === '5720');
+    expect(await banco(`${EJ}-06-29`)).toMatchObject({
+      debeCentimos: '1000000',
+      saldoCentimos: '1000000',
+    });
+    expect(await banco(`${EJ}-06-30`)).toMatchObject({
+      saldoCentimos: '2210007',
+    });
+    expect(await banco(`${EJ}-12-31`)).toMatchObject({
+      saldoCentimos: '2089957',
+    });
+  });
+
   it('ajustes: los acepta otra persona, se contabilizan con su origen y se anulan', async () => {
     await libro();
     const d = {
@@ -1103,6 +1130,13 @@ describe('Fase 64 · Cuentas anuales y auditoría externa', () => {
       fecha: `${EJ}-12-31`,
       origen: 'ajuste_auditoria',
     });
+    problema(
+      await authed(app, administracion)
+        .post(`/contabilidad/asientos/${p.body.asientoId}/anular`)
+        .send({ motivo }),
+      409,
+      'AUDIT_ADJUSTMENT_REVERSE_FROM_SOURCE',
+    );
     const n = await decidir('anulado', p.body.version).expect(200);
     expect(n.body.estado).toBe('anulado');
     expect(

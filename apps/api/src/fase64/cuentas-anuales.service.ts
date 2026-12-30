@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { and, asc, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
+import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import {
   annualAccounts as cuentas,
   annualNotes as notas,
@@ -626,7 +627,8 @@ export class CuentasAnualesService {
           contentHash: sha256(contenido),
           formulatedDate: d.fecha,
           formulatedBy: userId,
-          formulatedAt: new Date(),
+          // Se compara con la fecha de la firma: el mismo reloj, el de la base.
+          formulatedAt: sql`clock_timestamp()`,
         };
       },
     );
@@ -740,7 +742,7 @@ export class CuentasAnualesService {
       tx: Tx,
       c: Cuenta,
       userId: string,
-    ) => Promise<Partial<typeof cuentas.$inferInsert>>,
+    ) => Promise<PgUpdateSetSource<typeof cuentas>>,
   ) {
     const version = exigirIfMatchPositivo(ifMatch, 'las cuentas anuales');
     return this.escribir(

@@ -1279,18 +1279,22 @@ export class HoldingService {
   /**
    * Base facturada entre las sociedades del grupo, al 100 % y en la moneda de
    * cada una: lo que toma de cada par la eliminación de operaciones (Fase 60).
+   * Las puestas en equivalencia no se eliminan y quedan fuera.
    */
   async operacionesIntragrupo(groupId: string, p: PeriodoConsolidacion) {
-    const todos = await this.perimetro(await this.cargarGrupo(groupId), p);
+    const g = await this.cargarGrupo(groupId);
+    const todos = await this.perimetro(g, p);
     // Una sociedad que sale y vuelve en el periodo tiene dos altas.
     const ms = [
       ...new Map(todos.map((x) => [x.m.memberCompanyId, x])).values(),
-    ];
+    ].filter(({ m }) => m.method !== 'puesta_equivalencia');
     return {
-      sociedades: ms.map(({ m, nombre, nif }) => ({
+      moneda: g.baseCurrency,
+      sociedades: ms.map(({ m, nombre, nif, moneda }) => ({
         id: m.memberCompanyId,
         nombre,
         nif,
+        moneda,
       })),
       pares: (await this.operaciones(ms, p)).pares,
     };

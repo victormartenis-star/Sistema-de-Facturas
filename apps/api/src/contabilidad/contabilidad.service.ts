@@ -770,6 +770,18 @@ export class ContabilidadService {
           message:
             'El asiento de un deterioro se revierte o da de baja desde su expediente',
         });
+      if (o?.source === 'interes_vinculado')
+        throw new ConflictException({
+          code: 'RELATED_INTEREST_REVERSE_FROM_SOURCE',
+          message:
+            'El asiento de unos intereses vinculados se anula desde Operaciones vinculadas',
+        });
+      if (o?.source === 'ajuste_auditoria')
+        throw new ConflictException({
+          code: 'AUDIT_ADJUSTMENT_REVERSE_FROM_SOURCE',
+          message:
+            'El asiento de un ajuste de auditoría se anula desde el propio ajuste',
+        });
       if (o?.source === 'financiacion') {
         const [colocacion] = await tx
           .select({ id: cashInvestments.id })

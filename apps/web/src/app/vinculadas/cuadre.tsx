@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { TableSkeleton } from '@/components/ui';
 import { holdingApi, vinculadasApi } from '@/lib/api';
-import { importeFiscal } from '@/lib/fiscal';
+import { centimosEnMoneda } from '@/lib/importes';
 import { CUADRE } from '@/lib/vinculadas';
 import { AvisoError, celda, cifra, SinFilas } from '../fiscal/comunes';
 import { Tabla } from '../liquidez/paneles';
@@ -25,8 +25,11 @@ export function Cuadre({ ejercicio, usuario }: Props60) {
     enabled: !!grupoId,
     retry: false,
   });
-  const nombre = (id: string) =>
-    q.data?.sociedades.find((s) => s.id === id)?.nombre ?? '—';
+  const sociedad = (id: string) => q.data?.sociedades.find((s) => s.id === id);
+  const nombre = (id: string) => sociedad(id)?.nombre ?? '—';
+  // Una sociedad ya fuera del grupo solo trae la eliminación aplicada.
+  const importe = (centimos: string, id: string) =>
+    centimosEnMoneda(centimos, sociedad(id)?.moneda ?? 'EUR');
   return (
     <>
       <AvisoError error={grupos.error ?? q.error} />
@@ -79,28 +82,32 @@ export function Cuadre({ ejercicio, usuario }: Props60) {
                   </span>
                 </th>
                 <td className={cifra}>
-                  {importeFiscal(p.eliminacion.ventasCentimos)}
+                  {importe(p.eliminacion.ventasCentimos, p.vendedorId)}
                 </td>
                 <td className={cifra}>
-                  {importeFiscal(p.vinculadas.ventasCentimos)}
+                  {importe(p.vinculadas.ventasCentimos, p.vendedorId)}
                 </td>
                 <td className={cifra}>
-                  {importeFiscal(p.eliminacion.comprasCentimos)}
+                  {importe(p.eliminacion.comprasCentimos, p.compradorId)}
                 </td>
                 <td className={cifra}>
-                  {importeFiscal(p.vinculadas.comprasCentimos)}
+                  {importe(p.vinculadas.comprasCentimos, p.compradorId)}
                 </td>
                 <td className={cifra}>
                   {p.eliminacion.aplicadaCentimos === null
                     ? 'Sin aplicar'
-                    : importeFiscal(p.eliminacion.aplicadaCentimos)}
+                    : centimosEnMoneda(
+                        p.eliminacion.aplicadaCentimos,
+                        q.data.moneda,
+                      )}
                 </td>
                 <td className={celda}>
                   <Etiqueta {...CUADRE[p.cuadra ? 'si' : 'no']} />
                   {!p.cuadra && (
                     <span className="block text-xs whitespace-nowrap text-slate-600">
-                      Ventas {importeFiscal(p.diferenciaVentasCentimos)},
-                      compras {importeFiscal(p.diferenciaComprasCentimos)}
+                      Ventas {importe(p.diferenciaVentasCentimos, p.vendedorId)}
+                      , compras{' '}
+                      {importe(p.diferenciaComprasCentimos, p.compradorId)}
                     </span>
                   )}
                 </td>

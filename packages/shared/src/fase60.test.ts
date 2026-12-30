@@ -4,6 +4,7 @@ import {
   asientoInteresesVinculados,
   avisosVinculadas,
   clasificarApunteVinculado,
+  operacionesAsientoVinculado,
   decidirContratoSocioSchema,
   decidirInteresesSchema,
   interesesMercadoCuentaCorriente,
@@ -93,6 +94,60 @@ describe('Fase 60 · operaciones vinculadas', () => {
     expect(sentidoApunteVinculado('prestamo', 100n)).toBe('pago');
     expect(sentidoApunteVinculado('intereses', -100n)).toBe('pago');
     expect(sentidoApunteVinculado('dividendos', 100n)).toBe('ingreso');
+  });
+
+  it('no compensa los intereses y reparte el bruto entre las cuentas', () => {
+    const ops = (
+      cuentas: [string[], bigint][],
+      gastoCentimos: bigint,
+      ingresoCentimos = 0n,
+    ) =>
+      operacionesAsientoVinculado({
+        cuentas: cuentas.map(([contrapartidas, netoCentimos]) => ({
+          contrapartidas,
+          netoCentimos,
+        })),
+        gastoCentimos,
+        ingresoCentimos,
+      }).map((c) => c.map((o) => [o.tipo, o.netoCentimos]));
+    // 30 a favor y 100 en contra, con 19 de retención.
+    expect(ops([[['6620', '7620', '4751'], -51n]], 100n, 30n)).toEqual([
+      [
+        ['intereses', -100n],
+        ['intereses', 30n],
+      ],
+    ]);
+    // Una 662 de 300 contra dos socios: 100 y 200, no 300 a cada uno.
+    expect(
+      ops(
+        [
+          [['6620', '5523'], -100n],
+          [['6620', '5510'], -200n],
+        ],
+        300n,
+      ),
+    ).toEqual([[['intereses', -100n]], [['intereses', -200n]]]);
+    // Con retención se reparte el bruto y no se pierde ningún céntimo.
+    expect(
+      ops(
+        [
+          [['6620', '4751', '5523'], -27n],
+          [['6620', '4751', '5510'], -54n],
+        ],
+        100n,
+      ),
+    ).toEqual([[['intereses', -33n]], [['intereses', -67n]]]);
+    // La cuenta del otro lado solo mueve dinero: el interés no es suyo.
+    expect(
+      ops(
+        [
+          [['6620', '5523'], 500n],
+          [['6620', '5510'], -510n],
+        ],
+        10n,
+      ),
+    ).toEqual([[['prestamo', 500n]], [['intereses', -10n]]]);
+    expect(ops([[['5720'], -7n]], 0n)).toEqual([[['prestamo', -7n]]]);
   });
 });
 

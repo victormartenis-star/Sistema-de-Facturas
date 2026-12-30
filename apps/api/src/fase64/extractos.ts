@@ -14,6 +14,8 @@ import { conflicto } from './comun';
 const SIN_CIERRES = sql`coalesce(r.source, je.source) not in
   ('apertura_ejercicio', 'regularizacion_ejercicio', 'cierre_ejercicio')`;
 
+const ES_APERTURA = sql`(coalesce(r.source, je.source) = 'apertura_ejercicio')`;
+
 const filas = async (tx: Tx, q: SQL) =>
   (await tx.execute(q)).rows as Record<string, unknown>[];
 
@@ -76,14 +78,18 @@ export async function extraer(
     case 'sumas_saldos':
       return filas(
         tx,
+        // Del diario y no del saldo mensual, que no sabe el día del corte.
         sql`select la.code as cuenta, la.name as nombre,
-            coalesce(sum(b.debit_cents - b.credit_cents) filter (where b.month = 0), 0)::text as "aperturaCentimos",
-            coalesce(sum(b.debit_cents) filter (where b.month > 0), 0)::text as "debeCentimos",
-            coalesce(sum(b.credit_cents) filter (where b.month > 0), 0)::text as "haberCentimos",
-            sum(b.debit_cents - b.credit_cents)::text as "saldoCentimos"
-          from ledger_balances_monthly b
-          join ledger_accounts la on la.company_id = b.company_id and la.id = b.account_id
-          where b.company_id = ${companyId} and b.fiscal_year = ${ejercicio} and b.month < 13
+            (coalesce(sum(l.debit - l.credit) filter (where ${ES_APERTURA}), 0) * 100)::bigint::text as "aperturaCentimos",
+            (coalesce(sum(l.debit) filter (where not ${ES_APERTURA}), 0) * 100)::bigint::text as "debeCentimos",
+            (coalesce(sum(l.credit) filter (where not ${ES_APERTURA}), 0) * 100)::bigint::text as "haberCentimos",
+            (sum(l.debit - l.credit) * 100)::bigint::text as "saldoCentimos"
+          from journal_entries je
+          join journal_entry_lines l on l.company_id = je.company_id and l.entry_id = je.id
+          join ledger_accounts la on la.company_id = l.company_id and la.id = l.account_id
+          left join journal_entries r on r.company_id = je.company_id and r.id = je.reverses_id
+          where je.company_id = ${companyId} and je.fiscal_year = ${ejercicio} and je.entry_date <= ${corte}
+            and coalesce(r.source, je.source) not in ('regularizacion_ejercicio', 'cierre_ejercicio')
           group by la.code, la.name order by la.code`,
       );
     case 'auxiliares':

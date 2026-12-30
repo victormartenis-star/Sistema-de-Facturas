@@ -115,7 +115,7 @@ const consultas: Consulta[] = [
       `/vinculadas/cuadre${query(cuadreVinculadasQuerySchema.parse(q))}`,
     dto: cuadreVinculadasDtoSchema,
     descripcion:
-      'Compara las facturas vinculadas de cada sociedad con las operaciones que elimina la consolidación. La diferencia es eliminación menos vinculadas. Solo para la dominante del grupo.',
+      'Compara las facturas vinculadas de cada sociedad con las operaciones que elimina la consolidación. La diferencia es eliminación menos vinculadas. Las ventas van en la moneda de quien vende, las compras en la de quien compra y la eliminación aplicada en la del grupo. Solo para la dominante del grupo.',
   },
   {
     nombre: 'limites_vinculadas',

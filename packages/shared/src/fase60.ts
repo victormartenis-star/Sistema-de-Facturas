@@ -5,7 +5,7 @@
  */
 import { z } from 'zod';
 import { addDays, daysBetween } from './calculo';
-import { mulDivRound } from './dinero';
+import { mulDivRound, repartirCents } from './dinero';
 import { deEjercicio64Schema } from './fase64';
 import { ejercicio63Schema } from './fase63';
 import type { Transiciones } from './maquina-estados';
@@ -102,6 +102,9 @@ export const INTERES_VINCULADO_TRANSITIONS: Transiciones<EstadoInteresVinculado>
 
 /* ───────────────────────────── operaciones ───────────────────────────── */
 
+/** Sin diferencias de cambio (668 y 768) ni dividendos (760). */
+const CUENTA_INTERESES_RE = /^(66[0-5]|76[1-3])/;
+
 const abs = (v: bigint) => (v < 0n ? -v : v);
 
 /**
@@ -119,7 +122,7 @@ export function clasificarApunteVinculado(a: {
   // La factura ya es la operación; el apunte solo la liquida.
   if (alguna(/^(40|41|43|44)/)) return { tipo: 'excluida', importeCentimos };
   // El interés es el bruto: la cuenta recibe el neto de la retención.
-  if (alguna(/^(66[0-5]|76[1-3])/))
+  if (alguna(CUENTA_INTERESES_RE))
     return {
       tipo: 'intereses',
       importeCentimos: abs(a.resultadoCentimos) || importeCentimos,
@@ -139,6 +142,60 @@ export const sentidoApunteVinculado = (
   netoCentimos: bigint,
 ): SentidoVinculada =>
   netoCentimos < 0n === (tipo === 'prestamo') ? 'ingreso' : 'pago';
+
+/**
+ * Operaciones de un asiento en cada una de sus cuentas vinculadas. Los
+ * intereses pagados y cobrados no se compensan, y el bruto del asiento se
+ * reparte entre sus cuentas en proporción a lo que recibe cada una.
+ */
+export function operacionesAsientoVinculado(a: {
+  cuentas: readonly {
+    contrapartidas: readonly string[];
+    netoCentimos: bigint;
+  }[];
+  /** Debe menos haber de las cuentas de gasto por intereses (660 a 665). */
+  gastoCentimos: bigint;
+  /** Haber menos debe de las de ingreso por intereses (761 a 763). */
+  ingresoCentimos: bigint;
+}): {
+  tipo: ClasificacionVinculada;
+  /** Con el signo de su apunte: positivo si nos lo deben. */
+  netoCentimos: bigint;
+}[][] {
+  const base = a.cuentas.map((c) =>
+    clasificarApunteVinculado({ ...c, resultadoCentimos: 0n }),
+  );
+  const repartir = (total: bigint) => {
+    const pesos = a.cuentas.map((c, i) =>
+      base[i].tipo === 'intereses' ? abs(c.netoCentimos) : 0n,
+    );
+    const delLado = pesos.map((p, i) =>
+      a.cuentas[i].netoCentimos > 0n === total > 0n ? p : 0n,
+    );
+    return repartirCents(total, delLado.some((p) => p > 0n) ? delLado : pesos);
+  };
+  const hay = base.some((b) => b.tipo === 'intereses');
+  const partes = hay
+    ? [repartir(-a.gastoCentimos), repartir(a.ingresoCentimos)]
+    : [];
+  return a.cuentas.map((c, i) => {
+    const { tipo } = base[i];
+    if (tipo !== 'intereses') return [{ tipo, netoCentimos: c.netoCentimos }];
+    const intereses = partes
+      .filter((p) => p[i] !== 0n)
+      .map((p) => ({ tipo, netoCentimos: p[i] }));
+    if (intereses.length) return intereses;
+    // El interés es de las otras cuentas: aquí solo se mueve lo demás.
+    const { tipo: resto } = clasificarApunteVinculado({
+      contrapartidas: c.contrapartidas.filter(
+        (x) => !CUENTA_INTERESES_RE.test(x),
+      ),
+      netoCentimos: c.netoCentimos,
+      resultadoCentimos: 0n,
+    });
+    return [{ tipo: resto, netoCentimos: c.netoCentimos }];
+  });
+}
 
 export interface OperacionVinculada {
   parteId: string;

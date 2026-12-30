@@ -563,6 +563,34 @@ describe('Fase 60 · Operaciones vinculadas y socio único', () => {
 
   /* ───────────────────────────── libro del socio único ───────────────────────────── */
 
+  it('un contrato inscrito después del corte sigue pendiente a esa fecha', async () => {
+    const socio = await parte();
+    const c = await crear('libro-contratos', {
+      parteId: socio.id,
+      fecha: `${EJ - 1}-12-20`,
+      objeto: 'Préstamo sintético',
+      condiciones: 'Condiciones sintéticas',
+      documentoId: (await documento()).id,
+    });
+    await escribir(
+      'patch',
+      `libro-contratos/${c.id}`,
+      { estado: 'inscrito', fecha: `${EJ}-02-01` },
+      { version: 1 },
+    ).expect(200);
+    const en = async (ejercicio: number) => {
+      const r = (await leer(`resumen?ejercicio=${ejercicio}`).expect(200)).body;
+      return [
+        r.contratosInscritos,
+        r.avisos.some(
+          (a: { codigo: string }) => a.codigo === 'contrato_sin_inscribir',
+        ),
+      ];
+    };
+    expect(await en(EJ - 1)).toEqual([0, true]);
+    expect(await en(EJ)).toEqual([1, false]);
+  });
+
   it('el libro registro numera por orden de inscripción', async () => {
     const socio = await parte();
     const d = async (fecha: string) => ({
@@ -729,6 +757,145 @@ describe('Fase 60 · Operaciones vinculadas y socio único', () => {
     expect(await operaciones('&tipo=intereses')).toEqual([]);
     // Anulados, el periodo queda libre.
     await crear('intereses', propuesta(cuenta.id));
+  });
+
+  const anularEnDiario = (id: string, fecha: string, token = admin) =>
+    authed(app, token)
+      .post(`/contabilidad/asientos/${id}/anular`)
+      .send({ motivo, fecha });
+
+  it('el asiento de unos intereses no se anula desde el libro diario', async () => {
+    const { cuenta } = await cuentaCorriente();
+    const i = await crear('intereses', propuesta(cuenta.id));
+    const r = await escribir(
+      'patch',
+      `intereses/${i.id}`,
+      { estado: 'contabilizado' },
+      { version: 1, token: gerente },
+    ).expect(200);
+    problema(
+      await anularEnDiario(r.body.asientoId, `${EJ}-12-31`, administracion),
+      409,
+      'RELATED_INTEREST_REVERSE_FROM_SOURCE',
+    );
+    await escribir(
+      'patch',
+      `intereses/${i.id}`,
+      { estado: 'anulado', motivo },
+      { version: 2, token: gerente },
+    ).expect(200);
+  });
+
+  it('los intereses a favor y en contra no se compensan', async () => {
+    const { cuenta } = await cuentaCorriente();
+    // Desde el 2 de julio el saldo pasa a ser igual y a nuestro favor.
+    await asiento(`${EJ}-07-02`, [
+      { cuenta: '5510', debe: 20_000 },
+      { cuenta: '5720', haber: 20_000 },
+    ]);
+    const i = (
+      await escribir(
+        'post',
+        'intereses',
+        propuesta(cuenta.id, { cuentaIngreso: '7620', retencionPb: 0 }),
+      ).expect(201)
+    ).body;
+    // 183 días de cada lado: el neto en la cuenta es cero.
+    expect(i).toMatchObject({
+      enContraCentimos: '25068',
+      aFavorCentimos: '25068',
+    });
+    await escribir(
+      'patch',
+      `intereses/${i.id}`,
+      { estado: 'contabilizado' },
+      { version: 1, token: gerente },
+    ).expect(200);
+    const ops = await operaciones('&tipo=intereses');
+    expect(ops.map((o) => [o.sentido, o.importeCentimos]).sort()).toEqual([
+      ['ingreso', '25068'],
+      ['pago', '25068'],
+    ]);
+  });
+
+  it('un asiento con dos partes reparte su interés entre ellas', async () => {
+    const { p } = await cuentaCorriente();
+    const otra = await parte('administrador');
+    await crear('cuentas', { parteId: otra.id, cuenta: '5523' });
+    await asiento(`${EJ}-04-01`, [
+      { cuenta: '6620', debe: 300 },
+      { cuenta: '5510', haber: 100 },
+      { cuenta: '5523', haber: 200 },
+    ]);
+    // La diferencia de cambio del mismo asiento no es un interés.
+    await asiento(`${EJ}-04-02`, [
+      { cuenta: '6620', debe: 7 },
+      { cuenta: '7680', haber: 2 },
+      { cuenta: '5510', haber: 5 },
+    ]);
+    const todas = await operaciones('&tipo=intereses');
+    expect(todas.filter((o) => o.fecha === `${EJ}-04-02`)).toMatchObject([
+      { sentido: 'pago', importeCentimos: '700' },
+    ]);
+    const ops = todas.filter((o) => o.fecha === `${EJ}-04-01`);
+    expect(new Map(ops.map((o) => [o.parteId, o.importeCentimos]))).toEqual(
+      new Map([
+        [p.id, '10000'],
+        [otra.id, '20000'],
+      ]),
+    );
+  });
+
+  it('lo anulado cuenta en el saldo hasta el día de su contraasiento', async () => {
+    const { cuenta, prestamo } = await cuentaCorriente();
+    await anularEnDiario(prestamo.id, `${EJ}-03-01`).expect(201);
+    expect((await resumen()).saldos).toMatchObject([
+      { cuenta: '5510', saldoCentimos: '0' },
+    ]);
+    // 10.000 € × 5 % × 60/365: enero y febrero.
+    const i = (
+      await escribir('post', 'intereses', propuesta(cuenta.id)).expect(201)
+    ).body;
+    expect(i).toMatchObject({
+      enContraCentimos: '8219',
+      saldoFinalCentimos: '0',
+    });
+    // Anulado al año siguiente, el cierre de este no cambia.
+    const otro = await asiento(`${EJ}-06-01`, [
+      { cuenta: '5720', debe: 70 },
+      { cuenta: '5510', haber: 70 },
+    ]);
+    await anularEnDiario(otro.id, `${EJ + 1}-02-01`).expect(201);
+    expect((await resumen()).saldos).toMatchObject([
+      { cuenta: '5510', saldoCentimos: '-7000' },
+    ]);
+  });
+
+  it('los límites suman todas las vinculaciones de una persona', async () => {
+    const a = await parte('administrador');
+    await escribir(
+      'patch',
+      `partes/${a.id}`,
+      { hasta: `${EJ}-06-30`, motivo },
+      { version: a.version },
+    ).expect(200);
+    const b = await crear('partes', {
+      contactoId: a.contactoId,
+      tipo: 'socio_unico',
+      motivo,
+      desde: `${EJ}-07-01`,
+    });
+    await factura(a.contactoId, 'venta', '600');
+    await factura(a.contactoId, 'venta', '600', {
+      issueDate: `${EJ}-08-10`,
+    });
+    await escribir('put', 'limites', limite()).expect(200);
+    const r = await resumen();
+    // El detalle sigue separado por vinculación; el límite, no.
+    expect(r.partes).toHaveLength(2);
+    expect(r.superaciones).toMatchObject([
+      { parteId: b.id, tipo: null, importeCentimos: '120000' },
+    ]);
   });
 
   it('no contabiliza un cálculo que ya no coincide con el mayor', async () => {
@@ -940,6 +1107,26 @@ describe('Fase 60 · Operaciones vinculadas y socio único', () => {
     const doble = await cuadre();
     expect(doble.sociedades).toHaveLength(2);
     expect(doble.pares).toEqual(r.pares);
+    // Cada importe dice su moneda.
+    await db
+      .update(companies)
+      .set({ functionalCurrency: 'USD' })
+      .where(eq(companies.id, filial));
+    expect(await cuadre()).toMatchObject({
+      moneda: 'EUR',
+      sociedades: expect.arrayContaining([
+        expect.objectContaining({ id: filial, moneda: 'USD' }),
+      ]),
+    });
+    // Puesta en equivalencia no se elimina: tampoco se compara.
+    await db
+      .update(corporateGroupMembers)
+      .set({ method: 'puesta_equivalencia' })
+      .where(miembro);
+    expect(await cuadre()).toMatchObject({
+      sociedades: [{ id: companyId }],
+      pares: [{ eliminacion: { ventasCentimos: '0', comprasCentimos: '0' } }],
+    });
     // Fuera del perímetro y sin permiso, su eliminación aplicada no se ve.
     await db
       .update(corporateGroupMembers)

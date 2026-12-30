@@ -32,10 +32,8 @@ export class CuadreVinculadasService {
     await this.dbs.db.transaction((tx) => ambito55(this.dbs, tx));
     const desde = `${q.ejercicio}-01-01`;
     const hasta = `${q.ejercicio}-12-31`;
-    const { sociedades, pares } = await this.holding.operacionesIntragrupo(
-      q.grupoId,
-      { desde, hasta },
-    );
+    const { moneda, sociedades, pares } =
+      await this.holding.operacionesIntragrupo(q.grupoId, { desde, hasta });
     const porNif = new Map(
       sociedades.filter((s) => s.nif).map((s) => [normalizarNif(s.nif), s.id]),
     );
@@ -125,7 +123,12 @@ export class CuadreVinculadasService {
     return dto55({
       ejercicio: q.ejercicio,
       grupoId: q.grupoId,
-      sociedades: sociedades.map(({ id, nombre }) => ({ id, nombre })),
+      moneda,
+      sociedades: sociedades.map(({ id, nombre, moneda }) => ({
+        id,
+        nombre,
+        moneda,
+      })),
       pares: resultado,
       cuadra: resultado.every((f) => f.cuadra),
     });

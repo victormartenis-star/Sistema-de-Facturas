@@ -14,14 +14,16 @@ import {
   CUENTA_CORRIENTE_VINCULADA_RE,
   agregarOperacionesVinculadas,
   avisosVinculadas,
-  clasificarApunteVinculado,
+  operacionesAsientoVinculado,
   sentidoApunteVinculado,
   superaUmbralInformacion,
   type AmbitoLimite,
   type ClasificacionVinculada,
   type FinalidadLimite,
   type OperacionVinculada,
+  type ResumenParteVinculada,
   type SentidoVinculada,
+  type SuperacionVinculada,
   type TipoOperacionVinculada,
   type TipoParteVinculada,
 } from '@erp/shared';
@@ -41,6 +43,16 @@ const asientoVivo = sql`e.status = 'contabilizado' and e.reverses_id is null
     select 1 from journal_entries ci where ci.company_id = e.company_id
       and ci.source = 'cierre_ejercicio' and ci.fiscal_year = e.fiscal_year - 1
       and ci.status = 'contabilizado' and ci.reverses_id is null))`;
+/**
+ * Asientos por su fecha: uno anulado cuenta hasta el día de su contraasiento.
+ * El cierre y la apertura que lo continúa, con sus reversiones, no mueven saldos.
+ */
+const asientoPorFecha = sql`not exists (
+    select 1 from journal_entries o where o.company_id = e.company_id
+      and o.id = coalesce(e.reverses_id, e.id)
+      and (o.source = 'cierre_ejercicio' or (o.source = 'apertura_ejercicio' and exists (
+        select 1 from journal_entries ci where ci.company_id = o.company_id
+          and ci.source = 'cierre_ejercicio' and ci.fiscal_year = o.fiscal_year - 1))))`;
 const enVigor = (f: ReturnType<typeof sql>) =>
   sql`${f} >= p.valid_from and (p.valid_to is null or ${f} <= p.valid_to)`;
 
@@ -70,27 +82,42 @@ export async function leerOperaciones(
   const apuntes = await ex.execute(sql`
     with m as (
       select e.id, e.entry_date, e.description, r.party_id, l.account_id,
-        sum(l.debit - l.credit) as neto
+        bool_or(${enVigor(sql`e.entry_date`)}) as vigente, sum(l.debit - l.credit) as neto
       from related_party_accounts r
       join related_parties p on p.company_id = r.company_id and p.id = r.party_id
       join journal_entry_lines l on l.company_id = r.company_id and l.account_id = r.account_id
       join journal_entries e on e.company_id = l.company_id and e.id = l.entry_id
       where r.company_id = ${companyId} and r.removed_at is null
         and e.entry_date between ${desde} and ${hasta}
-        and ${enVigor(sql`e.entry_date`)} and e.source <> 'apertura_ejercicio' and ${asientoVivo}
+        and e.source not in ('apertura_ejercicio', 'interes_vinculado') and ${asientoVivo}
       group by e.id, r.party_id, l.account_id
       having sum(l.debit - l.credit) <> 0)
     select m.id, m.entry_date::text as fecha, m.description as descripcion, m.party_id as parte,
-      (m.neto * 100)::bigint::text as neto, x.codigos, x.resultado, o.kind as tipo, o.version
+      (m.neto * 100)::bigint::text as neto, m.vigente, x.codigos, x.gasto, x.ingreso, o.kind as tipo, o.version
     from m
     cross join lateral (
       select coalesce(array_agg(distinct a.code), '{}') as codigos,
-        (coalesce(sum(l.debit - l.credit) filter (where a.code ~ '^(66|76)'), 0) * 100)::bigint::text as resultado
+        (coalesce(sum(l.debit - l.credit) filter (where a.code ~ '^66[0-5]'), 0) * 100)::bigint::text as gasto,
+        (coalesce(sum(l.credit - l.debit) filter (where a.code ~ '^76[1-3]'), 0) * 100)::bigint::text as ingreso
       from journal_entry_lines l
       join ledger_accounts a on a.company_id = l.company_id and a.id = l.account_id
       where l.company_id = ${companyId} and l.entry_id = m.id and l.account_id <> m.account_id) x
     left join related_party_operations o on o.company_id = ${companyId}
-      and o.source = 'apunte' and o.source_id = m.id`);
+      and o.source = 'apunte' and o.source_id = m.id
+    order by m.id, m.account_id`);
+  // Los intereses propuestos guardan sus dos brutos; el asiento, solo el neto.
+  const intereses = await ex.execute(sql`
+    select e.id, e.entry_date::text as fecha, e.description as descripcion, r.party_id as parte,
+      i.receivable_cents::text as cobro, i.payable_cents::text as pago, o.kind as tipo, o.version
+    from related_party_interests i
+    join related_party_accounts r on r.company_id = i.company_id and r.id = i.party_account_id
+      and r.removed_at is null
+    join related_parties p on p.company_id = r.company_id and p.id = r.party_id
+    join journal_entries e on e.company_id = i.company_id and e.id = i.journal_entry_id
+    left join related_party_operations o on o.company_id = i.company_id
+      and o.source = 'apunte' and o.source_id = e.id
+    where i.company_id = ${companyId} and e.entry_date between ${desde} and ${hasta}
+      and ${enVigor(sql`e.entry_date`)} and ${asientoVivo}`);
   const manuales = await ex
     .select()
     .from(operaciones)
@@ -124,36 +151,45 @@ export async function leerOperaciones(
       descripcion: `Factura ${f.numero}`,
       version: f.version,
     });
-  for (const a of apuntes.rows as {
-    id: string;
-    fecha: string;
-    descripcion: string;
-    parte: string;
-    neto: string;
-    codigos: string[];
-    resultado: string;
-    tipo: ClasificacionVinculada | null;
-    version: number | null;
-  }[]) {
-    const netoCentimos = BigInt(a.neto);
-    const c = clasificarApunteVinculado({
-      contrapartidas: a.codigos,
-      netoCentimos,
-      resultadoCentimos: BigInt(a.resultado),
-    });
-    const tipo = a.tipo ?? c.tipo;
+  const apunte = (
+    a: Apunte,
+    automatico: ClasificacionVinculada,
+    neto: bigint,
+  ) => {
+    const tipo = a.tipo ?? automatico;
     salida.push({
       origen: 'apunte',
       origenId: a.id,
       fecha: a.fecha,
       parteId: a.parte,
       tipo,
-      sentido: sentidoApunteVinculado(tipo, netoCentimos),
-      importeCentimos: c.importeCentimos,
+      sentido: sentidoApunteVinculado(tipo, neto),
+      importeCentimos: neto < 0n ? -neto : neto,
       descripcion: a.descripcion,
       version: a.version,
     });
-  }
+  };
+  const asientos = new Map<string, ApunteCuenta[]>();
+  for (const a of apuntes.rows as unknown as ApunteCuenta[])
+    asientos.set(a.id, [...(asientos.get(a.id) ?? []), a]);
+  for (const filas of asientos.values())
+    operacionesAsientoVinculado({
+      cuentas: filas.map((a) => ({
+        contrapartidas: a.codigos,
+        netoCentimos: BigInt(a.neto),
+      })),
+      gastoCentimos: BigInt(filas[0].gasto),
+      ingresoCentimos: BigInt(filas[0].ingreso),
+    }).forEach((ops, i) => {
+      if (filas[i].vigente)
+        for (const o of ops) apunte(filas[i], o.tipo, o.netoCentimos);
+    });
+  for (const i of intereses.rows as unknown as (Apunte & {
+    cobro: string;
+    pago: string;
+  })[])
+    for (const neto of [BigInt(i.cobro), -BigInt(i.pago)])
+      if (neto !== 0n) apunte(i, 'intereses', neto);
   for (const m of manuales)
     salida.push({
       origen: 'manual',
@@ -172,6 +208,36 @@ export async function leerOperaciones(
   );
 }
 
+interface Apunte {
+  id: string;
+  fecha: string;
+  descripcion: string;
+  parte: string;
+  tipo: ClasificacionVinculada | null;
+  version: number | null;
+}
+interface ApunteCuenta extends Apunte {
+  neto: string;
+  vigente: boolean;
+  codigos: string[];
+  gasto: string;
+  ingreso: string;
+}
+
+/**
+ * Los límites son de la persona: se suman todas sus vinculaciones, que pueden
+ * ser varias en el año (administrador hasta junio y socio único después).
+ */
+const agregarPorPersona = (
+  ops: readonly OperacionVinculada[],
+  partesLeidas: readonly { id: string; contactoId: string }[],
+) => {
+  const persona = new Map(partesLeidas.map((p) => [p.id, p.contactoId]));
+  return agregarOperacionesVinculadas(
+    ops.map((o) => ({ ...o, parteId: persona.get(o.parteId)! })),
+  );
+};
+
 /** Mayor total por persona de cada ejercicio; nulo si no hay partes marcadas. */
 export async function leerMayorPorPersona(
   ex: DbOrTx,
@@ -179,12 +245,11 @@ export async function leerMayorPorPersona(
   ejercicios: readonly number[],
   hoy: string,
 ): Promise<Map<number, bigint>> {
-  const [hay] = await ex
-    .select({ id: partes.id })
+  const marcadas = await ex
+    .select({ id: partes.id, contactoId: partes.contactId })
     .from(partes)
-    .where(eq(partes.companyId, companyId))
-    .limit(1);
-  if (!hay || !ejercicios.length) return new Map();
+    .where(eq(partes.companyId, companyId));
+  if (!marcadas.length || !ejercicios.length) return new Map();
   const fin = `${Math.max(...ejercicios)}-12-31`;
   const ops = await leerOperaciones(
     ex,
@@ -195,8 +260,9 @@ export async function leerMayorPorPersona(
   const salida = new Map<number, bigint>();
   for (const e of ejercicios) {
     if (`${e}-01-01` > hoy) continue;
-    const resumen = agregarOperacionesVinculadas(
+    const resumen = agregarPorPersona(
       ops.filter((o) => o.fecha.startsWith(`${e}-`)),
+      marcadas,
     );
     salida.set(
       e,
@@ -271,7 +337,7 @@ export async function movimientosCuenta(
     from journal_entry_lines l
     join journal_entries e on e.company_id = l.company_id and e.id = l.entry_id
     where l.company_id = ${companyId} and l.account_id = ${accountId}
-      and e.entry_date <= ${hasta} and ${asientoVivo}
+      and e.entry_date <= ${hasta} and ${asientoPorFecha}
       and e.id is distinct from ${sinAsiento ?? null}::uuid
     group by 1 order by 1`);
   return (r.rows as { fecha: string; importe: string }[]).map((m) => ({
@@ -290,7 +356,7 @@ async function leerSaldos(ex: DbOrTx, companyId: string, hasta: string) {
       and r.account_id = a.id and r.removed_at is null
     join journal_entry_lines l on l.company_id = a.company_id and l.account_id = a.id
     join journal_entries e on e.company_id = l.company_id and e.id = l.entry_id
-    where a.company_id = ${companyId} and e.entry_date <= ${hasta} and ${asientoVivo}
+    where a.company_id = ${companyId} and e.entry_date <= ${hasta} and ${asientoPorFecha}
       and (r.id is not null or a.code ~ ${CUENTA_CORRIENTE_VINCULADA_RE.source})
     group by a.code, a.name, r.party_id order by a.code`);
   return (
@@ -330,6 +396,31 @@ export const dtoLimite = (l: typeof limites.$inferSelect) => ({
   version: l.version,
 });
 
+/**
+ * Vinculación con la que se avisa de lo que supera una persona: la que aún no
+ * tiene expediente del tipo, y si no, la última con operaciones.
+ */
+function parteDe(
+  s: SuperacionVinculada,
+  todas: readonly { id: string; contactoId: string }[],
+  resumen: readonly ResumenParteVinculada[],
+  aprobados: readonly { parteId: string; tipo: string }[],
+) {
+  const suyas = todas.filter(
+    (p) =>
+      p.contactoId === s.parteId &&
+      resumen.some(
+        (r) =>
+          r.parteId === p.id &&
+          (s.tipo === null || r.tipos.some((t) => t.tipo === s.tipo)),
+      ),
+  );
+  const sinExpediente = suyas.filter(
+    (p) => !aprobados.some((e) => e.parteId === p.id && e.tipo === s.tipo),
+  );
+  return (sinExpediente.at(-1) ?? suyas.at(-1))!.id;
+}
+
 /** Todo lo del ejercicio hasta `corte`: operaciones, saldos, límites y avisos. */
 export async function leerResumen(
   ex: DbOrTx,
@@ -342,8 +433,8 @@ export async function leerResumen(
   const saldos = await leerSaldos(ex, companyId, corte);
   const lim = await leerLimites(ex, companyId, ejercicio);
   const resumen = agregarOperacionesVinculadas(ops);
-  const superaciones = superaUmbralInformacion(
-    resumen,
+  const porPersona = superaUmbralInformacion(
+    agregarPorPersona(ops, todas),
     lim.map(({ finalidad, ambito, limiteCentimos }) => ({
       finalidad,
       ambito,
@@ -360,11 +451,16 @@ export async function leerResumen(
         eq(expedientes.status, 'aprobado'),
       ),
     );
+  const superaciones = porPersona.map((s) => ({
+    ...s,
+    parteId: parteDe(s, todas, resumen, aprobados),
+  }));
   const contratosVivos = await ex
     .select({
       id: contratos.id,
       parteId: contratos.partyId,
-      estado: contratos.status,
+      // Inscrito después del corte: a esa fecha seguía pendiente.
+      inscrito: sql<boolean>`coalesce(${contratos.registeredDate} <= ${corte}, false)`,
     })
     .from(contratos)
     .where(
@@ -402,8 +498,7 @@ export async function leerResumen(
     saldos,
     limites: lim,
     superaciones,
-    contratosInscritos: contratosVivos.filter((c) => c.estado === 'inscrito')
-      .length,
+    contratosInscritos: contratosVivos.filter((c) => c.inscrito).length,
     avisos: avisosVinculadas({
       // Sin partes ni saldos no hay nada que medir.
       hayLimites: lim.length > 0 || conMovimiento.size === 0,
@@ -413,9 +508,7 @@ export async function leerResumen(
         parteId: string;
         tipo: TipoOperacionVinculada;
       }[],
-      contratosPendientes: contratosVivos.filter(
-        (c) => c.estado === 'pendiente',
-      ),
+      contratosPendientes: contratosVivos.filter((c) => !c.inscrito),
     }),
   };
 }

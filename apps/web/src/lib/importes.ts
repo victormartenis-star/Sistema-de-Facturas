@@ -41,6 +41,12 @@ export function eurosCentimos(centimos: string): string {
   return `${valor < 0n ? '−' : ''}${formatoEntero.format(BigInt(entero))},${decimales} €`;
 }
 
+/** Céntimos en otra moneda: igual que en euros, con su código. */
+export const centimosEnMoneda = (centimos: string, moneda: string) =>
+  moneda === 'EUR'
+    ? eurosCentimos(centimos)
+    : eurosCentimos(centimos).replace('€', moneda);
+
 /** Puntos básicos (texto entero) → "69,57 %" sin pasar por flotantes. */
 export function pctBps(bps: string | number | null): string {
   if (bps === null) return '—';

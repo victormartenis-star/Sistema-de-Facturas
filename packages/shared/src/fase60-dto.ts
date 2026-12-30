@@ -297,7 +297,12 @@ const lados = z.object({ ventasCentimos: entero, comprasCentimos: entero });
 export const cuadreVinculadasDtoSchema = z.object({
   ejercicio: anio,
   grupoId: uuid,
-  sociedades: z.array(z.object({ id: uuid, nombre: z.string() })),
+  /** Moneda del grupo: la de `aplicadaCentimos`. */
+  moneda: z.string(),
+  /** Las ventas van en la moneda de quien vende; las compras, en la de quien compra. */
+  sociedades: z.array(
+    z.object({ id: uuid, nombre: z.string(), moneda: z.string() }),
+  ),
   pares: z.array(
     z.object({
       vendedorId: uuid,

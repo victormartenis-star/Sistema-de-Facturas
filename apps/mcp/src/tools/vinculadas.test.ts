@@ -202,7 +202,8 @@ const consultas: [string, string, Record<string, unknown>, unknown][] = [
     {
       ejercicio: 2025,
       grupoId: id,
-      sociedades: [{ id, nombre: 'Sociedad sintética' }],
+      moneda: 'EUR',
+      sociedades: [{ id, nombre: 'Sociedad sintética', moneda: 'USD' }],
       pares: [
         {
           vendedorId: id,
