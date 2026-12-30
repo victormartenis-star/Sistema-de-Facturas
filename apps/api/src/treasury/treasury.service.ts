@@ -64,7 +64,7 @@ import {
   setPaymentInstrumentSchema,
   startOfMonth,
   startOfWeek,
-  todayIso,
+  hoyMadrid,
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
 import { ComplianceService } from '../compliance/compliance.service';
@@ -630,7 +630,7 @@ export class TreasuryService {
     from?: string,
     to?: string,
   ): Promise<CrossedMaturitiesReportDto> {
-    const start = from ?? todayIso();
+    const start = from ?? hoyMadrid();
     const end = to ?? addDays(start, 90);
     const items = await this.milestones({
       status: 'previsto',
@@ -719,7 +719,7 @@ export class TreasuryService {
     to?: string,
     groupBy: CashflowGrouping = 'semana',
   ): Promise<CashflowReportDto> {
-    const start = from ?? todayIso();
+    const start = from ?? hoyMadrid();
     const end = to ?? addDays(start, 90);
     const items = await this.milestones({
       status: 'previsto',
@@ -791,7 +791,7 @@ export class TreasuryService {
   async illiquidityProjection(
     from?: string,
   ): Promise<IlliquidityProjectionDto> {
-    const start = from ?? todayIso();
+    const start = from ?? hoyMadrid();
     const saldoInicial = await this.bankBalance();
     const horizontes: IlliquidityHorizonDto[] = [];
     for (const horizon of ILLIQUIDITY_HORIZONS) {

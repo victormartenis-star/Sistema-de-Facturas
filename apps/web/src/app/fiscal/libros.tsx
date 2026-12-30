@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
   datosFiscalesFacturaSchema,
-  todayIso,
+  hoyMadrid,
   TRATAMIENTOS_IVA,
   type DatosFiscalesFacturaInput,
   type FacturaFiscalDto,
@@ -49,7 +49,7 @@ export function LibrosIva({
   usuarioId: string;
 }) {
   const [periodo, setPeriodo] = useState(() =>
-    periodoInicial(periodos, todayIso()),
+    periodoInicial(periodos, hoyMadrid()),
   );
   const [libro, setLibro] =
     useState<NonNullable<LibroIvaQuery['libro']>>('expedidas');

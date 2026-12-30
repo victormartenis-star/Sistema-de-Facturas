@@ -1,5 +1,6 @@
 'use client';
 
+import { hoyMadrid } from '@erp/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import type { CobroRecibidoDto } from '@erp/shared';
@@ -31,7 +32,7 @@ import {
   selectCls,
 } from '@/components/ui';
 
-const hoy = () => new Date().toISOString().slice(0, 10);
+const hoy = () => hoyMadrid();
 const eur = (centimos: string | bigint) =>
   formatEur(euros(centimos.toString()));
 const seccionCls = 'space-y-3 rounded-xl border bg-white p-3 text-sm shadow-sm';

@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { comentarioComiteSchema } from '@erp/shared';
+import { comentarioComiteSchema, hoyMadrid } from '@erp/shared';
 import { btnGhostCls, btnPrimaryCls, TableSkeleton } from '@/components/ui';
 import { economiaObraApi } from '@/lib/api';
 import { importe65, meses65 } from '@/lib/economia-obra';
@@ -45,7 +45,8 @@ export function Comite(props: Props65) {
           className="space-y-1 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm"
         >
           <h2 className="font-semibold">
-            Comité de {periodo} congelado el {c.congeladoEn.slice(0, 10)}
+            Comité de {periodo} congelado el{' '}
+            {hoyMadrid(new Date(c.congeladoEn))}
           </h2>
           <p>
             Cifras a {c.corte}. Cartera {importe65(c.resumen.cartera)} ·{' '}

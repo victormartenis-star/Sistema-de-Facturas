@@ -18,7 +18,7 @@ import {
   margenPb,
   margenPorTipologia,
   mesesCartera,
-  todayIso,
+  hoyMadrid,
   type RiesgosObraQuery,
 } from '@erp/shared';
 import { obraNoEncontrada } from '../common/acceso-obra';
@@ -76,7 +76,7 @@ export class EconomiaObraService {
    */
   async fichas(ex: DbOrTx, obras: readonly ObraFila[], corte: Corte) {
     const ids = obras.map((o) => o.id);
-    const hoy = todayIso();
+    const hoy = hoyMadrid();
     const serie: Map<string, MagnitudesObra65>[] = [];
     for (const mes of this.meses(corte))
       serie.push(await this.calc.magnitudes(ex, obras, mes.fecha));
@@ -412,7 +412,7 @@ export class EconomiaObraService {
 
   /** Cifras finales de una obra para su ficha de cierre, a hoy. */
   async cifrasCierre(ex: DbOrTx, obra: ObraFila) {
-    const hoy = todayIso();
+    const hoy = hoyMadrid();
     const [m, perfiles, atascos] = [
       (await this.calc.magnitudes(ex, [obra], hoy)).get(obra.id)!,
       await this.calc.perfiles(ex, [obra.id]),

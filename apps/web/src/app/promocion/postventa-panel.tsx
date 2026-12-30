@@ -8,6 +8,7 @@ import {
   POSTVENTA_INCIDENT_STATUS_LABELS,
   type PostventaIncidentCategory,
   type PostventaIncidentStatus,
+  hoyMadrid,
 } from '@erp/shared';
 import { formatDate, realEstateApi } from '@/lib/api';
 import { useToast } from '@/components/toast';
@@ -161,9 +162,7 @@ function NewIncidentModal({
   const toast = useToast();
   const [category, setCategory] = useState<PostventaIncidentCategory>('otros');
   const [description, setDescription] = useState('');
-  const [reportedAt, setReportedAt] = useState(
-    new Date().toISOString().slice(0, 10),
-  );
+  const [reportedAt, setReportedAt] = useState(hoyMadrid());
   const [warrantyDeadline, setWarrantyDeadline] = useState('');
 
   const mutation = useMutation({

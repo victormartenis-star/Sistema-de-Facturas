@@ -275,7 +275,7 @@ export default function AuditoriaContratosPage() {
               </span>
               <RiskBadge risk={a.overallRisk} />
               <span className="w-24 shrink-0 text-right text-xs text-gray-400">
-                {formatDate(a.createdAt.slice(0, 10))}
+                {formatDate(a.createdAt)}
               </span>
             </button>
           ))}

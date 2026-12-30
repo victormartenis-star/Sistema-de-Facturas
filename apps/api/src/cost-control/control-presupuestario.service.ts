@@ -54,7 +54,7 @@ import {
   sumCents,
   sumarEntradasCuadro,
   toCents,
-  todayIso,
+  hoyMadrid,
   type ConfigControlPresupuestarioDto,
   type ControlPresupuestarioDto,
   type ControlPresupuestarioUpdateInput,
@@ -423,7 +423,7 @@ export class ControlPresupuestarioService {
           eq(budgetModifications.status, 'aprobada'),
           ...(rango.hasta
             ? [
-                sql`(${budgetModifications.decidedAt} at time zone 'UTC')::date <= ${rango.hasta}`,
+                sql`(${budgetModifications.decidedAt} at time zone 'Europe/Madrid')::date <= ${rango.hasta}`,
               ]
             : []),
         ),
@@ -1086,7 +1086,7 @@ export class ControlPresupuestarioService {
       cuerpo: `Límite ${ev.limite} €, consumido ${ev.consumidoTras} € (exceso ${ev.exceso} €) en ${p.operacion === 'pedido_compra' ? 'un pedido de compra' : 'un consumo de almacén'}`,
       enlace: '/margenes',
       // Una por obra, tipo de evento y día: no inunda la bandeja.
-      clave: `presupuesto:${datos.evento}:${p.projectId}:${todayIso()}`,
+      clave: `presupuesto:${datos.evento}:${p.projectId}:${hoyMadrid()}`,
     };
     if (ev.bloquea) {
       await this.dbs.db.transaction(async (trx) => {

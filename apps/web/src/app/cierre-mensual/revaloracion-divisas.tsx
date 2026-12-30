@@ -194,7 +194,7 @@ export function PanelRevaloracionDivisas({
                   <td>{t.moneda}</td>
                   <td className="text-right font-mono">{t.tipo}</td>
                   <td>{t.fuente ?? '—'}</td>
-                  <td>{formatDate(t.actualizadoEn.slice(0, 10))}</td>
+                  <td>{formatDate(t.actualizadoEn)}</td>
                   <td className="text-right">
                     {editarTipos && (
                       <button

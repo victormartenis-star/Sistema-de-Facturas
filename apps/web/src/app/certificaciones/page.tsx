@@ -26,6 +26,7 @@ import {
   canEditCertification,
   type CertificationLineDto,
   type CertificationLineCreateInput,
+  hoyMadrid,
 } from '@erp/shared';
 import {
   ApiError,
@@ -114,9 +115,7 @@ function NuevaCertModal({
   onClose,
 }: NuevaCertModalProps) {
   const toast = useToast();
-  const [certDate, setCertDate] = useState(
-    new Date().toISOString().slice(0, 10),
-  );
+  const [certDate, setCertDate] = useState(hoyMadrid());
   const [cumulativePct, setCumulativePct] = useState('');
   const [retentionPct, setRetentionPct] = useState('');
   const [notes, setNotes] = useState('');
@@ -272,9 +271,7 @@ function FacturarModal({
   const toast = useToast();
   const [contactId, setContactId] = useState('');
   const [invoiceNumber, setInvoiceNumber] = useState('');
-  const [issueDate, setIssueDate] = useState(
-    new Date().toISOString().slice(0, 10),
-  );
+  const [issueDate, setIssueDate] = useState(hoyMadrid());
   const [dueDate, setDueDate] = useState('');
   const [isp, setIsp] = useState(true);
   const [retentionReleaseDate, setRetentionReleaseDate] = useState('');
@@ -701,9 +698,7 @@ function RectificarCertModal({
   onClose: () => void;
 }) {
   const toast = useToast();
-  const [certDate, setCertDate] = useState(
-    new Date().toISOString().slice(0, 10),
-  );
+  const [certDate, setCertDate] = useState(hoyMadrid());
   const [cumulativePct, setCumulativePct] = useState('');
   const [motivo, setMotivo] = useState('');
   const [rectMotive, setRectMotive] = useState<RectificationMotive>('R4');

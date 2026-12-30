@@ -45,6 +45,7 @@ import {
   type PrevisionInteresesDto,
   type PrevisionInteresesQuery,
   type PropuestaDevengoInteresesDto,
+  hoyMadrid,
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
 import {
@@ -273,7 +274,7 @@ export class DevengoInteresesPolizasService {
 
   /** Intereses futuros por póliza activa y mes con el dispuesto actual. */
   async prevision(q: PrevisionInteresesQuery): Promise<PrevisionInteresesDto> {
-    const desde = q.desde ?? new Date().toISOString().slice(0, 10);
+    const desde = q.desde ?? hoyMadrid();
     const base = (q.base ?? BASE_POR_DEFECTO) as BaseDevengoIntereses;
     const activas = await this.dbs.db
       .select()

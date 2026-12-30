@@ -194,8 +194,7 @@ export default function FichajesPage() {
                     </span>
                   </span>
                   <span className="text-xs text-gray-400">
-                    {formatDate(f.occurredAt.slice(0, 10))}{' '}
-                    {f.occurredAt.slice(11, 16)}
+                    {formatDate(f.occurredAt)} {f.occurredAt.slice(11, 16)}
                   </span>
                 </div>
               ))}

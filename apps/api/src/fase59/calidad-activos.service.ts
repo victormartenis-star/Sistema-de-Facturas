@@ -995,8 +995,7 @@ export class CalidadActivosService {
         const gestiones = await this.gestionesHasta(tx, x, fecha);
         const ultima = gestiones.at(-1);
         const desde =
-          ultima?.actionDate ??
-          (x.reviewedAt ?? x.createdAt).toISOString().slice(0, 10);
+          ultima?.actionDate ?? hoyMadrid(x.reviewedAt ?? x.createdAt);
         const dias = diasSinGestion(desde, fecha);
         const req = await this.requisitos(tx, x, fecha);
         items.push({
@@ -1378,8 +1377,7 @@ export class CalidadActivosService {
     )) {
       const g = await this.gestionesHasta(tx, x, hasta);
       const desde =
-        g.at(-1)?.actionDate ??
-        (x.reviewedAt ?? x.createdAt).toISOString().slice(0, 10);
+        g.at(-1)?.actionDate ?? hoyMadrid(x.reviewedAt ?? x.createdAt);
       const dias = diasSinGestion(desde, hasta);
       if (dias > DIAS_SIN_GESTION)
         dudosos.push({

@@ -34,7 +34,7 @@ import {
   serieEvm,
   simularWhatIf,
   toCents,
-  todayIso,
+  hoyMadrid,
   type BaseWhatIf,
   type BaseWhatIfObra,
   type CuadroEjecutivoDto,
@@ -158,7 +158,7 @@ export class AnaliticaEjecutivaService {
   /* ───────────────────────────── EVM ───────────────────────────── */
 
   async evmObra(projectId: string, periodo?: string): Promise<EvmObraDto> {
-    const actual = mesDeFechaIso(todayIso());
+    const actual = mesDeFechaIso(hoyMadrid());
     const corte = periodo ?? actual;
     if (corte > actual) {
       throw new BadRequestException({
@@ -221,7 +221,7 @@ export class AnaliticaEjecutivaService {
    */
   async cuadro(q: CuadroEjecutivoQuery): Promise<CuadroEjecutivoDto> {
     const ctx = this.dbs.getContext();
-    const hoy = todayIso();
+    const hoy = hoyMadrid();
     const hasta = q.hasta && q.hasta < hoy ? q.hasta : undefined;
     const corte = mesDeFechaIso(hasta ?? hoy);
     const avisos: string[] = [];
@@ -669,7 +669,7 @@ export class AnaliticaEjecutivaService {
     projectIds: readonly string[],
   ): Promise<BaseWhatIf> {
     const obras = await this.obrasDelEscenario(projectIds);
-    const hoy = todayIso();
+    const hoy = hoyMadrid();
     const cuadros = await this.control.cuadrosObras(
       this.dbs.db,
       obras.map((o) => ({ id: o.id, contrato: o.contractAmount })),

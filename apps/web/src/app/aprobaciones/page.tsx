@@ -199,7 +199,7 @@ function Solicitudes({ paraMi }: { paraMi: boolean }) {
               {filas.map((s) => (
                 <tr key={s.id} className="border-t border-gray-100">
                   <td className="px-3 py-2 tabular-nums">
-                    {formatDate(s.solicitadaEn.slice(0, 10))}
+                    {formatDate(s.solicitadaEn)}
                   </td>
                   <td className="px-3 py-2">
                     <span className="text-xs text-gray-500">
@@ -1046,8 +1046,8 @@ function Gobierno({ editable }: { editable: boolean }) {
               >
                 {e.datos.resultado === 'bloqueado' ? 'Bloqueado' : 'Permitido'}
               </span>{' '}
-              · {formatDate(e.fecha.slice(0, 10))} · {e.usuario ?? '—'} ·{' '}
-              {e.datos.operacion} {e.datos.referencia} ·{' '}
+              · {formatDate(e.fecha)} · {e.usuario ?? '—'} · {e.datos.operacion}{' '}
+              {e.datos.referencia} ·{' '}
               {(e.datos.conflictos ?? e.datos.excepciones ?? [])
                 .map((c) => CONFLICTO_SOD_LABELS[c.conflicto as ConflictoSod])
                 .join('; ')}

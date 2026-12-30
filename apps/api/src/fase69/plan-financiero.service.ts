@@ -49,6 +49,7 @@ import {
   type Pyg,
   type ReestimarPlanInput,
   type SimularPlanInput,
+  hoyMadrid,
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
 import { cambiarEstado } from '../common/cambiar-estado';
@@ -73,7 +74,7 @@ type Saldo = { codigo: string; netoDeudor: bigint };
 
 const planNoEncontrado = () =>
   noEncontrado(E.PLAN_NO_ENCONTRADO, 'Plan financiero no encontrado');
-const mesHoy = () => new Date().toISOString().slice(0, 7);
+const mesHoy = () => hoyMadrid().slice(0, 7);
 const LOTE = 500;
 
 /** Céntimos del motor → texto para JSON y jsonb. */

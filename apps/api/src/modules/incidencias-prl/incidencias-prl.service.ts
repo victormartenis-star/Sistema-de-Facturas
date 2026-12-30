@@ -6,7 +6,7 @@ import {
   IncidenciaPRLDto,
   IncidenciaPRLUpdateInput,
   isIncidenciaFueraDePlazo,
-  todayIso,
+  hoyMadrid,
 } from '@erp/shared';
 import { AuditService } from '../../audit/audit.service';
 import { DbService } from '../../db/db.service';
@@ -90,7 +90,7 @@ export class IncidenciasPRLService {
       .from(incidenciasPRL)
       .where(and(...filters))
       .orderBy(asc(incidenciasPRL.fecha));
-    const today = todayIso();
+    const today = hoyMadrid();
     return rows.map((r) => toDto(r, today));
   }
 
@@ -119,7 +119,7 @@ export class IncidenciasPRLService {
   }
 
   async get(id: string): Promise<IncidenciaPRLDto> {
-    return toDto(await this.getRow(id), todayIso());
+    return toDto(await this.getRow(id), hoyMadrid());
   }
 
   async create(body: IncidenciaPRLCreateInput): Promise<IncidenciaPRLDto> {
@@ -153,7 +153,7 @@ export class IncidenciasPRLService {
       });
       return row;
     });
-    return toDto(row, todayIso());
+    return toDto(row, hoyMadrid());
   }
 
   async update(
@@ -173,7 +173,7 @@ export class IncidenciasPRLService {
     // Cerrar la incidencia fija la fecha de cierre a hoy, salvo que venga indicada.
     const fechaCierre =
       body.estado === 'cerrada'
-        ? (body.fechaCierre ?? todayIso())
+        ? (body.fechaCierre ?? hoyMadrid())
         : body.fechaCierre;
 
     const row = await this.db.transaction(async (tx) => {
@@ -230,7 +230,7 @@ export class IncidenciasPRLService {
       });
       return row;
     });
-    return toDto(row, todayIso());
+    return toDto(row, hoyMadrid());
   }
 
   async remove(id: string, versionEsperada?: number): Promise<void> {

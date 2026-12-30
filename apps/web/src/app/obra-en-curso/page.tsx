@@ -1,11 +1,13 @@
 'use client';
 
+import { mesAnterior } from '@/lib/bancos';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import {
   ESTADO_WIP_LABELS,
   type PropuestaWipDto,
   type WipDto,
+  hoyMadrid,
 } from '@erp/shared';
 import { formatDate, formatEur, wipApi } from '@/lib/api';
 import { nuevoUuid } from '@/lib/api-error';
@@ -26,13 +28,6 @@ import {
 } from '@/components/ui';
 import { ProvisionPerdidasPanel } from './provision-perdidas-panel';
 
-function mesAnterior(): string {
-  const d = new Date();
-  d.setUTCDate(1);
-  d.setUTCMonth(d.getUTCMonth() - 1);
-  return d.toISOString().slice(0, 7);
-}
-
 function conSigno(n: number) {
   return (
     <span className={n < 0 ? 'text-red-700' : undefined}>{formatEur(n)}</span>
@@ -49,7 +44,7 @@ function useRefrescar() {
 }
 
 export default function ObraEnCursoPage() {
-  const [periodo, setPeriodo] = useState(mesAnterior);
+  const [periodo, setPeriodo] = useState(() => mesAnterior(hoyMadrid()));
   const [anulando, setAnulando] = useState<WipDto | null>(null);
   const { can } = usePermisos();
   const cierra = can('cambiarEstado', 'contabilidad');

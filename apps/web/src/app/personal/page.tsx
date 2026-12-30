@@ -5,6 +5,7 @@ import {
   ROLES_LECTURA_ADMINISTRACION,
   tieneRol,
   type UserDto,
+  hoyMadrid,
 } from '@erp/shared';
 import { PageHeader } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
@@ -28,7 +29,7 @@ export default function PersonalPage() {
   );
 }
 
-const hoy = () => new Date().toISOString().slice(0, 7);
+const hoy = () => hoyMadrid().slice(0, 7);
 
 function Panel({ usuario }: { usuario: UserDto }) {
   const [periodo, setPeriodo] = useState(hoy);

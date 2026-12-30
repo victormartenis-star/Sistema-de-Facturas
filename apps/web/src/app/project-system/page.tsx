@@ -11,6 +11,7 @@ import {
   type PropuestaLiberacionDto,
   type ResumenRetencionLado,
   type TipoLiberacionRetencion,
+  hoyMadrid,
 } from '@erp/shared';
 import {
   avalesApi,
@@ -35,7 +36,7 @@ import {
   selectCls,
 } from '@/components/ui';
 
-const hoy = () => new Date().toISOString().slice(0, 10);
+const hoy = () => hoyMadrid();
 const LADO: Record<LadoRetencion, string> = {
   cobro: 'Nos retiene el cliente (4301)',
   pago: 'Retenemos a subcontratas y proveedores (4001)',

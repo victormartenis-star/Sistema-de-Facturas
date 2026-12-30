@@ -11,6 +11,7 @@ import {
   type IncidenciaPRLEstado,
   type IncidenciaPRLGravedad,
   type IncidenciaPRLUpdateInput,
+  hoyMadrid,
 } from '@erp/shared';
 import {
   ApiError,
@@ -79,7 +80,7 @@ function AltaRapidaForm({
         e.preventDefault();
         onSave({
           projectId,
-          fecha: new Date().toISOString().slice(0, 10),
+          fecha: hoyMadrid(),
           puntoInspeccion,
           descripcion,
           gravedad,

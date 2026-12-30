@@ -42,7 +42,7 @@ import {
   investorUpdateSchema,
   participationCreateSchema,
   participationUpdateSchema,
-  todayIso,
+  hoyMadrid,
 } from '@erp/shared';
 import { AuditService } from '../../audit/audit.service';
 import { DbService } from '../../db/db.service';
@@ -484,7 +484,7 @@ export class InvestorsService {
     const { account } = await this.findAccountWithProject(accountId);
     const participations = await this.participationsForAccount(accountId);
     const cashflows = await this.cashflowsForAccount(accountId);
-    const valuationDate = asOfDate ?? todayIso();
+    const valuationDate = asOfDate ?? hoyMadrid();
     const currentValuationAmount = account.currentValuationAmount
       ? Number(account.currentValuationAmount)
       : null;

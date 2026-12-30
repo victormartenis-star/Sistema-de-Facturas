@@ -11,7 +11,7 @@ import {
   projects,
   setQueryObserver,
 } from '@erp/db';
-import { medirLote, todayIso } from '@erp/shared';
+import { medirLote, hoyMadrid } from '@erp/shared';
 import { eq } from 'drizzle-orm';
 import type { Response } from 'supertest';
 import { AuditService } from '../../src/audit/audit.service';
@@ -78,7 +78,7 @@ describe('Fase 30: resiliencia y rendimiento', () => {
         kind: 'compra',
         contactId: contacto.id,
         invoiceNumber: 'CARGA-30',
-        issueDate: todayIso(),
+        issueDate: hoyMadrid(),
         lines: [
           {
             description: 'Suministro',
@@ -156,7 +156,7 @@ describe('Fase 30: resiliencia y rendimiento', () => {
         { companyId, name: 'Otro banco F30' },
       ])
       .returning();
-    const dia = todayIso();
+    const dia = hoyMadrid();
     const lote = await getDb()
       .insert(bankTransactions)
       .values(

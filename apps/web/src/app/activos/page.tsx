@@ -1,5 +1,6 @@
 'use client';
 
+import { mesAnterior } from '@/lib/bancos';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import {
@@ -7,6 +8,7 @@ import {
   CATEGORIA_ACTIVO_LABELS,
   type ActivoDto,
   type CategoriaActivo,
+  hoyMadrid,
 } from '@erp/shared';
 import { activosApi, formatDate, formatEur } from '@/lib/api';
 import { nuevoUuid } from '@/lib/api-error';
@@ -27,17 +29,10 @@ import {
   selectCls,
 } from '@/components/ui';
 
-function mesAnterior(): string {
-  const d = new Date();
-  d.setUTCDate(1);
-  d.setUTCMonth(d.getUTCMonth() - 1);
-  return d.toISOString().slice(0, 7);
-}
-
 export default function ActivosPage() {
   const [estado, setEstado] = useState('activo');
   const [q, setQ] = useState('');
-  const [hasta, setHasta] = useState(mesAnterior);
+  const [hasta, setHasta] = useState(() => mesAnterior(hoyMadrid()));
   const [nuevo, setNuevo] = useState(false);
   const [abierto, setAbierto] = useState<string | null>(null);
   const qc = useQueryClient();
@@ -215,7 +210,7 @@ function NuevoActivoModal({
   open: boolean;
   onClose: () => void;
 }) {
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = hoyMadrid();
   const [f, setF] = useState({
     codigo: '',
     nombre: '',
@@ -398,9 +393,7 @@ function DetalleActivoModal({
   id: string | null;
   onClose: () => void;
 }) {
-  const [fechaBaja, setFechaBaja] = useState(() =>
-    new Date().toISOString().slice(0, 10),
-  );
+  const [fechaBaja, setFechaBaja] = useState(() => hoyMadrid());
   const [venta, setVenta] = useState('0');
   const [motivo, setMotivo] = useState('');
   const clave = useRef(nuevoUuid());

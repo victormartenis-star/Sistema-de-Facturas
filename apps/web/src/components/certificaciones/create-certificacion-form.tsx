@@ -1,5 +1,6 @@
 'use client';
 
+import { hoyMadrid } from '@erp/shared';
 import { useState } from 'react';
 import { useToast } from '@/components/toast';
 import {
@@ -51,9 +52,7 @@ function NuevaCertificacionModal({
 }: NuevaCertificacionModalProps) {
   const toast = useToast();
 
-  const [certDate, setCertDate] = useState(
-    new Date().toISOString().slice(0, 10),
-  );
+  const [certDate, setCertDate] = useState(hoyMadrid());
   const [cumulativePct, setCumulativePct] = useState('');
   const [retentionPct, setRetentionPct] = useState('');
   const [notes, setNotes] = useState('');
@@ -266,9 +265,7 @@ function StandaloneNuevaCertModal({
 }: StandaloneNuevaCertModalProps) {
   const toast = useToast();
 
-  const [certDate, setCertDate] = useState(
-    new Date().toISOString().slice(0, 10),
-  );
+  const [certDate, setCertDate] = useState(hoyMadrid());
   const [cumulativePct, setCumulativePct] = useState('');
   const [retentionPct, setRetentionPct] = useState('');
   const [notes, setNotes] = useState('');

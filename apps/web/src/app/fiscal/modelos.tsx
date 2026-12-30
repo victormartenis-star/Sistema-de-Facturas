@@ -7,7 +7,7 @@ import {
   pagoModeloSchema,
   periodoFiscal,
   presentarModeloSchema,
-  todayIso,
+  hoyMadrid,
   type CerrarModeloInput,
   type DeclaracionFiscalDto,
   type ModeloFiscal,
@@ -58,7 +58,7 @@ export function Modelos({
 }) {
   const [modelo, setModelo] = useState<ModeloFiscal>('303');
   const [periodo, setPeriodo] = useState(() =>
-    periodoInicial(periodosDeModelo('303', regimen), todayIso()),
+    periodoInicial(periodosDeModelo('303', regimen), hoyMadrid()),
   );
   return (
     <div className="space-y-4">
@@ -73,7 +73,7 @@ export function Modelos({
               const periodos = periodosDeModelo(m, regimen);
               setModelo(m);
               if (!periodos.includes(periodo))
-                setPeriodo(periodoInicial(periodos, todayIso()));
+                setPeriodo(periodoInicial(periodos, hoyMadrid()));
             }}
           >
             {modelosAplicables(regimen).map((m) => (
@@ -124,7 +124,7 @@ function Periodo({
   const p = periodoFiscal(periodo);
   const admiteDevolucion =
     modelo === '303' && (p.ultimo || regimen.devolucionMensual);
-  const terminado = p.hasta < todayIso();
+  const terminado = p.hasta < hoyMadrid();
 
   const q = useQuery({
     queryKey: ['fiscal', 'modelo', usuarioId, modelo, periodo, devolucion],
@@ -447,7 +447,7 @@ function Cerrar({
     ...(descuadres.length > 0 && { motivoDescuadre: motivo }),
   });
   const listo =
-    r.success && fecha >= hasta && fecha <= todayIso() && !cuadre.isLoading;
+    r.success && fecha >= hasta && fecha <= hoyMadrid() && !cuadre.isLoading;
   return (
     <Modal open title="Cerrar el modelo" onClose={onCerrar}>
       <form
@@ -469,7 +469,7 @@ function Cerrar({
             <input
               type="date"
               min={hasta}
-              max={todayIso()}
+              max={hoyMadrid()}
               className={fieldCls}
               value={fecha}
               onChange={(e) => setFecha(e.target.value)}
@@ -529,9 +529,9 @@ export function DosCampos({
   onConfirmar: (texto: string, fecha: string) => void;
 }) {
   const [texto, setTexto] = useState('');
-  const [fecha, setFecha] = useState(todayIso);
+  const [fecha, setFecha] = useState(hoyMadrid);
   const listo =
-    valido(texto.trim(), fecha) && fecha > fechaMinima && fecha <= todayIso();
+    valido(texto.trim(), fecha) && fecha > fechaMinima && fecha <= hoyMadrid();
   return (
     <Modal open title={titulo} onClose={onCerrar}>
       <form
@@ -555,7 +555,7 @@ export function DosCampos({
           <span className={labelCls}>Fecha</span>
           <input
             type="date"
-            max={todayIso()}
+            max={hoyMadrid()}
             className={fieldCls}
             value={fecha}
             onChange={(e) => setFecha(e.target.value)}

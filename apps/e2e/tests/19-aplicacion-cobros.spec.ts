@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import {
   addDays,
-  todayIso,
+  hoyMadrid,
   type AuthTokensDto,
   type CobroRecibidoDto,
   type FacturaB2bDto,
@@ -104,8 +104,8 @@ test('propone, aplica, revierte y anula cobros de cliente sobre facturas de obra
     const b = await crear<FacturaB2bDto>('/facturacion-b2b/facturas', {
       serieId: serie.id,
       contactId: cliente.id,
-      fechaEmision: todayIso(),
-      fechaVencimiento: addDays(todayIso(), dias),
+      fechaEmision: hoyMadrid(),
+      fechaVencimiento: addDays(hoyMadrid(), dias),
       lineas: [
         {
           descripcion: 'Certificación',
@@ -188,7 +188,7 @@ test('propone, aplica, revierte y anula cobros de cliente sobre facturas de obra
   const otro = await crear<CobroRecibidoDto>('/aplicacion-cobros', {
     contactId: cliente.id,
     bankAccountId: cuenta.id,
-    fecha: todayIso(),
+    fecha: hoyMadrid(),
     importeCentimos: '5000',
   });
   await page.reload();

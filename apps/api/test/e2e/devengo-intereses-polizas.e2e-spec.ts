@@ -17,7 +17,7 @@ import {
   devengoInteresesDtoSchema,
   previsionInteresesDtoSchema,
   propuestaDevengoInteresesDtoSchema,
-  todayIso,
+  hoyMadrid,
   type UserRole,
 } from '@erp/shared';
 import { signJwt } from '../../src/auth/jwt';
@@ -67,7 +67,7 @@ describe('Opción 3 · Fase 38.1 · Devengo de intereses de pólizas al cierre',
   let empresaId: string;
   let polA: { id: string; version: number };
   let devId: string;
-  const hoy = todayIso();
+  const hoy = hoyMadrid();
   const pm = mesMas(hoy, -1);
   const m0 = mesMas(hoy, 0);
   const m1 = mesMas(hoy, 1);

@@ -32,7 +32,6 @@ import {
   proponerAplicacionCobro,
   toCents,
   hoyMadrid,
-  todayIso,
   validarAplicacionCobro,
   type CobroRecibidoCreate,
   type CobroRecibidoDto,
@@ -931,7 +930,7 @@ export class AplicacionCobrosService {
         const companyId = c.companyId;
         // Día UTC, como `reversed_at` en la conciliación de cierre: con el de
         // Madrid, el mayor y el auxiliar diferirían a fin de mes de madrugada.
-        const hoy = todayIso();
+        const hoy = new Date().toISOString().slice(0, 10);
         const fecha = hoy < c.receivedOn ? c.receivedOn : hoy;
         const texto = `Reversión de cobro: ${motivo}`.slice(0, 240);
         if (c.advanceId) await this.anularAnticipo(tx, c, texto, fecha);

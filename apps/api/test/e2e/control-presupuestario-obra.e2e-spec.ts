@@ -17,7 +17,7 @@ import {
   controlObraDtoSchema,
   evaluacionControlObraDtoSchema,
   modificacionPresupuestoDtoSchema,
-  todayIso,
+  hoyMadrid,
   umbralesObraDtoSchema,
   type UserRole,
 } from '@erp/shared';
@@ -64,7 +64,7 @@ describe('Opción 2 · Tramo 2 · control presupuestario por obra', () => {
   let pedidoId: string;
   let modificacionId: string;
   let alertaId: string;
-  const hoy = todayIso();
+  const hoy = hoyMadrid();
   const m0 = mesMas(hoy, 0);
   const m1 = mesMas(hoy, 1);
   const m2 = mesMas(hoy, 2);

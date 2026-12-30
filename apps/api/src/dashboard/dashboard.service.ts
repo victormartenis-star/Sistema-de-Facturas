@@ -8,7 +8,7 @@ import {
   projects,
   purchaseOrders,
 } from '@erp/db';
-import { resumenLiquidacion, round2 } from '@erp/shared';
+import { resumenLiquidacion, round2, hoyMadrid } from '@erp/shared';
 import { DbService } from '../db/db.service';
 
 export interface DashboardResumenDto {
@@ -44,7 +44,7 @@ export class DashboardService {
 
   async resumen(): Promise<DashboardResumenDto> {
     const companyId = this.dbs.getCompanyId();
-    const today = new Date().toISOString().slice(0, 10);
+    const today = hoyMadrid();
 
     // ── Obras ──────────────────────────────────────────────────────────────
     const allProjects = await this.dbs.db

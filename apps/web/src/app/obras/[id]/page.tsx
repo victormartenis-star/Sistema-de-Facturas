@@ -1,5 +1,6 @@
 'use client';
 
+import { hoyMadrid } from '@erp/shared';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -231,7 +232,7 @@ function NewCertModal({
 
   useEffect(() => {
     if (!open) return;
-    setCertDate(new Date().toISOString().slice(0, 10));
+    setCertDate(hoyMadrid());
     setPct('');
     setRetention(defaultRetention.toString());
     setNotes('');
@@ -372,7 +373,7 @@ function InvoiceCertModal({
     if (!open) return;
     setContactId('');
     setNumber('');
-    setIssueDate(new Date().toISOString().slice(0, 10));
+    setIssueDate(hoyMadrid());
     setDueDate('');
     setIsp(true);
     setReleaseDate('');

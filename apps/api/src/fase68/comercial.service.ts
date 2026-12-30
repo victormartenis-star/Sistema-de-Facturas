@@ -60,6 +60,7 @@ import {
   type OportunidadesQuery,
   type ParametrosComercialInput,
   type PerderOportunidadInput,
+  hoyMadrid,
 } from '@erp/shared';
 import { AprobacionesService } from '../aprobaciones/aprobaciones.service';
 import { AuditService } from '../audit/audit.service';
@@ -88,7 +89,7 @@ const ofertaNoEncontrada = () =>
   noEncontrado(E.OFERTA_NO_ENCONTRADA, 'Oferta no encontrada');
 const licitacionNoEncontrada = () =>
   noEncontrado(E.LICITACION_NO_ENCONTRADA, 'Licitación no encontrada');
-const hoy = () => new Date().toISOString().slice(0, 10);
+const hoy = () => hoyMadrid();
 const VIVAS = ['borrador', 'presentada'] as const;
 /** `numeric(14,2)` del presupuesto y del contrato de la obra. */
 const TOPE_CENTIMOS = 10n ** 14n;

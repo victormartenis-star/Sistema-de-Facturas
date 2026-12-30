@@ -8,6 +8,7 @@ import {
   ESTADO_SOLICITUD_MATERIAL_LABELS,
   type EstadoSolicitudMaterial,
   type SolicitudMaterialDto,
+  hoyMadrid,
 } from '@erp/shared';
 import {
   almacenApi,
@@ -40,7 +41,7 @@ const COLOR: Record<EstadoSolicitudMaterial, string> = {
   cancelada: 'bg-gray-100 text-gray-500',
 };
 
-const hoy = () => new Date().toISOString().slice(0, 10);
+const hoy = () => hoyMadrid();
 const num = (v: string) => Number(v.trim().replace(',', '.'));
 const cant = (n: number, u?: string) =>
   `${n.toLocaleString('es-ES', { maximumFractionDigits: 3 })}${u ? ` ${u}` : ''}`;

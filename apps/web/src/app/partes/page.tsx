@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
   MAQUINARIA_OWNERSHIP_LABELS,
-  todayIso,
+  hoyMadrid,
   type MaquinariaOwnership,
 } from '@erp/shared';
 import { partesDiariosApi, projectsApi, trabajadoresApi } from '@/lib/api';
@@ -30,7 +30,7 @@ function PersonalQuickForm({ projectId }: { projectId: string }) {
   const toast = useToast();
   const [trabajadorId, setTrabajadorId] = useState('');
   const [workerName, setWorkerName] = useState('');
-  const [workDate, setWorkDate] = useState(todayIso());
+  const [workDate, setWorkDate] = useState(hoyMadrid());
   const [ordinaryHours, setOrdinaryHours] = useState('8');
   const [overtimeHours, setOvertimeHours] = useState('0');
   const [ordinaryRate, setOrdinaryRate] = useState('');
@@ -160,7 +160,7 @@ function MaquinariaQuickForm({ projectId }: { projectId: string }) {
   const toast = useToast();
   const [machineName, setMachineName] = useState('');
   const [ownership, setOwnership] = useState<MaquinariaOwnership>('propia');
-  const [workDate, setWorkDate] = useState(todayIso());
+  const [workDate, setWorkDate] = useState(hoyMadrid());
   const [hoursUsed, setHoursUsed] = useState('');
   const [hourlyRate, setHourlyRate] = useState('');
   const [fuelLiters, setFuelLiters] = useState('');

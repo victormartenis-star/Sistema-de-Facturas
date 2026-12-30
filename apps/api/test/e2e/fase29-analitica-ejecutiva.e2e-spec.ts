@@ -1,3 +1,4 @@
+import { hoyMadrid } from '@erp/shared';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import {
@@ -35,7 +36,7 @@ describe('Fase 29 (integración) — EVM, cuadro ejecutivo y escenarios what-if'
   });
 
   type Api = () => ReturnType<typeof authed>;
-  const HOY = new Date().toISOString().slice(0, 10);
+  const HOY = hoyMadrid();
   const MES = HOY.slice(0, 7);
 
   async function inicio() {

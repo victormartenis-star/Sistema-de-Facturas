@@ -162,7 +162,7 @@ export default function CopaPage() {
                 <span>{c.codigo}</span>
                 <span>Margen {eurosCentimos(c.margenCentimos)}</span>
                 <span className="text-xs text-gray-500">
-                  Cerrado el {formatDate(c.creadoEn.slice(0, 10))}
+                  Cerrado el {formatDate(c.creadoEn)}
                 </span>
               </li>
             ))}

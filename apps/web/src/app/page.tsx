@@ -467,7 +467,7 @@ export default function DashboardPage() {
                           {d.fileName}
                         </p>
                         <p className="text-xs text-gray-500">
-                          {formatDate(d.createdAt.slice(0, 10))}
+                          {formatDate(d.createdAt)}
                         </p>
                       </div>
                       <DocStatusBadge status={d.status} />

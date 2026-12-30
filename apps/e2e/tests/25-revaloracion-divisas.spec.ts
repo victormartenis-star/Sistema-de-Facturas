@@ -1,3 +1,4 @@
+import { hoyMadrid } from '@erp/shared';
 import { expect, test, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import type {
@@ -86,7 +87,7 @@ test('Fase 38: revaloración de divisas al cierre con tipos, SoD, contra-asiento
     role: 'gerente',
   });
   const gerente = await login(emailGerente);
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = hoyMadrid();
   // Mes más reciente (el actual en la primera pasada) sin tipos de cierre ni
   // revaloración viva: una aprobada bloquea el mes (ver `buscarMesLibre`).
   // El cobro se fecha el día 1 de ese mes, así que las cuentas de pasadas

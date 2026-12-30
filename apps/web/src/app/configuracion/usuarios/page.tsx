@@ -219,7 +219,7 @@ function EditarUsuarioModal({
         </div>
         <p className="text-xs text-gray-500">
           Email: <span className="font-mono">{user.email}</span> · Alta:{' '}
-          {formatDate(user.createdAt.slice(0, 10))}
+          {formatDate(user.createdAt)}
         </p>
         <div className="flex justify-end gap-3 pt-2">
           <button type="button" className={btnGhostCls} onClick={onClose}>
@@ -471,7 +471,7 @@ export default function UsuariosPage() {
                     </button>
                   </td>
                   <td className="px-4 py-3 text-gray-500">
-                    {formatDate(u.createdAt.slice(0, 10))}
+                    {formatDate(u.createdAt)}
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-2">

@@ -389,7 +389,7 @@ export default function DocumentosPage() {
                     </select>
                   </td>
                   <td className="px-4 py-3 text-gray-600">
-                    {formatDate(d.createdAt.slice(0, 10))}
+                    {formatDate(d.createdAt)}
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-1 whitespace-nowrap">

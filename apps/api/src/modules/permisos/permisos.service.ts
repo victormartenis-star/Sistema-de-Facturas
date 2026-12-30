@@ -7,7 +7,7 @@ import {
   PermisoUpdateInput,
   computePermisoAlertLevel,
   computePermisoAlerts,
-  todayIso,
+  hoyMadrid,
 } from '@erp/shared';
 import { AuditService } from '../../audit/audit.service';
 import { DbService } from '../../db/db.service';
@@ -92,7 +92,7 @@ export class PermisosService {
       .from(permisosPublicos)
       .where(and(...filters))
       .orderBy(asc(permisosPublicos.fechaVencimiento));
-    const today = todayIso();
+    const today = hoyMadrid();
     return rows.map((r) => toDto(r, today));
   }
 
@@ -109,7 +109,7 @@ export class PermisosService {
       permisosPublicos.projectId,
       projectId,
     );
-    if (obras === null) return computePermisoAlerts([], todayIso());
+    if (obras === null) return computePermisoAlerts([], hoyMadrid());
     if (obras) filters.push(obras);
 
     const permisos = await this.db
@@ -118,7 +118,7 @@ export class PermisosService {
       .where(and(...filters));
     return computePermisoAlerts(
       permisos,
-      todayIso(),
+      hoyMadrid(),
       ...(horizonDays !== undefined ? [horizonDays] : []),
     );
   }
@@ -142,7 +142,7 @@ export class PermisosService {
   }
 
   async get(id: string): Promise<PermisoPublicoDto> {
-    return toDto(await this.getRow(id), todayIso());
+    return toDto(await this.getRow(id), hoyMadrid());
   }
 
   async create(body: PermisoCreateInput): Promise<PermisoPublicoDto> {
@@ -181,7 +181,7 @@ export class PermisosService {
       });
       return row;
     });
-    return toDto(row, todayIso());
+    return toDto(row, hoyMadrid());
   }
 
   async update(
@@ -254,7 +254,7 @@ export class PermisosService {
       });
       return row;
     });
-    return toDto(row, todayIso());
+    return toDto(row, hoyMadrid());
   }
 
   async remove(id: string, versionEsperada?: number): Promise<void> {

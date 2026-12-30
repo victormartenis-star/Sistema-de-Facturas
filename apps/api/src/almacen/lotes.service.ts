@@ -25,6 +25,7 @@ import {
   type SeguimientoStock,
   type TrazaLoteDto,
   type UnidadStock,
+  hoyMadrid,
 } from '@erp/shared';
 import { DbService } from '../db/db.service';
 
@@ -489,7 +490,7 @@ export class LotesService {
             porAlmacen.reduce((t, x) => t + x.cantidad, 0).toFixed(3),
           ),
           porAlmacen,
-          alta: l.createdAt.toISOString().slice(0, 10),
+          alta: hoyMadrid(l.createdAt),
         };
       })
       .filter((l) => (q.conStock ? l.cantidad > 0 : true))

@@ -7,7 +7,7 @@ import {
   ESTADO_CONTROL_PRL_CAE_LABELS,
   REQUISITO_PRL_TIPOS,
   REQUISITO_PRL_TIPO_LABELS,
-  todayIso,
+  hoyMadrid,
   type EstadoControlPrlCae,
   type RequisitoPrlTipo,
   type ResultadoControlPrlCae,
@@ -88,15 +88,15 @@ export default function LaboralPage() {
   const toast = useToast();
   const { can } = usePermisos();
   const [projectId, setProjectId] = useState('');
-  const [fecha, setFecha] = useState(todayIso());
+  const [fecha, setFecha] = useState(hoyMadrid());
   const [trabajadorAsignar, setTrabajadorAsignar] = useState('');
-  const [desde, setDesde] = useState(todayIso());
+  const [desde, setDesde] = useState(hoyMadrid());
   const [proveedorId, setProveedorId] = useState('');
-  const [caeDesde, setCaeDesde] = useState(todayIso());
+  const [caeDesde, setCaeDesde] = useState(hoyMadrid());
   const [caeHasta, setCaeHasta] = useState('');
   const [trabajadorPrl, setTrabajadorPrl] = useState('');
   const [tipoPrl, setTipoPrl] = useState<RequisitoPrlTipo>('formacion_prl');
-  const [emision, setEmision] = useState(todayIso());
+  const [emision, setEmision] = useState(hoyMadrid());
   const [caducidad, setCaducidad] = useState('');
 
   const puedePersonal = can('crear', 'personal_obra');

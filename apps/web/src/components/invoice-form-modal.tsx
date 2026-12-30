@@ -12,6 +12,7 @@ import {
   type InvoiceDto,
   type InvoiceKind,
   type ProjectDto,
+  hoyMadrid,
 } from '@erp/shared';
 import {
   ApiError,
@@ -393,7 +394,7 @@ export function InvoiceFormModal({
     } else {
       setContactId('');
       setNumber('');
-      setIssueDate(new Date().toISOString().slice(0, 10));
+      setIssueDate(hoyMadrid());
       setDueDate('');
       setIsp(false);
       setRetentionPct('0');

@@ -150,8 +150,7 @@ function AlertasIot() {
               {IOT_ALERTA_TIPO_LABELS[a.tipo]} ·{' '}
               {IOT_ALERTA_GRAVEDAD_LABELS[a.gravedad]} · {a.mensaje}
               <span className="ml-2 text-xs text-gray-500">
-                {IOT_ALERTA_ESTADO_LABELS[a.estado]} ·{' '}
-                {formatDate(a.createdAt.slice(0, 10))}
+                {IOT_ALERTA_ESTADO_LABELS[a.estado]} · {formatDate(a.createdAt)}
               </span>
             </span>
             {puede && a.estado !== 'cerrada' && (

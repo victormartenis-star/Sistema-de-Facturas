@@ -41,6 +41,7 @@ import {
   type TareaCierreDto,
   ROLES_DIRECCION,
   tieneRol,
+  hoyMadrid,
 } from '@erp/shared';
 import { AuditIntegrityService } from '../audit/audit-integrity.service';
 import { AuditService } from '../audit/audit.service';
@@ -243,7 +244,7 @@ export class CierreService {
 
   private async auxiliares(p: Periodo): Promise<ControlAutomaticoDto> {
     // La conciliación no admite fechas futuras: un mes en curso, a hoy.
-    const hoy = new Date().toISOString().slice(0, 10);
+    const hoy = hoyMadrid();
     const corte = p.hasta > hoy ? hoy : p.hasta;
     if (corte < p.desde) return ok('Periodo futuro: nada que conciliar');
     const c = await this.conciliacion.consultar(corte);
@@ -787,7 +788,7 @@ export class CierreService {
         });
       }
     });
-    const hoy = new Date().toISOString().slice(0, 10);
+    const hoy = hoyMadrid();
     const corte = p.hasta > hoy ? hoy : p.hasta;
     if (corte >= p.desde) await this.conciliacion.registrar(corte);
     return this.calcular(p);

@@ -1,3 +1,4 @@
+import { hoyMadrid, addDays } from '@erp/shared';
 import { Injectable, Logger } from '@nestjs/common';
 import Anthropic from '@anthropic-ai/sdk';
 import type {
@@ -933,10 +934,8 @@ export class CopilotoService {
 
       case 'resumen_tesoreria': {
         const dias = Number(input.dias ?? 90);
-        const from = new Date().toISOString().slice(0, 10);
-        const to = new Date(Date.now() + dias * 86400_000)
-          .toISOString()
-          .slice(0, 10);
+        const from = hoyMadrid();
+        const to = addDays(from, dias);
         const [milestones, cashflow] = await Promise.all([
           this.callApi(
             `/treasury/milestones?status=previsto&from=${from}&to=${to}`,

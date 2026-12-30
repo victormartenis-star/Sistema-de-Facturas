@@ -10,7 +10,7 @@ import {
   reclamacionDemoraSchema,
   tieneRol,
   toCents,
-  todayIso,
+  hoyMadrid,
   type FacturarRevisionInput,
   type FormulaRevisionDto,
   type FormulaRevisionInput,
@@ -531,7 +531,7 @@ function FormFactura({
   onCerrar: () => void;
 }) {
   const [numero, setNumero] = useState('');
-  const [fecha, setFecha] = useState(todayIso());
+  const [fecha, setFecha] = useState(hoyMadrid());
   const r = facturarRevisionSchema.safeParse({
     invoiceNumber: numero.trim(),
     issueDate: fecha,
@@ -747,7 +747,7 @@ function Demora({
           titulo="Cobro de intereses"
           etiqueta="Fecha de cobro"
           texto="Registrar cobro"
-          inicial={todayIso()}
+          inicial={hoyMadrid()}
           ocupado={cobrar.isPending}
           onCerrar={() => setCobrando(null)}
           onEnviar={(fecha) =>

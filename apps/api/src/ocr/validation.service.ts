@@ -21,7 +21,7 @@ import {
   ValidationItemDto,
   ValidationResultDto,
   extractionValidateSchema,
-  todayIso,
+  hoyMadrid,
 } from '@erp/shared';
 import { DbService } from '../db/db.service';
 import { InvoicesService } from '../invoices/invoices.service';
@@ -290,7 +290,7 @@ export class ValidationService {
       projectId: data.projectId ?? doc.projectId ?? null,
       orderId: data.orderId ?? null,
       noteNumber,
-      noteDate: data.issueDate ?? payload.issueDate ?? todayIso(),
+      noteDate: data.issueDate ?? payload.issueDate ?? hoyMadrid(),
       description: payload.summary || doc.fileName,
       amount,
     });

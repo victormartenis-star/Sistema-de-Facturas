@@ -17,7 +17,7 @@ import {
   propuestaRevaloracionDtoSchema,
   revaloracionDtoSchema,
   tipoCierreDtoSchema,
-  todayIso,
+  hoyMadrid,
   type UserRole,
 } from '@erp/shared';
 import { signJwt } from '../../src/auth/jwt';
@@ -58,7 +58,7 @@ describe('Opción 3 · Tramo 1 · Revaloración de saldos en divisa al cierre', 
   let usd: string;
   let gbp: string;
   let revId: string;
-  const hoy = todayIso();
+  const hoy = hoyMadrid();
   const m0 = mesMas(hoy, 0);
   const m1 = mesMas(hoy, 1);
   const m2 = mesMas(hoy, 2);

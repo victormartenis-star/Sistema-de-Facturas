@@ -11,6 +11,7 @@ import {
   type PermisoCreateInput,
   type PermisoPublicoDto,
   type PermisoStatus,
+  hoyMadrid,
 } from '@erp/shared';
 import { ApiError, formatDate, permisosApi, projectsApi } from '@/lib/api';
 import { useToast } from '@/components/toast';
@@ -98,9 +99,7 @@ function NewPermisoModal({
   const [tipo, setTipo] = useState<PermisoCreateInput['tipo']>('licencia_obra');
   const [organismoPublico, setOrganismoPublico] = useState('');
   const [numeroExpediente, setNumeroExpediente] = useState('');
-  const [fechaSolicitud, setFechaSolicitud] = useState(
-    new Date().toISOString().slice(0, 10),
-  );
+  const [fechaSolicitud, setFechaSolicitud] = useState(hoyMadrid());
   const [fechaVencimiento, setFechaVencimiento] = useState('');
   const [canonImporte, setCanonImporte] = useState('');
 
@@ -110,7 +109,7 @@ function NewPermisoModal({
     setTipo('licencia_obra');
     setOrganismoPublico('');
     setNumeroExpediente('');
-    setFechaSolicitud(new Date().toISOString().slice(0, 10));
+    setFechaSolicitud(hoyMadrid());
     setFechaVencimiento('');
     setCanonImporte('');
   }, [open]);

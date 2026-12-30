@@ -10,6 +10,7 @@ import {
   tieneRol,
   totalesAsiento,
   type AsientoDto,
+  hoyMadrid,
 } from '@erp/shared';
 import Link from 'next/link';
 import { cierreApi, contabilidadApi, formatDate, formatEur } from '@/lib/api';
@@ -796,9 +797,7 @@ function NuevoAsientoModal({
   open: boolean;
   onClose: () => void;
 }) {
-  const [fecha, setFecha] = useState(() =>
-    new Date().toISOString().slice(0, 10),
-  );
+  const [fecha, setFecha] = useState(() => hoyMadrid());
   const [concepto, setConcepto] = useState('');
   const [lineas, setLineas] = useState<LineaForm[]>([
     lineaVacia(),

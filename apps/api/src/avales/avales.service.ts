@@ -90,6 +90,7 @@ import {
   type ResumenAvalesDto,
   type TipoAval,
   type TipoMovimientoAval,
+  hoyMadrid,
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
 import { NotificacionesService } from '../alerts/notificaciones.service';
@@ -103,7 +104,7 @@ import { ContabilidadService } from '../contabilidad/contabilidad.service';
 import { DbService } from '../db/db.service';
 import { sustituidoPorAval } from '../project-system/retenciones';
 
-const hoyIso = () => new Date().toISOString().slice(0, 10);
+const hoyIso = () => hoyMadrid();
 
 const lineaDuplicada = () =>
   new ConflictException({

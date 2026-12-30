@@ -1,4 +1,5 @@
 import {
+  addDays,
   cicloCajaQuerySchema,
   ROLES_INTERNOS,
   ROLES_LECTURA_ADMINISTRACION,
@@ -116,9 +117,7 @@ export function resumenExcluidas(
 
 type Operacion = PeriodosMediosDto['detalle']['datos'][number];
 export function vencimientoDe(o: Pick<Operacion, 'fecha' | 'diasVencidos'>) {
-  const dia = BigInt(Date.parse(`${o.fecha}T00:00:00Z`)) / 86400000n;
-  const vence = (dia - BigInt(o.diasVencidos)) * 86400000n;
-  return new Date(Number(vence)).toISOString().slice(0, 10);
+  return addDays(o.fecha, -o.diasVencidos);
 }
 /** Vencimientos ordinarios de compra, abiertos y aún no vencidos al corte. */
 export function candidatasProntoPago(operaciones: readonly Operacion[]) {

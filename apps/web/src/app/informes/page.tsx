@@ -1,5 +1,6 @@
 'use client';
 
+import { hoyMadrid } from '@erp/shared';
 import { Autorizado } from '@/components/autorizado';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -362,7 +363,7 @@ function ObrasTable({ rows }: { rows: ObrasKpiRow[] }) {
 // ── Informe mensual redactado por IA ─────────────────────────────────────────
 
 function currentMonth(): string {
-  return new Date().toISOString().slice(0, 7);
+  return hoyMadrid().slice(0, 7);
 }
 
 function InformeMensualPanel({ rows }: { rows: ObrasKpiRow[] }) {

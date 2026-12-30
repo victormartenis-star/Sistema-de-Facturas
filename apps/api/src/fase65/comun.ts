@@ -6,7 +6,7 @@ import {
   addMonths,
   mesDeFechaIso,
   periodoEconomiaSchema,
-  todayIso,
+  hoyMadrid,
   type AuditEntityType,
 } from '@erp/shared';
 import type { AuditService } from '../audit/audit.service';
@@ -37,7 +37,7 @@ export interface Corte {
 
 /** Mes pedido (o el actual) y su fecha de corte; un mes futuro es 400. */
 export function corteDe(periodo?: string): Corte {
-  const hoy = todayIso();
+  const hoy = hoyMadrid();
   const actual = mesDeFechaIso(hoy);
   const p = periodo ?? actual;
   if (!periodoEconomiaSchema.safeParse(p).success)

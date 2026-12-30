@@ -14,7 +14,7 @@ import {
   CODIGOS_ERROR_FASE65,
   indicadorRiesgoObra,
   jsonCanonico,
-  todayIso,
+  hoyMadrid,
   type CierreObraInput,
   type ComentarioComiteInput,
   type PerfilEconomicoObraInput,
@@ -360,7 +360,7 @@ export class GestionEconomiaObraService {
    */
   async evaluar(clave: string | undefined) {
     const corte = corteDe();
-    const hoy = todayIso();
+    const hoy = hoyMadrid();
     return escribir65(
       this.dbs,
       this.audit,

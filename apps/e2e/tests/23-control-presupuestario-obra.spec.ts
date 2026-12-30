@@ -1,3 +1,4 @@
+import { hoyMadrid } from '@erp/shared';
 import { expect, test, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import type { AuthTokensDto, ControlObraDto } from '@erp/shared';
@@ -102,7 +103,7 @@ test('control presupuestario por obra: modificación con SoD, umbrales, foto y a
     kind: 'proveedor',
     legalName: `Estructuras ${id}`,
   });
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = hoyMadrid();
   await enviar('post', '/compras/pedidos', {
     projectId: obra.id,
     contactId: proveedor.id,

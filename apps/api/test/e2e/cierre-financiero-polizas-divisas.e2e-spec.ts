@@ -8,7 +8,7 @@ import {
   centsToNumeric,
   daysBetween,
   flujosInteresesPolizas,
-  todayIso,
+  hoyMadrid,
   type CockpitCierreDto,
   type LiquidezDto,
   type UserRole,
@@ -51,7 +51,7 @@ describe('Opción 3 · Fase 38.2 · Intereses de pólizas en liquidez y checklis
   let otro: string;
   let empresaId: string;
   let polizaId: string;
-  const hoy = todayIso();
+  const hoy = hoyMadrid();
   const pm = mesMas(hoy, -1);
   const m0 = mesMas(hoy, 0);
   const D = daysBetween(dia1(pm), dia1(m0));

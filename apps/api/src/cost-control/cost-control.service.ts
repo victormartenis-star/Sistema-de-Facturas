@@ -49,7 +49,7 @@ import {
   mesDeFechaIso,
   sumCents,
   toCents,
-  todayIso,
+  hoyMadrid,
 } from '@erp/shared';
 import { DbService } from '../db/db.service';
 import { ControlPresupuestarioService } from './control-presupuestario.service';
@@ -174,7 +174,7 @@ export class CostControlService {
     const ev = lastCert ? lastCert.cumulativeAmount : '0';
 
     // PV a la fecha: lo planificado hasta el mes en curso (SPI = EV / PV).
-    const pv = pvAcumuladoHasta(plannedByPeriod, todayIso().slice(0, 7));
+    const pv = pvAcumuladoHasta(plannedByPeriod, hoyMadrid().slice(0, 7));
 
     const result = computeCostControl({
       bac: centsToNumeric(bacCents),
@@ -747,7 +747,7 @@ export class CostControlService {
       desviaciones: computeDesviacionPorPartida(desviacionRows),
       retenciones: computeRetencionesObra(
         prorratearRetencionesDeObra(movimientos, bases, projectId),
-        todayIso(),
+        hoyMadrid(),
       ),
       iva: computeIvaObra([...porFactura.values()], projectId),
       // El presupuesto activo se trata como coste previsto.
@@ -773,7 +773,7 @@ export class CostControlService {
     if (ids.length === 0)
       return new Map<string, ReturnType<typeof serieEvm>['actual']>();
     const obras = [...(await this.findProjects(ids)).values()];
-    const mismoMesOPosterior = corte >= mesDeFechaIso(todayIso());
+    const mismoMesOPosterior = corte >= mesDeFechaIso(hoyMadrid());
     const plan = await this.cargarPlan(obras);
     const series = await this.cargarSeriesMensuales(ids);
     const cuadros = mismoMesOPosterior

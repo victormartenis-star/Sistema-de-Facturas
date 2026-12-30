@@ -10,6 +10,7 @@ import {
   type EsgCategoria,
   type RcdTreatment,
   type RcdUnit,
+  hoyMadrid,
 } from '@erp/shared';
 import { contactsApi, esgApi, formatDate, projectsApi } from '@/lib/api';
 import { useToast } from '@/components/toast';
@@ -422,7 +423,7 @@ function NewRegistroModal({
   const toast = useToast();
   const [factorId, setFactorId] = useState('');
   const [cantidad, setCantidad] = useState('0');
-  const [fecha, setFecha] = useState(new Date().toISOString().slice(0, 10));
+  const [fecha, setFecha] = useState(hoyMadrid());
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -510,9 +511,7 @@ function NewValeModal({
   const [treatment, setTreatment] = useState<RcdTreatment>('valorizacion');
   const [managerContactId, setManagerContactId] = useState('');
   const [ticketNumber, setTicketNumber] = useState('');
-  const [ticketDate, setTicketDate] = useState(
-    new Date().toISOString().slice(0, 10),
-  );
+  const [ticketDate, setTicketDate] = useState(hoyMadrid());
 
   const contactsQuery = useQuery({
     queryKey: ['contacts-for-rcd'],

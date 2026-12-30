@@ -36,7 +36,7 @@ import {
   normalizarHorizontes,
   parametrosEscenarios,
   proyectarLiquidez,
-  todayIso,
+  hoyMadrid,
   toCents,
   type FlujoLiquidez,
   type LiquidezDto,
@@ -82,7 +82,7 @@ export class LiquidezService {
     const q = liquidezQuerySchema.parse(input);
     const companyId = this.dbs.getCompanyId();
     const db = this.dbs.db;
-    const desde = q.desde ?? todayIso();
+    const desde = q.desde ?? hoyMadrid();
     // Supuestos: los de la consulta; si no, los guardados; si no, por defecto.
     const ajustes = this.credito.configuracionDto(
       await this.credito.filaConfiguracion(db),

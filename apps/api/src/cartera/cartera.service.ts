@@ -38,7 +38,7 @@ import {
   planCompensacion,
   sumCents,
   toCents,
-  todayIso,
+  hoyMadrid,
   type AnticipoAplicarInput,
   type AnticipoCreateInput,
   type AnticipoDto,
@@ -142,7 +142,7 @@ export class CarteraService {
   ) {}
 
   private fechaValida(fecha: string | undefined): string {
-    const hoy = todayIso();
+    const hoy = hoyMadrid();
     const f = fecha ?? hoy;
     if (f > hoy) {
       throw new UnprocessableEntityException({
@@ -1030,7 +1030,7 @@ export class CarteraService {
           companyId,
           a.journalEntryId,
           `Anulación de anticipo: ${motivo}`,
-          todayIso() < a.receivedOn ? a.receivedOn : todayIso(),
+          hoyMadrid() < a.receivedOn ? a.receivedOn : hoyMadrid(),
         );
         contraId = contra.id;
       }

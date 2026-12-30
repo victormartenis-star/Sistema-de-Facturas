@@ -20,7 +20,7 @@ import {
   planContableFase53,
   requisitoClasificacion,
   toCents,
-  todayIso,
+  hoyMadrid,
   vencimientoAdministracion,
   type ClasificacionInput,
   type CobrarDemoraInput,
@@ -150,7 +150,7 @@ export class ContratacionPublicaService {
 
   /** GET /clasificacion-contratista: la vigente de cada grupo y subgrupo. */
   async clasificaciones() {
-    const hoy = todayIso();
+    const hoy = hoyMadrid();
     const filas = await this.dbs.db
       .select()
       .from(contractorClassifications)
@@ -187,7 +187,7 @@ export class ContratacionPublicaService {
           valorEstimadoCentimos: BigInt(q.valorEstimadoCentimos),
           plazoMeses: q.plazoMeses,
         },
-        todayIso(),
+        hoyMadrid(),
       ),
     );
   }

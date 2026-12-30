@@ -7,6 +7,7 @@ import {
   type EscenarioPlan,
   type MesPlanDto,
   type PlanDetalleDto,
+  hoyMadrid,
 } from '@erp/shared';
 import { btnGhostCls, btnPrimaryCls, TableSkeleton } from '@/components/ui';
 import { planFinancieroApi } from '@/lib/api';
@@ -124,7 +125,8 @@ export function Ficha({
           </div>
           {p.status === 'aprobado' && (
             <p className="text-sm text-slate-600" data-testid="congelado">
-              Presupuesto aprobado el {p.approvedAt?.slice(0, 10)}: su cálculo
+              Presupuesto aprobado el{' '}
+              {p.approvedAt && hoyMadrid(new Date(p.approvedAt))}: su cálculo
               queda congelado y es la referencia de la comparativa.
             </p>
           )}

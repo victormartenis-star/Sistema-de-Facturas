@@ -10,6 +10,7 @@ import {
   type PlanCosteDto,
   type PlanCosteLineaInput,
   type TipoPlanCoste,
+  hoyMadrid,
 } from '@erp/shared';
 import { controlAnaliticoApi, planesCosteApi } from '@/lib/api';
 import { nuevoUuid } from '@/lib/api-error';
@@ -93,7 +94,7 @@ export default function PlanCostesPage() {
   });
   const [consulta, setConsulta] = useState({
     centroId: '',
-    fecha: new Date().toISOString().slice(0, 10),
+    fecha: hoyMadrid(),
     importe: '',
   });
 

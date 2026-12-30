@@ -10,6 +10,7 @@ import {
   type ContratoObraCreateInput,
   type ContratoObraDto,
   type ContratoObraEstadoFirma,
+  hoyMadrid,
 } from '@erp/shared';
 import {
   ApiError,
@@ -318,9 +319,7 @@ function ContratoRow({ contrato }: { contrato: ContratoObraDto }) {
                   updateMutation.mutate(
                     {
                       estadoFirma: 'firmado',
-                      fechaFirma:
-                        contrato.fechaFirma ??
-                        new Date().toISOString().slice(0, 10),
+                      fechaFirma: contrato.fechaFirma ?? hoyMadrid(),
                     },
                     {
                       onSuccess: () => toast('Contrato firmado'),

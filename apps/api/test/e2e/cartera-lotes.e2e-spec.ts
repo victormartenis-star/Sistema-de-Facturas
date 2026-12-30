@@ -1,3 +1,4 @@
+import { hoyMadrid } from '@erp/shared';
 import { INestApplication } from '@nestjs/common';
 import { DevengoSchedulerService } from '../../src/avales/devengo-scheduler.service';
 import {
@@ -376,10 +377,7 @@ describe('Cartera AR/AP, lotes y series y alertas de devengo (integración)', ()
       mayor: 605,
       cuadra: true,
     });
-    const hoy = await conciliacion(
-      'clientes',
-      new Date().toISOString().slice(0, 10),
-    );
+    const hoy = await conciliacion('clientes', hoyMadrid());
     expect(de(hoy, x.id)).toMatchObject({
       ordinario: 1210,
       mayor: 1210,
@@ -405,10 +403,7 @@ describe('Cartera AR/AP, lotes y series y alertas de devengo (integración)', ()
     expect(fin.contraAsientoId).toEqual(expect.any(String));
     await interfaz();
     expect((await conciliacion('clientes', '2026-10-31')).cuadra).toBe(true);
-    expect(
-      (await conciliacion('clientes', new Date().toISOString().slice(0, 10)))
-        .cuadra,
-    ).toBe(true);
+    expect((await conciliacion('clientes', hoyMadrid())).cuadra).toBe(true);
     const cierreHoy = (
       await api().get('/contabilidad/conciliacion').expect(200)
     ).body;

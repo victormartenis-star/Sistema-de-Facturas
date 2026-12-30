@@ -16,6 +16,7 @@ import {
   type SimulacionRepartoDto,
   type TipoCentroCoste,
   type TipoCicloReparto,
+  hoyMadrid,
 } from '@erp/shared';
 import {
   controlAnaliticoApi,
@@ -65,7 +66,7 @@ function anioActual() {
 }
 
 function hoy() {
-  return new Date().toISOString().slice(0, 10);
+  return hoyMadrid();
 }
 
 /** `"1.234,5"` → 1234.5, `"33.3333"` → 33.3333; vacío o inválido → null. */

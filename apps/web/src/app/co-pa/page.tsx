@@ -9,6 +9,7 @@ import {
   tieneRol,
   type CuboCoPaDto,
   type DimensionCoPa,
+  hoyMadrid,
 } from '@erp/shared';
 import { coPaApi, controlAnaliticoApi, projectsApi } from '@/lib/api';
 import { nuevoUuid } from '@/lib/api-error';
@@ -121,9 +122,7 @@ export default function CoPaPage() {
   const puedeConciliar = finanzas && can('crear');
   const toast = useToast();
   const avisar = useAvisarError();
-  const [periodo, setPeriodo] = useState(() =>
-    new Date().toISOString().slice(0, 7),
-  );
+  const [periodo, setPeriodo] = useState(() => hoyMadrid().slice(0, 7));
   const [obraId, setObraId] = useState('');
   const [por, setPor] = useState<DimensionCoPa[]>(['obra']);
   const [clave, setClave] = useState(nuevoUuid);

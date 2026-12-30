@@ -36,7 +36,7 @@ describe('Tesorería (integración) — cobros y pagos parciales', () => {
     token = (await registerUser(app)).accessToken;
   });
 
-  const HOY = new Date().toISOString().slice(0, 10);
+  const HOY = hoyMadrid();
 
   /** Factura de venta de 1.000 + 21 % aprobada: un vencimiento de cobro de 1.210. */
   async function vencimientoDeCobro(): Promise<{

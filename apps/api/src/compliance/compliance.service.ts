@@ -33,13 +33,13 @@ import {
   complianceWaiverSchema,
   daysBetween,
   hasAllowedProject,
-  todayIso,
+  hoyMadrid,
 } from '@erp/shared';
 import { DbService } from '../db/db.service';
 
 /** Días naturales entre hoy y una fecha ISO (negativo si ya pasó). */
 function daysUntil(iso: string): number {
-  return daysBetween(todayIso(), iso);
+  return daysBetween(hoyMadrid(), iso);
 }
 
 function toDocDto(doc: ContactComplianceDoc): ComplianceDocDto {
@@ -50,7 +50,7 @@ function toDocDto(doc: ContactComplianceDoc): ComplianceDocDto {
     documentId: doc.documentId,
     issuedAt: doc.issuedAt,
     expiresAt: doc.expiresAt,
-    status: complianceDocStatus(doc, todayIso()),
+    status: complianceDocStatus(doc, hoyMadrid()),
     daysToExpiry: doc.expiresAt ? daysUntil(doc.expiresAt) : null,
     blocking: BLOCKING_COMPLIANCE_DOC_TYPES.includes(
       doc.docType as ComplianceDocType,

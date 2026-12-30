@@ -1,5 +1,6 @@
 'use client';
 
+import { mesAnterior } from '@/lib/bancos';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -20,6 +21,7 @@ import {
   type DevengoAvalDto,
   type LiquidacionEjecucionAval,
   type TipoAval,
+  hoyMadrid,
 } from '@erp/shared';
 import { avalesApi, formatDate, formatEur, projectsApi } from '@/lib/api';
 import { nuevoUuid } from '@/lib/api-error';
@@ -43,7 +45,7 @@ import {
   selectCls,
 } from '@/components/ui';
 
-const hoy = () => new Date().toISOString().slice(0, 10);
+const hoy = () => hoyMadrid();
 const importe = (s: string) => Number(s.trim().replace(',', '.'));
 const importeOpcional = (s: string) => (s.trim() ? importe(s) : null);
 
@@ -317,20 +319,13 @@ export default function AvalesPage() {
   );
 }
 
-function mesAnterior(): string {
-  const d = new Date();
-  d.setUTCDate(1);
-  d.setUTCMonth(d.getUTCMonth() - 1);
-  return d.toISOString().slice(0, 7);
-}
-
 /**
  * Devengo mensual de comisiones de los avales emitidos con tasa (6260 obra a
  * 4100). Un devengo por aval y mes; la liquidación del banco salda después
  * lo devengado. Admin, gerente y administración.
  */
 function DevengosAval() {
-  const [periodo, setPeriodo] = useState(mesAnterior);
+  const [periodo, setPeriodo] = useState(() => mesAnterior(hoyMadrid()));
   const [anulando, setAnulando] = useState<DevengoAvalDto | null>(null);
   const [motivo, setMotivo] = useState('');
   const clave = useRef(nuevoUuid());

@@ -17,6 +17,7 @@ import {
   type PeriodicidadIntereses,
   type TipoMovimientoPoliza,
   periodoLiquidacionPactado,
+  hoyMadrid,
 } from '@erp/shared';
 import {
   bancaApi,
@@ -41,7 +42,7 @@ import {
   selectCls,
 } from '@/components/ui';
 
-const hoy = () => new Date().toISOString().slice(0, 10);
+const hoy = () => hoyMadrid();
 const num = (s: string) => Number(s.trim().replace(',', '.'));
 
 function useRefrescar() {

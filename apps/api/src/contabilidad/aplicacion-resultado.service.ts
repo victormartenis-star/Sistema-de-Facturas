@@ -31,7 +31,7 @@ import {
   identificacionCuentas,
   memoriaAbreviada,
   movimientoMasa,
-  todayIso,
+  hoyMadrid,
   type EstadoCierreCuentas,
   type FormatoExportacionCuentas,
   diferenciasAuditoria,
@@ -565,7 +565,7 @@ export class AplicacionResultadoService {
     cerrado: boolean,
     resultadoAplicado: boolean,
   ): Promise<EstadoCierreCuentas> {
-    const hoy = todayIso();
+    const hoy = hoyMadrid();
     const fecha = `${ejercicio}-12-31` < hoy ? `${ejercicio}-12-31` : hoy;
     const conciliacion =
       fecha < `${ejercicio}-01-01`

@@ -283,7 +283,7 @@ function Cumplimiento({ puedeAccion }: { puedeAccion: boolean }) {
             <li key={b.id} data-cumplimiento-id={b.id} className="text-xs">
               {b.proveedor} · {AMBITO_LABELS[b.ambito]} · {obra(b.obraId)} ·{' '}
               {b.resolucion ? RESOLUCION_LABELS[b.resolucion] : ''} ·{' '}
-              {b.resueltoEn?.slice(0, 10)}
+              {b.resueltoEn && hoyMadrid(new Date(b.resueltoEn))}
             </li>
           ))}
         </ul>

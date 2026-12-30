@@ -191,11 +191,6 @@ export function payableAmount(
 
 /* ─────────────────────────────── fechas ─────────────────────────────── */
 
-/** Fecha de hoy en ISO (`YYYY-MM-DD`), en UTC. */
-export function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
 /** Zona horaria de la empresa para fechas contables, fiscales y de tesorería. */
 export const ZONA_HORARIA_EMPRESA = 'Europe/Madrid';
 
@@ -209,9 +204,9 @@ const FORMATO_DIA_MADRID = new Intl.DateTimeFormat('en-CA', {
 });
 
 /**
- * Día natural (`YYYY-MM-DD`) de un instante en Madrid. Usar en lugar de
- * `todayIso()` en flujos contables, de tesorería y de auditoría: entre las
- * 00:00 y la 01:00/02:00 de Madrid `todayIso()` aún devuelve el día anterior.
+ * Día natural (`YYYY-MM-DD`) de un instante en Madrid; sin argumento, hoy. No
+ * usar el día UTC (`toISOString().slice(0, 10)`): entre las 00:00 y la
+ * 01:00/02:00 de Madrid aún es el anterior. Lo vigila `dia-madrid.test.ts`.
  */
 export function hoyMadrid(ahora: Date = new Date()): string {
   return FORMATO_DIA_MADRID.format(ahora);

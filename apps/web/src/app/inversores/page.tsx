@@ -9,6 +9,7 @@ import {
   INVESTOR_KIND_LABELS,
   type InvestmentAccountDto,
   type InvestorDto,
+  hoyMadrid,
 } from '@erp/shared';
 import { formatDate, formatEur, investorsApi, projectsApi } from '@/lib/api';
 import { useToast } from '@/components/toast';
@@ -200,9 +201,7 @@ export default function InversoresPage() {
   }) {
     const [name, setName] = useState('');
     const [committedAmount, setCommittedAmount] = useState('0');
-    const [startDate, setStartDate] = useState(
-      new Date().toISOString().slice(0, 10),
-    );
+    const [startDate, setStartDate] = useState(hoyMadrid());
     const [projectId, setProjectId] = useState('');
     const projectsQuery = useQuery({
       queryKey: ['projects-for-investors'],
@@ -549,9 +548,7 @@ function AddParticipationModal({
   const [investorId, setInvestorId] = useState('');
   const [pct, setPct] = useState('0');
   const [committedAmount, setCommittedAmount] = useState('0');
-  const [joinedAt, setJoinedAt] = useState(
-    new Date().toISOString().slice(0, 10),
-  );
+  const [joinedAt, setJoinedAt] = useState(hoyMadrid());
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -649,9 +646,7 @@ function AddCashflowModal({
     'aportacion',
   );
   const [amount, setAmount] = useState('0');
-  const [flowDate, setFlowDate] = useState(
-    new Date().toISOString().slice(0, 10),
-  );
+  const [flowDate, setFlowDate] = useState(hoyMadrid());
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -749,9 +744,7 @@ function DistributeModal({
 }) {
   const toast = useToast();
   const [totalAmount, setTotalAmount] = useState('0');
-  const [flowDate, setFlowDate] = useState(
-    new Date().toISOString().slice(0, 10),
-  );
+  const [flowDate, setFlowDate] = useState(hoyMadrid());
 
   const mutation = useMutation({
     mutationFn: () =>

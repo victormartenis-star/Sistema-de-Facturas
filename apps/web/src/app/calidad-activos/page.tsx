@@ -11,6 +11,7 @@ import {
   type UserDto,
   type DeterioroDto,
   type RetencionObraDto,
+  hoyMadrid,
 } from '@erp/shared';
 import { useAuth } from '@/lib/auth';
 import { calidadActivosApi as api } from '@/lib/api';
@@ -25,7 +26,7 @@ const euros = (texto: string) => {
   const a = c < 0n ? -c : c;
   return `${c < 0n ? '−' : ''}${(a / 100n).toLocaleString('es-ES')},${String(a % 100n).padStart(2, '0')} €`;
 };
-const hoy = () => new Date().toISOString().slice(0, 10);
+const hoy = () => hoyMadrid();
 export default function CalidadActivosPage() {
   const { user } = useAuth();
   if (!user || !tieneRol(user.role, ROLES_INTERNOS))
@@ -41,9 +42,9 @@ export default function CalidadActivosPage() {
 function Panel({ usuario }: { usuario: UserDto }) {
   const [fecha, setFecha] = useState(hoy);
   const [trimestre, setTrimestre] = useState(() => {
-    const ahora = new Date();
-    const anterior = Math.floor(ahora.getUTCMonth() / 3);
-    return `${ahora.getUTCFullYear() - (anterior === 0 ? 1 : 0)}-T${anterior || 4}`;
+    const [anio, mes] = hoyMadrid().split('-').map(Number);
+    const anterior = Math.floor((mes - 1) / 3);
+    return `${anio - (anterior === 0 ? 1 : 0)}-T${anterior || 4}`;
   });
   const [seleccionado, seleccionar] = useState('');
   const [operacion, operar] = useState<OperacionActivos | null>(null);
@@ -379,7 +380,7 @@ function Panel({ usuario }: { usuario: UserDto }) {
             <>
               <p>
                 {revision.data.firmada
-                  ? `Firmada el ${revision.data.firmada.en.slice(0, 10)}`
+                  ? `Firmada el ${hoyMadrid(new Date(revision.data.firmada.en))}`
                   : 'Pendiente de firma'}{' '}
                 · Alertas: {revision.data.alertas}
               </p>

@@ -116,7 +116,7 @@ export function NotificationsBell() {
                       </p>
                       <p className="mt-0.5 text-xs text-gray-500">{n.body}</p>
                       <p className="mt-1 text-[11px] text-gray-400">
-                        {formatDate(n.createdAt.slice(0, 10))}
+                        {formatDate(n.createdAt)}
                       </p>
                     </div>
                     {!n.read && (

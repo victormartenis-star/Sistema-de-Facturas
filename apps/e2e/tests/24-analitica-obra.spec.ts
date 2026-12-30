@@ -1,3 +1,4 @@
+import { hoyMadrid } from '@erp/shared';
 import { expect, test, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import type {
@@ -137,7 +138,7 @@ test('cierre de la Opción 2: complementaria con SoD, desglose por capítulo y c
     kind: 'proveedor',
     legalName: `Hormigones ${id}`,
   });
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = hoyMadrid();
   // Mes más reciente (el actual en la primera pasada) sin complementaria viva
   // ni cierre CO-PA: los dos son únicos por mes (ver `buscarMesLibre`).
   const { ejercicio, mes } = await buscarMesLibre(

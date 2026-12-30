@@ -56,6 +56,7 @@ import {
   toCsv,
   toExportJson,
   resumenLiquidacion,
+  hoyMadrid,
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
 import { CostControlService } from '../cost-control/cost-control.service';
@@ -198,7 +199,7 @@ export class ExportsService {
       }),
     );
 
-    const dia = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const dia = hoyMadrid().replace(/-/g, '');
     if (q.format === 'json') {
       return {
         contentType: 'application/json; charset=utf-8',

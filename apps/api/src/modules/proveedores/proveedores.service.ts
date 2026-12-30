@@ -23,7 +23,7 @@ import {
   ProveedorCreateInput,
   ProveedorUpdateInput,
   computeDocumentoPRLStatus,
-  todayIso,
+  hoyMadrid,
   validarAptoParaPago as validarAptoParaPagoPuro,
 } from '@erp/shared';
 import { obraNoEncontrada } from '../../common/acceso-obra';
@@ -419,7 +419,10 @@ export class ProveedoresService {
     const companyId = await this.getCompanyId();
     await this.get(proveedorId);
 
-    const status = computeDocumentoPRLStatus(body.fechaVencimiento, todayIso());
+    const status = computeDocumentoPRLStatus(
+      body.fechaVencimiento,
+      hoyMadrid(),
+    );
 
     const [row] = await this.db
       .insert(documentosPRL)
@@ -445,7 +448,7 @@ export class ProveedoresService {
     proveedorId: string,
   ): Promise<{ apto: boolean; razones: string[] }> {
     const docs = await this.listDocumentosPRL(proveedorId);
-    return validarAptoParaPagoPuro(docs, todayIso());
+    return validarAptoParaPagoPuro(docs, hoyMadrid());
   }
 
   /** Busca la ficha extendida de proveedor enlazada a un `contacts.id`, si existe. */

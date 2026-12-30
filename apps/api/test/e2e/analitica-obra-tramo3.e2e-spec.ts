@@ -27,7 +27,7 @@ import {
   desgloseCapitulosDtoSchema,
   evaluacionControlObraDtoSchema,
   propuestaComplementariaDtoSchema,
-  todayIso,
+  hoyMadrid,
   type UserRole,
 } from '@erp/shared';
 import { signJwt } from '../../src/auth/jwt';
@@ -72,7 +72,7 @@ describe('Opción 2 · Tramo 3 · CO-PA, capítulos y periodificación complemen
   let obraB: string;
   let certSubId: string;
   let complementariaId: string;
-  const hoy = todayIso();
+  const hoy = hoyMadrid();
   const m0 = mesMas(hoy, 0);
   const m1 = mesMas(hoy, 1);
   const m2 = mesMas(hoy, 2);

@@ -10,6 +10,7 @@ import {
   type MilestoneDto,
   type PaymentInstrument,
   type SettlementDto,
+  hoyMadrid,
 } from '@erp/shared';
 import { formatDate, formatEur, treasuryApi } from '@/lib/api';
 import { nuevoUuid, pideJustificacionSod } from '@/lib/api-error';
@@ -27,7 +28,7 @@ import {
 } from '@/components/ui';
 
 function hoyIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return hoyMadrid();
 }
 
 function aNumero(v: string): number {

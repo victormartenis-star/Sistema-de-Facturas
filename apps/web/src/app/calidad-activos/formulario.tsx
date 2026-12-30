@@ -18,6 +18,7 @@ import {
   type UserDto,
   type DeterioroDto,
   type RetencionObraDto,
+  hoyMadrid,
 } from '@erp/shared';
 import {
   calidadActivosApi as api,
@@ -64,7 +65,7 @@ export function FormularioActivos({
   onCerrar: () => void;
 }) {
   const [valores, setValores] = useState<Record<string, string>>({
-    fecha: new Date().toISOString().slice(0, 10),
+    fecha: hoyMadrid(),
     tipo: o.accion === 'gestion' ? 'llamada' : 'existencias',
     cuenta: '3930',
     valorRecuperableCentimos: '0',

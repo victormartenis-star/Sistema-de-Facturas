@@ -9,6 +9,7 @@ import {
   type AnticipoDto,
   type CompensacionDto,
   type TipoCartera,
+  hoyMadrid,
 } from '@erp/shared';
 import { carteraApi, contactsApi, formatDate, formatEur } from '@/lib/api';
 import { nuevoUuid } from '@/lib/api-error';
@@ -28,7 +29,7 @@ import {
   selectCls,
 } from '@/components/ui';
 
-const hoy = () => new Date().toISOString().slice(0, 10);
+const hoy = () => hoyMadrid();
 const importe = (s: string) => Number(s.trim().replace(',', '.'));
 
 /** Invalida la cartera, la tesorería y la contabilidad tras una operación. */

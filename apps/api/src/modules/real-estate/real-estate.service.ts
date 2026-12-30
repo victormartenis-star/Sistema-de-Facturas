@@ -46,7 +46,7 @@ import {
   realEstateReservationDeedSchema,
   realEstateUnitCreateSchema,
   realEstateUnitUpdateSchema,
-  todayIso,
+  hoyMadrid,
 } from '@erp/shared';
 import { AuditService } from '../../audit/audit.service';
 import { DbService } from '../../db/db.service';
@@ -138,7 +138,7 @@ function incidentToDto(
     warrantyExpired:
       row.status !== 'cerrada' &&
       !!row.warrantyDeadline &&
-      row.warrantyDeadline < todayIso(),
+      row.warrantyDeadline < hoyMadrid(),
     notes: row.notes,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -481,7 +481,7 @@ export class RealEstateService {
   async payPayment(id: string): Promise<void> {
     const [row] = await this.dbs.db
       .update(realEstatePaymentMilestones)
-      .set({ status: 'cobrado', paidAt: todayIso(), updatedAt: new Date() })
+      .set({ status: 'cobrado', paidAt: hoyMadrid(), updatedAt: new Date() })
       .where(eq(realEstatePaymentMilestones.id, id))
       .returning({ id: realEstatePaymentMilestones.id });
     if (!row)
@@ -629,7 +629,7 @@ export class RealEstateService {
       .set({
         status: data.status,
         resolvedAt:
-          data.status === 'cerrada' ? todayIso() : incident.resolvedAt,
+          data.status === 'cerrada' ? hoyMadrid() : incident.resolvedAt,
         ...(data.notes !== undefined && { notes: data.notes ?? null }),
         updatedAt: new Date(),
       })

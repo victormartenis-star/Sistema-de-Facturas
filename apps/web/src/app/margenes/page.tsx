@@ -13,6 +13,7 @@ import {
   type EstadoControlPresupuestario,
   type FilaMargenObraDto,
   type ModoControlPresupuestario,
+  hoyMadrid,
 } from '@erp/shared';
 import {
   costControlApi,
@@ -553,9 +554,7 @@ function DetalleObraModal({
 function PanelEstimacionCierre({ projectId }: { projectId: string }) {
   const [coste, setCoste] = useState('');
   const [motivo, setMotivo] = useState('');
-  const [fecha, setFecha] = useState(() =>
-    new Date().toISOString().slice(0, 10),
-  );
+  const [fecha, setFecha] = useState(() => hoyMadrid());
   const clave = useRef(nuevoUuid());
   const [guarda] = useState(crearGuardaEnvio);
   const { can } = usePermisos();
@@ -940,7 +939,7 @@ function PanelControl({
           <ul className="space-y-1 text-xs text-gray-600">
             {control.eventos.slice(0, 8).map((e, i) => (
               <li key={`${e.fecha}-${i}`}>
-                {formatDate(e.fecha.slice(0, 10))} ·{' '}
+                {formatDate(e.fecha)} ·{' '}
                 <span
                   className={
                     e.evento === 'bloqueo'

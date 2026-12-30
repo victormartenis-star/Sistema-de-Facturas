@@ -2,7 +2,7 @@
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { PRL_CHECKLIST_ITEM_LABELS } from '@erp/shared';
+import { PRL_CHECKLIST_ITEM_LABELS, hoyMadrid } from '@erp/shared';
 import { formatDate, offlineFieldApi, projectsApi } from '@/lib/api';
 import { submitOrQueue } from '@/lib/offline-queue';
 import { useToast } from '@/components/toast';
@@ -57,7 +57,7 @@ export default function ChecklistPrlPage() {
       const { queued } = await submitOrQueue('checklist-prl', {
         projectId,
         workerName: workerName.trim(),
-        checkDate: new Date().toISOString().slice(0, 10),
+        checkDate: hoyMadrid(),
         items,
       });
       toast(

@@ -16,7 +16,7 @@ import {
   estimacionCierreSetSchema,
   fromCents,
   toCents,
-  todayIso,
+  hoyMadrid,
   type EstimacionCierreObraDto,
   type EstimacionCierreSetInput,
   type VersionEstimacionCierreDto,
@@ -134,7 +134,7 @@ export class EstimacionCierreService {
     const d = estimacionCierreSetSchema.parse(input);
     const p = await this.obra(projectId);
     const companyId = this.dbs.getCompanyId();
-    const fecha = d.fecha ?? todayIso();
+    const fecha = d.fecha ?? hoyMadrid();
     await this.dbs.db.transaction(async (tx) => {
       await tx.execute(
         sql`select pg_advisory_xact_lock(hashtext(${`eac:${companyId}:${p.id}`}))`,

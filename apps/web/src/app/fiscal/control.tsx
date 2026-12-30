@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { todayIso, type EstadoSiiDto } from '@erp/shared';
+import { hoyMadrid, type EstadoSiiDto } from '@erp/shared';
 import Link from 'next/link';
 import { TableSkeleton } from '@/components/ui';
 import { fiscalApi } from '@/lib/api';
@@ -28,7 +28,7 @@ export function ControlFiscal({
   usuarioId: string;
 }) {
   const [periodo, setPeriodo] = useState(() =>
-    periodoInicial(periodos, todayIso()),
+    periodoInicial(periodos, hoyMadrid()),
   );
   const cuadre = useQuery({
     queryKey: ['fiscal', 'conciliacion', usuarioId, periodo],

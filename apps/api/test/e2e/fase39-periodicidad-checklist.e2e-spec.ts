@@ -18,7 +18,7 @@ import {
   finPeriodoLiquidacion,
   flujosInteresesPolizas,
   periodoLiquidacionPactado,
-  todayIso,
+  hoyMadrid,
   type CockpitCierreDto,
   type LiquidezDto,
   type PeriodoLiquidacionPactado,
@@ -65,7 +65,7 @@ describe('Opción 3 · Fase 39 · Periodicidad de liquidación por póliza y che
   let otro: string;
   let empresaId: string;
   let obraA: string;
-  const hoy = todayIso();
+  const hoy = hoyMadrid();
   const pm = mesMas(hoy, -1);
   const pm2 = mesMas(hoy, -2);
   const inicioT = dia1(mesMas(hoy, -7));

@@ -47,7 +47,7 @@ import {
   fotoControlObraDtoSchema,
   modificacionPresupuestoDtoSchema,
   toCents,
-  todayIso,
+  hoyMadrid,
   transicionAlerta,
   umbralDeNivel,
   umbralesObraDtoSchema,
@@ -375,7 +375,7 @@ export class ControlObraService {
   }
 
   private corte(periodo: { ejercicio: number; mes: number } | null) {
-    if (!periodo) return todayIso();
+    if (!periodo) return hoyMadrid();
     try {
       return fechasCierreMes(periodo.ejercicio, periodo.mes).hasta;
     } catch {

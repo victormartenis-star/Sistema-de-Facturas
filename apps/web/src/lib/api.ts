@@ -16,6 +16,7 @@ import {
   seguroCreditoDtoSchema,
   seguroCreditoSchema,
   segurosCreditoDtoSchema,
+  hoyMadrid,
 } from '@erp/shared';
 import {
   costeEquipoDtoSchema,
@@ -3106,7 +3107,9 @@ export function formatEur(value: number | null): string {
 
 export function formatDate(iso: string | null): string {
   if (!iso) return '—';
-  const [y, m, d] = iso.split('-');
+  // Un instante (con hora) se muestra con su día de Madrid, no con el de UTC.
+  const dia = iso.includes('T') ? hoyMadrid(new Date(iso)) : iso;
+  const [y, m, d] = dia.split('-');
   return `${d}/${m}/${y}`;
 }
 

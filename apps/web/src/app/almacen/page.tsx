@@ -16,6 +16,7 @@ import {
   type TipoAlmacen,
   type TipoMovimientoStock,
   type UnidadStock,
+  hoyMadrid,
 } from '@erp/shared';
 import {
   almacenApi,
@@ -47,7 +48,7 @@ import {
 type Operacion =
   'almacen' | 'articulo' | 'entrada' | 'consumo' | 'devolucion' | 'traspaso';
 
-const hoy = () => new Date().toISOString().slice(0, 10);
+const hoy = () => hoyMadrid();
 
 /** "1.234,5" o "1234.5" → número (NaN si no es válido). */
 function num(v: string): number {

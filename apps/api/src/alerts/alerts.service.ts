@@ -30,7 +30,7 @@ import {
   alertRuleUpdateSchema,
   daysBetween,
   overSobrecosteThreshold,
-  todayIso,
+  hoyMadrid,
   withinAlertWindow,
   ROLES_DIRECCION,
 } from '@erp/shared';
@@ -508,7 +508,7 @@ export class AlertsService {
     thresholdDays: number,
   ): Promise<AlertItem[]> {
     const incidents = await this.realEstate.listIncidents();
-    const today = todayIso();
+    const today = hoyMadrid();
     const out: AlertItem[] = [];
     for (const incident of incidents) {
       if (incident.status === 'cerrada' || !incident.warrantyDeadline) continue;

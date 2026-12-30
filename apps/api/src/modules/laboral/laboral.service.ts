@@ -99,6 +99,7 @@ import {
   requisitoPrlUpdateSchema,
   resumenControlPrlCae,
   toCents,
+  hoyMadrid,
 } from '@erp/shared';
 import { AuditService, type EntradaAuditoria } from '../../audit/audit.service';
 import { DbService } from '../../db/db.service';
@@ -110,7 +111,7 @@ import {
 } from '../../common/version';
 
 function hoyIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return hoyMadrid();
 }
 
 function requisitoToDto(r: TrabajadorRequisitoPrl): RequisitoPrlDto {

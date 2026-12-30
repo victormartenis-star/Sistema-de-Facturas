@@ -3,7 +3,7 @@
 import { Autorizado } from '@/components/autorizado';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { REAL_ESTATE_RESERVATION_STATUS_LABELS } from '@erp/shared';
+import { REAL_ESTATE_RESERVATION_STATUS_LABELS, hoyMadrid } from '@erp/shared';
 import { contactsApi, formatDate, formatEur, realEstateApi } from '@/lib/api';
 import { useToast } from '@/components/toast';
 import { IconCheck, IconKey, IconPlus } from '@/components/icons';
@@ -313,9 +313,7 @@ function ReserveModal({
   const [buyerContactId, setBuyerContactId] = useState('');
   const [agreedPrice, setAgreedPrice] = useState(String(defaultPrice));
   const [signalAmount, setSignalAmount] = useState('0');
-  const [reservationDate, setReservationDate] = useState(
-    new Date().toISOString().slice(0, 10),
-  );
+  const [reservationDate, setReservationDate] = useState(hoyMadrid());
 
   const contactsQuery = useQuery({
     queryKey: ['contacts-for-real-estate'],
@@ -415,7 +413,7 @@ function PaymentModal({
   const toast = useToast();
   const [concept, setConcept] = useState('');
   const [amount, setAmount] = useState('0');
-  const [dueDate, setDueDate] = useState(new Date().toISOString().slice(0, 10));
+  const [dueDate, setDueDate] = useState(hoyMadrid());
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -490,9 +488,7 @@ function HandoverModal({
   onDone: () => void;
 }) {
   const toast = useToast();
-  const [handoverDate, setHandoverDate] = useState(
-    new Date().toISOString().slice(0, 10),
-  );
+  const [handoverDate, setHandoverDate] = useState(hoyMadrid());
   const [notes, setNotes] = useState('');
 
   const mutation = useMutation({

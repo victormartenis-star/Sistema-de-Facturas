@@ -35,6 +35,7 @@ import {
   type DecisionAjusteEbitdaInput,
   type EstadoAjusteEbitda,
   type Periodo56Query,
+  hoyMadrid,
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
 import { cambiarEstado } from '../common/cambiar-estado';
@@ -221,7 +222,7 @@ export class ResultadoService {
         alertas: alertasCierre({
           cerrado: devengo.periodoCerrado,
           finMes: limitesPeriodo(ejercicio, mes).hasta,
-          hoy: new Date().toISOString().slice(0, 10),
+          hoy: hoyMadrid(),
           pendientes,
           firmadas: firmadas.map((f) => f.codigo),
           faltanParametros: devengo.faltanParametros.length > 0,
@@ -287,7 +288,7 @@ export class ResultadoService {
             diasLaborables: cerrado
               ? diasLaborablesCierre(
                   limitesPeriodo(ejercicio, i + 1).hasta,
-                  cerrado.toISOString().slice(0, 10),
+                  hoyMadrid(cerrado),
                 )
               : null,
             reaperturas: reaperturas.get(i + 1) ?? 0,

@@ -16,6 +16,7 @@ import {
   type RectificationKind,
   type RectificationMotive,
   type RectificationType,
+  hoyMadrid,
 } from '@erp/shared';
 import { IconLoader } from './icons';
 import { MOTIVO_MAX, MOTIVO_MIN } from './reason-dialog';
@@ -44,7 +45,7 @@ interface Props {
   onClose: () => void;
 }
 
-const hoy = () => new Date().toISOString().slice(0, 10);
+const hoy = () => hoyMadrid();
 
 /**
  * Rectificar una factura aprobada o pagada. Crea la rectificativa en

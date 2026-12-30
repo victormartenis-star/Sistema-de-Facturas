@@ -36,7 +36,7 @@ import {
   mesTerminado,
   sumCents,
   toCents,
-  todayIso,
+  hoyMadrid,
   type AvisoDevengoDto,
   type DevengoAnularInput,
   type LoteDevengoDto,
@@ -225,7 +225,7 @@ export class DevengoAvalesService {
    * terminados. Explícita, el devengo es determinista; nunca futura.
    */
   private referencia(fecha: string | undefined): string {
-    const hoy = todayIso();
+    const hoy = hoyMadrid();
     if (fecha && fecha > hoy) {
       throw new UnprocessableEntityException({
         code: 'BANK_GUARANTEE_REFERENCE_DATE_INVALID',

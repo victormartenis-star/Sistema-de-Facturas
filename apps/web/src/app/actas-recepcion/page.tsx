@@ -11,6 +11,7 @@ import {
   type ActaRecepcionCreateInput,
   type ActaRecepcionEstado,
   type RepasoCreateInput,
+  hoyMadrid,
 } from '@erp/shared';
 import {
   ApiError,
@@ -58,13 +59,13 @@ function NewActaModal({
   const [projectId, setProjectId] = useState('');
   const [tipo, setTipo] =
     useState<ActaRecepcionCreateInput['tipo']>('provisional');
-  const [fecha, setFecha] = useState(new Date().toISOString().slice(0, 10));
+  const [fecha, setFecha] = useState(hoyMadrid());
 
   useEffect(() => {
     if (!open) return;
     setProjectId('');
     setTipo('provisional');
-    setFecha(new Date().toISOString().slice(0, 10));
+    setFecha(hoyMadrid());
   }, [open]);
 
   const projectsQuery = useQuery({
@@ -193,9 +194,7 @@ function RepasosPanel({
         id,
         {
           estado: subsanado ? 'subsanado' : 'pendiente',
-          fechaSubsanacion: subsanado
-            ? new Date().toISOString().slice(0, 10)
-            : null,
+          fechaSubsanacion: subsanado ? hoyMadrid() : null,
         },
         version,
       ),

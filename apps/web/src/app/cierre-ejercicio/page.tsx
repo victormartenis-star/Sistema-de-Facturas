@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ESTADO_CIERRE_EJERCICIO_LABELS,
   type AsientoCierrePropuestoDto,
+  hoyMadrid,
 } from '@erp/shared';
 import {
   cierreEjercicioApi,
@@ -203,7 +204,7 @@ export default function CierreEjercicioPage() {
               tono={vigente ? 'aviso' : 'neutro'}
               detalle={
                 vigente
-                  ? `Cerrado el ${formatDate(vigente.cerradoEn.slice(0, 10))}`
+                  ? `Cerrado el ${formatDate(vigente.cerradoEn)}`
                   : undefined
               }
             />
@@ -319,7 +320,7 @@ export default function CierreEjercicioPage() {
             <li key={c.id}>
               <span className="font-medium">{c.ejercicio}</span> ·{' '}
               {ESTADO_CIERRE_EJERCICIO_LABELS[c.estado]} · resultado{' '}
-              {formatEur(c.resultado)} · {formatDate(c.cerradoEn.slice(0, 10))}
+              {formatEur(c.resultado)} · {formatDate(c.cerradoEn)}
               {c.motivoReversion && ` · revertido: ${c.motivoReversion}`}
             </li>
           ))}
@@ -695,9 +696,7 @@ function CuentasAnuales({ ejercicio }: { ejercicio: number }) {
  * obra en curso, provisión por pérdidas). Registrarla deja evidencia.
  */
 function ConciliacionCierre() {
-  const [fecha, setFecha] = useState(() =>
-    new Date().toISOString().slice(0, 10),
-  );
+  const [fecha, setFecha] = useState(() => hoyMadrid());
   const clave = useRef(nuevoUuid());
   const [guarda] = useState(crearGuardaEnvio);
   const { can } = usePermisos();
@@ -752,7 +751,7 @@ function ConciliacionCierre() {
             type="date"
             className={inputCls}
             value={fecha}
-            max={new Date().toISOString().slice(0, 10)}
+            max={hoyMadrid()}
             onChange={(e) => setFecha(e.target.value)}
           />
         </label>
