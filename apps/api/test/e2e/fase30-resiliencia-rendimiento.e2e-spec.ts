@@ -312,6 +312,9 @@ describe('Fase 30: resiliencia y rendimiento', () => {
         .for('update');
       const ocupado = await mutar();
       esperarProblema(ocupado, 503, 'DB_TRANSACTION_BUSY');
+      expect(ocupado.body.detail).toBe(
+        'La operación encontró contención transaccional',
+      );
       expect(ocupado.headers['retry-after']).toBe('1');
     });
 

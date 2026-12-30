@@ -178,8 +178,8 @@ function normalizar(exception: unknown): Normalizado {
       status: 503,
       errorCode: espera ? 'DB_STATEMENT_TIMEOUT' : 'DB_TRANSACTION_BUSY',
       detail: espera
-        ? 'La consulta super? el tiempo disponible'
-        : 'La operaci?n encontr? contenci?n transaccional',
+        ? 'La consulta superó el tiempo disponible'
+        : 'La operación encontró contención transaccional',
       errors: [],
       extras: {},
       interno: false,
