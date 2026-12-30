@@ -34,50 +34,72 @@ export class AuditPartitionService {
 
   /**
    * Crea las particiones mensuales de `audit_log` que falten desde el mes
-   * actual hasta `MONTHS_AHEAD` meses vista. Devuelve los nombres de las
-   * que sí ha tenido que crear (vacío si ya estaban todas).
+   * actual hasta `MONTHS_AHEAD` meses vista y pone el trigger que impide
+   * TRUNCATE en cualquier partición que no lo tenga. Todo en una transacción:
+   * un corte a medias no deja una partición sin proteger. Devuelve los nombres
+   * de las que ha tenido que crear (vacío si ya estaban todas).
    */
   async ensurePartitions(): Promise<string[]> {
-    const db = getDb();
-    const created: string[] = [];
     const now = new Date();
+    return getDb().transaction(async (tx) => {
+      // Dos instancias de la API a la vez: la segunda espera y no crea nada.
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtext('audit_log_particiones'))`,
+      );
+      const created: string[] = [];
+      for (let i = 0; i <= AuditPartitionService.MONTHS_AHEAD; i++) {
+        const monthStart = new Date(
+          Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + i, 1),
+        );
+        const monthEnd = new Date(
+          Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + i + 1, 1),
+        );
+        const startIso = monthStart.toISOString().slice(0, 10);
+        const endIso = monthEnd.toISOString().slice(0, 10);
+        const partitionName = `audit_log_${startIso.slice(0, 4)}_${startIso.slice(5, 7)}`;
 
-    for (let i = 0; i <= AuditPartitionService.MONTHS_AHEAD; i++) {
-      const monthStart = new Date(
-        Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + i, 1),
-      );
-      const monthEnd = new Date(
-        Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + i + 1, 1),
-      );
-      const startIso = monthStart.toISOString().slice(0, 10);
-      const endIso = monthEnd.toISOString().slice(0, 10);
-      const partitionName = `audit_log_${startIso.slice(0, 4)}_${startIso.slice(5, 7)}`;
+        const existsResult = await tx.execute(
+          sql`select to_regclass(${`public.${partitionName}`}) is not null as exists`,
+        );
+        const exists = Boolean(
+          (existsResult.rows[0] as { exists: boolean }).exists,
+        );
+        if (exists) continue;
 
-      const existsResult = await db.execute(
-        sql`select to_regclass(${`public.${partitionName}`}) is not null as exists`,
-      );
-      const exists = Boolean(
-        (existsResult.rows[0] as { exists: boolean }).exists,
-      );
-      if (exists) continue;
+        // Nombre y fechas generados por esta función, nunca por el usuario:
+        // sql.raw() es seguro aquí porque no hay entrada externa que alcance
+        // esta ruta (cron interno, sin parámetros).
+        await tx.execute(
+          sql.raw(
+            `create table "${partitionName}" partition of audit_log for values from ('${startIso}') to ('${endIso}')`,
+          ),
+        );
+        created.push(partitionName);
+      }
 
-      // Nombre y fechas generados por esta función, nunca por el usuario:
-      // sql.raw() es seguro aquí porque no hay entrada externa que alcance
-      // esta ruta (cron interno, sin parámetros).
-      await db.execute(
-        sql.raw(
-          `create table "${partitionName}" partition of audit_log for values from ('${startIso}') to ('${endIso}')`,
-        ),
-      );
       // Los triggers de fila se clonan solos desde el padre; los de sentencia
-      // (TRUNCATE) no: hay que crearlo en cada partición nueva.
-      await db.execute(
-        sql.raw(
-          `create trigger audit_log_bt_truncate before truncate on "${partitionName}" for each statement execute function audit_bloquear_truncate()`,
-        ),
-      );
-      created.push(partitionName);
-    }
-    return created;
+      // (TRUNCATE) no: hay que crearlo en cada partición, nueva o antigua.
+      const sinProteger = await tx.execute(sql`
+        select format('%I.%I', n.nspname, c.relname) as tabla, c.relname as nombre
+        from pg_inherits i
+        join pg_class c on c.oid = i.inhrelid
+        join pg_namespace n on n.oid = c.relnamespace
+        where i.inhparent = 'public.audit_log'::regclass
+          and not exists (select 1 from pg_trigger t
+            where t.tgrelid = c.oid and t.tgname = 'audit_log_bt_truncate')
+        order by c.relname`);
+      for (const p of sinProteger.rows as { tabla: string; nombre: string }[]) {
+        await tx.execute(
+          sql.raw(
+            `create trigger audit_log_bt_truncate before truncate on ${p.tabla} for each statement execute function audit_bloquear_truncate()`,
+          ),
+        );
+        if (!created.includes(p.nombre))
+          this.logger.warn(
+            `La partición ${p.nombre} no impedía TRUNCATE: trigger repuesto.`,
+          );
+      }
+      return created;
+    });
   }
 }

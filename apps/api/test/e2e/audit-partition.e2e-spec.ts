@@ -63,4 +63,50 @@ describe('AuditPartitionService (integración) — particiones mensuales de audi
     expect(created).toContain(name);
     expect(await partitionExists(name)).toBe(true);
   });
+
+  const impideTruncate = async (nombre: string) =>
+    (
+      await getDb().execute(
+        sql`select 1 from pg_trigger where tgrelid = ${`public.${nombre}`}::regclass
+          and tgname = 'audit_log_bt_truncate'`,
+      )
+    ).rows.length === 1;
+  const nombreDelMes = (meses: number) => {
+    const d = new Date();
+    d.setUTCDate(1);
+    d.setUTCMonth(d.getUTCMonth() + meses);
+    return `audit_log_${d.getUTCFullYear()}_${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+  };
+
+  it('repone el trigger de TRUNCATE en una partición que ya existe', async () => {
+    const nombre = nombreDelMes(2);
+    await getDb().execute(
+      sql.raw(`drop trigger audit_log_bt_truncate on "${nombre}"`),
+    );
+    expect(await impideTruncate(nombre)).toBe(false);
+    expect(await service.ensurePartitions()).toEqual([]);
+    expect(await impideTruncate(nombre)).toBe(true);
+    await expect(
+      getDb().execute(sql.raw(`truncate "${nombre}"`)),
+    ).rejects.toMatchObject({ code: 'AUD01' });
+  });
+
+  it('si falla el trigger, tampoco queda creada la partición', async () => {
+    const nombre = nombreDelMes(2);
+    const db = getDb();
+    await db.execute(sql.raw(`drop table "${nombre}"`));
+    await db.execute(
+      sql`alter function audit_bloquear_truncate() rename to audit_bloquear_truncate_x`,
+    );
+    try {
+      await expect(service.ensurePartitions()).rejects.toThrow();
+      expect(await partitionExists(nombre)).toBe(false);
+    } finally {
+      await db.execute(
+        sql`alter function audit_bloquear_truncate_x() rename to audit_bloquear_truncate`,
+      );
+    }
+    expect(await service.ensurePartitions()).toEqual([nombre]);
+    expect(await impideTruncate(nombre)).toBe(true);
+  });
 });
