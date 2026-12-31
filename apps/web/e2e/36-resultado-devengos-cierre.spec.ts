@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import {
   ebitdaDtoSchema,
+  hoyMadrid,
   type AuthTokensDto,
   type CockpitCierreDto,
   type DevengosMesDto,
@@ -19,7 +20,7 @@ const clave = randomUUID().slice(0, 6).toUpperCase();
 const EJERCICIOS = [2019, 2016, 2013, 2010, 2007, 2004];
 let pasado = 0;
 // El cierre mensual solo ofrece tres ejercicios. El siguiente no lo usa otra spec.
-const siguiente = new Date().getFullYear() + 1;
+const siguiente = Number(hoyMadrid().slice(0, 4)) + 1;
 const MESES = [
   'Ene',
   'Feb',

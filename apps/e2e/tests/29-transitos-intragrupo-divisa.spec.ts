@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import type { AuthTokensDto } from '@erp/shared';
+import { hoyMadrid, type AuthTokensDto } from '@erp/shared';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -75,7 +75,7 @@ test('Fase 40: tránsito intragrupo en divisa, FX_RATE_MISSING, ajuste y sustitu
     return (await res.json()) as T;
   };
 
-  const Y = new Date().getUTCFullYear();
+  const Y = Number(hoyMadrid().slice(0, 4));
   const id = randomUUID().slice(0, 6).toUpperCase();
   const nifFilial = `US${Date.now().toString().slice(-8)}`;
   const nifMatriz = (

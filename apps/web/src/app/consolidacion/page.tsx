@@ -7,6 +7,7 @@ import {
   METODO_CONSOLIDACION_LABELS,
   TIPOS_CAMBIO_CONSOLIDACION,
   TIPO_CAMBIO_LABELS,
+  hoyMadrid,
   type AjusteConsolidacionDto,
   type EstadosConsolidadosDto,
   type FilaConsolidacion,
@@ -63,7 +64,7 @@ const ETIQUETA_GRUPO: Record<string, string> = {
 };
 
 function anioActual() {
-  const y = new Date().getFullYear();
+  const y = hoyMadrid().slice(0, 4);
   return { desde: `${y}-01-01`, hasta: `${y}-12-31` };
 }
 
