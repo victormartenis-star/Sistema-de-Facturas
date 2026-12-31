@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
+import { hoyMadrid } from '@erp/shared';
 import type {
   AuthTokensDto,
   CockpitCierreDto,
@@ -126,7 +127,8 @@ test('Fase 39: póliza trimestral, liquidación del periodo pactado y checklist 
   const mm = String(mes).padStart(2, '0');
 
   // 1. Póliza al 3,6 % iniciada en el trimestre anterior (mensual de alta).
-  const hoy = new Date();
+  // El día de la API: entre las 00:00 y las 02:00 de Madrid, UTC va un día atrás.
+  const hoy = new Date(`${hoyMadrid()}T00:00:00Z`);
   const qActual = inicioTrimestre(hoy);
   const inicio = iso(new Date(qActual.getTime() - 80 * 86_400_000));
   const vencimiento = iso(new Date(hoy.getTime() + 800 * 86_400_000));
