@@ -43,6 +43,937 @@
       "when": 1785014389475,
       "tag": "0005_compliance",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1788087463090,
+      "tag": "0006_mute_mojo",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1789153176871,
+      "tag": "0007_normal_talos",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1789156191417,
+      "tag": "0008_lazy_morbius",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1789172201183,
+      "tag": "0009_melodic_terror",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1789172865700,
+      "tag": "0010_good_kat_farrell",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1789397811959,
+      "tag": "0011_fase10_comparativos_partes_diarios",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1789405832194,
+      "tag": "0012_bright_sinister_six",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1789406867274,
+      "tag": "0013_regular_captain_stacy",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1789421487853,
+      "tag": "0014_jazzy_wind_dancer",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1789422303146,
+      "tag": "0015_curvy_mephistopheles",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1789464714379,
+      "tag": "0016_violet_pepper_potts",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1789468837385,
+      "tag": "0017_broad_black_tarantula",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1789469455013,
+      "tag": "0018_funny_shen",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1789470108001,
+      "tag": "0019_closed_lockjaw",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1789470819280,
+      "tag": "0020_chief_ender_wiggin",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1789493838062,
+      "tag": "0021_daily_cable",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1789562261663,
+      "tag": "0022_clear_sabretooth",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1789562496512,
+      "tag": "0023_square_hemingway",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1789563439337,
+      "tag": "0024_thin_iceman",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1789578819553,
+      "tag": "0025_dazzling_silver_sable",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1789634400000,
+      "tag": "0026_search_trgm",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1789720800000,
+      "tag": "0027_audit_log_partition",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1794571913153,
+      "tag": "0028_fase2_indices",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1794571959952,
+      "tag": "0029_fase2_rol_lector",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1794582023565,
+      "tag": "0030_fase3_estado_rectificada",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1794583117258,
+      "tag": "0031_fase3_rectificativas",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1794584000000,
+      "tag": "0032_fase3_motivo_tipo_rectificativa",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1794680242489,
+      "tag": "0033_fase3_motivo_tipo_rectificativa_certificacion",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1794684515144,
+      "tag": "0034_fase3_codigo_motivo_facturae",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1794688157854,
+      "tag": "0035_fase3_numero_venta_unico",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1794691131339,
+      "tag": "0036_fase3_codigo_motivo_facturae_certificacion",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1794696532515,
+      "tag": "0037_fase1_version_optimista",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1794698441900,
+      "tag": "0038_fase1_idempotencia",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1794714015725,
+      "tag": "0039_fase2_audit_cadena",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1794752194637,
+      "tag": "0040_fase2_indices_listados",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1794758213847,
+      "tag": "0041_facturae_xsd_persistido",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1794760067418,
+      "tag": "0042_fase2_audit_anclas",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1794762907370,
+      "tag": "0043_audit_anclas_firma",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1794925612471,
+      "tag": "0044_subcontratas_certificaciones",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1794936876519,
+      "tag": "0045_factura_compra_subcontrata",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1795002673307,
+      "tag": "0046_slippery_mephisto",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1795088257706,
+      "tag": "0047_colorful_toxin",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1795262398233,
+      "tag": "0048_good_molecule_man",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1795339848025,
+      "tag": "0049_contabilidad_general",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1795343474072,
+      "tag": "0050_liquidaciones_parciales",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1795349310216,
+      "tag": "0051_activos_fijos",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1795432600343,
+      "tag": "0052_almacen_stock",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1795447430377,
+      "tag": "0053_control_presupuestario",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1795449953430,
+      "tag": "0054_aprobaciones_umbral",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1795532733846,
+      "tag": "0055_consolidacion_grupo",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1795535273174,
+      "tag": "0056_notificaciones_aprobacion",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1795536519058,
+      "tag": "0057_solicitudes_material",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1795537836478,
+      "tag": "0058_obra_en_curso",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1795603132063,
+      "tag": "0059_provision_perdidas",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1795605182191,
+      "tag": "0060_avales_bancarios",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1795607624884,
+      "tag": "0061_cierre_ejercicio_eac",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1795609245281,
+      "tag": "0062_aplicacion_resultado_devengos",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1795629470312,
+      "tag": "0063_ecpn_efe_devengo_tramos",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1795631215560,
+      "tag": "0064_memoria_conciliacion_tasas",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1795644345281,
+      "tag": "0065_avisos_devengo_retenciones",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1795647078194,
+      "tag": "0066_cartera_lotes_series",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1795693517271,
+      "tag": "0067_procure_to_pay",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1795696130354,
+      "tag": "0068_talones_retenciones",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1795711229980,
+      "tag": "0069_banca_sepa_conciliacion",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1795715827104,
+      "tag": "0070_eam_maquinaria",
+      "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1795718326744,
+      "tag": "0071_grc_aprobaciones_sod",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1795801571641,
+      "tag": "0072_group_reporting_fx",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1795871697402,
+      "tag": "0073_control_analitico",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1795882732615,
+      "tag": "0074_close_cockpit",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1796054920232,
+      "tag": "0075_close_policy",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1796057998096,
+      "tag": "0076_service_entry_sheets",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1796079819787,
+      "tag": "0077_retenciones_parciales",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1796084925901,
+      "tag": "0078_banca_electronica_liquidez",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1796088335141,
+      "tag": "0079_eam_repuestos_telemetria_tarifa",
+      "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1796124690319,
+      "tag": "0080_fase17_grc_remesas_retenciones",
+      "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1796131650294,
+      "tag": "0081_fase18_group_reporting_avanzado",
+      "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1796139855494,
+      "tag": "0082_fase19_controlling_avanzado",
+      "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1796142146723,
+      "tag": "0083_fase20_laboral_prl_cae",
+      "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1796145984375,
+      "tag": "0084_auditoria_partes_maquinaria_version",
+      "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1796206750979,
+      "tag": "0085_fase21_version_entidades_obra",
+      "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1796210061818,
+      "tag": "0086_fase22_umbrales_p2p",
+      "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1796214610944,
+      "tag": "0087_fase23_group_reporting_completo",
+      "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1796235639058,
+      "tag": "0088_fase24_controlling_analitico",
+      "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1796249203758,
+      "tag": "0089_fase25_tesoreria_tiempo_real",
+      "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1796253412899,
+      "tag": "0090_fase26_eam_predictivo_iot",
+      "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1796297841598,
+      "tag": "0091_fase27_laboral_prl_cae_subcontratas",
+      "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1796311233138,
+      "tag": "0092_fase28_efactura_registro_fiscal_liquidacion_auto",
+      "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1796314912882,
+      "tag": "0093_fase29_escenarios_what_if",
+      "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1796408100228,
+      "tag": "0094_fase30_resiliencia_rendimiento",
+      "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1796410904100,
+      "tag": "0095_fase31_subcontratas_mediciones_acopios",
+      "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1796471438642,
+      "tag": "0096_fase32_co_pa_abc",
+      "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1796556575091,
+      "tag": "0097_fase33_linea_base_planificacion",
+      "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1796560845405,
+      "tag": "0098_fase34_edt_subcontrata",
+      "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1796588259961,
+      "tag": "0099_fase35_compras_cotejo_kardex",
+      "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1796743467767,
+      "tag": "0100_fase36_tesoreria_obra",
+      "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1796746728398,
+      "tag": "0101_fase37_b2b_transporte_fiscal",
+      "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1796755291647,
+      "tag": "0102_aplicacion_cobros",
+      "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1796758164856,
+      "tag": "0103_conciliacion_cobro_aplicado",
+      "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1796760441459,
+      "tag": "0104_propuestas_pago_obra",
+      "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1796763597154,
+      "tag": "0105_cumplimiento_pagos_prl_cae",
+      "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1796820122593,
+      "tag": "0106_cierre_mensual_periodificaciones",
+      "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1796834957512,
+      "tag": "0107_control_presupuestario_obra",
+      "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1796837685608,
+      "tag": "0108_edt_subcontrata_version_default",
+      "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1796840016721,
+      "tag": "0109_analitica_obra_periodificacion_complementaria",
+      "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1796841373955,
+      "tag": "0110_revaloracion_divisas_cierre",
+      "breakpoints": true
+    },
+    {
+      "idx": 111,
+      "version": "7",
+      "when": 1796915711729,
+      "tag": "0111_devengo_intereses_polizas",
+      "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "7",
+      "when": 1796924836491,
+      "tag": "0112_intereses_polizas_liquidez",
+      "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "7",
+      "when": 1796928232654,
+      "tag": "0113_periodicidad_liquidacion_polizas",
+      "breakpoints": true
+    },
+    {
+      "idx": 114,
+      "version": "7",
+      "when": 1796985995121,
+      "tag": "0114_fase40_transitos_divisa",
+      "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "7",
+      "when": 1796986423869,
+      "tag": "0115_fase40_check_divisa_completa",
+      "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "7",
+      "when": 1796991800046,
+      "tag": "0116_fase40_1_participaciones_indirectas",
+      "breakpoints": true
+    },
+    {
+      "idx": 117,
+      "version": "7",
+      "when": 1797014815907,
+      "tag": "0117_fase41_plan_costes",
+      "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1797019606883,
+      "tag": "0118_fase53_0_blindaje_libro_mayor",
+      "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1797074079947,
+      "tag": "0119_fase53_pgc_importacion",
+      "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1797114976323,
+      "tag": "0120_fase54_comparativas_yoy",
+      "breakpoints": true
+    },
+    {
+      "idx": 121,
+      "version": "7",
+      "when": 1797185721616,
+      "tag": "0121_fase55_liquidez_pronto_pago",
+      "breakpoints": true
+    },
+    {
+      "idx": 122,
+      "version": "7",
+      "when": 1797350385371,
+      "tag": "0122_fase56_resultado_devengo",
+      "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "7",
+      "when": 1797374986865,
+      "tag": "0123_fase62_iva_sii_retenciones",
+      "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "7",
+      "when": 1797384004476,
+      "tag": "0124_fase57_impuesto_sociedades",
+      "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "7",
+      "when": 1797426968876,
+      "tag": "0125_fase63_umbrales_calendario_societario",
+      "breakpoints": true
+    },
+    {
+      "idx": 126,
+      "version": "7",
+      "when": 1797460155048,
+      "tag": "0126_fase64_cuentas_anuales_auditoria",
+      "breakpoints": true
+    },
+    {
+      "idx": 127,
+      "version": "7",
+      "when": 1797513370805,
+      "tag": "0127_fase60_operaciones_vinculadas",
+      "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "7",
+      "when": 1797590104320,
+      "tag": "0128_fase65_rentabilidad_obra",
+      "breakpoints": true
+    },
+    {
+      "idx": 129,
+      "version": "7",
+      "when": 1797597134300,
+      "tag": "0129_fase66_compra_estrategica",
+      "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "7",
+      "when": 1797617959672,
+      "tag": "0130_fase67_revision_precios",
+      "breakpoints": true
+    },
+    {
+      "idx": 131,
+      "version": "7",
+      "when": 1797624488683,
+      "tag": "0131_fase68_comercial",
+      "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1797639400838,
+      "tag": "0132_fase69_plan_financiero",
+      "breakpoints": true
+    },
+    {
+      "idx": 133,
+      "version": "7",
+      "when": 1797704925171,
+      "tag": "0133_fase58_personal_productividad",
+      "breakpoints": true
+    },
+    {
+      "idx": 134,
+      "version": "7",
+      "when": 1797711090509,
+      "tag": "0134_fase59_calidad_activos",
+      "breakpoints": true
+    },
+    {
+      "idx": 135,
+      "version": "7",
+      "when": 1797856337471,
+      "tag": "0135_fase42_equipos_leasing",
+      "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1797898991804,
+      "tag": "0136_fase70_riesgo_clientes",
+      "breakpoints": true
+    },
+    {
+      "idx": 137,
+      "version": "7",
+      "when": 1797940933089,
+      "tag": "0137_fase71_financiacion_bancaria",
+      "breakpoints": true
+    },
+    {
+      "idx": 138,
+      "version": "7",
+      "when": 1797948021720,
+      "tag": "0138_fase72_riesgos_seguros",
+      "breakpoints": true
     }
   ]
 }

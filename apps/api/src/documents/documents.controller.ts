@@ -28,14 +28,12 @@ import {
   documentUpdateSchema,
   documentUploadMetaSchema,
 } from '@erp/shared';
+import { Idempotente } from '../common/idempotencia/idempotente.decorator';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
-import {
-  DocumentsService,
-  UploadedDocumentFile,
-} from './documents.service';
+import { DocumentsService, UploadedDocumentFile } from './documents.service';
 
 /** Codifica el nombre de archivo para Content-Disposition (RFC 5987). */
-function rfc5987(value: string): string {
+export function rfc5987(value: string): string {
   return encodeURIComponent(value).replace(
     /['()*]/g,
     (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
@@ -86,6 +84,7 @@ export class DocumentsController {
   }
 
   @Post()
+  @Idempotente()
   @UseInterceptors(
     FileInterceptor('file', {
       limits: { fileSize: DOCUMENT_MAX_SIZE_MB * 1024 * 1024 },
@@ -97,14 +96,16 @@ export class DocumentsController {
     meta: DocumentUploadMeta,
   ) {
     if (!file) {
-      throw new BadRequestException(
-        'No se ha recibido ningún archivo (campo "file")',
-      );
+      throw new BadRequestException({
+        code: 'FILE_REQUIRED',
+        message: 'No se ha recibido ningún archivo (campo "file")',
+      });
     }
     return this.service.upload(file, meta);
   }
 
   @Patch(':id')
+  @Idempotente()
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(documentUpdateSchema))
@@ -114,6 +115,7 @@ export class DocumentsController {
   }
 
   @Delete(':id')
+  @Idempotente()
   @HttpCode(204)
   async remove(@Param('id', ParseUUIDPipe) id: string) {
     await this.service.remove(id);

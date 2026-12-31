@@ -12,12 +12,8 @@ import { ApiError, categoriesApi, contactsApi } from '@/lib/api';
 import { useDebouncedValue } from '@/lib/hooks';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { useToast } from '@/components/toast';
-import {
-  IconPencil,
-  IconPlus,
-  IconTrash,
-  IconUsers,
-} from '@/components/icons';
+import { Autorizado } from '@/components/autorizado';
+import { IconPencil, IconPlus, IconTrash, IconUsers } from '@/components/icons';
 import {
   EmptyState,
   ErrorBanner,
@@ -83,7 +79,7 @@ export default function ContactosPage() {
   const saveMutation = useMutation({
     mutationFn: (values: ContactFormValues) =>
       editing
-        ? contactsApi.update(editing.id, values)
+        ? contactsApi.update(editing.id, values, editing.version)
         : contactsApi.create(values),
     onSuccess: () => {
       toast(editing ? 'Contacto actualizado' : 'Contacto creado');
@@ -93,14 +89,17 @@ export default function ContactosPage() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => contactsApi.remove(id),
+    mutationFn: (c: ContactDto) => contactsApi.remove(c.id, c.version),
     onSuccess: () => {
       toast('Contacto eliminado');
       qc.invalidateQueries({ queryKey: ['contacts'] });
       setDeleteTarget(null);
     },
     onError: (err) => {
-      toast(err instanceof Error ? err.message : 'No se pudo eliminar', 'error');
+      toast(
+        err instanceof Error ? err.message : 'No se pudo eliminar',
+        'error',
+      );
       setDeleteTarget(null);
     },
   });
@@ -175,10 +174,12 @@ export default function ContactosPage() {
             </option>
           ))}
         </select>
-        <button onClick={openCreate} className={btnPrimaryCls}>
-          <IconPlus size={15} />
-          Nuevo contacto
-        </button>
+        <Autorizado accion="crear">
+          <button onClick={openCreate} className={btnPrimaryCls}>
+            <IconPlus size={15} />
+            Nuevo contacto
+          </button>
+        </Autorizado>
       </PageHeader>
 
       {query.isLoading && <TableSkeleton />}
@@ -197,10 +198,12 @@ export default function ContactosPage() {
           }
         >
           {!search && !kind && (
-            <button onClick={openCreate} className={btnPrimaryCls}>
-              <IconPlus size={15} />
-              Crear el primer contacto
-            </button>
+            <Autorizado accion="crear">
+              <button onClick={openCreate} className={btnPrimaryCls}>
+                <IconPlus size={15} />
+                Crear el primer contacto
+              </button>
+            </Autorizado>
           )}
         </EmptyState>
       )}
@@ -256,20 +259,24 @@ export default function ContactosPage() {
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-1">
-                      <button
-                        onClick={() => openEdit(c)}
-                        title="Editar"
-                        className="rounded-md p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700"
-                      >
-                        <IconPencil size={15} />
-                      </button>
-                      <button
-                        onClick={() => setDeleteTarget(c)}
-                        title="Eliminar"
-                        className="rounded-md p-1.5 text-gray-400 transition hover:bg-red-50 hover:text-red-600"
-                      >
-                        <IconTrash size={15} />
-                      </button>
+                      <Autorizado accion="editar">
+                        <button
+                          onClick={() => openEdit(c)}
+                          title="Editar"
+                          className="rounded-md p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700"
+                        >
+                          <IconPencil size={15} />
+                        </button>
+                      </Autorizado>
+                      <Autorizado accion="borrar">
+                        <button
+                          onClick={() => setDeleteTarget(c)}
+                          title="Eliminar"
+                          className="rounded-md p-1.5 text-gray-400 transition hover:bg-red-50 hover:text-red-600"
+                        >
+                          <IconTrash size={15} />
+                        </button>
+                      </Autorizado>
                     </div>
                   </td>
                 </tr>
@@ -294,7 +301,7 @@ export default function ContactosPage() {
         title={`¿Eliminar el contacto "${deleteTarget?.legalName ?? ''}"?`}
         description="Podrás recuperarlo más adelante: es un borrado lógico."
         loading={deleteMutation.isPending}
-        onConfirm={() => deleteTarget && deleteMutation.mutate(deleteTarget.id)}
+        onConfirm={() => deleteTarget && deleteMutation.mutate(deleteTarget)}
         onCancel={() => setDeleteTarget(null)}
       />
     </div>

@@ -1,0 +1,218 @@
+import {
+  HttpException,
+  HttpStatus,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { and, desc, eq, SQL, sql } from 'drizzle-orm';
+import { auditChainHeads, AuditLogEntry, auditLog, Tx } from '@erp/db';
+import {
+  AuditAction,
+  AuditEntityType,
+  AuditLogDto,
+  AuditQuery,
+  auditQuerySchema,
+  AUDIT_HASH_VERSION,
+  normalizarPayloadAuditoria,
+} from '@erp/shared';
+import { getCorrelationId, getRequestContext } from '../common/request-context';
+import { DbService } from '../db/db.service';
+import { calcularHashAuditoria, sellarLegado } from './audit-chain';
+
+function toDto(row: AuditLogEntry): AuditLogDto {
+  return {
+    id: row.id,
+    occurredAt: row.occurredAt.toISOString(),
+    userId: row.userId ?? null,
+    companyId: row.companyId,
+    entityType: row.entityType,
+    entityId: row.entityId,
+    action: row.action as AuditAction,
+    oldData: row.oldData ?? null,
+    newData: row.newData ?? null,
+    meta: row.meta ?? null,
+    sequenceNumber: row.sequenceNumber,
+    previousHash: row.previousHash ?? null,
+    entryHash: row.entryHash ?? null,
+    correlationId: row.correlationId ?? null,
+  };
+}
+
+export interface EntradaAuditoria {
+  entityType: AuditEntityType | string;
+  entityId: string;
+  action: AuditAction;
+  oldData?: unknown;
+  newData?: unknown;
+  meta?: unknown;
+}
+
+/** `lock_timeout` vencido (SQLSTATE 55P03), directo o envuelto por drizzle (`cause`). */
+function esLockTimeout(err: unknown): boolean {
+  let actual: unknown = err;
+  for (let i = 0; i < 4 && actual; i++) {
+    if ((actual as { code?: string }).code === '55P03') return true;
+    actual = (actual as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
+@Injectable()
+export class AuditService {
+  constructor(private readonly dbs: DbService) {}
+
+  private get db() {
+    return this.dbs.db;
+  }
+
+  /**
+   * Registra uno o varios eventos de auditoría DENTRO de la transacción de
+   * negocio (`tx`), encadenados por hash a la cadena de la empresa.
+   *
+   * Reglas (ver «Módulo Auditoría»):
+   * - Llamar UNA sola vez por transacción y como ÚLTIMA operación: toma el
+   *   bloqueo de fila de `audit_chain_heads` hasta el commit y así no puede
+   *   participar en un ciclo de interbloqueo.
+   * - Sin try/catch: es fail-closed. Un fallo aborta la transacción de negocio.
+   * - Fuera de una petición HTTP (cron/worker) hay que pasar `opciones.companyId`.
+   */
+  async registrar(
+    tx: Tx,
+    entradas: EntradaAuditoria | EntradaAuditoria[],
+    opciones?: { companyId?: string; actorId?: string | null },
+  ): Promise<void> {
+    const lista = Array.isArray(entradas) ? entradas : [entradas];
+    if (lista.length === 0) return;
+
+    const ctx = getRequestContext();
+    const companyId = opciones?.companyId ?? ctx?.companyId;
+    if (!companyId) {
+      throw new UnauthorizedException({
+        code: 'COMPANY_CONTEXT_MISSING',
+        message:
+          'No hay empresa en el contexto: pasa opciones.companyId fuera de una petición HTTP',
+      });
+    }
+    const actorId =
+      opciones && 'actorId' in opciones
+        ? (opciones.actorId ?? null)
+        : (ctx?.userId ?? null);
+    const correlationId = getCorrelationId();
+
+    // Se normaliza antes de tocar la base: un dato inválido (p. ej. U+0000)
+    // falla sin haber bloqueado nada.
+    const preparadas = lista.map((e) => ({
+      e,
+      payload: normalizarPayloadAuditoria({
+        oldData: e.oldData,
+        newData: e.newData,
+        meta: e.meta,
+        correlationId,
+      }),
+    }));
+
+    let cabecera: { seq: number; hash: string | null };
+    try {
+      cabecera = await this.bloquearCabecera(tx, companyId);
+      if (cabecera.hash === null) {
+        await sellarLegado(tx, companyId);
+        cabecera = await this.bloquearCabecera(tx, companyId);
+      }
+    } catch (err) {
+      if (esLockTimeout(err)) {
+        throw new HttpException(
+          {
+            code: 'AUDIT_CHAIN_BUSY',
+            message:
+              'La cadena de auditoría está ocupada. Inténtalo de nuevo en unos segundos.',
+          },
+          HttpStatus.SERVICE_UNAVAILABLE,
+        );
+      }
+      throw err;
+    }
+
+    let seq = cabecera.seq;
+    let hashPrevio = cabecera.hash as string;
+    const filas: (typeof auditLog.$inferInsert)[] = [];
+    for (const { e, payload } of preparadas) {
+      seq += 1;
+      const occurredAt = new Date(); // precisión de milisegundos
+      const entryHash = calcularHashAuditoria({
+        companyId,
+        sequenceNumber: seq,
+        previousHash: hashPrevio,
+        actorId,
+        action: e.action,
+        entityType: e.entityType,
+        entityId: e.entityId,
+        ...payload,
+        occurredAt,
+      });
+      filas.push({
+        occurredAt,
+        userId: actorId,
+        companyId,
+        entityType: e.entityType,
+        entityId: e.entityId,
+        action: e.action,
+        oldData: payload.oldData,
+        newData: payload.newData,
+        meta: payload.meta,
+        sequenceNumber: seq,
+        previousHash: hashPrevio,
+        entryHash,
+        hashVersion: AUDIT_HASH_VERSION,
+        correlationId,
+      });
+      hashPrevio = entryHash;
+    }
+    const tamanoLote = 250;
+    for (let inicio = 0; inicio < filas.length; inicio += tamanoLote) {
+      await tx
+        .insert(auditLog)
+        .values(filas.slice(inicio, inicio + tamanoLote));
+    }
+  }
+
+  /** Crea la cabecera si falta y la bloquea (`FOR UPDATE`) con `lock_timeout`. */
+  private async bloquearCabecera(
+    tx: Tx,
+    companyId: string,
+  ): Promise<{ seq: number; hash: string | null }> {
+    await tx.execute(sql`SET LOCAL lock_timeout = '5s'`);
+    await tx
+      .insert(auditChainHeads)
+      .values({ companyId })
+      .onConflictDoNothing();
+    const [h] = await tx
+      .select()
+      .from(auditChainHeads)
+      .where(eq(auditChainHeads.companyId, companyId))
+      .for('update');
+    return { seq: h.lastSequenceNumber, hash: h.lastEntryHash };
+  }
+
+  async list(rawQuery: AuditQuery): Promise<AuditLogDto[]> {
+    const q = auditQuerySchema.parse(rawQuery);
+    const companyId = this.dbs.getCompanyId();
+    const filters: SQL[] = [eq(auditLog.companyId, companyId)];
+
+    if (q.entityType) filters.push(eq(auditLog.entityType, q.entityType));
+    if (q.entityId) filters.push(eq(auditLog.entityId, q.entityId));
+    if (q.userId) filters.push(eq(auditLog.userId, q.userId));
+    if (q.action) filters.push(eq(auditLog.action, q.action));
+    if (q.correlationId)
+      filters.push(eq(auditLog.correlationId, q.correlationId));
+
+    const rows = await this.db
+      .select()
+      .from(auditLog)
+      .where(and(...filters))
+      .orderBy(desc(auditLog.sequenceNumber))
+      .limit(q.limit)
+      .offset(q.offset);
+
+    return rows.map(toDto);
+  }
+}

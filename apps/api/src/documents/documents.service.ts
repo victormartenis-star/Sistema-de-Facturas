@@ -6,7 +6,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, desc, eq, ilike, isNull, SQL } from 'drizzle-orm';
+import { and, desc, eq, ilike, inArray, isNull, SQL } from 'drizzle-orm';
 import { Document, documents, projects } from '@erp/db';
 import {
   DOCUMENT_ACCEPTED_MIME_TYPES,
@@ -16,6 +16,7 @@ import {
   DocumentUpdateInput,
   DocumentUploadMeta,
   documentUpdateSchema,
+  isProjectAllowed,
 } from '@erp/shared';
 import { DbService } from '../db/db.service';
 import { StorageService } from './storage.service';
@@ -68,11 +69,18 @@ export class DocumentsService {
     docType?: DocType;
     projectId?: string;
   }): Promise<DocumentDto[]> {
-    const companyId = await this.dbs.getDefaultCompanyId();
+    const companyId = await this.dbs.getCompanyId();
+    const allowed = await this.dbs.getObrasAccesibles();
     const where: SQL[] = [
       eq(documents.companyId, companyId),
       isNull(documents.deletedAt),
     ];
+    if (allowed !== null) {
+      // Rol obra: solo documentos vinculados a sus obras (los sin obra
+      // asignada quedan fuera, igual que en `isProjectAllowed`).
+      if (allowed.length === 0) return [];
+      where.push(inArray(documents.projectId, allowed));
+    }
     if (filters.status) {
       where.push(eq(documents.status, filters.status));
     }
@@ -101,19 +109,23 @@ export class DocumentsService {
     file: UploadedDocumentFile,
     meta: DocumentUploadMeta,
   ): Promise<DocumentDto> {
-    const companyId = await this.dbs.getDefaultCompanyId();
+    const companyId = await this.dbs.getCompanyId();
 
     if (
       !(DOCUMENT_ACCEPTED_MIME_TYPES as readonly string[]).includes(
         file.mimetype,
       )
     ) {
-      throw new BadRequestException(
-        `Tipo de archivo no admitido (${file.mimetype}). Se aceptan PDF e imágenes JPG, PNG o WEBP.`,
-      );
+      throw new BadRequestException({
+        code: 'DOCUMENT_TYPE_NOT_ALLOWED',
+        message: `Tipo de archivo no admitido (${file.mimetype}). Se aceptan PDF e imágenes JPG, PNG o WEBP.`,
+      });
     }
     if (!file.buffer || file.buffer.length === 0) {
-      throw new BadRequestException('El archivo está vacío');
+      throw new BadRequestException({
+        code: 'FILE_EMPTY',
+        message: 'El archivo está vacío',
+      });
     }
     if (meta.projectId) {
       await this.ensureProject(companyId, meta.projectId);
@@ -132,9 +144,10 @@ export class DocumentsService {
       )
       .limit(1);
     if (duplicate) {
-      throw new ConflictException(
-        `Este archivo ya está en el sistema como "${duplicate.fileName}"`,
-      );
+      throw new ConflictException({
+        code: 'DOCUMENT_DUPLICATED',
+        message: `Este archivo ya está en el sistema como "${duplicate.fileName}"`,
+      });
     }
 
     const fileName = decodeOriginalName(file.originalname);
@@ -167,7 +180,10 @@ export class DocumentsService {
         'code' in err &&
         (err as { code?: string }).code === UNIQUE_VIOLATION
       ) {
-        throw new ConflictException('Este archivo ya está en el sistema');
+        throw new ConflictException({
+          code: 'DOCUMENT_DUPLICATED',
+          message: 'Este archivo ya está en el sistema',
+        });
       }
       throw err;
     }
@@ -177,7 +193,7 @@ export class DocumentsService {
     await this.find(id);
     const data = documentUpdateSchema.parse(input);
     if (data.projectId) {
-      const companyId = await this.dbs.getDefaultCompanyId();
+      const companyId = await this.dbs.getCompanyId();
       await this.ensureProject(companyId, data.projectId);
     }
     const [row] = await this.dbs.db
@@ -207,21 +223,39 @@ export class DocumentsService {
   ): Promise<{ document: Document; stream: ReadStream }> {
     const row = await this.find(id);
     if (!(await this.storage.exists(row.storageKey))) {
-      throw new NotFoundException(
-        'El archivo original no está disponible en el almacenamiento',
-      );
+      throw new NotFoundException({
+        code: 'ORIGINAL_FILE_MISSING',
+        message: 'El archivo original no está disponible en el almacenamiento',
+      });
     }
     return { document: row, stream: this.storage.read(row.storageKey) };
   }
 
   private async find(id: string): Promise<Document> {
+    const companyId = await this.dbs.getCompanyId();
     const [row] = await this.dbs.db
       .select()
       .from(documents)
-      .where(and(eq(documents.id, id), isNull(documents.deletedAt)))
+      .where(
+        and(
+          eq(documents.id, id),
+          eq(documents.companyId, companyId),
+          isNull(documents.deletedAt),
+        ),
+      )
       .limit(1);
     if (!row) {
-      throw new NotFoundException('Documento no encontrado');
+      throw new NotFoundException({
+        code: 'DOCUMENT_NOT_FOUND',
+        message: 'Documento no encontrado',
+      });
+    }
+    const allowed = await this.dbs.getObrasAccesibles();
+    if (allowed !== null && !isProjectAllowed(allowed, row.projectId)) {
+      throw new NotFoundException({
+        code: 'DOCUMENT_NOT_FOUND',
+        message: 'Documento no encontrado',
+      });
     }
     return row;
   }
@@ -242,7 +276,17 @@ export class DocumentsService {
       )
       .limit(1);
     if (!project) {
-      throw new BadRequestException('La obra indicada no existe');
+      throw new BadRequestException({
+        code: 'PROJECT_REFERENCE_INVALID',
+        message: 'La obra indicada no existe',
+      });
+    }
+    const allowed = await this.dbs.getObrasAccesibles();
+    if (allowed !== null && !allowed.includes(projectId)) {
+      throw new BadRequestException({
+        code: 'PROJECT_ACCESS_DENIED',
+        message: 'No tienes acceso a esa obra',
+      });
     }
   }
 }

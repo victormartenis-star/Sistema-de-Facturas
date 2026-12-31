@@ -1,0 +1,1 @@
+ALTER TABLE "liquidity_settings" ADD COLUMN "include_credit_interest" boolean DEFAULT true NOT NULL;

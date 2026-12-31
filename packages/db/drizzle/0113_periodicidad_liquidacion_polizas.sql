@@ -1,0 +1,2 @@
+ALTER TABLE "credit_lines" ADD COLUMN "interest_settlement_frequency" varchar(10) DEFAULT 'mensual' NOT NULL;--> statement-breakpoint
+ALTER TABLE "credit_lines" ADD CONSTRAINT "credit_lines_periodicidad" CHECK ("credit_lines"."interest_settlement_frequency" IN ('mensual', 'trimestral', 'semestral', 'anual'));

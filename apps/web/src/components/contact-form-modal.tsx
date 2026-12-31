@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { crearGuardaEnvio } from '@/lib/envio-unico';
 import {
   CONTACT_KINDS,
   CONTACT_KIND_LABELS,
@@ -17,6 +18,8 @@ export interface ContactFormValues {
   email: string | null;
   phone: string | null;
   iban: string | null;
+  sepaMandateRef: string | null;
+  sepaMandateDate: string | null;
   paymentTermsDays: number;
   defaultCategoryId: string | null;
 }
@@ -40,6 +43,8 @@ interface FormState {
   email: string;
   phone: string;
   iban: string;
+  sepaMandateRef: string;
+  sepaMandateDate: string;
   paymentTermsDays: string;
   defaultCategoryId: string;
 }
@@ -52,6 +57,8 @@ const EMPTY: FormState = {
   email: '',
   phone: '',
   iban: '',
+  sepaMandateRef: '',
+  sepaMandateDate: '',
   paymentTermsDays: '30',
   defaultCategoryId: '',
 };
@@ -79,12 +86,20 @@ export function ContactFormModal({
             email: contact.email ?? '',
             phone: contact.phone ?? '',
             iban: contact.iban ?? '',
+            sepaMandateRef: contact.sepaMandateRef ?? '',
+            sepaMandateDate: contact.sepaMandateDate ?? '',
             paymentTermsDays: contact.paymentTermsDays.toString(),
             defaultCategoryId: contact.defaultCategoryId ?? '',
           }
         : EMPTY,
     );
   }, [open, contact]);
+
+  // Guarda de doble envío: se libera al terminar la mutación (éxito o error).
+  const [guarda] = useState(crearGuardaEnvio);
+  useEffect(() => {
+    if (!saving) guarda.liberar();
+  }, [saving, guarda]);
 
   if (!open) return null;
 
@@ -97,6 +112,7 @@ export function ContactFormModal({
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving || !guarda.intentar()) return;
     onSave({
       kind: form.kind,
       legalName: form.legalName,
@@ -105,6 +121,8 @@ export function ContactFormModal({
       email: form.email || null,
       phone: form.phone || null,
       iban: form.iban || null,
+      sepaMandateRef: form.sepaMandateRef || null,
+      sepaMandateDate: form.sepaMandateDate || null,
       paymentTermsDays: Number(form.paymentTermsDays),
       defaultCategoryId: form.defaultCategoryId || null,
     });
@@ -121,10 +139,13 @@ export function ContactFormModal({
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="contact-modal-title"
         className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="mb-4 text-lg font-semibold">
+        <h2 id="contact-modal-title" className="mb-4 text-lg font-semibold">
           {contact ? 'Editar contacto' : 'Nuevo contacto'}
         </h2>
 
@@ -188,7 +209,9 @@ export function ContactFormModal({
                 value={form.taxId}
                 onChange={(e) => set('taxId')(e.target.value)}
               />
-              {errorFor('taxId') && <p className={errCls}>{errorFor('taxId')}</p>}
+              {errorFor('taxId') && (
+                <p className={errCls}>{errorFor('taxId')}</p>
+              )}
             </div>
           </div>
 
@@ -204,7 +227,9 @@ export function ContactFormModal({
                 value={form.email}
                 onChange={(e) => set('email')(e.target.value)}
               />
-              {errorFor('email') && <p className={errCls}>{errorFor('email')}</p>}
+              {errorFor('email') && (
+                <p className={errCls}>{errorFor('email')}</p>
+              )}
             </div>
             <div>
               <label className={labelCls} htmlFor="phone">
@@ -231,6 +256,37 @@ export function ContactFormModal({
               onChange={(e) => set('iban')(e.target.value)}
             />
             {errorFor('iban') && <p className={errCls}>{errorFor('iban')}</p>}
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label className={labelCls} htmlFor="sepaMandateRef">
+                Mandato SEPA (adeudos)
+              </label>
+              <input
+                id="sepaMandateRef"
+                className={inputCls}
+                placeholder="MND-0001"
+                maxLength={35}
+                value={form.sepaMandateRef}
+                onChange={(e) => set('sepaMandateRef')(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className={labelCls} htmlFor="sepaMandateDate">
+                Firma del mandato
+              </label>
+              <input
+                id="sepaMandateDate"
+                type="date"
+                className={inputCls}
+                value={form.sepaMandateDate}
+                onChange={(e) => set('sepaMandateDate')(e.target.value)}
+              />
+              {errorFor('sepaMandateDate') && (
+                <p className={errCls}>{errorFor('sepaMandateDate')}</p>
+              )}
+            </div>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -286,7 +342,7 @@ export function ContactFormModal({
             <button
               type="submit"
               disabled={saving}
-              className="rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-600 disabled:opacity-50"
+              className="rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-800 disabled:opacity-50"
             >
               {saving
                 ? 'Guardando…'

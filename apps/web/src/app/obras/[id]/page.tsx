@@ -1,9 +1,20 @@
 'use client';
 
+import { hoyMadrid } from '@erp/shared';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import type { CertificationDto, PhaseDto } from '@erp/shared';
 import {
   ApiError,
@@ -14,10 +25,20 @@ import {
   phasesApi,
   projectsApi,
 } from '@/lib/api';
+import { useClaveIntento } from '@/lib/clave-intento';
+import { Autorizado } from '@/components/autorizado';
 import { StatusBadge } from '@/components/status-badge';
 import { ConfirmDialog } from '@/components/confirm-dialog';
-import { useToast } from '@/components/toast';
+import { CostControlDashboard } from '@/components/cost-control-dashboard';
+import { EdtEnObra } from '@/components/subcontratas-edt';
 import {
+  PlanificacionObra,
+  planificacionObraQueryKey,
+} from '@/components/planificacion-obra';
+import { useAvisarError, useToast } from '@/components/toast';
+import {
+  IconChart,
+  IconCube,
   IconPencil,
   IconPlus,
   IconReceipt,
@@ -48,18 +69,28 @@ function PhaseModal({
   phase: PhaseDto | null;
   saving: boolean;
   error: Error | null;
-  onSave: (v: { code: string; name: string; budgetAmount: number | null }) => void;
+  onSave: (v: {
+    code: string;
+    name: string;
+    budgetAmount: number | null;
+    plannedStartDate: string | null;
+    plannedEndDate: string | null;
+  }) => void;
   onClose: () => void;
 }) {
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [budget, setBudget] = useState('');
+  const [plannedStartDate, setPlannedStartDate] = useState('');
+  const [plannedEndDate, setPlannedEndDate] = useState('');
 
   useEffect(() => {
     if (!open) return;
     setCode(phase?.code ?? '');
     setName(phase?.name ?? '');
     setBudget(phase?.budgetAmount?.toString() ?? '');
+    setPlannedStartDate(phase?.plannedStartDate ?? '');
+    setPlannedEndDate(phase?.plannedEndDate ?? '');
   }, [open, phase]);
 
   return (
@@ -77,6 +108,8 @@ function PhaseModal({
             name,
             budgetAmount:
               budget === '' ? null : Number(budget.replace(',', '.')),
+            plannedStartDate: plannedStartDate || null,
+            plannedEndDate: plannedEndDate || null,
           });
         }}
       >
@@ -112,6 +145,36 @@ function PhaseModal({
             onChange={(e) => setBudget(e.target.value)}
           />
         </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label className={labelCls} htmlFor="fase-inicio-planificado">
+              Inicio planificado
+            </label>
+            <input
+              id="fase-inicio-planificado"
+              type="date"
+              className={fieldCls}
+              value={plannedStartDate}
+              onChange={(e) => setPlannedStartDate(e.target.value)}
+            />
+          </div>
+          <div>
+            <label className={labelCls} htmlFor="fase-fin-planificado">
+              Fin planificado
+            </label>
+            <input
+              id="fase-fin-planificado"
+              type="date"
+              className={fieldCls}
+              value={plannedEndDate}
+              onChange={(e) => setPlannedEndDate(e.target.value)}
+            />
+          </div>
+        </div>
+        <p className="text-xs text-gray-400">
+          Con las dos fechas puestas, esta partida aporta a la curva de avance
+          planificada del control de costes.
+        </p>
         {error && (
           <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
             {error.message}
@@ -169,7 +232,7 @@ function NewCertModal({
 
   useEffect(() => {
     if (!open) return;
-    setCertDate(new Date().toISOString().slice(0, 10));
+    setCertDate(hoyMadrid());
     setPct('');
     setRetention(defaultRetention.toString());
     setNotes('');
@@ -241,7 +304,8 @@ function NewCertModal({
           Ya certificado: {prevPct.toFixed(2)} % · {formatEur(prevCumulative)}.
           {preview !== null && (
             <span className="mt-0.5 block font-medium text-gray-800">
-              Importe de este periodo: {formatEur(Math.round(preview * 100) / 100)}
+              Importe de este periodo:{' '}
+              {formatEur(Math.round(preview * 100) / 100)}
             </span>
           )}
         </div>
@@ -309,7 +373,7 @@ function InvoiceCertModal({
     if (!open) return;
     setContactId('');
     setNumber('');
-    setIssueDate(new Date().toISOString().slice(0, 10));
+    setIssueDate(hoyMadrid());
     setDueDate('');
     setIsp(true);
     setReleaseDate('');
@@ -444,6 +508,7 @@ export default function ObraDetallePage() {
   const { id } = useParams<{ id: string }>();
   const qc = useQueryClient();
   const toast = useToast();
+  const avisarError = useAvisarError();
 
   const projectQuery = useQuery({
     queryKey: ['project', id],
@@ -472,13 +537,21 @@ export default function ObraDetallePage() {
   const [deleteCert, setDeleteCert] = useState<CertificationDto | null>(null);
 
   const invalidate = () => {
+    qc.invalidateQueries({ queryKey: planificacionObraQueryKey(id) });
     qc.invalidateQueries({ queryKey: ['phases', id] });
     qc.invalidateQueries({ queryKey: ['deviation', id] });
     qc.invalidateQueries({ queryKey: ['certifications', id] });
+    qc.invalidateQueries({ queryKey: ['economics'] });
   };
 
   const savePhase = useMutation({
-    mutationFn: (v: { code: string; name: string; budgetAmount: number | null }) =>
+    mutationFn: (v: {
+      code: string;
+      name: string;
+      budgetAmount: number | null;
+      plannedStartDate: string | null;
+      plannedEndDate: string | null;
+    }) =>
       editingPhase
         ? phasesApi.update(editingPhase.id, v)
         : phasesApi.create(id, v),
@@ -503,14 +576,16 @@ export default function ObraDetallePage() {
     },
   });
 
+  const claveCert = useClaveIntento(certModalOpen);
   const createCert = useMutation({
     mutationFn: (v: {
       certDate: string;
       cumulativePct: number;
       retentionPct: number | null;
       notes: string | null;
-    }) => certificationsApi.create({ projectId: id, ...v }),
+    }) => certificationsApi.create({ projectId: id, ...v }, claveCert.actual()),
     onSuccess: () => {
+      claveCert.renovar();
       toast('Certificación creada');
       invalidate();
       setCertModalOpen(false);
@@ -534,14 +609,15 @@ export default function ObraDetallePage() {
   });
 
   const removeCert = useMutation({
-    mutationFn: (certId: string) => certificationsApi.remove(certId),
+    mutationFn: (cert: CertificationDto) =>
+      certificationsApi.remove(cert.id, cert.version),
     onSuccess: () => {
       toast('Certificación eliminada');
       invalidate();
       setDeleteCert(null);
     },
     onError: (e) => {
-      toast(errText(e), 'error');
+      avisarError(e, invalidate);
       setDeleteCert(null);
     },
   });
@@ -577,6 +653,18 @@ export default function ObraDetallePage() {
         <div className="mt-1 flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-bold tracking-tight">{project.name}</h1>
           <StatusBadge status={project.status} />
+          <Link
+            href={`/obras/${project.id}/dashboard`}
+            className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-600 transition hover:bg-gray-100"
+          >
+            <IconChart size={14} /> Dashboard ejecutivo
+          </Link>
+          <Link
+            href={`/obras/${project.id}/bim`}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-600 transition hover:bg-gray-100"
+          >
+            <IconCube size={14} /> Visor BIM
+          </Link>
         </div>
         <p className="mt-1 text-sm text-gray-500">
           <span className="font-mono">{project.code}</span>
@@ -592,18 +680,109 @@ export default function ObraDetallePage() {
           <h2 className="text-sm font-semibold">
             Partidas y desvío presupuestario
           </h2>
-          <button
-            onClick={() => {
-              setEditingPhase(null);
-              savePhase.reset();
-              setPhaseModalOpen(true);
-            }}
-            className={btnPrimaryCls}
-          >
-            <IconPlus size={14} />
-            Nueva partida
-          </button>
+          <Autorizado accion="crear" recurso="partida">
+            <button
+              onClick={() => {
+                setEditingPhase(null);
+                savePhase.reset();
+                setPhaseModalOpen(true);
+              }}
+              className={btnPrimaryCls}
+            >
+              <IconPlus size={14} />
+              Nueva partida
+            </button>
+          </Autorizado>
         </div>
+
+        {/* Gráfico de desvío (solo si hay filas con presupuesto) */}
+        {(deviation?.rows ?? []).filter((r) => r.budget > 0 || r.actual > 0)
+          .length > 0 && (
+          <div className="mb-5">
+            <ResponsiveContainer
+              width="100%"
+              height={Math.max(160, (deviation?.rows.length ?? 0) * 36 + 40)}
+            >
+              <BarChart
+                layout="vertical"
+                data={(deviation?.rows ?? [])
+                  .filter((r) => r.budget > 0 || r.actual > 0)
+                  .map((r) => ({
+                    name:
+                      r.name.length > 22 ? r.name.slice(0, 20) + '…' : r.name,
+                    Presupuesto: r.budget,
+                    Real: r.actual,
+                    over: r.deviation > 0,
+                  }))}
+                margin={{ top: 0, right: 16, left: 0, bottom: 0 }}
+              >
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  horizontal={false}
+                  stroke="#f0f0f0"
+                />
+                <XAxis
+                  type="number"
+                  tickFormatter={(v: number) =>
+                    v >= 1000 ? `${(v / 1000).toFixed(0)}k` : `${v}`
+                  }
+                  tick={{ fontSize: 10, fill: '#9ca3af' }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <YAxis
+                  type="category"
+                  dataKey="name"
+                  tick={{ fontSize: 10, fill: '#6b7280' }}
+                  axisLine={false}
+                  tickLine={false}
+                  width={110}
+                />
+                <Tooltip
+                  formatter={(v, name) => [
+                    formatEur(Number(v ?? 0)),
+                    String(name),
+                  ]}
+                  contentStyle={{
+                    fontSize: 11,
+                    borderRadius: 8,
+                    border: '1px solid #e5e7eb',
+                  }}
+                />
+                <Bar
+                  dataKey="Presupuesto"
+                  fill="#d1fae5"
+                  radius={[0, 3, 3, 0]}
+                  maxBarSize={14}
+                />
+                <Bar dataKey="Real" radius={[0, 3, 3, 0]} maxBarSize={14}>
+                  {(deviation?.rows ?? [])
+                    .filter((r) => r.budget > 0 || r.actual > 0)
+                    .map((r, i) => (
+                      <Cell
+                        key={i}
+                        fill={r.deviation > 0 ? '#fca5a5' : '#6ee7b7'}
+                      />
+                    ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+            <div className="mt-1 flex items-center gap-4 text-xs text-gray-400">
+              <span className="flex items-center gap-1">
+                <span className="inline-block h-2 w-4 rounded-sm bg-emerald-100" />
+                Presupuesto
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="inline-block h-2 w-4 rounded-sm bg-emerald-300" />
+                Gasto (ok)
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="inline-block h-2 w-4 rounded-sm bg-red-300" />
+                Gasto (sobrecoste)
+              </span>
+            </div>
+          </div>
+        )}
 
         {phases.length === 0 && !deviation?.rows.length ? (
           <p className="py-6 text-center text-sm text-gray-500">
@@ -653,7 +832,11 @@ export default function ObraDetallePage() {
                       <td className="px-3 py-2.5">
                         <div className="h-2 overflow-hidden rounded-full bg-gray-100">
                           <div
-                            className={over ? 'h-full bg-red-500' : 'h-full bg-emerald-500'}
+                            className={
+                              over
+                                ? 'h-full bg-red-500'
+                                : 'h-full bg-emerald-500'
+                            }
                             style={{ width: `${Math.round(ratio * 100)}%` }}
                           />
                         </div>
@@ -675,24 +858,28 @@ export default function ObraDetallePage() {
                       <td className="px-3 py-2.5">
                         {phase && (
                           <div className="flex items-center justify-end gap-1">
-                            <button
-                              onClick={() => {
-                                setEditingPhase(phase);
-                                savePhase.reset();
-                                setPhaseModalOpen(true);
-                              }}
-                              title="Editar"
-                              className="rounded-md p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
-                            >
-                              <IconPencil size={14} />
-                            </button>
-                            <button
-                              onClick={() => setDeletePhase(phase)}
-                              title="Eliminar"
-                              className="rounded-md p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600"
-                            >
-                              <IconTrash size={14} />
-                            </button>
+                            <Autorizado accion="editar" recurso="partida">
+                              <button
+                                onClick={() => {
+                                  setEditingPhase(phase);
+                                  savePhase.reset();
+                                  setPhaseModalOpen(true);
+                                }}
+                                title="Editar"
+                                className="rounded-md p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                              >
+                                <IconPencil size={14} />
+                              </button>
+                            </Autorizado>
+                            <Autorizado accion="borrar" recurso="partida">
+                              <button
+                                onClick={() => setDeletePhase(phase)}
+                                title="Eliminar"
+                                className="rounded-md p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600"
+                              >
+                                <IconTrash size={14} />
+                              </button>
+                            </Autorizado>
                           </div>
                         )}
                       </td>
@@ -736,16 +923,18 @@ export default function ObraDetallePage() {
           <h2 className="text-sm font-semibold">
             Certificaciones (facturación a origen)
           </h2>
-          <button
-            onClick={() => {
-              createCert.reset();
-              setCertModalOpen(true);
-            }}
-            className={btnPrimaryCls}
-          >
-            <IconPlus size={14} />
-            Nueva certificación
-          </button>
+          <Autorizado accion="crear" recurso="certificacion">
+            <button
+              onClick={() => {
+                createCert.reset();
+                setCertModalOpen(true);
+              }}
+              className={btnPrimaryCls}
+            >
+              <IconPlus size={14} />
+              Nueva certificación
+            </button>
+          </Autorizado>
         </div>
 
         {certs.length === 0 ? (
@@ -811,23 +1000,30 @@ export default function ObraDetallePage() {
                       <div className="flex items-center justify-end gap-1 whitespace-nowrap">
                         {c.status === 'borrador' && (
                           <>
-                            <button
-                              onClick={() => {
-                                invoiceCert.reset();
-                                setInvoicingCert(c);
-                              }}
-                              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-amber-600 hover:bg-amber-50"
+                            <Autorizado
+                              accion="cambiarEstado"
+                              recurso="certificacion"
                             >
-                              <IconReceipt size={13} />
-                              Facturar
-                            </button>
-                            <button
-                              onClick={() => setDeleteCert(c)}
-                              title="Eliminar"
-                              className="rounded-md p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600"
-                            >
-                              <IconTrash size={14} />
-                            </button>
+                              <button
+                                onClick={() => {
+                                  invoiceCert.reset();
+                                  setInvoicingCert(c);
+                                }}
+                                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-amber-600 hover:bg-amber-50"
+                              >
+                                <IconReceipt size={13} />
+                                Facturar
+                              </button>
+                            </Autorizado>
+                            <Autorizado accion="borrar" recurso="certificacion">
+                              <button
+                                onClick={() => setDeleteCert(c)}
+                                title="Eliminar"
+                                className="rounded-md p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600"
+                              >
+                                <IconTrash size={14} />
+                              </button>
+                            </Autorizado>
                           </>
                         )}
                       </div>
@@ -838,6 +1034,19 @@ export default function ObraDetallePage() {
             </table>
           </div>
         )}
+      </section>
+
+      <PlanificacionObra key={id} obraId={id} gestionar />
+      <EdtEnObra key={`edt-${id}`} obraId={id} />
+
+      {/* Control de costes en tiempo real (Fase 10): BAC/AC/EV, margen, CPI,
+          EAC y alertas de sobrecoste por partida — ver
+          CostControlDashboard. */}
+      <section className="mt-8">
+        <h2 className="mb-3 text-sm font-semibold">
+          Control de costes en tiempo real
+        </h2>
+        <CostControlDashboard projectId={id} />
       </section>
 
       {/* Modales */}
@@ -884,7 +1093,7 @@ export default function ObraDetallePage() {
         title={`¿Eliminar la certificación nº ${deleteCert?.seq ?? ''}?`}
         description="Solo se puede eliminar la última certificación y en borrador."
         loading={removeCert.isPending}
-        onConfirm={() => deleteCert && removeCert.mutate(deleteCert.id)}
+        onConfirm={() => deleteCert && removeCert.mutate(deleteCert)}
         onCancel={() => setDeleteCert(null)}
       />
     </div>

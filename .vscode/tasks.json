@@ -1,0 +1,175 @@
+{
+  // Tareas de erp-dintel. Ejecutar con Ctrl+Shift+P → "Tasks: Run Task".
+  // Ctrl+Shift+B lanza la tarea de compilación por defecto (paquetes compartidos).
+  "version": "2.0.0",
+  "options": {
+    "cwd": "${workspaceFolder}"
+  },
+  "tasks": [
+    // ---------- Compilación ----------
+    {
+      "label": "Compilar paquetes (shared + db)",
+      "type": "shell",
+      "command": "npm run build:packages",
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": "$tsc"
+    },
+    {
+      "label": "API: compilar",
+      "type": "shell",
+      "command": "npm run build -w @erp/api",
+      "dependsOn": "Compilar paquetes (shared + db)",
+      "group": "build",
+      "problemMatcher": "$tsc"
+    },
+    {
+      "label": "MCP: compilar",
+      "type": "shell",
+      "command": "npm run build -w @erp/mcp",
+      "dependsOn": "Compilar paquetes (shared + db)",
+      "group": "build",
+      "problemMatcher": "$tsc"
+    },
+
+    // ---------- Servidores de desarrollo ----------
+    {
+      "label": "API: dev (puerto 3001)",
+      "type": "shell",
+      "command": "npm run dev:api",
+      "isBackground": true,
+      "presentation": { "panel": "dedicated", "group": "servidores" },
+      "problemMatcher": {
+        "owner": "typescript",
+        "fileLocation": ["relative", "${workspaceFolder}/apps/api"],
+        "pattern": {
+          "regexp": "^(?:\\[\\d\\]\\s*)?(.*?)\\((\\d+),(\\d+)\\):\\s+(error|warning)\\s+(TS\\d+)\\s*:\\s*(.*)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "severity": 4,
+          "code": 5,
+          "message": 6
+        },
+        "background": {
+          "activeBegins": true,
+          "beginsPattern": "File change detected|Starting compilation",
+          "endsPattern": "API escuchando|Watching for file changes"
+        }
+      }
+    },
+    {
+      "label": "Web: dev (puerto 3000)",
+      "type": "shell",
+      "command": "npm run dev:web",
+      "isBackground": true,
+      "presentation": { "panel": "dedicated", "group": "servidores" },
+      "problemMatcher": {
+        "owner": "nextjs",
+        "pattern": { "regexp": "^__nunca__$" },
+        "background": {
+          "activeBegins": true,
+          "beginsPattern": "next dev|Starting",
+          "endsPattern": "Ready in|Local:"
+        }
+      }
+    },
+    {
+      "label": "API + Web: dev",
+      "dependsOn": ["API: dev (puerto 3001)", "Web: dev (puerto 3000)"],
+      "dependsOrder": "parallel",
+      "problemMatcher": []
+    },
+
+    // ---------- Calidad estática ----------
+    {
+      "label": "Typecheck (todo el monorepo)",
+      "type": "shell",
+      "command": "npm run typecheck",
+      "group": "test",
+      "problemMatcher": "$tsc"
+    },
+    {
+      "label": "Lint",
+      "type": "shell",
+      "command": "npm run lint",
+      "group": "test",
+      "problemMatcher": "$eslint-stylish"
+    },
+    {
+      "label": "Format: comprobar",
+      "type": "shell",
+      "command": "npm run format:check",
+      "group": "test",
+      "problemMatcher": []
+    },
+
+    // ---------- Tests ----------
+    {
+      "label": "Tests unitarios (shared + web + mcp)",
+      "type": "shell",
+      "command": "npm run test",
+      "group": { "kind": "test", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Tests integración API (jest, erp_test)",
+      "detail": "Un solo worker: comparte la BD erp_test. No lanzar a la vez desde otro worktree.",
+      "type": "shell",
+      "command": "npm run test:integration",
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "Tests integración API: archivo actual",
+      "detail": "Abre un *.e2e-spec.ts de apps/api antes de lanzarla.",
+      "type": "shell",
+      "command": "npx jest -c jest-e2e.config.js --runInBand \"${fileBasenameNoExtension}\"",
+      "options": { "cwd": "${workspaceFolder}/apps/api" },
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "E2E Playwright",
+      "type": "shell",
+      "command": "npm run e2e",
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "E2E Playwright: modo UI",
+      "type": "shell",
+      "command": "npm run e2e:ui",
+      "isBackground": true,
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "Verify completo (pesado)",
+      "detail": "build + typecheck + lint + format + unitarios + integración. Mejor por tandas en 16 GB.",
+      "type": "shell",
+      "command": "npm run verify",
+      "group": "test",
+      "problemMatcher": ["$tsc", "$eslint-stylish"]
+    },
+
+    // ---------- Base de datos ----------
+    {
+      "label": "DB: generar migración (drizzle)",
+      "type": "shell",
+      "command": "npm run db:generate",
+      "problemMatcher": []
+    },
+    {
+      "label": "DB: aplicar migraciones",
+      "type": "shell",
+      "command": "npm run db:migrate",
+      "problemMatcher": []
+    },
+    {
+      "label": "DB: seed",
+      "type": "shell",
+      "command": "npm run db:seed",
+      "problemMatcher": []
+    }
+  ]
+}

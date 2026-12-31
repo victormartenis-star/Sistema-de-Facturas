@@ -1,5 +1,20 @@
-import { Injectable, OnModuleDestroy } from '@nestjs/common';
-import { closeDb, companies, Db, getDb } from '@erp/db';
+import {
+  Injectable,
+  OnModuleDestroy,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { desc, eq, isNull } from 'drizzle-orm';
+import {
+  closeDb,
+  companies,
+  Db,
+  type DbOrTx,
+  getDb,
+  userProjectAccess,
+  users,
+} from '@erp/db';
+import { ROLES_RESTRINGIDOS_POR_OBRA, tieneRol } from '@erp/shared';
+import { getRequestContext } from '../common/request-context';
 
 @Injectable()
 export class DbService implements OnModuleDestroy {
@@ -10,13 +25,104 @@ export class DbService implements OnModuleDestroy {
   }
 
   /**
-   * MVP monoempresa: todas las operaciones cuelgan de la única empresa
-   * existente (creada por el seed). Cuando llegue la autenticación, el
-   * company_id vendrá del usuario autenticado.
+   * `company_id` del usuario autenticado en la petición actual, publicado por
+   * `RequestContextInterceptor` a partir del JWT que valida `JwtAuthGuard`.
+   * Úsala en cualquier servicio detrás de un endpoint protegido.
+   */
+  getCompanyId(): string {
+    const ctx = getRequestContext();
+    if (!ctx) {
+      throw new UnauthorizedException({
+        code: 'NO_AUTHENTICATED_USER',
+        message: 'No hay usuario autenticado en el contexto de la petición',
+      });
+    }
+    return ctx.companyId;
+  }
+
+  /**
+   * Devuelve el contexto completo de la petición actual.
+   * Lanza 401 si no hay usuario autenticado.
+   */
+  getContext() {
+    const ctx = getRequestContext();
+    if (!ctx) {
+      throw new UnauthorizedException({
+        code: 'NO_AUTHENTICATED_USER',
+        message: 'No hay usuario autenticado en el contexto de la petición',
+      });
+    }
+    return ctx;
+  }
+
+  /**
+   * Para los roles `obra` y `cliente` (Fase 14, portal de clientes de solo
+   * lectura), devuelve los projectIds a los que el usuario tiene acceso
+   * explícito. Para los demás roles devuelve `null` (sin restricción).
+   *
+   * Uso en servicios:
+   * ```ts
+   * const allowed = await this.dbs.getObrasAccesibles();
+   * if (allowed !== null) {
+   *   filters.push(inArray(table.projectId, allowed));
+   * }
+   * ```
+   */
+  async getObrasAccesibles(db?: DbOrTx): Promise<string[] | null> {
+    const ctx = this.getContext();
+    if (!tieneRol(ctx.role, ROLES_RESTRINGIDOS_POR_OBRA)) return null;
+    const rows = await (db ?? this.db)
+      .select({ projectId: userProjectAccess.projectId })
+      .from(userProjectAccess)
+      .where(eq(userProjectAccess.userId, ctx.userId));
+    return rows.map((r) => r.projectId);
+  }
+
+  /**
+   * Para el rol `subcontrata` (Fase 14, portal de subcontratas), el
+   * contacto que representa el usuario autenticado. Lanza si el usuario no
+   * tiene un contacto asignado (alta a medias) — sin contacto el portal no
+   * tiene nada que mostrar.
+   */
+  async getContactId(): Promise<string> {
+    const ctx = this.getContext();
+    const [row] = await this.db
+      .select({ contactId: users.contactId })
+      .from(users)
+      .where(eq(users.id, ctx.userId))
+      .limit(1);
+    if (!row?.contactId) {
+      throw new UnauthorizedException({
+        code: 'PORTAL_USER_WITHOUT_SUBCONTRACT',
+        message: 'Este usuario de portal no tiene una subcontrata asignada',
+      });
+    }
+    return row.contactId;
+  }
+
+  /**
+   * Bootstrap monoempresa: la única empresa existente (creada por el seed).
+   * Solo para lo que ocurre *antes* de tener un usuario autenticado (alta de
+   * la primera cuenta) o fuera de una petición HTTP (worker de OCR). El resto
+   * del código usa `getCompanyId()`.
    */
   async getDefaultCompanyId(): Promise<string> {
     if (this.defaultCompanyId) return this.defaultCompanyId;
-    const [company] = await this.db.select().from(companies).limit(1);
+    // `orderBy` importa aunque hoy solo exista una empresa "real": sin él,
+    // SQL no garantiza qué fila devuelve un `LIMIT 1` sin filtro — y en los
+    // tests de integración, donde `companies` se deja fuera del `TRUNCATE`
+    // entre ficheros (ver `resetTestDb()`), una tabla con varias filas
+    // acumuladas hacía que esta consulta devolviera de forma no
+    // determinista la empresa de OTRO fichero de test, no la que este
+    // proceso acababa de crear. `desc(createdAt)`: la última creada gana.
+    // Las sociedades dadas de alta desde Group Reporting (con
+    // `created_by_company_id`) nunca reciben registros públicos.
+    const [company] = await this.db
+      .select()
+      .from(companies)
+      .where(isNull(companies.createdByCompanyId))
+      .orderBy(desc(companies.createdAt))
+      .limit(1);
     if (!company) {
       throw new Error(
         'No hay ninguna empresa en la base de datos. Ejecuta: npm run db:seed',

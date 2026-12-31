@@ -14,6 +14,7 @@ import {
   ExtractionValidateInput,
   extractionValidateSchema,
 } from '@erp/shared';
+import { Idempotente } from '../common/idempotencia/idempotente.decorator';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { ExtractionService } from './extraction.service';
 import { ValidationService } from './validation.service';
@@ -45,6 +46,7 @@ export class OcrController {
 
   /** Relanza la lectura del documento (tras un error o para reintentar). */
   @Post('documents/:id/extraer')
+  @Idempotente()
   @HttpCode(202)
   async reprocess(@Param('id', ParseUUIDPipe) id: string) {
     await this.validation.reprocess(id);
@@ -52,6 +54,7 @@ export class OcrController {
   }
 
   @Post('validacion/:id/validar')
+  @Idempotente()
   validate(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(extractionValidateSchema))
@@ -61,6 +64,7 @@ export class OcrController {
   }
 
   @Post('validacion/:id/rechazar')
+  @Idempotente()
   @HttpCode(204)
   async reject(@Param('id', ParseUUIDPipe) id: string) {
     await this.validation.reject(id);

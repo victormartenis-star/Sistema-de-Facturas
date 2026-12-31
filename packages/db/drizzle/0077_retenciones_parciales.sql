@@ -1,0 +1,4 @@
+ALTER TABLE "retention_release_lines" ADD COLUMN "source_milestone_id" uuid;--> statement-breakpoint
+ALTER TABLE "retention_release_lines" ADD CONSTRAINT "retention_release_lines_source_milestone_id_payment_milestones_id_fk" FOREIGN KEY ("source_milestone_id") REFERENCES "public"."payment_milestones"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "retention_release_lines_company_source_idx" ON "retention_release_lines" USING btree ("company_id","source_milestone_id") WHERE source_milestone_id IS NOT NULL;--> statement-breakpoint
+ALTER TABLE "retention_release_lines" ADD CONSTRAINT "retention_release_lines_origen" CHECK ("retention_release_lines"."source_milestone_id" IS NULL OR "retention_release_lines"."source_milestone_id" <> "retention_release_lines"."milestone_id");

@@ -3,12 +3,31 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
+  Bar,
+  CartesianGrid,
+  ComposedChart,
+  Legend,
+  Line,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import {
   MILESTONE_KIND_LABELS,
+  PAYMENT_INSTRUMENTS,
+  PAYMENT_INSTRUMENT_LABELS,
+  SETTLEMENT_STATE_LABELS,
+  hoyMadrid,
   type CashflowGrouping,
   type MilestoneDto,
+  type PaymentInstrument,
 } from '@erp/shared';
 import { formatDate, formatEur, treasuryApi } from '@/lib/api';
+import { JustificacionSodDialog } from '@/components/justificacion-sod-dialog';
 import { useToast } from '@/components/toast';
+import { pideJustificacionSod } from '@/lib/api-error';
+import { Autorizado } from '@/components/autorizado';
 import {
   IconAlertTriangle,
   IconCheck,
@@ -17,13 +36,36 @@ import {
   IconWallet,
 } from '@/components/icons';
 import { ErrorBanner, PageHeader, selectCls } from '@/components/ui';
+import { BankAccountsPanel } from './bank-accounts-panel';
+import { CrossedMaturitiesPanel } from './crossed-maturities-panel';
+import { IlliquidityPanel } from './illiquidity-panel';
+import { LiquidacionesModal } from './liquidaciones-modal';
+
+// ─── Tooltip personalizado del gráfico ────────────────────────────────────────
+function CashflowTooltip({
+  active,
+  payload,
+  label,
+}: {
+  active?: boolean;
+  payload?: Array<{ name: string; value: number; color: string }>;
+  label?: string;
+}) {
+  if (!active || !payload?.length) return null;
+  return (
+    <div className="rounded-xl border border-gray-200 bg-white p-3 shadow-lg text-xs">
+      <p className="mb-2 font-semibold text-gray-700">{label}</p>
+      {payload.map((p) => (
+        <p key={p.name} style={{ color: p.color }} className="tabular-nums">
+          {p.name}: {formatEur(p.value)}
+        </p>
+      ))}
+    </div>
+  );
+}
 
 const errText = (e: unknown) =>
   e instanceof Error ? e.message : 'Error inesperado';
-
-function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}
 
 export default function TesoreriaPage() {
   const qc = useQueryClient();
@@ -42,23 +84,37 @@ export default function TesoreriaPage() {
     queryFn: () =>
       treasuryApi.milestones({
         direction: direction || undefined,
-        status: milestoneStatus || undefined,
+        // «En parte» no es un status persistido: es el estado de liquidación derivado.
+        status:
+          milestoneStatus && milestoneStatus !== 'parcial'
+            ? milestoneStatus
+            : undefined,
+        liquidacion: milestoneStatus === 'parcial' ? 'parcial' : undefined,
       }),
   });
+  const [detalle, setDetalle] = useState<MilestoneDto | null>(null);
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ['cashflow'] });
     qc.invalidateQueries({ queryKey: ['milestones'] });
     qc.invalidateQueries({ queryKey: ['invoices'] });
+    qc.invalidateQueries({ queryKey: ['crossed-maturities'] });
   };
 
+  /** Factura o vencimiento cuyo pago pide justificación (SoD). */
+  const [porJustificar, setPorJustificar] = useState<string | null>(null);
   const payMutation = useMutation({
-    mutationFn: (id: string) => treasuryApi.pay(id),
+    mutationFn: (p: { id: string; justificacionSod?: string }) =>
+      treasuryApi.pay(p.id, p.justificacionSod),
     onSuccess: () => {
       toast('Vencimiento liquidado');
+      setPorJustificar(null);
       invalidate();
     },
-    onError: (e) => toast(errText(e), 'error'),
+    onError: (e, p) =>
+      pideJustificacionSod(e)
+        ? setPorJustificar(p.id)
+        : toast(errText(e), 'error'),
   });
 
   const reopenMutation = useMutation({
@@ -70,18 +126,30 @@ export default function TesoreriaPage() {
     onError: (e) => toast(errText(e), 'error'),
   });
 
+  const instrumentMutation = useMutation({
+    mutationFn: ({
+      id,
+      paymentInstrument,
+    }: {
+      id: string;
+      paymentInstrument: PaymentInstrument;
+    }) => treasuryApi.setPaymentInstrument(id, { paymentInstrument }),
+    onSuccess: () => invalidate(),
+    onError: (e) => toast(errText(e), 'error'),
+  });
+
   const report = cashflowQuery.data;
   const milestones = milestonesQuery.data ?? [];
-  const maxFlow = report
-    ? Math.max(1, ...report.buckets.map((b) => Math.max(b.cobros, b.pagos)))
-    : 1;
   const overdue = milestones.filter(
-    (m) => m.status === 'previsto' && m.dueDate < todayIso(),
+    (m) => m.status === 'previsto' && m.dueDate < hoyMadrid(),
   );
 
   return (
     <div className="animate-fade-in-up">
-      <PageHeader title="Tesorería" subtitle="Previsión de caja a 90 días y calendario de vencimientos" />
+      <PageHeader
+        title="Tesorería"
+        subtitle="Previsión de caja a 90 días y calendario de vencimientos"
+      />
 
       {cashflowQuery.isError && (
         <ErrorBanner message={errText(cashflowQuery.error)} />
@@ -170,6 +238,14 @@ export default function TesoreriaPage() {
             </div>
           </div>
 
+          {/* Proyección de iliquidez 30/60/90 y cuentas bancarias */}
+          <div className="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <IlliquidityPanel />
+            <BankAccountsPanel />
+          </div>
+
+          <CrossedMaturitiesPanel />
+
           {/* Gráfico de flujo de caja */}
           <section className="mt-6 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
             <div className="mb-4 flex items-center justify-between">
@@ -194,65 +270,61 @@ export default function TesoreriaPage() {
               </div>
             </div>
 
-            <div className="overflow-x-auto pb-2">
-              <div className="flex min-w-full items-end gap-3">
-                {report.buckets.map((b) => (
-                  <div
-                    key={b.periodStart}
-                    className={`flex min-w-16 flex-1 flex-col items-center rounded-lg p-2 ${
-                      b.tension ? 'bg-red-50' : ''
-                    }`}
-                    title={`${b.label}: +${b.cobros.toFixed(2)} € / −${b.pagos.toFixed(2)} € · saldo ${b.saldoAcumulado.toFixed(2)} €`}
-                  >
-                    <div className="flex h-32 items-end gap-1">
-                      <div
-                        className="w-4 rounded-t bg-emerald-500"
-                        style={{
-                          height: `${Math.round((b.cobros / maxFlow) * 100)}%`,
-                          minHeight: b.cobros > 0 ? '3px' : '0',
-                        }}
-                      />
-                      <div
-                        className="w-4 rounded-t bg-red-400"
-                        style={{
-                          height: `${Math.round((b.pagos / maxFlow) * 100)}%`,
-                          minHeight: b.pagos > 0 ? '3px' : '0',
-                        }}
-                      />
-                    </div>
-                    <p className="mt-2 text-[10px] font-medium text-gray-500">
-                      {b.label}
-                    </p>
-                    <p
-                      className={`text-[10px] font-semibold tabular-nums ${
-                        b.saldoAcumulado < 0
-                          ? 'text-red-600'
-                          : 'text-gray-700'
-                      }`}
-                    >
-                      {formatEur(b.saldoAcumulado)}
-                    </p>
-                    {b.tension && (
-                      <IconAlertTriangle size={11} className="mt-0.5 text-red-500" />
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div className="mt-2 flex items-center gap-4 text-xs text-gray-500">
-              <span className="flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" />
-                Cobros
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-sm bg-red-400" />
-                Pagos
-              </span>
-              <span className="flex items-center gap-1.5">
-                <IconAlertTriangle size={11} className="text-red-500" />
-                Tensión de caja (saldo acumulado negativo)
-              </span>
-            </div>
+            <ResponsiveContainer width="100%" height={280}>
+              <ComposedChart
+                data={report.buckets.map((b) => ({
+                  label: b.label,
+                  Cobros: b.cobros,
+                  Pagos: b.pagos,
+                  'Saldo acum.': b.saldoAcumulado,
+                  tension: b.tension,
+                }))}
+                margin={{ top: 4, right: 16, left: 0, bottom: 0 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+                <XAxis
+                  dataKey="label"
+                  tick={{ fontSize: 10, fill: '#9ca3af' }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <YAxis
+                  tickFormatter={(v: number) =>
+                    v >= 1000 ? `${(v / 1000).toFixed(0)}k€` : `${v}€`
+                  }
+                  tick={{ fontSize: 10, fill: '#9ca3af' }}
+                  axisLine={false}
+                  tickLine={false}
+                  width={52}
+                />
+                <Tooltip content={<CashflowTooltip />} />
+                <Legend
+                  iconType="square"
+                  iconSize={10}
+                  wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }}
+                />
+                <Bar
+                  dataKey="Cobros"
+                  fill="#10b981"
+                  radius={[3, 3, 0, 0]}
+                  maxBarSize={40}
+                />
+                <Bar
+                  dataKey="Pagos"
+                  fill="#f87171"
+                  radius={[3, 3, 0, 0]}
+                  maxBarSize={40}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="Saldo acum."
+                  stroke="#f59e0b"
+                  strokeWidth={2}
+                  dot={false}
+                  strokeDasharray="4 2"
+                />
+              </ComposedChart>
+            </ResponsiveContainer>
           </section>
         </>
       )}
@@ -282,6 +354,7 @@ export default function TesoreriaPage() {
               onChange={(e) => setMilestoneStatus(e.target.value)}
             >
               <option value="previsto">Previstos</option>
+              <option value="parcial">Cobrados o pagados en parte</option>
               <option value="pagado">Liquidados</option>
               <option value="">Todos</option>
             </select>
@@ -305,14 +378,21 @@ export default function TesoreriaPage() {
                   <th className="px-3 py-2 font-medium">Factura</th>
                   <th className="px-3 py-2 font-medium">Contacto</th>
                   <th className="px-3 py-2 font-medium">Tipo</th>
+                  <th className="px-3 py-2 font-medium">Instrumento</th>
                   <th className="px-3 py-2 text-right font-medium">Importe</th>
+                  <th className="px-3 py-2 text-right font-medium">
+                    Liquidado
+                  </th>
+                  <th className="px-3 py-2 text-right font-medium">
+                    Pendiente
+                  </th>
                   <th className="px-3 py-2" />
                 </tr>
               </thead>
               <tbody>
                 {milestones.map((m: MilestoneDto) => {
                   const vencido =
-                    m.status === 'previsto' && m.dueDate < todayIso();
+                    m.status === 'previsto' && m.dueDate < hoyMadrid();
                   return (
                     <tr
                       key={m.id}
@@ -343,6 +423,34 @@ export default function TesoreriaPage() {
                             ? 'Cobro'
                             : 'Pago'}
                       </td>
+                      <td className="px-3 py-2.5">
+                        <Autorizado
+                          accion="editar"
+                          alternativa={
+                            <span className="text-xs text-gray-600">
+                              {PAYMENT_INSTRUMENT_LABELS[m.paymentInstrument]}
+                            </span>
+                          }
+                        >
+                          <select
+                            className="rounded-md border border-gray-200 bg-transparent px-1.5 py-1 text-xs text-gray-600"
+                            value={m.paymentInstrument}
+                            onChange={(e) =>
+                              instrumentMutation.mutate({
+                                id: m.id,
+                                paymentInstrument: e.target
+                                  .value as PaymentInstrument,
+                              })
+                            }
+                          >
+                            {PAYMENT_INSTRUMENTS.map((pi) => (
+                              <option key={pi} value={pi}>
+                                {PAYMENT_INSTRUMENT_LABELS[pi]}
+                              </option>
+                            ))}
+                          </select>
+                        </Autorizado>
+                      </td>
                       <td
                         className={`px-3 py-2.5 text-right font-medium tabular-nums ${
                           m.direction === 'cobro'
@@ -353,23 +461,50 @@ export default function TesoreriaPage() {
                         {m.direction === 'cobro' ? '+' : '−'}
                         {formatEur(m.amount)}
                       </td>
-                      <td className="px-3 py-2.5 text-right">
-                        {m.status === 'previsto' ? (
-                          <button
-                            onClick={() => payMutation.mutate(m.id)}
-                            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-emerald-600 hover:bg-emerald-50"
-                          >
-                            <IconCheck size={13} />
-                            Liquidar
-                          </button>
-                        ) : (
-                          <button
-                            onClick={() => reopenMutation.mutate(m.id)}
-                            className="rounded-md px-2 py-1 text-xs font-medium text-gray-500 hover:bg-gray-100"
-                          >
-                            Reabrir
-                          </button>
+                      <td className="px-3 py-2.5 text-right text-gray-600 tabular-nums">
+                        {m.settledAmount ? formatEur(m.settledAmount) : '—'}
+                      </td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">
+                        <span className="font-medium">
+                          {formatEur(m.pendingAmount)}
+                        </span>
+                        {m.settlementState === 'parcial' && (
+                          <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">
+                            {SETTLEMENT_STATE_LABELS.parcial}
+                          </span>
                         )}
+                      </td>
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                        <button
+                          onClick={() => setDetalle(m)}
+                          className="rounded-md px-2 py-1 text-xs font-medium text-amber-700 hover:bg-amber-50"
+                        >
+                          {m.direction === 'cobro' ? 'Cobros' : 'Pagos'}
+                        </button>
+                        <Autorizado accion="cambiarEstado">
+                          {m.status === 'previsto' ? (
+                            <button
+                              onClick={() => payMutation.mutate({ id: m.id })}
+                              disabled={payMutation.isPending}
+                              title="Liquida todo el saldo pendiente con fecha de hoy"
+                              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-emerald-600 hover:bg-emerald-50 disabled:opacity-50"
+                            >
+                              <IconCheck size={13} />
+                              {m.settlementState === 'parcial'
+                                ? 'Liquidar resto'
+                                : 'Liquidar'}
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => reopenMutation.mutate(m.id)}
+                              disabled={reopenMutation.isPending}
+                              title="Anula todas las liquidaciones del vencimiento"
+                              className="rounded-md px-2 py-1 text-xs font-medium text-gray-500 hover:bg-gray-100 disabled:opacity-50"
+                            >
+                              Reabrir
+                            </button>
+                          )}
+                        </Autorizado>
                       </td>
                     </tr>
                   );
@@ -379,6 +514,19 @@ export default function TesoreriaPage() {
           </div>
         )}
       </section>
+      <JustificacionSodDialog
+        open={porJustificar !== null}
+        loading={payMutation.isPending}
+        onConfirm={(justificacionSod) =>
+          porJustificar &&
+          payMutation.mutate({ id: porJustificar, justificacionSod })
+        }
+        onCancel={() => setPorJustificar(null)}
+      />
+      <LiquidacionesModal
+        vencimiento={detalle}
+        onClose={() => setDetalle(null)}
+      />
     </div>
   );
 }

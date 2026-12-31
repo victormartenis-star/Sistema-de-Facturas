@@ -4,9 +4,6 @@ import {
   OnApplicationBootstrap,
   OnModuleDestroy,
 } from '@nestjs/common';
-import { and, asc, eq, isNull } from 'drizzle-orm';
-import { Document, documents } from '@erp/db';
-import { DbService } from '../db/db.service';
 import { ExtractionService } from './extraction.service';
 
 const DEFAULT_INTERVAL_MS = 10_000;
@@ -24,10 +21,7 @@ export class OcrWorker implements OnApplicationBootstrap, OnModuleDestroy {
   private timer: NodeJS.Timeout | null = null;
   private running = false;
 
-  constructor(
-    private readonly dbs: DbService,
-    private readonly extraction: ExtractionService,
-  ) {}
+  constructor(private readonly extraction: ExtractionService) {}
 
   onApplicationBootstrap(): void {
     if (!this.extraction.enabled) {
@@ -50,27 +44,25 @@ export class OcrWorker implements OnApplicationBootstrap, OnModuleDestroy {
     if (this.timer) clearInterval(this.timer);
   }
 
-  /** Procesa un documento pendiente; ignora los errores (ya quedan en estado `error`). */
+  /**
+   * Procesa un documento pendiente; ignora los errores (ya quedan en estado
+   * `error`). El reclamo es atómico en base de datos
+   * (`ExtractionService.reclamarSiguiente`), así que varias réplicas pueden
+   * ejecutar `tick()` a la vez sin leer dos veces el mismo original;
+   * `running` solo evita solapar ticks dentro de este proceso. El
+   * `companyId` sale de la fila reclamada y viaja explícito por todo el
+   * procesamiento: el worker no tiene contexto HTTP ni usa la empresa por
+   * defecto.
+   */
   async tick(): Promise<void> {
     if (this.running) return;
     this.running = true;
     try {
-      const next = await this.claimNext();
-      if (next) await this.extraction.extract(next);
+      await this.extraction.procesarSiguiente();
     } catch {
-      // extract() ya ha registrado el fallo y marcado el documento
+      // procesar() ya ha registrado el fallo y marcado el documento
     } finally {
       this.running = false;
     }
-  }
-
-  private async claimNext(): Promise<Document | undefined> {
-    const [row] = await this.dbs.db
-      .select()
-      .from(documents)
-      .where(and(eq(documents.status, 'subido'), isNull(documents.deletedAt)))
-      .orderBy(asc(documents.createdAt))
-      .limit(1);
-    return row;
   }
 }

@@ -200,6 +200,15 @@ export const IconInbox = (p: IconProps) => (
   </Base>
 );
 
+export const IconClipboard = (p: IconProps) => (
+  <Base {...p}>
+    <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+    <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+    <path d="M9 12h6" />
+    <path d="M9 16h6" />
+  </Base>
+);
+
 export const IconLock = (p: IconProps) => (
   <Base {...p}>
     <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
@@ -241,10 +250,110 @@ export const IconSparkles = (p: IconProps) => (
   </Base>
 );
 
+export const IconCalculator = (p: IconProps) => (
+  <Base {...p}>
+    <rect x="4" y="2" width="16" height="20" rx="2" />
+    <line x1="8" y1="6" x2="16" y2="6" />
+    <circle cx="8" cy="10" r="0.5" fill="currentColor" />
+    <circle cx="12" cy="10" r="0.5" fill="currentColor" />
+    <circle cx="16" cy="10" r="0.5" fill="currentColor" />
+    <circle cx="8" cy="14" r="0.5" fill="currentColor" />
+    <circle cx="12" cy="14" r="0.5" fill="currentColor" />
+    <circle cx="8" cy="18" r="0.5" fill="currentColor" />
+    <circle cx="12" cy="18" r="0.5" fill="currentColor" />
+    <line x1="16" y1="14" x2="16" y2="18" />
+  </Base>
+);
 export const IconExternalLink = (p: IconProps) => (
   <Base {...p}>
     <path d="M15 3h6v6" />
     <path d="M10 14 21 3" />
     <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+  </Base>
+);
+export const IconShield = (p: IconProps) => (
+  <Base {...p}>
+    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+  </Base>
+);
+export const IconBell = (p: IconProps) => (
+  <Base {...p}>
+    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+    <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+  </Base>
+);
+export const IconTruck = (p: IconProps) => (
+  <Base {...p}>
+    <path d="M14 18V6a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h1" />
+    <path d="M14 9h4l3 3v5a1 1 0 0 1-1 1h-1" />
+    <circle cx="7" cy="18" r="2" />
+    <circle cx="17" cy="18" r="2" />
+  </Base>
+);
+export const IconWrench = (p: IconProps) => (
+  <Base {...p}>
+    <path d="M14.7 6.3a4 4 0 0 0-5.6 5.6L3 18l3 3 6.1-6.1a4 4 0 0 0 5.6-5.6l-3.1 3.1-2-2Z" />
+  </Base>
+);
+export const IconCube = (p: IconProps) => (
+  <Base {...p}>
+    <path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z" />
+    <path d="M3 7l9 5 9-5" />
+    <path d="M12 12v10" />
+  </Base>
+);
+export const IconPercent = (p: IconProps) => (
+  <Base {...p}>
+    <line x1="19" y1="5" x2="5" y2="19" />
+    <circle cx="6.5" cy="6.5" r="2.5" />
+    <circle cx="17.5" cy="17.5" r="2.5" />
+  </Base>
+);
+export const IconCamera = (p: IconProps) => (
+  <Base {...p}>
+    <path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" />
+    <circle cx="12" cy="14" r="3.5" />
+  </Base>
+);
+export const IconMapPin = (p: IconProps) => (
+  <Base {...p}>
+    <path d="M12 21s7-6.5 7-12a7 7 0 1 0-14 0c0 5.5 7 12 7 12Z" />
+    <circle cx="12" cy="9" r="2.5" />
+  </Base>
+);
+export const IconClock = (p: IconProps) => (
+  <Base {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 7v5l3 3" />
+  </Base>
+);
+export const IconLeaf = (p: IconProps) => (
+  <Base {...p}>
+    <path d="M11 20A7 7 0 0 1 4 13c0-6 8-11 16-11 0 8-5 16-11 16-1.3 0-2.5-.3-3.5-.8" />
+    <path d="M4 21c4-4 9-6 15-16" />
+  </Base>
+);
+export const IconHome = (p: IconProps) => (
+  <Base {...p}>
+    <path d="m3 11 9-8 9 8" />
+    <path d="M5 10v10h14V10" />
+    <path d="M9 20v-6h6v6" />
+  </Base>
+);
+export const IconKey = (p: IconProps) => (
+  <Base {...p}>
+    <circle cx="8" cy="15" r="4" />
+    <path d="m10.5 12.5 8.5-8.5" />
+    <path d="m16 7 3 3" />
+    <path d="m14 9 2 2" />
+  </Base>
+);
+export const IconGavel = (p: IconProps) => (
+  <Base {...p}>
+    <path d="m14 13-8.5 8.5a1.5 1.5 0 0 1-2-2L12 11" />
+    <path d="m16 16 6-6" />
+    <path d="m8 8 6-6" />
+    <path d="m9 7 8 8" />
+    <path d="m21 3-3 3" />
   </Base>
 );

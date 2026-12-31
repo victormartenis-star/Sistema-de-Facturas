@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { crearGuardaEnvio } from '@/lib/envio-unico';
 import {
   PROJECT_STATUSES,
   PROJECT_STATUS_LABELS,
@@ -79,6 +80,13 @@ export function ProjectFormModal({
     );
   }, [open, project]);
 
+  // Guarda de doble envío: se libera cuando la mutación termina (éxito o error).
+  // Los hooks van ANTES del `return null` de `!open` (regla de hooks).
+  const [guarda] = useState(crearGuardaEnvio);
+  useEffect(() => {
+    if (!saving) guarda.liberar();
+  }, [saving, guarda]);
+
   if (!open) return null;
 
   const fieldErrors = error instanceof ApiError ? error.fieldErrors : [];
@@ -90,6 +98,7 @@ export function ProjectFormModal({
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving || !guarda.intentar()) return;
     onSave({
       code: form.code,
       name: form.name,
@@ -116,10 +125,13 @@ export function ProjectFormModal({
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="project-modal-title"
         className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="mb-4 text-lg font-semibold">
+        <h2 id="project-modal-title" className="mb-4 text-lg font-semibold">
           {project ? 'Editar obra' : 'Nueva obra'}
         </h2>
 
@@ -266,9 +278,13 @@ export function ProjectFormModal({
             <button
               type="submit"
               disabled={saving}
-              className="rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-600 disabled:opacity-50"
+              className="rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-800 disabled:opacity-50"
             >
-              {saving ? 'Guardando…' : project ? 'Guardar cambios' : 'Crear obra'}
+              {saving
+                ? 'Guardando…'
+                : project
+                  ? 'Guardar cambios'
+                  : 'Crear obra'}
             </button>
           </div>
         </form>

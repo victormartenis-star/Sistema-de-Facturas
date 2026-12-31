@@ -15,6 +15,7 @@ import {
   phaseCreateSchema,
   phaseUpdateSchema,
 } from '@erp/shared';
+import { Idempotente } from '../common/idempotencia/idempotente.decorator';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { PhasesService } from './phases.service';
 
@@ -28,6 +29,7 @@ export class PhasesController {
   }
 
   @Post('projects/:projectId/phases')
+  @Idempotente()
   create(
     @Param('projectId', ParseUUIDPipe) projectId: string,
     @Body(new ZodValidationPipe(phaseCreateSchema)) body: PhaseCreateInput,
@@ -42,6 +44,7 @@ export class PhasesController {
   }
 
   @Patch('phases/:id')
+  @Idempotente()
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(phaseUpdateSchema)) body: PhaseUpdateInput,
@@ -50,6 +53,7 @@ export class PhasesController {
   }
 
   @Delete('phases/:id')
+  @Idempotente()
   @HttpCode(204)
   async remove(@Param('id', ParseUUIDPipe) id: string) {
     await this.service.remove(id);

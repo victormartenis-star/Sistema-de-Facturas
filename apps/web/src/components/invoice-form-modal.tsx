@@ -2,21 +2,29 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
+import { crearGuardaEnvio } from '@/lib/envio-unico';
 import {
   ISP_LEGEND,
+  sumarImportes,
   type CategoryDto,
+  type CentroCosteDto,
   type InvoiceCreateInput,
   type InvoiceDto,
   type InvoiceKind,
   type ProjectDto,
+  hoyMadrid,
 } from '@erp/shared';
 import {
   ApiError,
   contactsApi,
+  controlAnaliticoApi,
   deliveryNotesApi,
   formatEur,
   phasesApi,
 } from '@/lib/api';
+import { esConflictoVersion } from '@/lib/api-error';
+import { totalesPrevios } from '@/lib/importes';
+import { AvisoConflicto } from '@/components/aviso-conflicto';
 import { IconCheck, IconPlus, IconTrash, IconX } from './icons';
 import { Modal, btnPrimaryCls, fieldCls, labelCls } from './ui';
 
@@ -27,6 +35,10 @@ interface LineState {
   projectId: string;
   phaseId: string;
   categoryId: string;
+  /** Centro de coste de una compra sin obra (Fase 19). */
+  costCenterId: string;
+  /** Reparto multi-centro por porcentaje (Fase 24); null = centro único. */
+  reparto: { centroId: string; pct: string }[] | null;
 }
 
 const EMPTY_LINE: LineState = {
@@ -36,15 +48,20 @@ const EMPTY_LINE: LineState = {
   projectId: '',
   phaseId: '',
   categoryId: '',
+  costCenterId: '',
+  reparto: null,
 };
 
 const num = (s: string) => Number(s.replace(',', '.')) || 0;
-const round2 = (n: number) => Math.round(n * 100) / 100;
+
+const importe = (v: number | undefined) =>
+  v === undefined ? '—' : formatEur(v);
 
 function LineRow({
   line,
   projects,
   categories,
+  costCenters,
   canRemove,
   onChange,
   onRemove,
@@ -52,6 +69,8 @@ function LineRow({
   line: LineState;
   projects: ProjectDto[];
   categories: CategoryDto[];
+  /** Centros activos; vacío = sin selector (ventas o sin acceso). */
+  costCenters: CentroCosteDto[];
   canRemove: boolean;
   onChange: (patch: Partial<LineState>) => void;
   onRemove: () => void;
@@ -104,7 +123,12 @@ function LineRow({
           className={fieldCls}
           value={line.projectId}
           onChange={(e) =>
-            onChange({ projectId: e.target.value, phaseId: '' })
+            // Una línea va a obra o a centro de coste, nunca a ambos.
+            onChange({
+              projectId: e.target.value,
+              phaseId: '',
+              ...(e.target.value && { costCenterId: '', reparto: null }),
+            })
           }
         >
           <option value="">Sin obra (gasto general)</option>
@@ -140,6 +164,114 @@ function LineRow({
           ))}
         </select>
       </div>
+      {costCenters.length > 0 && line.projectId === '' && (
+        <div className="space-y-2">
+          {line.reparto === null ? (
+            <select
+              className={fieldCls}
+              value={line.costCenterId}
+              aria-label="Centro de coste"
+              onChange={(e) => onChange({ costCenterId: e.target.value })}
+            >
+              <option value="">
+                Sin centro de coste (el de la cuenta, si la tiene asignada)
+              </option>
+              {costCenters.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.codigo} · {c.nombre}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <div className="space-y-1 rounded-lg bg-violet-50/50 p-2">
+              {line.reparto.map((x, k) => (
+                <div key={k} className="flex gap-2">
+                  <select
+                    className={`${fieldCls} flex-1`}
+                    required
+                    aria-label={`Centro ${k + 1} del reparto`}
+                    value={x.centroId}
+                    onChange={(e) =>
+                      onChange({
+                        reparto: line.reparto!.map((y, j) =>
+                          j === k ? { ...y, centroId: e.target.value } : y,
+                        ),
+                      })
+                    }
+                  >
+                    <option value="">Centro</option>
+                    {costCenters.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.codigo} · {c.nombre}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    className={`${fieldCls} w-24 text-right`}
+                    inputMode="decimal"
+                    placeholder="%"
+                    required
+                    aria-label={`Porcentaje ${k + 1} del reparto`}
+                    value={x.pct}
+                    onChange={(e) =>
+                      onChange({
+                        reparto: line.reparto!.map((y, j) =>
+                          j === k ? { ...y, pct: e.target.value } : y,
+                        ),
+                      })
+                    }
+                  />
+                  {line.reparto!.length > 2 && (
+                    <button
+                      type="button"
+                      className="text-xs text-red-700 hover:underline"
+                      onClick={() =>
+                        onChange({
+                          reparto: line.reparto!.filter((_, j) => j !== k),
+                        })
+                      }
+                    >
+                      Quitar
+                    </button>
+                  )}
+                </div>
+              ))}
+              <button
+                type="button"
+                className="text-xs text-gray-700 hover:underline"
+                onClick={() =>
+                  onChange({
+                    reparto: [...line.reparto!, { centroId: '', pct: '' }],
+                  })
+                }
+              >
+                Añadir centro
+              </button>
+            </div>
+          )}
+          <button
+            type="button"
+            className="text-xs font-medium text-violet-700 hover:underline"
+            onClick={() =>
+              onChange(
+                line.reparto === null
+                  ? {
+                      costCenterId: '',
+                      reparto: [
+                        { centroId: '', pct: '' },
+                        { centroId: '', pct: '' },
+                      ],
+                    }
+                  : { reparto: null },
+              )
+            }
+          >
+            {line.reparto === null
+              ? 'Repartir entre varios centros (%)'
+              : 'Volver a un único centro'}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -154,6 +286,8 @@ interface Props {
   saving: boolean;
   error: ApiError | Error | null;
   onSave: (values: InvoiceCreateInput) => void;
+  /** Vuelve a cargar la factura y su versión tras un conflicto 409. */
+  onReload?: () => Promise<unknown> | void;
   onClose: () => void;
 }
 
@@ -166,6 +300,7 @@ export function InvoiceFormModal({
   saving,
   error,
   onSave,
+  onReload,
   onClose,
 }: Props) {
   const [contactId, setContactId] = useState('');
@@ -185,6 +320,16 @@ export function InvoiceFormModal({
     enabled: open,
     staleTime: 60_000,
   });
+  // Centros de coste (solo compras; sin acceso al control analítico, sin selector).
+  const centrosQuery = useQuery({
+    queryKey: ['control-analitico', 'centros'],
+    queryFn: controlAnaliticoApi.centros,
+    enabled: open && kind === 'compra',
+    retry: false,
+    staleTime: 60_000,
+  });
+  const costCenters =
+    kind === 'compra' ? (centrosQuery.data ?? []).filter((c) => c.activo) : [];
   const contactOptions = (contactsQuery.data ?? []).filter((c) =>
     kind === 'compra'
       ? c.kind === 'proveedor' || c.kind === 'ambos'
@@ -236,13 +381,20 @@ export function InvoiceFormModal({
           projectId: l.projectId ?? '',
           phaseId: l.phaseId ?? '',
           categoryId: l.categoryId ?? '',
+          costCenterId: l.costCenterId ?? '',
+          reparto: l.reparto?.length
+            ? l.reparto.map((r) => ({
+                centroId: r.costCenterId,
+                pct: r.pct === null ? '' : String(r.pct),
+              }))
+            : null,
         })),
       );
       setSelectedNotes(invoice.deliveryNotes.map((n) => n.id));
     } else {
       setContactId('');
       setNumber('');
-      setIssueDate(new Date().toISOString().slice(0, 10));
+      setIssueDate(hoyMadrid());
       setDueDate('');
       setIsp(false);
       setRetentionPct('0');
@@ -253,29 +405,40 @@ export function InvoiceFormModal({
     }
   }, [open, invoice]);
 
-  const base = round2(lines.reduce((s, l) => s + num(l.baseAmount), 0));
-  const vat = isp
-    ? 0
-    : round2(
-        lines.reduce((s, l) => s + (num(l.baseAmount) * num(l.vatPct)) / 100, 0),
-      );
-  const total = round2(base + vat);
-  const retention = round2((base * num(retentionPct)) / 100);
+  // Mismo cálculo que la API (céntimos, cuota por tipo de IVA): la vista
+  // previa no puede descuadrar 0,01 € con lo que se guarda.
+  const previa = totalesPrevios(
+    lines.map((l) => ({
+      baseAmount: num(l.baseAmount),
+      vatPct: num(l.vatPct),
+    })),
+    isp,
+    num(retentionPct),
+  );
 
-  const notesTotal = round2(
+  const notesTotal = sumarImportes(
     availableNotes
       .filter((n) => selectedNotes.includes(n.id))
-      .reduce((s, n) => s + n.amount, 0),
+      .map((n) => n.amount),
   );
-  const matched = Math.abs(notesTotal - base) <= 0.01;
+  const descuadre = previa && sumarImportes([notesTotal, -previa.baseAmount]);
+  const matched = descuadre !== null && Math.abs(descuadre) <= 0.01;
 
   const toggleNote = (id: string) =>
     setSelectedNotes((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
     );
 
+  // Guarda de doble envío: se libera cuando la mutación termina (éxito o error).
+  const [guarda] = useState(crearGuardaEnvio);
+  useEffect(() => {
+    if (!saving) guarda.liberar();
+  }, [saving, guarda]);
+
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    // Doble clic: el segundo llega antes de que `saving` deshabilite el botón.
+    if (saving || !guarda.intentar()) return;
     onSave({
       kind,
       contactId,
@@ -293,6 +456,19 @@ export function InvoiceFormModal({
         projectId: l.projectId || null,
         phaseId: l.phaseId || null,
         categoryId: l.categoryId || null,
+        ...(kind === 'compra' &&
+          !l.projectId &&
+          !l.reparto &&
+          l.costCenterId && { costCenterId: l.costCenterId }),
+        // Reparto multi-centro (Fase 24): la API cuadra al céntimo.
+        ...(kind === 'compra' &&
+          !l.projectId &&
+          l.reparto && {
+            reparto: l.reparto.map((x) => ({
+              costCenterId: x.centroId,
+              pct: num(x.pct),
+            })),
+          }),
       })),
       deliveryNoteIds: kind === 'compra' ? selectedNotes : [],
     });
@@ -391,15 +567,14 @@ export function InvoiceFormModal({
                 line={line}
                 projects={projects}
                 categories={categories}
+                costCenters={costCenters}
                 canRemove={lines.length > 1}
                 onChange={(patch) =>
                   setLines((ls) =>
                     ls.map((l, j) => (j === i ? { ...l, ...patch } : l)),
                   )
                 }
-                onRemove={() =>
-                  setLines((ls) => ls.filter((_, j) => j !== i))
-                }
+                onRemove={() => setLines((ls) => ls.filter((_, j) => j !== i))}
               />
             ))}
           </div>
@@ -493,10 +668,11 @@ export function InvoiceFormModal({
                 >
                   {matched ? <IconCheck size={14} /> : <IconX size={14} />}
                   Albaranes: {formatEur(notesTotal)} · Base factura:{' '}
-                  {formatEur(base)}
+                  {importe(previa?.baseAmount)}
                   {matched
                     ? ' — cuadra'
-                    : ` — descuadre de ${formatEur(round2(notesTotal - base))}`}
+                    : descuadre !== null &&
+                      ` — descuadre de ${formatEur(descuadre)}`}
                 </div>
               </>
             )}
@@ -514,29 +690,41 @@ export function InvoiceFormModal({
         </div>
 
         {/* Totales */}
+        {previa === null && (
+          <p role="alert" className="text-sm text-red-600">
+            Algún importe supera el máximo admitido (999.999.999.999,99 €).
+          </p>
+        )}
         <div className="grid grid-cols-2 gap-2 rounded-xl bg-gray-50 px-4 py-3 text-sm sm:grid-cols-5">
           <div>
             <p className="text-xs text-gray-500">Base</p>
-            <p className="font-semibold tabular-nums">{formatEur(base)}</p>
+            <p className="font-semibold tabular-nums">
+              {importe(previa?.baseAmount)}
+            </p>
           </div>
           <div>
             <p className="text-xs text-gray-500">IVA {isp ? '(ISP)' : ''}</p>
-            <p className="font-semibold tabular-nums">{formatEur(vat)}</p>
+            <p className="font-semibold tabular-nums">
+              {importe(previa?.vatAmount)}
+            </p>
           </div>
           <div>
             <p className="text-xs text-gray-500">Total</p>
-            <p className="font-semibold tabular-nums">{formatEur(total)}</p>
+            <p className="font-semibold tabular-nums">
+              {importe(previa?.totalAmount)}
+            </p>
           </div>
           <div>
             <p className="text-xs text-gray-500">Retención</p>
             <p className="font-semibold text-amber-700 tabular-nums">
-              −{formatEur(retention)}
+              {previa && '−'}
+              {importe(previa?.retentionAmount)}
             </p>
           </div>
           <div>
             <p className="text-xs text-gray-500">Líquido vencimiento</p>
             <p className="font-semibold tabular-nums">
-              {formatEur(round2(total - retention))}
+              {importe(previa?.liquido)}
             </p>
           </div>
         </div>
@@ -550,7 +738,8 @@ export function InvoiceFormModal({
             ))}
           </ul>
         )}
-        {error && fieldErrors.length === 0 && (
+        {esConflictoVersion(error) && <AvisoConflicto onReload={onReload} />}
+        {error && fieldErrors.length === 0 && !esConflictoVersion(error) && (
           <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
             {error.message}
           </p>

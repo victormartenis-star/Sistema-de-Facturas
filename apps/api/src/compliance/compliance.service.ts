@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, asc, desc, eq, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 import {
   Contact,
   ContactComplianceDoc,
@@ -11,15 +11,15 @@ import {
   complianceWaivers,
   contactComplianceDocs,
   contacts,
+  deliveryNotes,
+  purchaseOrders,
 } from '@erp/db';
 import {
   BLOCKING_COMPLIANCE_DOC_TYPES,
   COMPLIANCE_DOC_TYPE_LABELS,
-  COMPLIANCE_WARNING_DAYS,
   ComplianceBlockInput,
   ComplianceDocCreateInput,
   ComplianceDocDto,
-  ComplianceDocStatus,
   ComplianceDocType,
   ComplianceDocUpdateInput,
   ComplianceStatus,
@@ -28,35 +28,18 @@ import {
   ComplianceWaiverInput,
   complianceBlockSchema,
   complianceDocCreateSchema,
+  complianceDocStatus,
   complianceDocUpdateSchema,
   complianceWaiverSchema,
+  daysBetween,
+  hasAllowedProject,
+  hoyMadrid,
 } from '@erp/shared';
 import { DbService } from '../db/db.service';
 
 /** Días naturales entre hoy y una fecha ISO (negativo si ya pasó). */
 function daysUntil(iso: string): number {
-  const target = Date.UTC(
-    Number(iso.slice(0, 4)),
-    Number(iso.slice(5, 7)) - 1,
-    Number(iso.slice(8, 10)),
-  );
-  const now = new Date();
-  const today = Date.UTC(
-    now.getUTCFullYear(),
-    now.getUTCMonth(),
-    now.getUTCDate(),
-  );
-  return Math.round((target - today) / 86_400_000);
-}
-
-function docStatus(doc: ContactComplianceDoc): ComplianceDocStatus {
-  if (doc.rejected) return 'rechazado';
-  // Sin fecha de caducidad el documento se considera permanente
-  if (!doc.expiresAt) return 'vigente';
-  const days = daysUntil(doc.expiresAt);
-  if (days < 0) return 'vencido';
-  if (days <= COMPLIANCE_WARNING_DAYS) return 'proximo_vencimiento';
-  return 'vigente';
+  return daysBetween(hoyMadrid(), iso);
 }
 
 function toDocDto(doc: ContactComplianceDoc): ComplianceDocDto {
@@ -67,7 +50,7 @@ function toDocDto(doc: ContactComplianceDoc): ComplianceDocDto {
     documentId: doc.documentId,
     issuedAt: doc.issuedAt,
     expiresAt: doc.expiresAt,
-    status: docStatus(doc),
+    status: complianceDocStatus(doc, hoyMadrid()),
     daysToExpiry: doc.expiresAt ? daysUntil(doc.expiresAt) : null,
     blocking: BLOCKING_COMPLIANCE_DOC_TYPES.includes(
       doc.docType as ComplianceDocType,
@@ -94,23 +77,34 @@ export class ComplianceService {
 
   /** Ficha de homologación de todas las subcontratas sujetas a control. */
   async list(onlyRequired = true): Promise<ComplianceSummaryDto[]> {
-    const companyId = await this.dbs.getDefaultCompanyId();
+    const companyId = await this.dbs.getCompanyId();
+    const allowed = await this.dbs.getObrasAccesibles();
+    if (allowed !== null && allowed.length === 0) return [];
+
     const rows = await this.dbs.db
       .select()
       .from(contacts)
       .where(and(eq(contacts.companyId, companyId), isNull(contacts.deletedAt)))
       .orderBy(asc(contacts.legalName));
 
+    // Rol obra: un contacto solo es visible si tiene algún pedido o albarán
+    // en una de sus obras — los contactos no cuelgan de una obra directa.
+    const visibleIds =
+      allowed !== null ? await this.contactIdsTouchingProjects(allowed) : null;
+
     const summaries: ComplianceSummaryDto[] = [];
     for (const contact of rows) {
       if (onlyRequired && !contact.requiresCompliance) continue;
+      if (visibleIds !== null && !visibleIds.has(contact.id)) continue;
       summaries.push(await this.summaryFor(contact));
     }
     return summaries;
   }
 
   async summary(contactId: string): Promise<ComplianceSummaryDto> {
-    return this.summaryFor(await this.findContact(contactId));
+    const contact = await this.findContact(contactId);
+    await this.assertVisible(contact.id);
+    return this.summaryFor(contact);
   }
 
   /**
@@ -120,18 +114,21 @@ export class ComplianceService {
   async assertCanTransact(contactId: string, action: string): Promise<void> {
     const summary = await this.summaryFor(await this.findContact(contactId));
     if (!summary.blocked) return;
-    throw new ConflictException(
-      `No se puede ${action}: ${summary.legalName} está bloqueado. ` +
+    throw new ConflictException({
+      code: 'CONTACT_BLOCKED_FOR_TRANSACTION',
+      message:
+        `No se puede ${action}: ${summary.legalName} está bloqueado. ` +
         `${summary.reasons.join('; ')}. Aporta la documentación o concede una exención justificada.`,
-    );
+    });
   }
 
   async addDoc(
     contactId: string,
     input: ComplianceDocCreateInput,
   ): Promise<ComplianceDocDto> {
-    const companyId = await this.dbs.getDefaultCompanyId();
+    const companyId = await this.dbs.getCompanyId();
     await this.findContact(contactId);
+    await this.assertVisible(contactId);
     const data = complianceDocCreateSchema.parse(input);
     const [row] = await this.dbs.db
       .insert(contactComplianceDocs)
@@ -188,6 +185,7 @@ export class ComplianceService {
     required: boolean,
   ): Promise<ComplianceSummaryDto> {
     await this.findContact(contactId);
+    await this.assertVisible(contactId);
     await this.dbs.db
       .update(contacts)
       .set({ requiresCompliance: required, updatedAt: new Date() })
@@ -200,6 +198,7 @@ export class ComplianceService {
     input: ComplianceBlockInput,
   ): Promise<ComplianceSummaryDto> {
     await this.findContact(contactId);
+    await this.assertVisible(contactId);
     const data = complianceBlockSchema.parse(input);
     await this.dbs.db
       .update(contacts)
@@ -214,6 +213,7 @@ export class ComplianceService {
 
   async unblock(contactId: string): Promise<ComplianceSummaryDto> {
     await this.findContact(contactId);
+    await this.assertVisible(contactId);
     await this.dbs.db
       .update(contacts)
       .set({ blockedAt: null, blockedReason: null, updatedAt: new Date() })
@@ -229,13 +229,15 @@ export class ComplianceService {
     contactId: string,
     input: ComplianceWaiverInput,
   ): Promise<ComplianceWaiverDto> {
-    const companyId = await this.dbs.getDefaultCompanyId();
+    const companyId = await this.dbs.getCompanyId();
     await this.findContact(contactId);
+    await this.assertVisible(contactId);
     const data = complianceWaiverSchema.parse(input);
     if (daysUntil(data.validUntil) < 0) {
-      throw new ConflictException(
-        'La exención debe tener una fecha de caducidad futura',
-      );
+      throw new ConflictException({
+        code: 'COMPLIANCE_EXEMPTION_EXPIRY_INVALID',
+        message: 'La exención debe tener una fecha de caducidad futura',
+      });
     }
     // Solo una exención activa por contacto: la nueva revoca la anterior
     await this.dbs.db
@@ -261,6 +263,7 @@ export class ComplianceService {
 
   async revokeWaiver(contactId: string): Promise<void> {
     await this.findContact(contactId);
+    await this.assertVisible(contactId);
     await this.dbs.db
       .update(complianceWaivers)
       .set({ revokedAt: new Date() })
@@ -402,31 +405,201 @@ export class ComplianceService {
   }
 
   private async findContact(id: string): Promise<Contact> {
+    const companyId = await this.dbs.getCompanyId();
     const [row] = await this.dbs.db
       .select()
       .from(contacts)
-      .where(and(eq(contacts.id, id), isNull(contacts.deletedAt)))
+      .where(
+        and(
+          eq(contacts.id, id),
+          eq(contacts.companyId, companyId),
+          isNull(contacts.deletedAt),
+        ),
+      )
       .limit(1);
     if (!row) {
-      throw new NotFoundException('Contacto no encontrado');
+      throw new NotFoundException({
+        code: 'CONTACT_NOT_FOUND',
+        message: 'Contacto no encontrado',
+      });
     }
     return row;
   }
 
+  /**
+   * Devuelve todos los contactos que tienen al menos un documento bloqueante
+   * que ya caducó o caduca en los próximos `days` días naturales.
+   * Incluye contactos bloqueados manualmente solo si tienen docs próximos.
+   */
+  async alertas(
+    days = 30,
+  ): Promise<import('@erp/shared').ComplianceAlertDto[]> {
+    const companyId = await this.dbs.getCompanyId();
+    const allowed = await this.dbs.getObrasAccesibles();
+    if (allowed !== null && allowed.length === 0) return [];
+
+    // Traemos todos los contactos sujetos a compliance
+    const rows = await this.dbs.db
+      .select()
+      .from(contacts)
+      .where(
+        and(
+          eq(contacts.companyId, companyId),
+          eq(contacts.requiresCompliance, true),
+          isNull(contacts.deletedAt),
+        ),
+      )
+      .orderBy(asc(contacts.legalName));
+
+    const visibleIds =
+      allowed !== null ? await this.contactIdsTouchingProjects(allowed) : null;
+
+    const result: import('@erp/shared').ComplianceAlertDto[] = [];
+
+    for (const contact of rows) {
+      if (visibleIds !== null && !visibleIds.has(contact.id)) continue;
+      const docs = await this.docsOf(contact.id);
+      const summary = await this.summaryFor(contact);
+
+      // Un doc de tipo bloqueante cuya fecha de caducidad esté dentro del
+      // horizonte (negativo ya venció, positivo caduca en N días)
+      const alertItems: import('@erp/shared').ComplianceAlertItem[] = [];
+      for (const type of BLOCKING_COMPLIANCE_DOC_TYPES) {
+        const best = docs.find((d) => d.docType === type);
+        if (!best || best.expiresAt === null) continue;
+        const d = daysUntil(best.expiresAt);
+        if (d <= days) {
+          alertItems.push({
+            docType: type,
+            docTypeLabel: COMPLIANCE_DOC_TYPE_LABELS[type],
+            expiresAt: best.expiresAt,
+            daysToExpiry: d,
+            expired: d < 0,
+          });
+        }
+      }
+
+      if (alertItems.length > 0) {
+        result.push({
+          contactId: contact.id,
+          legalName: contact.legalName,
+          taxId: contact.taxId,
+          status: summary.status,
+          alerts: alertItems.sort((a, b) => a.daysToExpiry - b.daysToExpiry),
+        });
+      }
+    }
+
+    // Primero los ya vencidos, luego por días
+    return result.sort(
+      (a, b) =>
+        Math.min(...a.alerts.map((x) => x.daysToExpiry)) -
+        Math.min(...b.alerts.map((x) => x.daysToExpiry)),
+    );
+  }
+
   private async findDoc(id: string): Promise<ContactComplianceDoc> {
+    const companyId = await this.dbs.getCompanyId();
     const [row] = await this.dbs.db
       .select()
       .from(contactComplianceDocs)
       .where(
         and(
           eq(contactComplianceDocs.id, id),
+          eq(contactComplianceDocs.companyId, companyId),
           isNull(contactComplianceDocs.deletedAt),
         ),
       )
       .limit(1);
     if (!row) {
-      throw new NotFoundException('Documento de homologación no encontrado');
+      throw new NotFoundException({
+        code: 'COMPLIANCE_DOCUMENT_NOT_FOUND',
+        message: 'Documento de homologación no encontrado',
+      });
     }
+    await this.assertVisible(row.contactId);
     return row;
+  }
+
+  /**
+   * Lanza 404 si el rol `obra` no tiene acceso a ninguna obra en la que el
+   * contacto tenga pedidos o albaranes. Los demás roles no tienen restricción
+   * (`getObrasAccesibles()` devuelve `null`). No la usa `assertCanTransact`:
+   * esa es una regla de negocio que debe aplicarse siempre, sin importar la
+   * obra desde la que se dispare (aprobar factura, liquidar un pago…).
+   */
+  private async assertVisible(contactId: string): Promise<void> {
+    const allowed = await this.dbs.getObrasAccesibles();
+    if (allowed === null) return;
+    if (
+      allowed.length === 0 ||
+      !(await this.touchesProjects(contactId, allowed))
+    ) {
+      throw new NotFoundException({
+        code: 'CONTACT_NOT_FOUND',
+        message: 'Contacto no encontrado',
+      });
+    }
+  }
+
+  /** true si el contacto tiene algún pedido o albarán en una de las obras dadas. */
+  private async touchesProjects(
+    contactId: string,
+    projectIds: string[],
+  ): Promise<boolean> {
+    const [poRows, dnRows] = await Promise.all([
+      this.dbs.db
+        .select({ projectId: purchaseOrders.projectId })
+        .from(purchaseOrders)
+        .where(
+          and(
+            eq(purchaseOrders.contactId, contactId),
+            isNull(purchaseOrders.deletedAt),
+          ),
+        ),
+      this.dbs.db
+        .select({ projectId: deliveryNotes.projectId })
+        .from(deliveryNotes)
+        .where(
+          and(
+            eq(deliveryNotes.contactId, contactId),
+            isNull(deliveryNotes.deletedAt),
+          ),
+        ),
+    ]);
+    return hasAllowedProject(projectIds, [
+      ...poRows.map((r) => r.projectId),
+      ...dnRows.map((r) => r.projectId),
+    ]);
+  }
+
+  /** Todos los contactId con pedidos o albaranes en alguna de las obras dadas. */
+  private async contactIdsTouchingProjects(
+    projectIds: string[],
+  ): Promise<Set<string>> {
+    const [poRows, dnRows] = await Promise.all([
+      this.dbs.db
+        .selectDistinct({ contactId: purchaseOrders.contactId })
+        .from(purchaseOrders)
+        .where(
+          and(
+            inArray(purchaseOrders.projectId, projectIds),
+            isNull(purchaseOrders.deletedAt),
+          ),
+        ),
+      this.dbs.db
+        .selectDistinct({ contactId: deliveryNotes.contactId })
+        .from(deliveryNotes)
+        .where(
+          and(
+            inArray(deliveryNotes.projectId, projectIds),
+            isNull(deliveryNotes.deletedAt),
+          ),
+        ),
+    ]);
+    return new Set([
+      ...poRows.map((r) => r.contactId),
+      ...dnRows.map((r) => r.contactId),
+    ]);
   }
 }
