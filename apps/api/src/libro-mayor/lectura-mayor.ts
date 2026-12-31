@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import type { Tx } from '@erp/db';
-import type { SaldoPgcLiquidez } from '@erp/shared';
+import type { MovimientoInforme, SaldoPgcLiquidez } from '@erp/shared';
 
 /*
  * Lectura única del mayor (tramo 73.0): saldos por cuenta a una fecha y
@@ -149,4 +149,40 @@ export async function leerSaldosMayor(
     from (${origen}) m join ledger_accounts a on a.company_id=${a.companyId} and a.id=m.account_id
     group by a.id order by a.code`);
   return rows.map(saldo);
+}
+
+/**
+ * Movimientos del ejercicio hasta `hasta`, por cuenta, mes y naturaleza del
+ * asiento, sin regularización ni cierre. `previo` separa lo anterior a
+ * `desde`. Un contra-asiento lleva la naturaleza del asiento que anula, así
+ * los dos se compensan en la misma fila.
+ */
+export async function leerMovimientosMayor(
+  tx: Lector,
+  companyId: string,
+  desde: string,
+  hasta: string,
+): Promise<MovimientoInforme[]> {
+  const { rows } = await tx.execute<
+    Fila & Pick<MovimientoInforme, 'origen' | 'mes' | 'previo'>
+  >(sql`select ${atributos},m.origen,m.mes,m.previo,trim_scale(m.neto)::text as neto
+    from (
+      select l.account_id,extract(month from e.entry_date)::int as mes,e.entry_date<${desde} as previo,
+        case coalesce(o.source,e.source) when 'apertura_ejercicio' then 'apertura'
+          when 'aplicacion_resultado' then 'aplicacion' else 'otro' end as origen,
+        sum((l.debit-l.credit)*100) as neto
+      from journal_entries e
+      join journal_entry_lines l on l.company_id=e.company_id and l.entry_id=e.id
+      left join journal_entries o on o.company_id=e.company_id and o.id=e.reverses_id
+      where e.company_id=${companyId} and e.fiscal_year=${Number(hasta.slice(0, 4))} and e.entry_date<=${hasta}
+        and coalesce(o.source,e.source) not in ('regularizacion_ejercicio','cierre_ejercicio')
+      group by 1,2,3,4
+    ) m join ledger_accounts a on a.company_id=${companyId} and a.id=m.account_id
+    order by a.code,m.mes`);
+  return rows.map(({ origen, mes, previo, ...f }) => ({
+    ...saldo(f),
+    origen,
+    mes,
+    previo,
+  }));
 }

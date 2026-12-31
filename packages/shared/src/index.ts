@@ -157,3 +157,4 @@ export * from './fase72';
 export * from './fase72-dto';
 export * from './clasificacion-balance';
 export * from './informe-financiero';
+export * from './estados-financieros';
