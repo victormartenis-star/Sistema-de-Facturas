@@ -204,6 +204,68 @@ describe('Tramo 73.0 · núcleo de informes', () => {
   const avisos = (r: { avisos: { codigo: string }[] }) =>
     r.avisos.map((a) => a.codigo);
 
+  it('14, 15 y 18 van a pasivo no corriente en las tres fases, salvo masa asignada', async () => {
+    const cuentas = [
+      ['1420', 100],
+      ['1500', 200],
+      ['1800', 300],
+    ] as const;
+    for (const [codigo, haber] of cuentas) {
+      await authed(app, admin)
+        .post('/contabilidad/cuentas')
+        .send({ codigo, nombre: `Sintética ${codigo}` });
+      // El alta las deja como patrimonio y sin masa.
+      const [c] = await getDb()
+        .update(ledgerAccounts)
+        .set({ type: 'patrimonio', masaBalance: null })
+        .where(
+          and(
+            eq(ledgerAccounts.companyId, companyId),
+            eq(ledgerAccounts.code, codigo),
+          ),
+        )
+        .returning();
+      expect(c.code).toBe(codigo);
+      await asiento('2026-03-15', [
+        { cuenta: '5720', debe: haber },
+        { cuenta: codigo, haber },
+      ]);
+    }
+    const balances = async () => {
+      const { masas } = await leer(
+        '/analisis-financiero/ratios?ejercicio=2026&fecha=2026-03-31',
+      );
+      const { balance, ecpn } = await leer(
+        '/contabilidad/ejercicios/2026/cuentas-anuales',
+      );
+      const { apertura } = await leer(
+        '/plan-financiero/fuentes?inicio=2026-04&meses=12',
+      );
+      expect(ecpn.cuadraConBalance).toBe(true);
+      const p = patrimonioDtoSchema.parse(
+        await leer('/analisis-financiero/patrimonio?hasta=2026-03-31'),
+      );
+      expect(p.cuadra).toBe(true);
+      return {
+        f55: [masas.pasivoNoCorrienteCentimos, masas.patrimonioNetoCentimos],
+        f64: [balance.pasivoNoCorriente.total, balance.patrimonioNeto.total],
+        f69: [apertura.otrosPasivos, apertura.patrimonioNeto],
+      };
+    };
+    // 600 € más de pasivo; el patrimonio sigue en 1.380 €.
+    expect(await balances()).toEqual({
+      f55: ['69500', '138000'],
+      f64: [695, 1380],
+      f69: ['76300', '138000'],
+    });
+    await asignarMasa('1800', 'pn');
+    expect(await balances()).toEqual({
+      f55: ['39500', '168000'],
+      f64: [395, 1680],
+      f69: ['46300', '168000'],
+    });
+  });
+
   it('balance: el mismo que la Fase 55 a cualquier día, cuadrado y con aviso del descubierto', async () => {
     for (const fecha of ['2026-02-12', '2026-03-31']) {
       const b = balanceDtoSchema.parse(

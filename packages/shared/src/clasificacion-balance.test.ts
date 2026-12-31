@@ -86,6 +86,22 @@ describe('D1 · una sola clasificación del balance', () => {
     expect(distintos).toEqual([]);
   });
 
+  it('14, 15 y 18 sin masa son pasivo no corriente; con masa, manda la masa', () => {
+    const pnc: string[] = [];
+    for (let i = 100; i < 1000; i++) {
+      const s: CuentaClasificable = {
+        codigo: String(i),
+        tipo: 'patrimonio',
+        netoDeudorCentimos: -100n,
+      };
+      if (masaPgc(s) === 'pnc') pnc.push(s.codigo.slice(0, 2));
+      else expect(masaPgc(s)).toBe('pn');
+      expect(masaPgc({ ...s, masaBalance: 'pn' })).toBe('pn');
+    }
+    expect([...new Set(pnc)]).toEqual(['14', '15', '18']);
+    expect(pnc).toHaveLength(30);
+  });
+
   it('sin clasificar: la 55 avisa y la 64 y la 69 siguen cuadrando', () => {
     // Grupo 8 dado de alta a mano: el ERP lo deduce como activo.
     const s: CuentaClasificable = {

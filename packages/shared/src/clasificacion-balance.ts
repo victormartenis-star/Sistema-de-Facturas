@@ -32,7 +32,9 @@ export function masaPgc(s: CuentaClasificable): MasaPgc | null {
   if (s.masaBalance != null)
     return MASAS_PGC.find((m) => m === s.masaBalance) ?? null;
   const c = s.codigo;
-  if (s.tipo === 'patrimonio') return 'pn';
+  // Provisiones (14) y deudas a largo plazo (15, 18): el alta las propone como
+  // patrimonio por ser del grupo 1, pero son pasivo no corriente.
+  if (s.tipo === 'patrimonio') return /^1[458]/.test(c) ? 'pnc' : 'pn';
   if (s.tipo === 'pasivo') {
     if (/^(1|479)/.test(c)) return 'pnc';
     if (/^[45]/.test(c)) return 'pc';
