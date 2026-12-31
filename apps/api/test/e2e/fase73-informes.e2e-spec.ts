@@ -1,9 +1,25 @@
 import type { INestApplication } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
-import { getDb, ledgerAccounts } from '@erp/db';
-import { limpiarEmpresasExtra } from './audit-test-utils';
-import { authed, createTestApp, registerUser } from './helpers';
+import { getDb, ledgerAccounts, users } from '@erp/db';
+import {
+  balanceDtoSchema,
+  flujosDtoSchema,
+  patrimonioDtoSchema,
+  sensibilidadDtoSchema,
+} from '@erp/shared';
+import { hashPassword } from '../../src/auth/password';
+import { crearEmpresa, limpiarEmpresasExtra } from './audit-test-utils';
+import {
+  authed,
+  createObraUser,
+  createProject,
+  createTestApp,
+  createUserWithRole,
+  enInstante,
+  loginUser,
+  registerUser,
+} from './helpers';
 import { resetTestDb, seedCompany } from './reset-db';
 
 /*
@@ -11,7 +27,12 @@ import { resetTestDb, seedCompany } from './reset-db';
  * clasificaba a su manera: impuesto diferido, cuentas corrientes acreedoras,
  * anticipos, saldos contrarios al normal, un descubierto y una masa asignada.
  */
-type Linea = { cuenta: string; debe?: number; haber?: number };
+type Linea = {
+  cuenta: string;
+  debe?: number;
+  haber?: number;
+  projectId?: string;
+};
 const MAYOR: [string, Linea[]][] = [
   [
     '2026-01-02',
@@ -174,5 +195,226 @@ describe('Tramo 73.0 · núcleo de informes', () => {
         proveedores: '23000',
       },
     });
+  });
+
+  const fila = (
+    r: { filas: { clave: string; valores: (string | null)[] }[] },
+    clave: string,
+  ) => r.filas.find((f) => f.clave === clave)!.valores;
+  const avisos = (r: { avisos: { codigo: string }[] }) =>
+    r.avisos.map((a) => a.codigo);
+
+  it('balance: el mismo que la Fase 55 a cualquier día, cuadrado y con aviso del descubierto', async () => {
+    for (const fecha of ['2026-02-12', '2026-03-31']) {
+      const b = balanceDtoSchema.parse(
+        await leer(`/analisis-financiero/balance?fecha=${fecha}`),
+      );
+      const { masas } = await leer(
+        `/analisis-financiero/ratios?ejercicio=2026&fecha=${fecha}`,
+      );
+      expect(b.descuadreCentimos).toEqual(['0', null, null]);
+      expect(b.columnas.map((c) => [c.hasta, c.cobertura])).toEqual([
+        [fecha, 'completa'],
+        ['2025-12-31', 'sin_datos'],
+        [fecha.replace('2026', '2025'), 'sin_datos'],
+      ]);
+      for (const [linea, masa] of [
+        ['activoNoCorriente', 'activoNoCorrienteCentimos'],
+        ['activoCorriente', 'activoCorrienteCentimos'],
+        ['efectivo', 'efectivoCentimos'],
+        ['patrimonioNeto', 'patrimonioNetoCentimos'],
+        ['pasivoNoCorriente', 'pasivoNoCorrienteCentimos'],
+        ['pasivoCorriente', 'pasivoCorrienteCentimos'],
+      ])
+        expect([linea, fila(b, linea)[0]]).toEqual([linea, masas[masa]]);
+      // La caja solo está en negativo desde el 31 de marzo.
+      expect(avisos(b)).toEqual(
+        fecha === '2026-03-31' ? ['BANCO_DESCUBIERTO'] : [],
+      );
+    }
+  });
+
+  it('un asiento anulado después del corte sigue contando hasta su anulación', async () => {
+    const a = await asiento('2026-03-10', [
+      { cuenta: '6230', debe: 100 },
+      { cuenta: '4100', haber: 100 },
+    ]);
+    await authed(app, admin)
+      .post(`/contabilidad/asientos/${a.body.id}/anular`)
+      .set('If-Match', `"${a.body.version}"`)
+      .send({ motivo: 'Anulación sintética', fecha: '2026-04-20' })
+      .expect(201);
+    const marzo = await leer('/analisis-financiero/balance?fecha=2026-03-31');
+    const abril = await leer('/analisis-financiero/balance?fecha=2026-04-30');
+    expect(fila(marzo, 'proveedores')[0]).toBe('33000');
+    expect(fila(abril, 'proveedores')[0]).toBe('23000');
+    expect(fila(abril, 'patrimonioNeto')[0]).toBe('138000');
+    const p = patrimonioDtoSchema.parse(
+      await leer(
+        '/analisis-financiero/patrimonio?desde=2026-04-01&hasta=2026-04-30',
+      ),
+    );
+    expect(p.cuadra).toBe(true);
+    expect(fila(p, 'total')).toEqual([
+      '128000',
+      '10000',
+      '0',
+      '0',
+      '0',
+      '138000',
+    ]);
+  });
+
+  it('patrimonio y flujos explican el balance, con apertura, cierre y aplicación', async () => {
+    // Actividad en 2025: hasta cerrar, a 2026 le falta la apertura.
+    await asiento('2025-05-05', [
+      { cuenta: '5720', debe: 500 },
+      { cuenta: '1000', haber: 500 },
+    ]);
+    await asiento('2025-06-05', [
+      { cuenta: '6230', debe: 60 },
+      { cuenta: '5720', haber: 60 },
+    ]);
+    const antes = await leer('/analisis-financiero/balance?fecha=2026-03-31');
+    expect(avisos(antes)).toContain('APERTURA_PENDIENTE');
+    expect(antes.columnas[0].cobertura).toBe('parcial');
+    expect(
+      avisos(await leer('/analisis-financiero/flujos?hasta=2026-03-31')),
+    ).toEqual(['APERTURA_PENDIENTE']);
+
+    await authed(app, admin)
+      .post('/contabilidad/ejercicios/2025/cerrar')
+      .expect(200);
+    const b = await leer('/analisis-financiero/balance?fecha=2026-03-31');
+    expect(b.descuadreCentimos).toEqual(['0', '0', null]);
+    expect(avisos(b)).not.toContain('APERTURA_PENDIENTE');
+    expect(fila(b, 'patrimonioNeto').slice(0, 2)).toEqual(['182000', '44000']);
+
+    const p = patrimonioDtoSchema.parse(
+      await leer('/analisis-financiero/patrimonio?hasta=2026-03-31'),
+    );
+    expect(p.cuadra).toBe(true);
+    // El saldo inicial es el patrimonio del cierre anterior.
+    expect(fila(p, 'total')[0]).toBe('44000');
+    expect(fila(p, 'total')[5]).toBe('182000');
+
+    const f = flujosDtoSchema.parse(
+      await leer(
+        '/analisis-financiero/flujos?desde=2026-02-01&hasta=2026-04-30',
+      ),
+    );
+    expect(f).toMatchObject({ cuadra: true, meses: [2, 3, 4] });
+    // 440 de apertura + 1.000 − 450 de enero; después, +133 y +90.
+    expect(f.efectivoInicialCentimos).toEqual([
+      '99000',
+      '99000',
+      '112300',
+      '99000',
+    ]);
+    expect(f.efectivoFinalCentimos.at(-1)).toBe('121300');
+    expect(f.balanceFinalCentimos).toBe('121300');
+    expect(fila(f, 'flujoNeto')).toEqual(f.variacionEfectivoCentimos);
+  });
+
+  it('sensibilidad: periodo anterior, estimación y filtro de obra', async () => {
+    const obra = (await createProject(app, admin)).id;
+    await asiento('2026-03-20', [
+      { cuenta: '4300', debe: 300, projectId: obra },
+      { cuenta: '7000', haber: 300, projectId: obra },
+    ]);
+    const s = sensibilidadDtoSchema.parse(
+      await leer('/analisis-financiero/sensibilidad?fecha=2026-03-31'),
+    );
+    expect(fila(s, 'cifraNegocios')).toEqual(['90000', null, null, '360000']);
+    expect(s.columnas.map((c) => c.estimacion)).toEqual([
+      false,
+      false,
+      false,
+      true,
+    ]);
+    expect(s.columnas[2].desde).toBe('2025-04-01');
+    expect(s.sensibilidad[0]).toEqual({
+      puntoAprovisionamientosCentimos: '900',
+      ventasUnoPorCientoCentimos: '700',
+    });
+    const o = await leer(
+      `/analisis-financiero/sensibilidad?fecha=2026-03-31&obra=${obra}`,
+    );
+    expect(fila(o, 'cifraNegocios')).toEqual(['30000', null, null, '120000']);
+    const b = await leer(
+      `/analisis-financiero/balance?fecha=2026-03-31&obra=${obra}`,
+    );
+    expect(b.analitico).toBe(true);
+    expect(avisos(b)).toContain('INFORME_PARCIAL_POR_AMBITO');
+  });
+
+  it('roles, empresas y validación', async () => {
+    const rutas = [
+      'balance?fecha=2026-03-31',
+      'patrimonio?hasta=2026-03-31',
+      'flujos?hasta=2026-03-31',
+      'sensibilidad?fecha=2026-03-31',
+    ].map((r) => `/analisis-financiero/${r}`);
+    const lector = (await createUserWithRole(app, admin, 'lector')).accessToken;
+    const obra = (await createObraUser(app, admin, [])).tokens.accessToken;
+    // Otra empresa, con su propio administrador y sin apuntes.
+    const otra = await crearEmpresa('Empresa de contraste');
+    const email = `otra-${randomUUID()}@prueba.invalid`;
+    await getDb()
+      .insert(users)
+      .values({
+        companyId: otra,
+        email,
+        fullName: 'Otra persona',
+        role: 'admin',
+        passwordHash: await hashPassword('Test1234!'),
+      });
+    const ajeno = (await loginUser(app, email, 'Test1234!')).accessToken;
+    for (const ruta of rutas) {
+      await leer(ruta, lector);
+      const r = await authed(app, obra).get(ruta).expect(403);
+      expect(r.headers['content-type']).toMatch(/^application\/problem\+json/);
+      expect(r.body.errorCode).toBe('PERMISSION_DENIED');
+      const vacio = await leer(ruta, ajeno);
+      expect(
+        vacio.filas.every((f: { cuentas: unknown[] }) => !f.cuentas.length),
+      ).toBe(true);
+    }
+    for (const mal of [
+      'balance',
+      'balance?fecha=2026-02-30',
+      'balance?fecha=2026-03-31&tercero=x',
+      'patrimonio?desde=2025-12-01&hasta=2026-03-31',
+      'flujos?desde=2026-04-01&hasta=2026-03-31',
+    ]) {
+      const r = await authed(app, admin)
+        .get(`/analisis-financiero/${mal}`)
+        .expect(400);
+      expect(r.body.errorCode).toBe('VALIDATION_ERROR');
+    }
+  });
+
+  it('a las 00:30 de Madrid da las mismas cifras', async () => {
+    const email = `noche-${randomUUID()}@prueba.invalid`;
+    await createUserWithRole(app, admin, 'gerente', { email });
+    const rutas = [
+      '/analisis-financiero/balance?fecha=2026-03-31',
+      '/analisis-financiero/patrimonio?hasta=2026-03-31',
+      '/analisis-financiero/flujos?hasta=2026-03-31',
+      '/analisis-financiero/sensibilidad?fecha=2026-03-31',
+    ];
+    const deDia = [];
+    for (const r of rutas) deDia.push(await leer(r));
+    const deNoche = await enInstante(
+      app,
+      '2026-12-31T23:30:00Z',
+      email,
+      async (token) => {
+        const out = [];
+        for (const r of rutas) out.push(await leer(r, token));
+        return out;
+      },
+    );
+    expect(deNoche).toEqual(deDia);
   });
 });

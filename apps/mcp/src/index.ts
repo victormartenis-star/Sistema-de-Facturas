@@ -42,6 +42,7 @@ import { registrarCoPa } from './tools/co-pa';
 import { registrarContabilidad } from './tools/contabilidad';
 import { registrarLibrosOficiales } from './tools/libros-oficiales';
 import { registrarPgc } from './tools/pgc';
+import { registrarInformesFinancieros } from './tools/informes-financieros';
 import { registrarAnalisisFinanciero } from './tools/analisis-financiero';
 import { registrarLiquidez } from './tools/liquidez';
 import { registrarResultado } from './tools/resultado';
@@ -134,6 +135,7 @@ async function main() {
   registrarLibrosOficiales(server);
   registrarPgc(server);
   registrarAnalisisFinanciero(server);
+  registrarInformesFinancieros(server);
   registrarLiquidez(server);
   registrarResultado(server);
   registrarFiscal(server);

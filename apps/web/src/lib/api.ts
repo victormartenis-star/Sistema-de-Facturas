@@ -259,8 +259,14 @@ import {
   type SimuladorSociedadesInput,
 } from '@erp/shared';
 import {
+  balanceDtoSchema,
   comparativaYoYDtoSchema,
   comparativaYoYQuerySchema,
+  flujosDtoSchema,
+  patrimonioDtoSchema,
+  sensibilidadDtoSchema,
+  type InformeAFechaQuery,
+  type InformePeriodoQuery,
   type ComparativaYoYQuery,
   confirmarImportacionSchema,
   cuentaAtributos53Schema,
@@ -3359,6 +3365,18 @@ async function leer55<T>(dto: Lector<T>, ruta: string, init?: RequestInit) {
   }
   return r.data;
 }
+
+/** Tramo 73.0 + 54.1: balance, patrimonio, flujos y sensibilidad. */
+export const informesFinancierosApi = {
+  balance: (q: InformeAFechaQuery) =>
+    leer55(balanceDtoSchema, `/analisis-financiero/balance${qs(q)}`),
+  patrimonio: (q: InformePeriodoQuery) =>
+    leer55(patrimonioDtoSchema, `/analisis-financiero/patrimonio${qs(q)}`),
+  flujos: (q: InformePeriodoQuery) =>
+    leer55(flujosDtoSchema, `/analisis-financiero/flujos${qs(q)}`),
+  sensibilidad: (q: InformeAFechaQuery) =>
+    leer55(sensibilidadDtoSchema, `/analisis-financiero/sensibilidad${qs(q)}`),
+};
 
 /** Fase 55: liquidez, periodos medios, morosidad y pronto pago. */
 export const liquidezApi = {
