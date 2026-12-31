@@ -6,6 +6,7 @@ import {
   hoyMadrid,
   informeAFechaQuerySchema,
   informePeriodoQuerySchema,
+  limitesPeriodo,
   type AvisoInformeDto,
   type FilaInformeDto,
   type InformeAFechaQuery,
@@ -23,7 +24,7 @@ import {
 } from '@/lib/api';
 import { refSoporte } from '@/lib/api-error';
 import { MESES } from '@/lib/analisis-financiero';
-import { eurosCentimos, pctBps } from '@/lib/importes';
+import { centimosEnMoneda, pctBps } from '@/lib/importes';
 
 export const INFORMES_ESTADOS = {
   balance: 'Balance',
@@ -35,7 +36,8 @@ export type InformeEstado = keyof typeof INFORMES_ESTADOS;
 
 const campo = `${inputCls} w-full min-w-0`;
 const numero = 'px-3 py-2 text-right whitespace-nowrap tabular-nums';
-const euros = (v: string | null) => (v === null ? '—' : eurosCentimos(v));
+const importe = (v: string | null, moneda: string) =>
+  v === null ? '—' : centimosEnMoneda(v, moneda);
 
 interface Columna {
   clave: string;
@@ -187,6 +189,7 @@ export function InformeEstados({
 }
 
 interface Vista {
+  moneda: string;
   columnas: Columna[];
   filas: FilaInformeDto[];
   avisos: AvisoInformeDto[];
@@ -204,6 +207,7 @@ async function leer(
   if ('fecha' in q && tipo === 'balance') {
     const r = await informesFinancierosApi.balance(q);
     return {
+      moneda: r.moneda,
       columnas: r.columnas.map((c) => ({
         clave: c.clave,
         titulo: c.etiqueta,
@@ -219,7 +223,7 @@ async function leer(
           : r.descuadreCentimos[0] === '0'
             ? { texto: 'El balance cuadra.', bien: true }
             : {
-                texto: `Descuadre de ${euros(r.descuadreCentimos[0])}`,
+                texto: `Descuadre de ${importe(r.descuadreCentimos[0], r.moneda)}`,
                 bien: false,
               },
       extra: [],
@@ -228,6 +232,7 @@ async function leer(
   if ('fecha' in q) {
     const r = await informesFinancierosApi.sensibilidad(q);
     return {
+      moneda: r.moneda,
       columnas: r.columnas.map((c) => ({
         clave: c.clave,
         titulo: c.etiqueta,
@@ -259,13 +264,15 @@ async function leer(
   if (tipo === 'patrimonio') {
     const r = await informesFinancierosApi.patrimonio(q);
     return {
+      moneda: r.moneda,
       columnas: r.columnas.map((c) => ({
         clave: c.clave,
         titulo: c.etiqueta,
+        // Solo el saldo final es la suma de todos los apuntes de la cuenta.
         periodo:
-          c.clave === 'saldoInicial'
-            ? undefined
-            : { desde: r.desde, hasta: r.hasta },
+          c.clave === 'saldoFinal'
+            ? { desde: `${r.hasta.slice(0, 4)}-01-01`, hasta: r.hasta }
+            : undefined,
       })),
       filas: r.filas,
       avisos: r.avisos,
@@ -274,19 +281,27 @@ async function leer(
         bien: r.cuadra,
         texto: r.cuadra
           ? 'El saldo final coincide con el patrimonio neto del balance.'
-          : `El balance da ${euros(r.balanceFinalCentimos)}`,
+          : `El balance da ${importe(r.balanceFinalCentimos, r.moneda)}`,
       },
       extra: [],
     };
   }
   const r = await informesFinancierosApi.flujos(q);
   const periodo = { desde: r.desde, hasta: r.hasta };
+  const delMes = (mes: number) => {
+    const m = limitesPeriodo(Number(r.hasta.slice(0, 4)), mes);
+    return {
+      desde: m.desde > r.desde ? m.desde : r.desde,
+      hasta: m.hasta < r.hasta ? m.hasta : r.hasta,
+    };
+  };
   return {
+    moneda: r.moneda,
     columnas: [
       ...r.meses.map((m) => ({
         clave: String(m),
         titulo: MESES[m - 1],
-        periodo,
+        periodo: delMes(m),
       })),
       { clave: 'total', titulo: 'Total', periodo },
     ],
@@ -297,7 +312,7 @@ async function leer(
       bien: r.cuadra,
       texto: r.cuadra
         ? 'Los flujos explican la variación del efectivo (cuentas 57).'
-        : `El balance da ${euros(r.balanceFinalCentimos)} de efectivo`,
+        : `El balance da ${importe(r.balanceFinalCentimos, r.moneda)} de efectivo`,
     },
     extra: [
       { etiqueta: 'Efectivo inicial', valores: r.efectivoInicialCentimos },
@@ -318,11 +333,13 @@ function Resultado({
   ambito: readonly string[];
 }) {
   const [abiertas, setAbiertas] = useState<readonly string[]>([]);
-  const [cuenta, setCuenta] = useState<string | null>(null);
+  const [elegida, setElegida] = useState<{
+    cuenta: string;
+    desde: string;
+    hasta: string;
+  } | null>(null);
   const { columnas, filas, vertical, nota } = datos;
-  // Los apuntes se piden del periodo más ancho que muestra la tabla.
-  const periodos = columnas.flatMap((c) => c.periodo ?? []);
-  const actual = periodos[0];
+  const euros = (v: string | null) => importe(v, datos.moneda);
   const alternar = (k: string) =>
     setAbiertas((a) => (a.includes(k) ? a.filter((x) => x !== k) : [...a, k]));
   return (
@@ -407,23 +424,37 @@ function Resultado({
                           scope="row"
                           className="py-1.5 pr-3 pl-10 text-left font-normal"
                         >
-                          {conApuntes && actual && c.codigo.length > 3 ? (
-                            <button
-                              type="button"
-                              className="text-left underline decoration-dotted underline-offset-4"
-                              onClick={() => setCuenta(c.codigo)}
-                            >
-                              {c.codigo} · {c.nombre}
-                            </button>
-                          ) : (
-                            `${c.codigo} · ${c.nombre}`
-                          )}
+                          {c.codigo} · {c.nombre}
                         </th>
-                        {c.valores.map((v, i) => (
-                          <td key={columnas[i].clave} className={numero}>
-                            {euros(v)}
-                          </td>
-                        ))}
+                        {c.valores.map((v, i) => {
+                          const { clave, titulo, periodo } = columnas[i];
+                          return (
+                            <td key={clave} className={numero}>
+                              {/* Una línea calculada no es una cuenta del plan. */}
+                              {conApuntes &&
+                              periodo &&
+                              v !== null &&
+                              /^\d+$/.test(c.codigo) ? (
+                                <button
+                                  type="button"
+                                  aria-label={`Apuntes de ${c.codigo}, ${titulo}: ${euros(v)}`}
+                                  className="underline decoration-dotted underline-offset-4"
+                                  onClick={() =>
+                                    setElegida({
+                                      cuenta: c.codigo,
+                                      desde: periodo.desde,
+                                      hasta: periodo.hasta,
+                                    })
+                                  }
+                                >
+                                  {euros(v)}
+                                </button>
+                              ) : (
+                                euros(v)
+                              )}
+                            </td>
+                          );
+                        })}
                       </tr>
                     ))}
                 </Fragment>
@@ -451,13 +482,12 @@ function Resultado({
           {nota.texto}
         </p>
       )}
-      {cuenta && actual && (
+      {elegida && (
         <Apuntes
-          cuenta={cuenta}
-          desde={actual.desde}
-          hasta={actual.hasta}
+          {...elegida}
+          moneda={datos.moneda}
           ambito={ambito}
-          cerrar={() => setCuenta(null)}
+          cerrar={() => setElegida(null)}
         />
       )}
     </>
@@ -468,18 +498,20 @@ function Apuntes({
   cuenta,
   desde,
   hasta,
+  moneda,
   ambito,
   cerrar,
 }: {
   cuenta: string;
   desde: string;
   hasta: string;
+  moneda: string;
   ambito: readonly string[];
   cerrar: () => void;
 }) {
   const mayor = useQuery({
     queryKey: [...ambito, 'apuntes', cuenta, desde, hasta],
-    queryFn: () => contabilidadApi.mayor(cuenta, desde, hasta),
+    queryFn: () => contabilidadApi.mayor(cuenta, desde, hasta, 'true'),
     retry: false,
   });
   return (
@@ -522,8 +554,18 @@ function Apuntes({
                 <td className="px-3 py-1.5">{formatDate(m.fecha)}</td>
                 <td className="px-3 py-1.5">{m.numero}</td>
                 <td className="px-3 py-1.5">{m.concepto}</td>
-                <td className={numero}>{formatEur(m.debe)}</td>
-                <td className={numero}>{formatEur(m.haber)}</td>
+                <td className={numero}>
+                  {formatEur(m.debe).replace(
+                    '€',
+                    moneda === 'EUR' ? '€' : moneda,
+                  )}
+                </td>
+                <td className={numero}>
+                  {formatEur(m.haber).replace(
+                    '€',
+                    moneda === 'EUR' ? '€' : moneda,
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>

@@ -186,3 +186,17 @@ export async function leerMovimientosMayor(
     previo,
   }));
 }
+
+/** Meses del ejercicio, hasta `fecha`, en los que la empresa no tiene apuntes. */
+export async function mesesSinApuntes(
+  tx: Lector,
+  companyId: string,
+  fecha: string,
+): Promise<number[]> {
+  const { rows } = await tx.execute<{ mes: number }>(sql`select m.mes
+    from generate_series(1,${Number(fecha.slice(5, 7))}::int) m(mes)
+    where not exists(select 1 from ledger_balances_monthly b where b.company_id=${companyId}
+      and b.fiscal_year=${Number(fecha.slice(0, 4))} and b.month=m.mes)
+    order by 1`);
+  return rows.map((r) => r.mes);
+}

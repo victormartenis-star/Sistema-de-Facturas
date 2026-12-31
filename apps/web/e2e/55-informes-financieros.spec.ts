@@ -52,6 +52,7 @@ test.beforeAll(async ({ request }) => {
       name: 'Obra de informes',
     })
   ).id;
+  // Todos los meses del periodo tienen apuntes: si no, no se estima el año.
   const asiento = (fecha: string, lineas: object[]) =>
     crear('/contabilidad/asientos', { fecha, concepto, lineas });
   await asiento('2041-01-10', [
@@ -103,7 +104,9 @@ test('balance: cuadra, se desglosa por cuenta y llega a los apuntes', async ({
     tabla.getByRole('columnheader', { name: /Cierre anterior/ }),
   ).toBeVisible();
   await tabla.getByRole('button', { name: 'Clientes', exact: true }).click();
-  await tabla.getByRole('button', { name: /^4300 · / }).click();
+  await tabla
+    .getByRole('button', { name: /^Apuntes de 4300, A la fecha/ })
+    .click();
   await expect(
     page
       .getByRole('region', { name: 'Apuntes de la cuenta 4300' })

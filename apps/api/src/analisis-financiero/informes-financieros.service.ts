@@ -26,6 +26,7 @@ import {
   leerDoceMeses,
   leerMovimientosMayor,
   leerSaldosMayor,
+  mesesSinApuntes,
 } from '../libro-mayor/lectura-mayor';
 
 const anio = (fecha: string) => Number(fecha.slice(0, 4));
@@ -102,10 +103,11 @@ export class InformesFinancierosService {
               .join(', ')}. Resta en el efectivo; no se reclasifica`,
           });
       }
-      if (b.sinClasificar.length)
+      const sinMasa = [...new Set(b.sinClasificar.flat())].sort();
+      if (sinMasa.length)
         avisos.push({
           codigo: 'CUENTAS_SIN_CLASIFICAR',
-          mensaje: `Cuentas sin masa del balance: ${b.sinClasificar.join(', ')}`,
+          mensaje: `Cuentas sin masa del balance: ${sinMasa.join(', ')}`,
         });
       return {
         fecha: q.fecha,
@@ -117,7 +119,10 @@ export class InformesFinancierosService {
           hasta: l.fecha,
           cobertura: !l.saldos.length
             ? 'sin_datos'
-            : analitico || l.pendiente || b.descuadreCentimos[i] !== 0n
+            : analitico ||
+                l.pendiente ||
+                b.sinClasificar[i].length ||
+                b.descuadreCentimos[i] !== 0n
               ? 'parcial'
               : 'completa',
           estimacion: false,
@@ -177,7 +182,11 @@ export class InformesFinancierosService {
       const analitico = esAnalitico(a);
       const anterior = mismaFechaAnioAnterior(q.fecha);
       const acumulado = await leerSaldosMayor(tx, a, anio(q.fecha), q.fecha);
+      // Se mira la empresa: una obra puede no tener actividad algún mes.
+      const huecos = await mesesSinApuntes(tx, a.companyId, q.fecha);
+      const huecosAnterior = await mesesSinApuntes(tx, a.companyId, anterior);
       const r = pygConSensibilidad({
+        completo: huecos.length === 0,
         fecha: q.fecha,
         acumulado,
         anterior: await leerSaldosMayor(tx, a, anio(anterior), anterior),
@@ -197,7 +206,13 @@ export class InformesFinancierosService {
         etiqueta,
         desde,
         hasta,
-        cobertura: hayDatos[i] === null ? 'sin_datos' : 'completa',
+        cobertura:
+          hayDatos[i] === null
+            ? 'sin_datos'
+            : (clave === 'anterior' ? huecosAnterior : huecos).length &&
+                clave !== 'doceMeses'
+              ? 'parcial'
+              : 'completa',
         estimacion: clave === 'anualizado',
       });
       return {
@@ -229,7 +244,21 @@ export class InformesFinancierosService {
         ],
         filas: r.filas,
         sensibilidad: r.sensibilidad,
-        avisos: [],
+        avisos: (
+          [
+            [0, q.fecha, huecos, '. No se estima el año'],
+            [1, anterior, huecosAnterior, ''],
+          ] as const
+        ).flatMap(([i, fecha, meses, fin]) =>
+          meses.length && hayDatos[i] !== null
+            ? [
+                {
+                  codigo: 'MESES_SIN_APUNTES' as const,
+                  mensaje: `Meses de ${anio(fecha)} sin apuntes: ${meses.join(', ')}${fin}`,
+                },
+              ]
+            : [],
+        ),
       };
     });
   }

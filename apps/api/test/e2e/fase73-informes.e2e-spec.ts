@@ -316,6 +316,39 @@ describe('Tramo 73.0 · núcleo de informes', () => {
     expect(fila(f, 'flujoNeto')).toEqual(f.variacionEfectivoCentimos);
   });
 
+  it('ingreso con masa asignada, meses sin apuntes y apuntes sin el cierre', async () => {
+    // Una masa puesta a un ingreso no lo cuenta dos veces en el patrimonio.
+    await asignarMasa('7000', 'pn');
+    const { ecpn } = await leer(
+      '/contabilidad/ejercicios/2026/cuentas-anuales',
+    );
+    expect(ecpn.cuadraConBalance).toBe(true);
+
+    // Mayo no tiene apuntes: el acumulado es parcial y no se estima.
+    await asiento('2026-06-10', [
+      { cuenta: '6230', debe: 10 },
+      { cuenta: '4100', haber: 10 },
+    ]);
+    const s = await leer('/analisis-financiero/sensibilidad?fecha=2026-06-30');
+    expect(avisos(s)).toEqual(['MESES_SIN_APUNTES']);
+    expect(s.columnas[0].cobertura).toBe('parcial');
+    expect(fila(s, 'cifraNegocios')[3]).toBeNull();
+
+    // Cerrado el ejercicio, los apuntes del informe no incluyen el cierre.
+    await asiento('2025-06-05', [
+      { cuenta: '4300', debe: 500 },
+      { cuenta: '7000', haber: 500 },
+    ]);
+    await authed(app, admin)
+      .post('/contabilidad/ejercicios/2025/cerrar')
+      .expect(200);
+    const mayor = '/contabilidad/mayor/7000?desde=2025-01-01&hasta=2025-12-31';
+    expect((await leer(mayor)).saldoFinal).toBe(0);
+    expect((await leer(`${mayor}&sinCierre=true`)).saldoFinal).toBe(500);
+    const b = await leer('/analisis-financiero/sensibilidad?fecha=2025-12-31');
+    expect(fila(b, 'cifraNegocios')[0]).toBe('50000');
+  });
+
   it('sensibilidad: periodo anterior, estimación y filtro de obra', async () => {
     const obra = (await createProject(app, admin)).id;
     await asiento('2026-03-20', [

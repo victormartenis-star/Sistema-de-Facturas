@@ -1079,6 +1079,8 @@ export class ContabilidadService {
     desde?: string;
     hasta?: string;
     projectId?: string;
+    /** Sin regularización ni cierre, como los informes financieros. */
+    sinCierre?: boolean;
   }): Promise<LibroMayorDto> {
     const companyId = this.dbs.getCompanyId();
     const [cuenta] = await this.dbs.db
@@ -1099,6 +1101,11 @@ export class ContabilidadService {
       eq(journalEntryLines.accountId, cuenta.id),
     ];
     if (f.projectId) base.push(eq(journalEntryLines.projectId, f.projectId));
+    // Un contra-asiento sigue al asiento que anula.
+    if (f.sinCierre)
+      base.push(sql`coalesce((select o.source from journal_entries o
+        where o.company_id = ${companyId} and o.id = ${journalEntries.reversesId}), ${journalEntries.source})
+        not in ('regularizacion_ejercicio', 'cierre_ejercicio')`);
 
     let saldoInicial = 0;
     if (f.desde) {

@@ -129,7 +129,7 @@ describe('balance por masas', () => {
     const b = balancePorMasas([
       { clave: 'a', saldos: [s('5720', 10), s('800', -10)] },
     ]);
-    expect(b.sinClasificar).toEqual(['800']);
+    expect(b.sinClasificar).toEqual([['800']]);
     expect(b.descuadreCentimos).toEqual([1_000n]);
   });
 });
@@ -251,6 +251,7 @@ describe('PyG con doce meses, anualización y sensibilidades', () => {
     acumulado: [s('7000', -700.01), s('6000', 500), s('6400', 100)],
     anterior: [],
     doceMeses: [],
+    completo: true,
   };
   it('anualiza meses completos cuenta a cuenta y no inventa columnas', () => {
     const r = pygConSensibilidad(p);
@@ -280,6 +281,19 @@ describe('PyG con doce meses, anualización y sensibilidades', () => {
   it('a mitad de mes no hay anualización', () => {
     const r = pygConSensibilidad({ ...p, fecha: '2026-07-15' });
     expect(valores(r.filas, 'cifraNegocios')[3]).toBeNull();
+  });
+  it('con meses sin apuntes no se estima el año', () => {
+    const r = pygConSensibilidad({ ...p, completo: false });
+    expect(valores(r.filas, 'cifraNegocios')).toEqual([
+      70_001n,
+      null,
+      null,
+      null,
+    ]);
+  });
+  it('sin ventas no hay sensibilidad', () => {
+    const r = pygConSensibilidad({ ...p, acumulado: [s('6000', 100)] });
+    expect(r.sensibilidad[0]).toBeNull();
   });
 });
 

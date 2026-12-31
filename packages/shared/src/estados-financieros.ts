@@ -398,7 +398,12 @@ export const DEFINICION_EFE: DefinicionInforme = {
     detalle(-1n, 'clientes', 'Clientes y deudores', ['43', '44']),
     detalle(-1n, 'proveedores', 'Proveedores y acreedores', ['40', '41']),
     detalle(-1n, 'administraciones', 'Administraciones públicas', ['47']),
-    detalle(-1n, 'otrosCorriente', 'Otro capital corriente', ['4', '8', '9']),
+    detalle(-1n, 'otrosCorriente', 'Otro capital corriente', [
+      '0',
+      '4',
+      '8',
+      '9',
+    ]),
     suma(
       'explotacion',
       'Flujos de explotación',
@@ -453,15 +458,16 @@ const valoresDe = (
 export function balancePorMasas(
   columnas: readonly { clave: string; saldos: readonly SaldoInforme[] }[],
 ) {
-  const { filas, sinAsignar } = evaluarDefinicionInforme(
-    DEFINICION_BALANCE,
-    columnas.map((c) => columna(c.clave, c.saldos)),
-  );
+  const cols = columnas.map((c) => columna(c.clave, c.saldos));
+  const { filas } = evaluarDefinicionInforme(DEFINICION_BALANCE, cols);
   const activo = valoresDe(filas, 'totalActivo');
   const pasivo = valoresDe(filas, 'totalPatrimonioYPasivo');
   return {
     filas,
-    sinClasificar: sinAsignar,
+    /** Por columna: dos cuentas sin masa pueden compensarse y no descuadrar. */
+    sinClasificar: cols.map(
+      (c) => evaluarDefinicionInforme(DEFINICION_BALANCE, [c]).sinAsignar,
+    ),
     descuadreCentimos: activo.map((v, i) =>
       v === null ? null : v - pasivo[i]!,
     ),
@@ -506,7 +512,8 @@ export function ecpnEntreFechas(movimientos: readonly MovimientoInforme[]) {
   // aplicación es distribución entre componentes del patrimonio.
   if (dividendos !== 0n) {
     const base = {
-      codigo: '129',
+      // No es una cuenta del plan: es el reparto del dividendo entre columnas.
+      codigo: '129 (reparto)',
       nombre: 'Dividendo acordado',
       tipo: 'patrimonio',
     } as const;
@@ -605,10 +612,13 @@ export function pygConSensibilidad(p: {
   anterior: readonly SaldoInforme[];
   /** Vacío si no están acreditados los doce meses. */
   doceMeses: readonly SaldoInforme[];
+  /** Hay apuntes en todos los meses del acumulado: sin eso no se estima. */
+  completo: boolean;
 }) {
   const pyg = (s: readonly SaldoInforme[]) =>
     s.filter((c) => esCuentaDeResultados(c.codigo));
-  const meses = ultimoDia(p.fecha) ? Number(p.fecha.slice(5, 7)) : null;
+  const meses =
+    p.completo && ultimoDia(p.fecha) ? Number(p.fecha.slice(5, 7)) : null;
   const { filas } = evaluarDefinicionInforme(DEFINICION_PYG, [
     columna('acumulado', pyg(p.acumulado)),
     columna('anterior', pyg(p.anterior)),
@@ -629,7 +639,8 @@ export function pygConSensibilidad(p: {
   return {
     filas,
     sensibilidad: ventas.map((v, i) =>
-      v === null
+      // Sin ventas no hay peso de aprovisionamientos que mantener.
+      v === null || v <= 0n
         ? null
         : sensibilidades({
             ventasCentimos: v,
@@ -708,6 +719,7 @@ const avisoDtoSchema = z.object({
     'CUENTAS_SIN_CLASIFICAR',
     'BALANCE_DESCUADRADO',
     'INFORME_PARCIAL_POR_AMBITO',
+    'MESES_SIN_APUNTES',
   ]),
   mensaje: z.string(),
 });

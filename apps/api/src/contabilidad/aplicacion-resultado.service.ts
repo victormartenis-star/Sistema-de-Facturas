@@ -29,6 +29,7 @@ import {
   type AsientoTesoreria,
   type EfeDirectoDto,
   identificacionCuentas,
+  esCuentaDeResultados,
   masaPgc,
   memoriaAbreviada,
   movimientoMasa,
@@ -438,7 +439,10 @@ export class AplicacionResultadoService {
     // ECPN: cuentas de patrimonio neto, sin regularización ni cierre.
     // Son las que el balance lleva al patrimonio neto: si no, no cuadrarían.
     const cuentasPn = new Set(
-      saldos.filter((s) => masaPgc(s) === 'pn').map((s) => s.codigo),
+      saldos
+        // Los grupos 6 y 7 ya entran por el resultado, aunque tengan masa.
+        .filter((s) => masaPgc(s) === 'pn' && !esCuentaDeResultados(s.codigo))
+        .map((s) => s.codigo),
     );
     const pnMovs = movimientos.filter(
       (m) => cuentasPn.has(m.cuenta) && m.origen !== 'cierre',

@@ -157,8 +157,10 @@ export class ContabilidadController {
     @Query('desde') desde?: string,
     @Query('hasta') hasta?: string,
     @Query('projectId') projectId?: string,
+    @Query('sinCierre') sinCierre?: string,
   ) {
     return this.service.libroMayor({
+      sinCierre: sinCierre === 'true',
       cuenta: cuenta.trim(),
       desde: fecha(desde),
       hasta: fecha(hasta),
