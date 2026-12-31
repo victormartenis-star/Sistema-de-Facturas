@@ -21,6 +21,7 @@ import {
   toCents,
   toScaled,
 } from './dinero';
+import { masaPgc } from './clasificacion-balance';
 import { tipoCuentaPorCodigo, type TipoCuenta } from './contabilidad';
 import { NIVEL_ROL_APROBADOR, type RolAprobador } from './roles';
 
@@ -3636,6 +3637,7 @@ export interface SaldoCuentaAnual {
   cuenta: string;
   nombre: string;
   tipo: TipoCuenta;
+  masaBalance?: string | null;
   debe: Importe;
   haber: Importe;
 }
@@ -3766,17 +3768,25 @@ export function cuentasAnuales(
       pyg.set(k, pyg.get(k)! - deudor);
       continue;
     }
-    const activo = s.tipo === 'activo';
-    const importe = activo ? deudor : -deudor;
-    const destino = activo
-      ? s.cuenta.startsWith('2')
+    const m = masaPgc({
+      codigo: s.cuenta,
+      tipo: s.tipo,
+      netoDeudorCentimos: deudor,
+      masaBalance: s.masaBalance,
+    });
+    // Sin clasificar: por el lado de la cuenta, para que el balance cuadre.
+    const lado = m ?? (s.tipo === 'activo' ? 'deudores' : 'pc');
+    const destino =
+      lado === 'anc'
         ? anc
-        : ac
-      : s.tipo === 'patrimonio'
-        ? pn
-        : s.cuenta.startsWith('1')
-          ? pnc
-          : pc;
+        : lado === 'pn'
+          ? pn
+          : lado === 'pnc'
+            ? pnc
+            : lado === 'pc'
+              ? pc
+              : ac;
+    const importe = destino === anc || destino === ac ? deudor : -deudor;
     destino.total += importe;
     destino.cuentas.push({
       cuenta: s.cuenta,

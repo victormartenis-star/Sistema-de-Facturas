@@ -176,18 +176,10 @@ export class PlanFinancieroService {
   /* ─────────────────────── mayor (fuente real) ─────────────────────── */
 
   /** Saldos deudores netos acumulados al cierre del mes (año natural = ejercicio). */
-  private async saldosAcumulados(
-    ex: Ex,
-    companyId: string,
-    periodo: string,
-  ): Promise<Saldo[]> {
+  private async saldosAcumulados(ex: Ex, companyId: string, periodo: string) {
     const anio = Number(periodo.slice(0, 4));
     const { hasta } = limitesPeriodo(anio, Number(periodo.slice(5, 7)));
-    const saldos = await leerSaldosMayor(ex, { companyId }, anio, hasta);
-    return saldos.map((s) => ({
-      codigo: s.codigo,
-      netoDeudor: s.netoDeudorCentimos,
-    }));
+    return leerSaldosMayor(ex, { companyId }, anio, hasta);
   }
 
   /** PyG real de cada mes entre `desde` y `hasta` (sin apertura ni cierre). */

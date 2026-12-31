@@ -121,7 +121,7 @@ describe('Tramo 73.0 · núcleo de informes', () => {
     await app.close();
   });
 
-  it('cifras de las Fases 55, 64 y 69 sobre el mismo mayor', async () => {
+  it('las Fases 55, 64 y 69 dan el mismo balance sobre el mismo mayor', async () => {
     const r55 = await leer(
       '/analisis-financiero/ratios?ejercicio=2026&fecha=2026-03-31',
     );
@@ -152,26 +152,26 @@ describe('Tramo 73.0 · núcleo de informes', () => {
         proveedoresCentimos: '23000',
       },
       f64: {
-        activoCorriente: 1313,
-        activoNoCorriente: 380,
+        activoCorriente: 1343,
+        activoNoCorriente: 430,
         cuadra: true,
-        pasivoCorriente: 313,
-        pasivoNoCorriente: 0,
+        pasivoCorriente: 298,
+        pasivoNoCorriente: 95,
         patrimonioNeto: 1380,
         resultadoEjercicio: 380,
-        totalActivo: 1693,
-        totalPatrimonioNetoYPasivo: 1693,
+        totalActivo: 1773,
+        totalPatrimonioNetoYPasivo: 1773,
       },
       f69: {
         caja: '68300',
-        clientes: '53500',
+        clientes: '60500',
         deuda: '0',
         impuestoPendiente: '0',
         inmovilizado: '38000',
-        otrosActivos: '9200',
-        otrosPasivos: '12000',
+        otrosActivos: '10500',
+        otrosPasivos: '16300',
         patrimonioNeto: '138000',
-        proveedores: '19000',
+        proveedores: '23000',
       },
     });
   });

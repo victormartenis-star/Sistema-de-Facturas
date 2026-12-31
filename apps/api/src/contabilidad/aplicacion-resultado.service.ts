@@ -29,6 +29,7 @@ import {
   type AsientoTesoreria,
   type EfeDirectoDto,
   identificacionCuentas,
+  masaPgc,
   memoriaAbreviada,
   movimientoMasa,
   hoyMadrid,
@@ -429,13 +430,18 @@ export class AplicacionResultadoService {
         cuenta: s.codigo,
         nombre: s.nombre,
         tipo: s.tipo,
+        masaBalance: s.masaBalance,
         debe: centsToNumeric(s.netoDeudorCentimos),
         haber: '0.00',
       })),
     );
     // ECPN: cuentas de patrimonio neto, sin regularización ni cierre.
+    // Son las que el balance lleva al patrimonio neto: si no, no cuadrarían.
+    const cuentasPn = new Set(
+      saldos.filter((s) => masaPgc(s) === 'pn').map((s) => s.codigo),
+    );
     const pnMovs = movimientos.filter(
-      (m) => m.tipo === 'patrimonio' && m.origen !== 'cierre',
+      (m) => cuentasPn.has(m.cuenta) && m.origen !== 'cierre',
     );
     // Dividendos acordados en el ejercicio: abonos netos a 5260 por la
     // aplicación del resultado (los contra-asientos los compensan).
