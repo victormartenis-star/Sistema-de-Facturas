@@ -4308,8 +4308,11 @@ export function estadoCambiosPatrimonioNeto(p: {
  * cada cuenta no de tesorería aporta −(debe − haber) a su actividad:
  *   explotación = resultado (6/7) + ajustes (28x, 29x, 39x, 49x, 14x) +
  *                 cambios en el capital corriente (3x, 4x);
- *   inversión   = inmovilizado (2x salvo 28x y 29x);
- *   financiación = patrimonio y deudas (1x salvo 14x, 5x salvo 57x).
+ *   inversión   = inmovilizado (2x salvo 28x y 29x) e inversiones
+ *                 financieras a corto plazo (53x, 54x);
+ *   financiación = patrimonio y deudas (1x salvo 14x, resto de 5x salvo 57x).
+ * En una baja de inmovilizado, la amortización y el resultado van a inversión:
+ * así queda allí lo cobrado, y achatarrar no genera flujos.
  * Por partida doble, la suma es exactamente la variación de 57x.
  */
 
@@ -4328,10 +4331,14 @@ export function actividadEfe(cuenta: string): ActividadEfe {
   if (g === '6' || g === '7') return 'resultado';
   if (['28', '29', '39', '49', '14'].includes(g2)) return 'ajustes';
   if (g === '3' || g === '4') return 'capitalCorriente';
-  if (g === '2') return 'inversion';
+  if (g === '2' || g2 === '53' || g2 === '54') return 'inversion';
   if (g === '1' || g === '5') return 'financiacion';
   return 'capitalCorriente';
 }
+
+/** Líneas del asiento de baja que pasan de explotación a inversión en el EFE. */
+export const pasaAInversion = (origen: string | undefined, cuenta: string) =>
+  origen === 'baja' && /^(28|29|67|77)/.test(cuenta);
 
 /** Subgrupo del capital corriente en el EFE. */
 export type PartidaCapitalCorriente =
@@ -4562,7 +4569,13 @@ export interface EstadoFlujosEfectivo {
 }
 
 export function estadoFlujosEfectivo(p: {
-  movimientos: readonly { cuenta: string; debe: Importe; haber: Importe }[];
+  movimientos: readonly {
+    cuenta: string;
+    /** `baja`: asiento de baja de inmovilizado o su contra-asiento. */
+    origen?: string;
+    debe: Importe;
+    haber: Importe;
+  }[];
   efectivoInicial: Importe;
 }): EstadoFlujosEfectivo {
   const acc: Record<ActividadEfe, bigint> = {
@@ -4584,6 +4597,10 @@ export function estadoFlujosEfectivo(p: {
     const deudor = toCents(m.debe) - toCents(m.haber);
     const a = actividadEfe(m.cuenta);
     acc[a] += a === 'efectivo' ? deudor : -deudor;
+    if (pasaAInversion(m.origen, m.cuenta)) {
+      acc.ajustes += deudor;
+      acc.inversion -= deudor;
+    }
     if (a === 'capitalCorriente')
       cc[partidaCapitalCorriente(m.cuenta)] -= deudor;
   }

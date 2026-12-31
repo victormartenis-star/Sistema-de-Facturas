@@ -396,6 +396,12 @@ describe('Tramo 73.0 · núcleo de informes', () => {
     expect(s.columnas[0].cobertura).toBe('parcial');
     expect(fila(s, 'cifraNegocios')[3]).toBeNull();
 
+    // Un apunte posterior al corte no completa el mes.
+    const corte = await leer(
+      '/analisis-financiero/sensibilidad?fecha=2026-06-05',
+    );
+    expect(corte.avisos[0].mensaje).toContain('5, 6');
+
     // Cerrado el ejercicio, los apuntes del informe no incluyen el cierre.
     await asiento('2025-06-05', [
       { cuenta: '4300', debe: 500 },
@@ -407,6 +413,13 @@ describe('Tramo 73.0 · núcleo de informes', () => {
     const mayor = '/contabilidad/mayor/7000?desde=2025-01-01&hasta=2025-12-31';
     expect((await leer(mayor)).saldoFinal).toBe(0);
     expect((await leer(`${mayor}&sinCierre=true`)).saldoFinal).toBe(500);
+    // El saldo de 2025 llega una sola vez, por la apertura de 2026.
+    const clientes =
+      '/contabilidad/mayor/4300?desde=2026-02-01&hasta=2026-02-05&sinCierre=true';
+    expect((await leer(clientes)).saldoInicial).toBe(500);
+    expect((await leer(`${clientes}&sinApertura=true`)).saldoInicial).toBe(0);
+    const ventas = '/contabilidad/mayor/7000?desde=2026-02-01&hasta=2026-02-05';
+    expect((await leer(`${ventas}&sinCierre=true`)).saldoInicial).toBe(0);
     const b = await leer('/analisis-financiero/sensibilidad?fecha=2025-12-31');
     expect(fila(b, 'cifraNegocios')[0]).toBe('50000');
   });

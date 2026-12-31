@@ -39,12 +39,18 @@ const numero = 'px-3 py-2 text-right whitespace-nowrap tabular-nums';
 const importe = (v: string | null, moneda: string) =>
   v === null ? '—' : centimosEnMoneda(v, moneda);
 
+interface Periodo {
+  desde: string;
+  hasta: string;
+  /** Los flujos no cuentan la apertura: sus apuntes tampoco. */
+  sinApertura?: 'true';
+}
 interface Columna {
   clave: string;
   titulo: string;
   detalle?: string;
   /** Periodo de los apuntes que explican la columna. */
-  periodo?: { desde: string; hasta: string };
+  periodo?: Periodo;
 }
 
 export function InformeEstados({
@@ -287,12 +293,17 @@ async function leer(
     };
   }
   const r = await informesFinancierosApi.flujos(q);
-  const periodo = { desde: r.desde, hasta: r.hasta };
-  const delMes = (mes: number) => {
+  const periodo: Periodo = {
+    desde: r.desde,
+    hasta: r.hasta,
+    sinApertura: 'true',
+  };
+  const delMes = (mes: number): Periodo => {
     const m = limitesPeriodo(Number(r.hasta.slice(0, 4)), mes);
     return {
       desde: m.desde > r.desde ? m.desde : r.desde,
       hasta: m.hasta < r.hasta ? m.hasta : r.hasta,
+      sinApertura: 'true',
     };
   };
   return {
@@ -333,11 +344,9 @@ function Resultado({
   ambito: readonly string[];
 }) {
   const [abiertas, setAbiertas] = useState<readonly string[]>([]);
-  const [elegida, setElegida] = useState<{
-    cuenta: string;
-    desde: string;
-    hasta: string;
-  } | null>(null);
+  const [elegida, setElegida] = useState<({ cuenta: string } & Periodo) | null>(
+    null,
+  );
   const { columnas, filas, vertical, nota } = datos;
   const euros = (v: string | null) => importe(v, datos.moneda);
   const alternar = (k: string) =>
@@ -444,6 +453,7 @@ function Resultado({
                                       cuenta: c.codigo,
                                       desde: periodo.desde,
                                       hasta: periodo.hasta,
+                                      sinApertura: periodo.sinApertura,
                                     })
                                   }
                                 >
@@ -498,20 +508,23 @@ function Apuntes({
   cuenta,
   desde,
   hasta,
+  sinApertura,
   moneda,
   ambito,
   cerrar,
-}: {
+}: Periodo & {
   cuenta: string;
-  desde: string;
-  hasta: string;
   moneda: string;
   ambito: readonly string[];
   cerrar: () => void;
 }) {
   const mayor = useQuery({
-    queryKey: [...ambito, 'apuntes', cuenta, desde, hasta],
-    queryFn: () => contabilidadApi.mayor(cuenta, desde, hasta, 'true'),
+    queryKey: [...ambito, 'apuntes', cuenta, desde, hasta, sinApertura],
+    queryFn: () =>
+      contabilidadApi.mayor(cuenta, desde, hasta, {
+        sinCierre: 'true',
+        sinApertura,
+      }),
     retry: false,
   });
   return (

@@ -169,7 +169,8 @@ export async function leerMovimientosMayor(
     from (
       select l.account_id,extract(month from e.entry_date)::int as mes,e.entry_date<${desde} as previo,
         case coalesce(o.source,e.source) when 'apertura_ejercicio' then 'apertura'
-          when 'aplicacion_resultado' then 'aplicacion' else 'otro' end as origen,
+          when 'aplicacion_resultado' then 'aplicacion'
+          when 'baja_inmovilizado' then 'baja' else 'otro' end as origen,
         sum((l.debit-l.credit)*100) as neto
       from journal_entries e
       join journal_entry_lines l on l.company_id=e.company_id and l.entry_id=e.id
@@ -187,16 +188,27 @@ export async function leerMovimientosMayor(
   }));
 }
 
-/** Meses del ejercicio, hasta `fecha`, en los que la empresa no tiene apuntes. */
+/**
+ * Meses del ejercicio, hasta `fecha`, en los que la empresa no tiene apuntes.
+ * El mes del corte se mira por día: un apunte posterior no lo completa.
+ */
 export async function mesesSinApuntes(
   tx: Lector,
   companyId: string,
   fecha: string,
 ): Promise<number[]> {
+  const ejercicio = Number(fecha.slice(0, 4));
+  const mes = Number(fecha.slice(5, 7));
   const { rows } = await tx.execute<{ mes: number }>(sql`select m.mes
-    from generate_series(1,${Number(fecha.slice(5, 7))}::int) m(mes)
+    from generate_series(1,${mes}::int) m(mes)
     where not exists(select 1 from ledger_balances_monthly b where b.company_id=${companyId}
-      and b.fiscal_year=${Number(fecha.slice(0, 4))} and b.month=m.mes)
+        and b.fiscal_year=${ejercicio} and b.month=m.mes and m.mes<${mes}::int)
+      and not exists(select 1 from journal_entries e
+        left join journal_entries o on o.company_id=e.company_id and o.id=e.reverses_id
+        where m.mes=${mes}::int and e.company_id=${companyId} and e.fiscal_year=${ejercicio}
+          and e.entry_date between ${fecha.slice(0, 7) + '-01'} and ${fecha}
+          and coalesce(o.source,e.source) not in
+            ('apertura_ejercicio','regularizacion_ejercicio','cierre_ejercicio'))
     order by 1`);
   return rows.map((r) => r.mes);
 }

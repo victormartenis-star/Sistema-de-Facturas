@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { addMonths, esCuentaDeResultados, limitesPeriodo } from './calculo';
+import {
+  addMonths,
+  esCuentaDeResultados,
+  limitesPeriodo,
+  pasaAInversion,
+} from './calculo';
 import {
   masaPgc,
   type CuentaClasificable,
@@ -411,7 +416,7 @@ export const DEFINICION_EFE: DefinicionInforme = {
       'ajustes',
       'capitalCorriente',
     ),
-    detalle(-1n, 'inversion', 'Flujos de inversión', ['2']),
+    detalle(-1n, 'inversion', 'Flujos de inversión', ['2', '53', '54']),
     detalle(-1n, 'financiacion', 'Flujos de financiación', ['1', '5']),
     suma(
       'flujoNeto',
@@ -430,7 +435,7 @@ export interface SaldoInforme extends CuentaClasificable {
 }
 export interface MovimientoInforme extends SaldoInforme {
   /** Un contra-asiento lleva la naturaleza del asiento que anula. */
-  origen: 'apertura' | 'aplicacion' | 'otro';
+  origen: 'apertura' | 'aplicacion' | 'baja' | 'otro';
   mes: number;
   /** Anterior al inicio del periodo. */
   previo: boolean;
@@ -535,15 +540,35 @@ export function ecpnEntreFechas(movimientos: readonly MovimientoInforme[]) {
   return { filas, inicialCentimos: total[0]!, finalCentimos: total[5]! };
 }
 
+/**
+ * No son cuentas del plan: quitan de los ajustes la amortización y el
+ * resultado de una baja y los llevan a inversión. Suman cero.
+ */
+const repartoBaja = (m: MovimientoInforme): MovimientoInforme[] => [
+  {
+    ...m,
+    codigo: '14 (bajas)',
+    nombre: 'Bajas de inmovilizado, a inversión',
+    netoDeudorCentimos: -m.netoDeudorCentimos,
+  },
+  {
+    ...m,
+    codigo: '2 (bajas)',
+    nombre: 'Amortización y resultado de las bajas',
+  },
+];
+
 /** EFE indirecto: una columna por mes del periodo y la última con el total. */
 export function efeIndirecto(
   movimientos: readonly MovimientoInforme[],
   mesDesde: number,
   mesHasta: number,
 ) {
-  const enPeriodo = movimientos.filter(
-    (m) => !m.previo && m.origen !== 'apertura',
-  );
+  const enPeriodo = movimientos
+    .filter((m) => !m.previo && m.origen !== 'apertura')
+    .flatMap((m) =>
+      pasaAInversion(m.origen, m.codigo) ? [m, ...repartoBaja(m)] : [m],
+    );
   const meses = Array.from(
     { length: mesHasta - mesDesde + 1 },
     (_, i) => mesDesde + i,

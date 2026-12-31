@@ -4286,9 +4286,14 @@ export const contabilidadApi = {
       method: 'POST',
       headers: idempotencyKey(nuevoUuid()),
     }),
-  mayor: (cuenta: string, desde?: string, hasta?: string, sinCierre?: 'true') =>
+  mayor: (
+    cuenta: string,
+    desde?: string,
+    hasta?: string,
+    sin: { sinCierre?: 'true'; sinApertura?: 'true' } = {},
+  ) =>
     request<LibroMayorDto>(
-      `/contabilidad/mayor/${encodeURIComponent(cuenta)}${qs({ desde, hasta, sinCierre })}`,
+      `/contabilidad/mayor/${encodeURIComponent(cuenta)}${qs({ desde, hasta, ...sin })}`,
     ),
   sumasSaldos: (desde?: string, hasta?: string) =>
     request<SumasSaldosDto>(

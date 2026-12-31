@@ -1081,6 +1081,8 @@ export class ContabilidadService {
     projectId?: string;
     /** Sin regularización ni cierre, como los informes financieros. */
     sinCierre?: boolean;
+    /** Sin asiento de apertura, como los flujos de efectivo. */
+    sinApertura?: boolean;
   }): Promise<LibroMayorDto> {
     const companyId = this.dbs.getCompanyId();
     const [cuenta] = await this.dbs.db
@@ -1102,10 +1104,17 @@ export class ContabilidadService {
     ];
     if (f.projectId) base.push(eq(journalEntryLines.projectId, f.projectId));
     // Un contra-asiento sigue al asiento que anula.
-    if (f.sinCierre)
+    const excluidos = [
+      ...(f.sinCierre ? ['regularizacion_ejercicio', 'cierre_ejercicio'] : []),
+      ...(f.sinApertura ? ['apertura_ejercicio'] : []),
+    ];
+    if (excluidos.length)
       base.push(sql`coalesce((select o.source from journal_entries o
         where o.company_id = ${companyId} and o.id = ${journalEntries.reversesId}), ${journalEntries.source})
-        not in ('regularizacion_ejercicio', 'cierre_ejercicio')`);
+        not in (${sql.join(
+          excluidos.map((x) => sql`${x}`),
+          sql`, `,
+        )})`);
 
     let saldoInicial = 0;
     if (f.desde) {
@@ -1119,7 +1128,17 @@ export class ContabilidadService {
           journalEntries,
           eq(journalEntries.id, journalEntryLines.entryId),
         )
-        .where(and(...base, sql`${journalEntries.entryDate} < ${f.desde}`));
+        .where(
+          and(
+            ...base,
+            sql`${journalEntries.entryDate} < ${f.desde}`,
+            // Sin el cierre, un ejercicio anterior no se compensa: su saldo ya
+            // está en la apertura del ejercicio pedido.
+            excluidos.length
+              ? eq(journalEntries.fiscalYear, Number(f.desde.slice(0, 4)))
+              : undefined,
+          ),
+        );
       saldoInicial = saldoNatural(tipo, previo.debe, previo.haber);
     }
 
@@ -1652,7 +1671,7 @@ export class ContabilidadService {
     {
       cuenta: string;
       tipo: string;
-      origen: 'apertura' | 'aplicacion' | 'cierre' | 'otro';
+      origen: 'apertura' | 'aplicacion' | 'baja' | 'cierre' | 'otro';
       debe: string;
       haber: string;
     }[]
@@ -1662,6 +1681,7 @@ export class ContabilidadService {
         case coalesce(r.source, je.source)
           when 'apertura_ejercicio' then 'apertura'
           when 'aplicacion_resultado' then 'aplicacion'
+          when 'baja_inmovilizado' then 'baja'
           when 'regularizacion_ejercicio' then 'cierre'
           when 'cierre_ejercicio' then 'cierre'
           else 'otro' end as origen,
@@ -1676,7 +1696,7 @@ export class ContabilidadService {
     return filas.rows as {
       cuenta: string;
       tipo: string;
-      origen: 'apertura' | 'aplicacion' | 'cierre' | 'otro';
+      origen: 'apertura' | 'aplicacion' | 'baja' | 'cierre' | 'otro';
       debe: string;
       haber: string;
     }[];

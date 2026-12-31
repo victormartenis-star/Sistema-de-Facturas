@@ -204,6 +204,64 @@ describe('ECPN y EFE entre fechas', () => {
     expect(f.efectivoFinalCentimos[3]).toBe(toCents(efe.efectivoFinal));
   });
 
+  it('bajas de inmovilizado y colocaciones: solo es flujo lo cobrado o pagado', () => {
+    const casos: [string, MovimientoInforme[], number][] = [
+      // Achatarrar un equipo ya amortizado no mueve dinero.
+      [
+        'achatarrar',
+        [m('2813', 1000, 1, 'baja'), m('2130', -1000, 1, 'baja')],
+        0,
+      ],
+      [
+        'venta con beneficio',
+        [
+          m('2813', 600, 1, 'baja'),
+          m('5720', 700, 1, 'baja'),
+          m('2130', -1200, 1, 'baja'),
+          m('7710', -100, 1, 'baja'),
+        ],
+        700,
+      ],
+      [
+        'venta con pérdida',
+        [
+          m('2813', 600, 1, 'baja'),
+          m('5720', 200, 1, 'baja'),
+          m('6710', 400, 1, 'baja'),
+          m('2130', -1200, 1, 'baja'),
+        ],
+        200,
+      ],
+      ['colocación', [m('5480', 1000, 1), m('5720', -1000, 1)], -1000],
+      ['reembolso', [m('5410', -300, 1), m('5720', 300, 1)], 300],
+    ];
+    for (const [caso, movs, cobrado] of casos) {
+      const { filas, cuadra } = efeIndirecto(movs, 1, 1);
+      const anual = estadoFlujosEfectivo({
+        movimientos: movs.map((x) => ({
+          cuenta: x.codigo,
+          origen: x.origen,
+          debe: centsToNumeric(x.netoDeudorCentimos),
+          haber: '0',
+        })),
+        efectivoInicial: 0,
+      });
+      expect([caso, cuadra, anual.cuadra]).toEqual([caso, true, true]);
+      expect([
+        caso,
+        valores(filas, 'explotacion')[1],
+        valores(filas, 'inversion')[1],
+        valores(filas, 'financiacion')[1],
+      ]).toEqual([caso, 0n, toCents(cobrado), 0n]);
+      expect([
+        caso,
+        anual.explotacion.total,
+        anual.inversion,
+        anual.financiacion,
+      ]).toEqual([caso, 0, cobrado, 0]);
+    }
+  });
+
   it('a mitad de ejercicio lo anterior pasa al saldo inicial', () => {
     const medio = movs.map((x) => ({ ...x, previo: x.mes < 3 }));
     const e = ecpnEntreFechas(medio);

@@ -40,7 +40,10 @@ export async function leerDatosNotas(
     await contabilidad.movimientosPorOrigen(tx, a.companyId, ejercicio)
   ).map((m) => ({
     ...m,
-    origen: m.origen === 'aplicacion' ? ('otro' as const) : m.origen,
+    origen:
+      m.origen === 'apertura' || m.origen === 'cierre'
+        ? m.origen
+        : ('otro' as const),
   }));
   const masa = (
     incluye: (cuenta: string) => boolean,
