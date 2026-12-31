@@ -1589,11 +1589,6 @@ export class ContabilidadService {
     ex: DbOrTx,
     companyId: string,
     ejercicio: number,
-    /**
-     * Sin la regularización ni el cierre del propio ejercicio (ni sus
-     * contra-asientos): los saldos «antes de cerrar» de las cuentas anuales.
-     */
-    opciones: { sinCierre?: boolean } = {},
   ): Promise<
     {
       cuenta: string;
@@ -1604,7 +1599,6 @@ export class ContabilidadService {
       haber: string;
     }[]
   > {
-    const cierre = sql`('regularizacion_ejercicio', 'cierre_ejercicio')`;
     return ex
       .select({
         cuenta: ledgerAccounts.code,
@@ -1627,11 +1621,6 @@ export class ContabilidadService {
         and(
           eq(journalEntryLines.companyId, companyId),
           eq(journalEntries.fiscalYear, ejercicio),
-          opciones.sinCierre
-            ? sql`${journalEntries.source} NOT IN ${cierre}
-                AND (${journalEntries.reversesId} IS NULL OR ${journalEntries.reversesId} NOT IN
-                  (select je.id from journal_entries je where je.source IN ${cierre}))`
-            : undefined,
         ),
       )
       .groupBy(

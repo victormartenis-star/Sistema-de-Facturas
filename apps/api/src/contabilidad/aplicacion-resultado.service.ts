@@ -49,7 +49,6 @@ import {
   type EstadoAplicacionResultado,
   type PropuestaAplicacionResultadoDto,
   type SaldosPatrimonioNeto,
-  type TipoCuenta,
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
 import { cambiarEstado } from '../common/cambiar-estado';
@@ -57,6 +56,7 @@ import { getRequestContext } from '../common/request-context';
 import { verificarVersion } from '../common/version';
 import { DbService } from '../db/db.service';
 import { devengosSinJustificar } from '../fase56/lectura';
+import { leerSaldosMayor } from '../libro-mayor/lectura-mayor';
 import { ConciliacionCierreService } from './conciliacion-cierre.service';
 import {
   ContabilidadService,
@@ -413,42 +413,24 @@ export class AplicacionResultadoService {
    */
   async cuentasAnuales(ejercicio: number): Promise<CuentasAnualesDto> {
     const companyId = this.dbs.getCompanyId();
-    const [filas, cierre, aplicacion, movimientos] = await Promise.all([
-      this.contabilidad.saldosEjercicio(this.dbs.db, companyId, ejercicio, {
-        sinCierre: true,
-      }),
+    const [saldos, cierre, aplicacion, movimientos] = await Promise.all([
+      leerSaldosMayor(
+        this.dbs.db,
+        { companyId },
+        ejercicio,
+        `${ejercicio}-12-31`,
+      ),
       this.cierreVigente(this.dbs.db, companyId, ejercicio),
       this.vigente(this.dbs.db, companyId, ejercicio),
       this.contabilidad.movimientosPorOrigen(this.dbs.db, companyId, ejercicio),
     ]);
-    // Por cuenta (la obra no es dimensión de las cuentas anuales).
-    const porCuenta = new Map<
-      string,
-      {
-        cuenta: string;
-        nombre: string;
-        tipo: TipoCuenta;
-        debe: bigint;
-        haber: bigint;
-      }
-    >();
-    for (const f of filas) {
-      const a = porCuenta.get(f.cuenta) ?? {
-        cuenta: f.cuenta,
-        nombre: f.nombre,
-        tipo: f.tipo as TipoCuenta,
-        debe: 0n,
-        haber: 0n,
-      };
-      a.debe += toCents(f.debe);
-      a.haber += toCents(f.haber);
-      porCuenta.set(f.cuenta, a);
-    }
     const anuales = cuentasAnuales(
-      [...porCuenta.values()].map((a) => ({
-        ...a,
-        debe: centsToNumeric(a.debe),
-        haber: centsToNumeric(a.haber),
+      saldos.map((s) => ({
+        cuenta: s.codigo,
+        nombre: s.nombre,
+        tipo: s.tipo,
+        debe: centsToNumeric(s.netoDeudorCentimos),
+        haber: '0.00',
       })),
     );
     // ECPN: cuentas de patrimonio neto, sin regularización ni cierre.

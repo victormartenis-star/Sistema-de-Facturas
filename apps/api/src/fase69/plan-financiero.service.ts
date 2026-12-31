@@ -50,6 +50,7 @@ import {
   type ReestimarPlanInput,
   type SimularPlanInput,
   hoyMadrid,
+  limitesPeriodo,
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
 import { cambiarEstado } from '../common/cambiar-estado';
@@ -63,6 +64,7 @@ import {
   sha256,
   sodConflicto,
 } from '../fase64/comun';
+import { leerSaldosMayor } from '../libro-mayor/lectura-mayor';
 import { EconomiaObraService } from '../fase65/economia.service';
 import { escribir67 } from '../fase67/comun';
 import { ComercialService } from '../fase68/comercial.service';
@@ -179,15 +181,13 @@ export class PlanFinancieroService {
     companyId: string,
     periodo: string,
   ): Promise<Saldo[]> {
-    const { rows } = await ex.execute<{ codigo: string; neto: string }>(sql`
-      select a.code as codigo, sum(b.debit_cents - b.credit_cents)::text as neto
-      from ledger_balances_monthly b
-      join ledger_accounts a on a.company_id = b.company_id and a.id = b.account_id
-      where b.company_id = ${companyId}
-        and b.fiscal_year = ${Number(periodo.slice(0, 4))}
-        and b.month between 0 and ${Number(periodo.slice(5, 7))}
-      group by a.code`);
-    return rows.map((r) => ({ codigo: r.codigo, netoDeudor: BigInt(r.neto) }));
+    const anio = Number(periodo.slice(0, 4));
+    const { hasta } = limitesPeriodo(anio, Number(periodo.slice(5, 7)));
+    const saldos = await leerSaldosMayor(ex, { companyId }, anio, hasta);
+    return saldos.map((s) => ({
+      codigo: s.codigo,
+      netoDeudor: s.netoDeudorCentimos,
+    }));
   }
 
   /** PyG real de cada mes entre `desde` y `hasta` (sin apertura ni cierre). */
