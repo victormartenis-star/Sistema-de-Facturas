@@ -170,7 +170,7 @@ describe('ECPN y EFE entre fechas', () => {
         .filter((x) => x.tipo === 'patrimonio')
         .map((x) => ({
           cuenta: x.codigo,
-          origen: x.origen,
+          origen: x.origen === 'baja' ? 'otro' : x.origen,
           debe: centsToNumeric(x.netoDeudorCentimos),
           haber: '0',
         })),
