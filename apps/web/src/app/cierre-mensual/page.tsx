@@ -6,6 +6,7 @@ import {
   CONTROLES_VOLATILES_CIERRE,
   MODO_CIERRE_TECNICO_LABELS,
   ROLES_LECTURA_ADMINISTRACION,
+  hoyMadrid,
   tieneRol,
   type EstadoFirmaCierre,
   type ModoCierreTecnico,
@@ -64,9 +65,10 @@ const ETIQUETA_ESTADO: Record<string, string> = {
 };
 
 export default function CierreMensualPage() {
-  const hoy = new Date();
-  const [ejercicio, setEjercicio] = useState(hoy.getFullYear());
-  const [mes, setMes] = useState(hoy.getMonth() + 1);
+  const hoy = hoyMadrid();
+  const anio = Number(hoy.slice(0, 4));
+  const [ejercicio, setEjercicio] = useState(anio);
+  const [mes, setMes] = useState(Number(hoy.slice(5, 7)));
   const [firmando, setFirmando] = useState<TareaCierreDto | null>(null);
   const claveVerificar = useRef(nuevoUuid());
   const claveCerrar = useRef(nuevoUuid());
@@ -158,11 +160,7 @@ export default function CierreMensualPage() {
           value={ejercicio}
           onChange={(e) => setEjercicio(Number(e.target.value))}
         >
-          {[
-            hoy.getFullYear() - 1,
-            hoy.getFullYear(),
-            hoy.getFullYear() + 1,
-          ].map((y) => (
+          {[anio - 1, anio, anio + 1].map((y) => (
             <option key={y} value={y}>
               {y}
             </option>

@@ -359,7 +359,7 @@ describe('Fase 57 · Impuesto sobre Sociedades', () => {
       'TAX_DRAFT_STALE',
     );
     problema(
-      await escribir('post', '2026/modelo-200/cerrar', {
+      await escribir('post', `${hoyMadrid().slice(0, 4)}/modelo-200/cerrar`, {
         huella: 'a'.repeat(64),
       }),
       422,

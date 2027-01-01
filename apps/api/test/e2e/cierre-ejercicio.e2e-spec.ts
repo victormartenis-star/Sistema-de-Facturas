@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { hoyMadrid } from '@erp/shared';
 import {
   activateBudget,
   addBudgetItem,
@@ -168,7 +169,10 @@ describe('Cierre de ejercicio, EAC y líneas de avales (integración)', () => {
     const otra = await api().post('/contabilidad/ejercicios/2024/cerrar');
     expect(otra.status).toBe(409);
     expect(otra.body.errorCode).toBe('FISCAL_YEAR_ALREADY_CLOSED');
-    const encurso = await api().post('/contabilidad/ejercicios/2026/cerrar');
+    const actual = hoyMadrid().slice(0, 4);
+    const encurso = await api().post(
+      `/contabilidad/ejercicios/${actual}/cerrar`,
+    );
     expect(encurso.body.errorCode).toBe('FISCAL_YEAR_NOT_ENDED');
     // 2025 sí admite asientos.
     await asiento('2025-02-01', [

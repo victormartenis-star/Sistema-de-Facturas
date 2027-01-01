@@ -29,6 +29,8 @@ import {
   type AsientoTesoreria,
   type EfeDirectoDto,
   identificacionCuentas,
+  esCuentaDeResultados,
+  masaPgc,
   memoriaAbreviada,
   movimientoMasa,
   hoyMadrid,
@@ -49,7 +51,6 @@ import {
   type EstadoAplicacionResultado,
   type PropuestaAplicacionResultadoDto,
   type SaldosPatrimonioNeto,
-  type TipoCuenta,
 } from '@erp/shared';
 import { AuditService } from '../audit/audit.service';
 import { cambiarEstado } from '../common/cambiar-estado';
@@ -57,6 +58,7 @@ import { getRequestContext } from '../common/request-context';
 import { verificarVersion } from '../common/version';
 import { DbService } from '../db/db.service';
 import { devengosSinJustificar } from '../fase56/lectura';
+import { leerSaldosMayor } from '../libro-mayor/lectura-mayor';
 import { ConciliacionCierreService } from './conciliacion-cierre.service';
 import {
   ContabilidadService,
@@ -413,47 +415,37 @@ export class AplicacionResultadoService {
    */
   async cuentasAnuales(ejercicio: number): Promise<CuentasAnualesDto> {
     const companyId = this.dbs.getCompanyId();
-    const [filas, cierre, aplicacion, movimientos] = await Promise.all([
-      this.contabilidad.saldosEjercicio(this.dbs.db, companyId, ejercicio, {
-        sinCierre: true,
-      }),
+    const [saldos, cierre, aplicacion, movimientos] = await Promise.all([
+      leerSaldosMayor(
+        this.dbs.db,
+        { companyId },
+        ejercicio,
+        `${ejercicio}-12-31`,
+      ),
       this.cierreVigente(this.dbs.db, companyId, ejercicio),
       this.vigente(this.dbs.db, companyId, ejercicio),
       this.contabilidad.movimientosPorOrigen(this.dbs.db, companyId, ejercicio),
     ]);
-    // Por cuenta (la obra no es dimensión de las cuentas anuales).
-    const porCuenta = new Map<
-      string,
-      {
-        cuenta: string;
-        nombre: string;
-        tipo: TipoCuenta;
-        debe: bigint;
-        haber: bigint;
-      }
-    >();
-    for (const f of filas) {
-      const a = porCuenta.get(f.cuenta) ?? {
-        cuenta: f.cuenta,
-        nombre: f.nombre,
-        tipo: f.tipo as TipoCuenta,
-        debe: 0n,
-        haber: 0n,
-      };
-      a.debe += toCents(f.debe);
-      a.haber += toCents(f.haber);
-      porCuenta.set(f.cuenta, a);
-    }
     const anuales = cuentasAnuales(
-      [...porCuenta.values()].map((a) => ({
-        ...a,
-        debe: centsToNumeric(a.debe),
-        haber: centsToNumeric(a.haber),
+      saldos.map((s) => ({
+        cuenta: s.codigo,
+        nombre: s.nombre,
+        tipo: s.tipo,
+        masaBalance: s.masaBalance,
+        debe: centsToNumeric(s.netoDeudorCentimos),
+        haber: '0.00',
       })),
     );
     // ECPN: cuentas de patrimonio neto, sin regularización ni cierre.
+    // Son las que el balance lleva al patrimonio neto: si no, no cuadrarían.
+    const cuentasPn = new Set(
+      saldos
+        // Los grupos 6 y 7 ya entran por el resultado, aunque tengan masa.
+        .filter((s) => masaPgc(s) === 'pn' && !esCuentaDeResultados(s.codigo))
+        .map((s) => s.codigo),
+    );
     const pnMovs = movimientos.filter(
-      (m) => m.tipo === 'patrimonio' && m.origen !== 'cierre',
+      (m) => cuentasPn.has(m.cuenta) && m.origen !== 'cierre',
     );
     // Dividendos acordados en el ejercicio: abonos netos a 5260 por la
     // aplicación del resultado (los contra-asientos los compensan).
@@ -602,6 +594,7 @@ export class AplicacionResultadoService {
   ): Promise<AsientoTesoreria[]> {
     const r = await this.dbs.db.execute(sql`
       select je.id as asiento, la.code as cuenta,
+        coalesce(o.source, je.source) = 'baja_inmovilizado' as baja,
         l.debit::text as debe, l.credit::text as haber
       from journal_entry_lines l
       join journal_entries je on je.id = l.entry_id
@@ -616,19 +609,23 @@ export class AplicacionResultadoService {
       order by je.id, l.line_no`);
     const porAsiento = new Map<
       string,
-      { cuenta: string; debe: string; haber: string }[]
+      {
+        baja: boolean;
+        lineas: { cuenta: string; debe: string; haber: string }[];
+      }
     >();
     for (const f of r.rows as {
       asiento: string;
+      baja: boolean;
       cuenta: string;
       debe: string;
       haber: string;
     }[]) {
-      const lineas = porAsiento.get(f.asiento) ?? [];
-      lineas.push({ cuenta: f.cuenta, debe: f.debe, haber: f.haber });
-      porAsiento.set(f.asiento, lineas);
+      const a = porAsiento.get(f.asiento) ?? { baja: f.baja, lineas: [] };
+      a.lineas.push({ cuenta: f.cuenta, debe: f.debe, haber: f.haber });
+      porAsiento.set(f.asiento, a);
     }
-    return [...porAsiento.values()].map((lineas) => ({ lineas }));
+    return [...porAsiento.values()];
   }
 
   /**

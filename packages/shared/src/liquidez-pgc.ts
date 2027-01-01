@@ -1,4 +1,5 @@
 import { esCuentaDeResultados, partidaPyg } from './calculo';
+import { masaPgc } from './clasificacion-balance';
 import type { TipoCuenta } from './contabilidad';
 import { mulDivRound } from './dinero';
 
@@ -66,27 +67,6 @@ export function ratiosSolvencia(
   };
 }
 
-// Las plantillas iniciales de la 53 no siempre traen masa. Se respeta la
-// clasificación expresa, incluidos los auxiliares y las cuentas correctoras.
-function masa(s: SaldoPgcLiquidez) {
-  if (s.masaBalance != null) return s.masaBalance;
-  const c = s.codigo;
-  if (s.tipo === 'patrimonio') return 'pn';
-  if (s.tipo === 'pasivo') {
-    if (/^(1|479)/.test(c)) return 'pnc';
-    if (/^[45]/.test(c)) return 'pc';
-  }
-  if (s.tipo === 'activo') {
-    if (/^(2|474)/.test(c)) return 'anc';
-    if (/^(3|407)/.test(c)) return 'existencias';
-    if (c.startsWith('57')) return 'tesoreria';
-    if (/^55[125]/.test(c) && s.netoDeudorCentimos < 0n) return 'pc';
-    if (c.startsWith('5')) return 'inversiones_cp';
-    if (c.startsWith('4')) return 'deudores';
-  }
-  return null;
-}
-
 function flujos(saldos: readonly SaldoPgcLiquidez[]) {
   let ebitdaCentimos = 0n,
     gastosFinancierosCentimos = 0n,
@@ -146,7 +126,7 @@ export function ratiosPgc(
       b.patrimonioNetoCentimos -= n;
       continue;
     }
-    const m = masa(s);
+    const m = masaPgc(s);
     switch (m) {
       case 'anc':
         b.activoNoCorrienteCentimos += n;

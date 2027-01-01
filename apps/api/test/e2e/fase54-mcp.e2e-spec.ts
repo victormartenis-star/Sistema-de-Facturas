@@ -223,4 +223,40 @@ describe('Fase 54 · cliente MCP → stdio → HTTP → mayor de pruebas', () =>
       .expect(200);
     expect(auditoria.body.integra).toBe(true);
   });
+
+  it('los cuatro informes 73.0 llegan por MCP y el rol obra no los ve', async () => {
+    const informes = [
+      ['balance_por_masas', { fecha: '2026-02-28' }],
+      ['cambios_patrimonio_neto', { hasta: '2026-02-28' }],
+      ['flujos_efectivo_mensuales', { hasta: '2026-02-28' }],
+      ['sensibilidad_resultado', { fecha: '2026-02-28' }],
+    ] as const;
+    const jefe = (await createObraUser(app, admin, [obra])).tokens.accessToken;
+    for (const token of [admin, jefe]) {
+      const cliente = new Client({ name: 'prueba-informes', version: '1' });
+      clientes.push(cliente);
+      await cliente.connect(
+        new StdioClientTransport({
+          command: process.execPath,
+          args: [resolve(mcp, 'dist/index.js')],
+          env: { ERP_API_URL: await app.getUrl(), ERP_API_TOKEN: token },
+          stderr: 'pipe',
+        }),
+      );
+      for (const [name, args] of informes) {
+        const r = await cliente.callTool({ name, arguments: args });
+        if (token === jefe) {
+          expect(r.isError).toBe(true);
+          expect(JSON.stringify(r)).toContain('PERMISSION_DENIED');
+          continue;
+        }
+        expect(r.isError).toBeFalsy();
+        const { resultado } = r.structuredContent as {
+          resultado: { filas: unknown[]; cuadra?: boolean };
+        };
+        expect(resultado.filas.length).toBeGreaterThan(5);
+        expect(resultado.cuadra ?? true).toBe(true);
+      }
+    }
+  });
 });

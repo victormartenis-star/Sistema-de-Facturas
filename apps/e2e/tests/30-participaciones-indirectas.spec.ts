@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import type { AuthTokensDto } from '@erp/shared';
+import { hoyMadrid, type AuthTokensDto } from '@erp/shared';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -95,7 +95,7 @@ test('Fase 40.1: titular de la participación, cadena y porcentajes efectivos', 
   };
   type Grupo = { id: string; miembros: Miembro[] };
 
-  const Y = new Date().getUTCFullYear();
+  const Y = Number(hoyMadrid().slice(0, 4));
   const id = randomUUID().slice(0, 6).toUpperCase();
   const sufijo = Date.now().toString().slice(-7);
   const nombre = {

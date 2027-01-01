@@ -13,7 +13,8 @@
  */
 import { z } from 'zod';
 import type { Transiciones } from './maquina-estados';
-import { addMonths } from './calculo';
+import { addMonths, esCuentaDeResultados } from './calculo';
+import { masaPgc, type CuentaClasificable } from './clasificacion-balance';
 import { mulDivRound } from './dinero';
 
 const UNO_PB = 10_000n;
@@ -925,11 +926,12 @@ export function completarPyg(b: Record<ConceptoPygBasico, bigint>): Pyg {
 /**
  * Balance agregado desde saldos acumulados (deudor neto por cuenta). Cuadra
  * si el mayor cuadra: la PyG del ejercicio (6, 7) y los grupos 8 y 9 van al
- * patrimonio neto; lo no clasificado de 3, 4 y 5 va a otros activos o
- * pasivos según su signo, cuenta a cuenta.
+ * patrimonio neto. El lado de cada cuenta lo decide `masaPgc`, igual que en
+ * las Fases 55 y 64; aquí solo se agrupa en las líneas que usa el plan. Lo que
+ * queda sin clasificar va a otros activos o pasivos según su signo.
  */
 export function balanceDeSaldos(
-  saldos: readonly { codigo: string; netoDeudor: bigint }[],
+  saldos: readonly CuentaClasificable[],
 ): BalanceApertura {
   const b: BalanceApertura = {
     caja: 0n,
@@ -942,18 +944,24 @@ export function balanceDeSaldos(
     otrosPasivos: 0n,
     patrimonioNeto: 0n,
   };
-  for (const { codigo: c, netoDeudor: v } of saldos) {
-    if (/^57/.test(c)) b.caja += v;
-    else if (/^(43|44)/.test(c)) b.clientes += v;
-    else if (/^2/.test(c)) b.inmovilizado += v;
-    else if (/^(40|41)/.test(c)) b.proveedores -= v;
-    else if (/^(16|17|51|52)/.test(c)) b.deuda -= v;
-    else if (/^4752/.test(c)) b.impuestoPendiente -= v;
-    // Provisiones, deudas especiales y fianzas o anticipos recibidos.
-    else if (/^(14|15|18)/.test(c)) b.otrosPasivos -= v;
-    else if (/^[16789]/.test(c)) b.patrimonioNeto -= v;
-    else if (v >= 0n) b.otrosActivos += v;
-    else b.otrosPasivos -= v;
+  for (const s of saldos) {
+    const { codigo: c, netoDeudorCentimos: v } = s;
+    const m = masaPgc(s);
+    if (
+      esCuentaDeResultados(c) ||
+      m === 'pn' ||
+      (m === null && /^[89]/.test(c))
+    )
+      b.patrimonioNeto -= v;
+    else if (m === 'tesoreria') b.caja += v;
+    else if (m === 'pnc' || m === 'pc' || (m === null && v < 0n)) {
+      if (/^(40|41)/.test(c)) b.proveedores -= v;
+      else if (/^(16|17|51|52)/.test(c)) b.deuda -= v;
+      else if (/^4752/.test(c)) b.impuestoPendiente -= v;
+      else b.otrosPasivos -= v;
+    } else if (m === 'anc' && /^2/.test(c)) b.inmovilizado += v;
+    else if (m === 'deudores' && /^(43|44)/.test(c)) b.clientes += v;
+    else b.otrosActivos += v;
   }
   return b;
 }

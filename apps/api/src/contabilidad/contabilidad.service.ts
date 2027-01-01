@@ -1079,6 +1079,10 @@ export class ContabilidadService {
     desde?: string;
     hasta?: string;
     projectId?: string;
+    /** Sin regularización ni cierre, como los informes financieros. */
+    sinCierre?: boolean;
+    /** Sin asiento de apertura, como los flujos de efectivo. */
+    sinApertura?: boolean;
   }): Promise<LibroMayorDto> {
     const companyId = this.dbs.getCompanyId();
     const [cuenta] = await this.dbs.db
@@ -1099,6 +1103,18 @@ export class ContabilidadService {
       eq(journalEntryLines.accountId, cuenta.id),
     ];
     if (f.projectId) base.push(eq(journalEntryLines.projectId, f.projectId));
+    // Un contra-asiento sigue al asiento que anula.
+    const excluidos = [
+      ...(f.sinCierre ? ['regularizacion_ejercicio', 'cierre_ejercicio'] : []),
+      ...(f.sinApertura ? ['apertura_ejercicio'] : []),
+    ];
+    if (excluidos.length)
+      base.push(sql`coalesce((select o.source from journal_entries o
+        where o.company_id = ${companyId} and o.id = ${journalEntries.reversesId}), ${journalEntries.source})
+        not in (${sql.join(
+          excluidos.map((x) => sql`${x}`),
+          sql`, `,
+        )})`);
 
     let saldoInicial = 0;
     if (f.desde) {
@@ -1112,7 +1128,17 @@ export class ContabilidadService {
           journalEntries,
           eq(journalEntries.id, journalEntryLines.entryId),
         )
-        .where(and(...base, sql`${journalEntries.entryDate} < ${f.desde}`));
+        .where(
+          and(
+            ...base,
+            sql`${journalEntries.entryDate} < ${f.desde}`,
+            // Sin el cierre, un ejercicio anterior no se compensa: su saldo ya
+            // está en la apertura del ejercicio pedido.
+            excluidos.length
+              ? eq(journalEntries.fiscalYear, Number(f.desde.slice(0, 4)))
+              : undefined,
+          ),
+        );
       saldoInicial = saldoNatural(tipo, previo.debe, previo.haber);
     }
 
@@ -1589,11 +1615,6 @@ export class ContabilidadService {
     ex: DbOrTx,
     companyId: string,
     ejercicio: number,
-    /**
-     * Sin la regularización ni el cierre del propio ejercicio (ni sus
-     * contra-asientos): los saldos «antes de cerrar» de las cuentas anuales.
-     */
-    opciones: { sinCierre?: boolean } = {},
   ): Promise<
     {
       cuenta: string;
@@ -1604,7 +1625,6 @@ export class ContabilidadService {
       haber: string;
     }[]
   > {
-    const cierre = sql`('regularizacion_ejercicio', 'cierre_ejercicio')`;
     return ex
       .select({
         cuenta: ledgerAccounts.code,
@@ -1627,11 +1647,6 @@ export class ContabilidadService {
         and(
           eq(journalEntryLines.companyId, companyId),
           eq(journalEntries.fiscalYear, ejercicio),
-          opciones.sinCierre
-            ? sql`${journalEntries.source} NOT IN ${cierre}
-                AND (${journalEntries.reversesId} IS NULL OR ${journalEntries.reversesId} NOT IN
-                  (select je.id from journal_entries je where je.source IN ${cierre}))`
-            : undefined,
         ),
       )
       .groupBy(
@@ -1656,7 +1671,7 @@ export class ContabilidadService {
     {
       cuenta: string;
       tipo: string;
-      origen: 'apertura' | 'aplicacion' | 'cierre' | 'otro';
+      origen: 'apertura' | 'aplicacion' | 'baja' | 'cierre' | 'otro';
       debe: string;
       haber: string;
     }[]
@@ -1666,6 +1681,7 @@ export class ContabilidadService {
         case coalesce(r.source, je.source)
           when 'apertura_ejercicio' then 'apertura'
           when 'aplicacion_resultado' then 'aplicacion'
+          when 'baja_inmovilizado' then 'baja'
           when 'regularizacion_ejercicio' then 'cierre'
           when 'cierre_ejercicio' then 'cierre'
           else 'otro' end as origen,
@@ -1680,7 +1696,7 @@ export class ContabilidadService {
     return filas.rows as {
       cuenta: string;
       tipo: string;
-      origen: 'apertura' | 'aplicacion' | 'cierre' | 'otro';
+      origen: 'apertura' | 'aplicacion' | 'baja' | 'cierre' | 'otro';
       debe: string;
       haber: string;
     }[];

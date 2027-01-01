@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import type { AuthTokensDto } from '@erp/shared';
+import { hoyMadrid, type AuthTokensDto } from '@erp/shared';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -75,7 +75,9 @@ test('Fase 40: tránsito intragrupo en divisa, FX_RATE_MISSING, ajuste y sustitu
     return (await res.json()) as T;
   };
 
-  const Y = new Date().getUTCFullYear();
+  const Y = Number(hoyMadrid().slice(0, 4));
+  // Un pago no admite fecha futura: a principios de año vale el día de hoy.
+  const dia = (mesDia: string) => [`${Y}-${mesDia}`, hoyMadrid()].sort()[0];
   const id = randomUUID().slice(0, 6).toUpperCase();
   const nifFilial = `US${Date.now().toString().slice(-8)}`;
   const nifMatriz = (
@@ -114,7 +116,7 @@ test('Fase 40: tránsito intragrupo en divisa, FX_RATE_MISSING, ajuste y sustitu
       kind: 'venta',
       contactId: cliente.id,
       invoiceNumber: numero,
-      issueDate: `${Y}-03-10`,
+      issueDate: dia('03-10'),
       dueDate: `${Y}-04-10`,
       lines: [{ description: 'Servicios', baseAmount: base, vatPct: 21 }],
     });
@@ -145,7 +147,7 @@ test('Fase 40: tránsito intragrupo en divisa, FX_RATE_MISSING, ajuste y sustitu
       {
         projectId: obra.id,
         contactId: proveedor.id,
-        orderDate: `${Y}-03-01`,
+        orderDate: dia('03-01'),
         description: 'Servicios intragrupo',
         amount: base,
       },
@@ -158,7 +160,7 @@ test('Fase 40: tránsito intragrupo en divisa, FX_RATE_MISSING, ajuste y sustitu
         contactId: proveedor.id,
         orderId: pedido.id,
         noteNumber: `ALB-${numero}`,
-        noteDate: `${Y}-03-05`,
+        noteDate: dia('03-05'),
         amount: base,
       },
       filial,
@@ -171,7 +173,7 @@ test('Fase 40: tránsito intragrupo en divisa, FX_RATE_MISSING, ajuste y sustitu
         kind: 'compra',
         contactId: proveedor.id,
         invoiceNumber: numero,
-        issueDate: `${Y}-03-12`,
+        issueDate: dia('03-12'),
         deliveryNoteIds: [alb.id],
         lines: [
           {
@@ -196,7 +198,10 @@ test('Fase 40: tránsito intragrupo en divisa, FX_RATE_MISSING, ajuste y sustitu
   await enviar(
     'post',
     `/treasury/milestones/${venc.id}/liquidaciones`,
-    { importe: 1331, fecha: `${Y}-03-30` },
+    {
+      importe: 1331,
+      fecha: dia('03-30'),
+    },
     filial,
   );
 

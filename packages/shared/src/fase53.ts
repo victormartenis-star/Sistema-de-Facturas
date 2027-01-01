@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Transiciones } from './maquina-estados';
+import { MASAS_PGC } from './clasificacion-balance';
 import type { CuentaPlan, TipoCuenta } from './contabilidad';
 
 /** Anexo D del plan, sin subcuentas de reservas aún pendientes de asesoría. */
@@ -207,19 +208,7 @@ export type MapeoCuentaInput = z.infer<typeof mapeoCuentaSchema>;
 
 export const cuentaAtributos53Schema = z
   .object({
-    masaBalance: z
-      .enum([
-        'anc',
-        'existencias',
-        'deudores',
-        'inversiones_cp',
-        'tesoreria',
-        'pn',
-        'pnc',
-        'pc',
-      ])
-      .nullable()
-      .optional(),
+    masaBalance: z.enum(MASAS_PGC).nullable().optional(),
     partidaPygDetalle: z.string().max(80).nullable().optional(),
     naturalezaCoste: z
       .enum(['fijo', 'variable', 'semivariable'])

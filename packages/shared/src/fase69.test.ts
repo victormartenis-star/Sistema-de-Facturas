@@ -24,6 +24,7 @@ import {
   type EntradaPlan,
   type Palancas,
 } from './fase69';
+import { tipoCuentaPorCodigo } from './contabilidad';
 
 const E = 100n; // 1 € en céntimos
 const k = (euros: number) => BigInt(euros) * E;
@@ -513,7 +514,12 @@ describe('lectura del mayor', () => {
       ['5720002', k(7_000)],
     ].map(([codigo, netoDeudor]) => ({
       codigo: codigo as string,
+      // Una fianza recibida es pasivo; el alta manual la deduce como patrimonio.
+      tipo: (codigo as string).startsWith('18')
+        ? ('pasivo' as const)
+        : tipoCuentaPorCodigo(codigo as string),
       netoDeudor: netoDeudor as bigint,
+      netoDeudorCentimos: netoDeudor as bigint,
     }));
     expect(saldos.reduce((s, x) => s + x.netoDeudor, 0n)).toBe(0n);
     const pyg = pygDeSaldos(saldos);
