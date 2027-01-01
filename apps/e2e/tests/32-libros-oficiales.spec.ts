@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import type { AuthTokensDto } from '@erp/shared';
+import { hoyMadrid, type AuthTokensDto } from '@erp/shared';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -29,7 +29,7 @@ test('saldos, correlatividad y exportación de libros oficiales', async ({
   };
   await enviar('/contabilidad/cuentas/inicializar', {});
   await enviar('/contabilidad/asientos', {
-    fecha: '2026-06-11',
+    fecha: hoyMadrid(),
     concepto: `Prueba libros ${randomUUID()}`,
     lineas: [
       { cuenta: '6210', debe: 1 },
@@ -37,7 +37,7 @@ test('saldos, correlatividad y exportación de libros oficiales', async ({
     ],
   });
   const libro = (await enviar('/contabilidad/libros', {
-    ejercicio: 2026,
+    ejercicio: Number(hoyMadrid().slice(0, 4)),
     libro: 'diario',
     oficial: false,
   })) as { id: string; hash: string };
