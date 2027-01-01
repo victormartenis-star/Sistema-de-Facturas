@@ -594,6 +594,7 @@ export class AplicacionResultadoService {
   ): Promise<AsientoTesoreria[]> {
     const r = await this.dbs.db.execute(sql`
       select je.id as asiento, la.code as cuenta,
+        coalesce(o.source, je.source) = 'baja_inmovilizado' as baja,
         l.debit::text as debe, l.credit::text as haber
       from journal_entry_lines l
       join journal_entries je on je.id = l.entry_id
@@ -608,19 +609,23 @@ export class AplicacionResultadoService {
       order by je.id, l.line_no`);
     const porAsiento = new Map<
       string,
-      { cuenta: string; debe: string; haber: string }[]
+      {
+        baja: boolean;
+        lineas: { cuenta: string; debe: string; haber: string }[];
+      }
     >();
     for (const f of r.rows as {
       asiento: string;
+      baja: boolean;
       cuenta: string;
       debe: string;
       haber: string;
     }[]) {
-      const lineas = porAsiento.get(f.asiento) ?? [];
-      lineas.push({ cuenta: f.cuenta, debe: f.debe, haber: f.haber });
-      porAsiento.set(f.asiento, lineas);
+      const a = porAsiento.get(f.asiento) ?? { baja: f.baja, lineas: [] };
+      a.lineas.push({ cuenta: f.cuenta, debe: f.debe, haber: f.haber });
+      porAsiento.set(f.asiento, a);
     }
-    return [...porAsiento.values()].map((lineas) => ({ lineas }));
+    return [...porAsiento.values()];
   }
 
   /**

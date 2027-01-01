@@ -4408,6 +4408,8 @@ export function actividadFlujoDirecto(cuenta: string): ActividadFlujoDirecto {
 }
 
 export interface AsientoTesoreria {
+  /** Asiento de baja de inmovilizado o su contra-asiento. */
+  baja?: boolean;
   lineas: readonly { cuenta: string; debe: Importe; haber: Importe }[];
 }
 
@@ -4463,6 +4465,18 @@ export function efeMetodoDirecto(
     const conTesoreria = a.lineas.some((l) => l.cuenta.startsWith('57'));
     if (!conTesoreria) continue;
     n += 1;
+    if (a.baja) {
+      // Coste, amortización y resultado no son cobros ni pagos: lo es la 57.
+      const cobrado = sumCents(
+        a.lineas
+          .filter((l) => l.cuenta.startsWith('57'))
+          .map((l) => toCents(l.debe) - toCents(l.haber)),
+      );
+      acc.inversion += cobrado;
+      if (cobrado < 0n) invPagos += cobrado;
+      else invCobros += cobrado;
+      continue;
+    }
     const actividades = a.lineas.map((l) => actividadFlujoDirecto(l.cuenta));
     // Tercero dominante del asiento: el IVA y los 6x/7x van con él.
     const tercero = actividades.includes('clientes')

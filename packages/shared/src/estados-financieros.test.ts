@@ -7,6 +7,7 @@ import {
   DEFINICION_PYG,
   ecpnEntreFechas,
   efeIndirecto,
+  efeMetodoDirecto,
   estadoCambiosPatrimonioNeto,
   estadoFlujosEfectivo,
   evaluarDefinicionInforme,
@@ -246,6 +247,28 @@ describe('ECPN y EFE entre fechas', () => {
         })),
         efectivoInicial: 0,
       });
+      const directo = efeMetodoDirecto(
+        [
+          {
+            baja: movs[0].origen === 'baja',
+            lineas: movs.map((x) => ({
+              cuenta: x.codigo,
+              debe: centsToNumeric(x.netoDeudorCentimos),
+              haber: '0',
+            })),
+          },
+        ],
+        cobrado,
+      );
+      expect([caso, directo.cuadra, directo.inversion]).toEqual([
+        caso,
+        true,
+        {
+          cobros: Math.max(cobrado, 0),
+          pagos: Math.min(cobrado, 0),
+          total: cobrado,
+        },
+      ]);
       expect([caso, cuadra, anual.cuadra]).toEqual([caso, true, true]);
       expect([
         caso,

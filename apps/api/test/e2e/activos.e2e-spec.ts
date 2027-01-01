@@ -221,6 +221,12 @@ describe('Activos fijos (integración)', () => {
       flujos.filas.find((f: { clave: string }) => f.clave === clave).valores[1];
     expect(flujos.cuadra).toBe(true);
     expect([flujo('explotacion'), flujo('inversion')]).toEqual(['0', '700000']);
+    // Las cuentas anuales dan lo mismo por los dos métodos.
+    const { body: efe } = await authed(app, token)
+      .get('/contabilidad/ejercicios/2026/efe-directo')
+      .expect(200);
+    expect(efe.metodoDirecto.inversion.total).toBe(efe.indirecto.inversion);
+    expect(efe.metodoDirecto.inversion.cobros).toBe(7000);
     const equipo = await authed(app, token)
       .get(`/equipos/${equipoId}`)
       .expect(200);
